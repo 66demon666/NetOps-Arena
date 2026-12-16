@@ -1,0 +1,298 @@
+package com.example.engine.ai
+
+import com.example.data.ai.AiConfig
+import com.example.data.ai.CurriculumTransfer
+import com.example.data.ai.ImportedCurriculumPackDto
+import com.example.data.ai.LiveNetworkSimulatorClient
+import com.example.data.ai.SimStepPayload
+import com.example.data.ai.SimTurnMessage
+import com.example.engine.anatomy.AnatomyEmbedSpec
+import com.example.engine.anatomy.DeviceArchitectureType
+import com.example.engine.topology.ModularTopologyEngine
+import com.example.engine.topology.TopologyEngineContract
+import com.example.model.ChallengeQuestion
+import com.example.model.ChallengeType
+import com.example.model.ManualArticle
+import com.example.model.ManualSection
+import com.example.model.NetworkDomain
+import com.example.model.QuizDifficulty
+import com.example.model.TopologyGraph
+
+/**
+ * Modular contract for LLM-driven network simulation, dynamic quiz generation,
+ * curriculum pack synthesis/parsing, switch process anatomy generation, and AI topology tasks.
+ */
+interface AiEngineContract {
+    suspend fun testConnection(config: AiConfig): Result<String>
+
+    suspend fun startIncidentSimulation(
+        config: AiConfig,
+        difficulty: QuizDifficulty,
+        focusLabel: String,
+        playerContextSummary: String
+    ): Result<SimStepPayload>
+
+    suspend fun stepSimulation(
+        config: AiConfig,
+        difficulty: QuizDifficulty,
+        focusLabel: String,
+        playerContextSummary: String,
+        history: List<SimTurnMessage>,
+        commandOrAction: String,
+        requestFinalPostMortem: Boolean = false
+    ): Result<SimStepPayload>
+
+    suspend fun generateAiQuizSession(
+        config: AiConfig,
+        difficulty: QuizDifficulty,
+        focusLabel: String,
+        playerContextSummary: String,
+        count: Int = 4
+    ): Result<List<ChallengeQuestion>>
+
+    suspend fun generateTopologyChallenge(
+        config: AiConfig,
+        requirementsPrompt: String,
+        difficulty: QuizDifficulty,
+        buildFromScratch: Boolean = true,
+        categoryIdHint: String = "ROUTING_L3",
+        topicIdHint: String = "top_ecmp_clos"
+    ): Result<ChallengeQuestion>
+
+    suspend fun generateCurriculumPack(
+        config: AiConfig,
+        topicPrompt: String,
+        targetCategoryId: String,
+        targetCategoryTitle: String,
+        createNewCategory: Boolean,
+        tier: Int
+    ): Result<ImportedCurriculumPackDto>
+
+    suspend fun generateAnatomyEmbedForArticle(
+        config: AiConfig,
+        articleTitle: String,
+        articleSummary: String,
+        preferredType: DeviceArchitectureType = DeviceArchitectureType.SWITCH_L2,
+        customInstruction: String = ""
+    ): Result<AnatomyEmbedSpec>
+
+    suspend fun generateOrEditSingleQuestion(
+        config: AiConfig,
+        instructionPrompt: String,
+        existingQuestion: ChallengeQuestion?,
+        domain: NetworkDomain,
+        categoryId: String,
+        topicId: String,
+        preferredType: ChallengeType,
+        difficulty: Int
+    ): Result<ChallengeQuestion>
+
+    suspend fun generateTopologyGraph(
+        config: AiConfig,
+        architecturePrompt: String
+    ): Result<TopologyGraph>
+
+    suspend fun generateOrEditManualArticle(
+        config: AiConfig,
+        instructionPrompt: String,
+        existingArticle: ManualArticle?,
+        targetSection: ManualSection,
+        domain: NetworkDomain,
+        categoryId: String,
+        includeAnatomyEmbed: Boolean = true
+    ): Result<ManualArticle>
+
+    fun parseCurriculumPackJson(
+        rawText: String,
+        fallbackCategoryId: String = "ROUTING_L3",
+        sourceLabel: String = "JSON Import",
+        existingTopicIdOverride: String? = null
+    ): Result<ImportedCurriculumPackDto>
+
+    fun parseSimPayload(raw: String, fallbackTitle: String): SimStepPayload
+    fun parseAiQuizQuestions(raw: String, modelLabel: String): Result<List<ChallengeQuestion>>
+    fun parseAiTopologyChallenge(
+        raw: String,
+        modelLabel: String,
+        buildFromScratch: Boolean = true,
+        categoryIdHint: String = "ROUTING_L3",
+        topicIdHint: String = "top_ecmp_clos"
+    ): Result<ChallengeQuestion>
+    fun buildCurriculumPromptTemplate(topicQuery: String, categoryIdHint: String): String
+    fun slugify(input: String): String
+}
+
+class ModularAiEngine(
+    topologyEngine: TopologyEngineContract = ModularTopologyEngine(),
+    private val client: LiveNetworkSimulatorClient = LiveNetworkSimulatorClient(topologyEngine)
+) : AiEngineContract {
+
+    override suspend fun testConnection(config: AiConfig): Result<String> =
+        client.testConnection(config)
+
+    override suspend fun startIncidentSimulation(
+        config: AiConfig,
+        difficulty: QuizDifficulty,
+        focusLabel: String,
+        playerContextSummary: String
+    ): Result<SimStepPayload> =
+        client.startIncidentSimulation(config, difficulty, focusLabel, playerContextSummary)
+
+    override suspend fun stepSimulation(
+        config: AiConfig,
+        difficulty: QuizDifficulty,
+        focusLabel: String,
+        playerContextSummary: String,
+        history: List<SimTurnMessage>,
+        commandOrAction: String,
+        requestFinalPostMortem: Boolean
+    ): Result<SimStepPayload> = client.stepSimulation(
+        config = config,
+        difficulty = difficulty,
+        focusLabel = focusLabel,
+        playerContextSummary = playerContextSummary,
+        history = history,
+        commandOrAction = commandOrAction,
+        requestFinalPostMortem = requestFinalPostMortem
+    )
+
+    override suspend fun generateAiQuizSession(
+        config: AiConfig,
+        difficulty: QuizDifficulty,
+        focusLabel: String,
+        playerContextSummary: String,
+        count: Int
+    ): Result<List<ChallengeQuestion>> = client.generateAiQuizSession(
+        config = config,
+        difficulty = difficulty,
+        focusLabel = focusLabel,
+        playerContextSummary = playerContextSummary,
+        count = count
+    )
+
+    override suspend fun generateTopologyChallenge(
+        config: AiConfig,
+        requirementsPrompt: String,
+        difficulty: QuizDifficulty,
+        buildFromScratch: Boolean,
+        categoryIdHint: String,
+        topicIdHint: String
+    ): Result<ChallengeQuestion> = client.generateTopologyChallenge(
+        config = config,
+        requirementsPrompt = requirementsPrompt,
+        difficulty = difficulty,
+        buildFromScratch = buildFromScratch,
+        categoryIdHint = categoryIdHint,
+        topicIdHint = topicIdHint
+    )
+
+    override suspend fun generateCurriculumPack(
+        config: AiConfig,
+        topicPrompt: String,
+        targetCategoryId: String,
+        targetCategoryTitle: String,
+        createNewCategory: Boolean,
+        tier: Int
+    ): Result<ImportedCurriculumPackDto> = client.generateCurriculumPack(
+        config = config,
+        topicPrompt = topicPrompt,
+        targetCategoryId = targetCategoryId,
+        targetCategoryTitle = targetCategoryTitle,
+        createNewCategory = createNewCategory,
+        tier = tier
+    )
+
+    override suspend fun generateAnatomyEmbedForArticle(
+        config: AiConfig,
+        articleTitle: String,
+        articleSummary: String,
+        preferredType: DeviceArchitectureType,
+        customInstruction: String
+    ): Result<AnatomyEmbedSpec> = client.generateAnatomyEmbedForArticle(
+        config = config,
+        articleTitle = articleTitle,
+        articleSummary = articleSummary,
+        preferredType = preferredType,
+        customInstruction = customInstruction
+    )
+
+    override suspend fun generateOrEditSingleQuestion(
+        config: AiConfig,
+        instructionPrompt: String,
+        existingQuestion: ChallengeQuestion?,
+        domain: NetworkDomain,
+        categoryId: String,
+        topicId: String,
+        preferredType: ChallengeType,
+        difficulty: Int
+    ): Result<ChallengeQuestion> = client.generateOrEditSingleQuestion(
+        config = config,
+        instructionPrompt = instructionPrompt,
+        existingQuestion = existingQuestion,
+        domain = domain,
+        categoryId = categoryId,
+        topicId = topicId,
+        preferredType = preferredType,
+        difficulty = difficulty
+    )
+
+    override suspend fun generateTopologyGraph(
+        config: AiConfig,
+        architecturePrompt: String
+    ): Result<TopologyGraph> = client.generateTopologyGraph(config, architecturePrompt)
+
+    override suspend fun generateOrEditManualArticle(
+        config: AiConfig,
+        instructionPrompt: String,
+        existingArticle: ManualArticle?,
+        targetSection: ManualSection,
+        domain: NetworkDomain,
+        categoryId: String,
+        includeAnatomyEmbed: Boolean
+    ): Result<ManualArticle> = client.generateOrEditManualArticle(
+        config = config,
+        instructionPrompt = instructionPrompt,
+        existingArticle = existingArticle,
+        targetSection = targetSection,
+        domain = domain,
+        categoryId = categoryId,
+        includeAnatomyEmbed = includeAnatomyEmbed
+    )
+
+    override fun parseCurriculumPackJson(
+        rawText: String,
+        fallbackCategoryId: String,
+        sourceLabel: String,
+        existingTopicIdOverride: String?
+    ): Result<ImportedCurriculumPackDto> = CurriculumTransfer.parseCurriculumPackJson(
+        rawText = rawText,
+        fallbackCategoryId = fallbackCategoryId,
+        sourceLabel = sourceLabel,
+        existingTopicIdOverride = existingTopicIdOverride
+    )
+
+    override fun parseSimPayload(raw: String, fallbackTitle: String): SimStepPayload =
+        client.parseSimPayload(raw, fallbackTitle)
+
+    override fun parseAiQuizQuestions(raw: String, modelLabel: String): Result<List<ChallengeQuestion>> =
+        client.parseAiQuizQuestions(raw, modelLabel)
+
+    override fun parseAiTopologyChallenge(
+        raw: String,
+        modelLabel: String,
+        buildFromScratch: Boolean,
+        categoryIdHint: String,
+        topicIdHint: String
+    ): Result<ChallengeQuestion> = client.parseAiTopologyChallenge(
+        raw = raw,
+        modelLabel = modelLabel,
+        buildFromScratch = buildFromScratch,
+        categoryIdHint = categoryIdHint,
+        topicIdHint = topicIdHint
+    )
+
+    override fun buildCurriculumPromptTemplate(topicQuery: String, categoryIdHint: String): String =
+        CurriculumTransfer.buildExternalAiPromptTemplate(topicQuery, categoryIdHint)
+
+    override fun slugify(input: String): String = CurriculumTransfer.slugify(input)
+}

@@ -1,0 +1,163 @@
+# NetOps Arena — Project Index
+
+Quick architectural guide and component map for navigating modules, engines, content banks, persistence, and Compose UI.
+
+---
+
+## 1. Module Architecture & Dependency Graph
+
+Gradle workspace defines **8 modules** (`settings.gradle.kts`):
+
+```
+:app
+ ├── :core:model
+ ├── :engine:quiz          ──► :core:model, :engine:subnet, :engine:topology
+ ├── :engine:subnet        ──► :core:model
+ ├── :engine:topology      ──► :core:model
+ ├── :engine:anatomy       ──► :core:model
+ ├── :engine:visualization ──► :core:model, :engine:topology, :engine:anatomy
+ └── :engine:ai            ──► :core:model, :engine:topology, :engine:anatomy
+```
+
+- **`:core:model`** — Pure domain models (`ChallengeQuestion`, `ChallengeType`, `NetworkDomain`, `CompetencyAxis`, `CompetencyProfile`, `TopicNode`, `TopologyGraph`, `TopologyDeviceConfig`, `SubnetCalculation`, `ProtocolBlueprint`, etc.). Zero Android UI/DB dependencies.
+- **`:engine:subnet`** — IPv4 CIDR calculation, subnet summarization, and procedural `SUBNET_BLITZ` challenge generation.
+- **`:engine:topology`** — 2D network topology mutations, device config editing, greenfield/brownfield architectural verification (`minNodeCountByType`, `requireAllNodesConnected`, `maxPathCost`, wildcard `TYPE:FIREWALL` chokepoints, `ANY:`/`ALL:` device config selectors), auto-layout, and JSON codec (`exportJson`, `exportObjectiveObject`, `buildTopologyChallengePromptTemplate`).
+- **`:engine:anatomy`** — Internal L2 switch / L3 router / MLS hardware pipeline models (including `sw_lacp_hash`, `mls_vxlan_encap`), step-by-step packet traversal simulation, JSON codecs (`AnatomyJsonCodec`, `ProtocolLabCodec`), and packet header dissection (`TAP_FIELD`, `DECODE_HEX`, `FLIP_BITS`).
+- **`:engine:visualization`** — Unified Compose + math visualization engine (`VisualizationCanvasFrame`, `ZoomableCanvasViewport`, pinch-zoom, one-tap Fullscreen + Orientation Rotation `SENSOR_LANDSCAPE`/`SENSOR_PORTRAIT`, `UnifiedPathTraceVisualizer`, `UnifiedCompetencyVisualizer`).
+- **`:engine:quiz`** — Answer evaluation (`EXACT_INPUT`, `ORDERED_SEQUENCE`, `MATCH_PAIRS`, `TOPOLOGY_FAULT_TAP`), SM-2 review interval scheduling, difficulty- and rigor-weighted domain mastery, single-pass 4-axis engineering `CompetencyProfile` scoring, XP & streak math, and prioritized drill selection.
+- **`:engine:ai`** — LLM client (cloud OpenAI-compatible/Gemini endpoints via OkHttp), DataStore AI config, theme & configurable AI Cache policy persistence (`AiConfigStore`, `AiCachePrefs`, `AiCacheMode`), Live Network Simulator, AI Quiz synthesis, AI Topology Build Challenge synthesis (`generateTopologyChallenge`), AI single-question editor/creator, AI theory/manual article writer (`generateOrEditManualArticle`), and AI curriculum & inline hardware anatomy pack generation (`CurriculumTransfer`).
+- **`:app`** — Android entry point, Blueprint NOC Console Compose UI (Material 3 with collapsible heavy sub-panels), `NetOpsViewModel`, `NetOpsRepository` (full CRUD + built-in override/hide/restore across Quizzes, Curriculum, Manual/Theory Articles, Notes, Wire Lab Protocols, Device Anatomy Scenarios, and Saved Topologies), Room persistence (**v8**), and static content banks.
+
+---
+
+## 2. File & Directory Tree
+
+### `:core:model` (`core/model/src/main/java/com/example/model/`)
+| File | Responsibility |
+|---|---|
+| `NetworkDomain.kt` | `NetworkDomain`, `CategoryInfo` (`isCustom`, `isOverridden`), `TopicNode`, `ChallengeType`, `GameMode`, `QuizDifficulty`, `ChallengeQuestion`, `ManualSection` (`THEORY_NETWORK`, `THEORY_DEVICE`, `GUIDE`), `ManualArticle` (`section`, `anatomyScenarioId`, `anatomyEmbedJson`, `isCustom`, `isOverridden`), `EngineerRank`, `TopicHealth` |
+| `MasteryModels.kt` | `CompetencyAxis`, `CompetencyAxisScore`, `CompetencyProfile`, `DomainMastery` (`weightedMasteryRatio`, `retentionPercent`, `l3SolvedCount`), `TopicProgressRecord` |
+| `SubnetModels.kt` | `SubnetCalculation`, `SubnetEngine` compatibility object |
+| `TopologyModels.kt` | `HopStatus`, `TopologyHop`, `TopologyNodeType`, `TopologyDeviceConfig`, `TopologyNodeSpec`, `TopologyLinkSpec`, `TopologyGraph`, `NodeConfigRequirement`, `TopologyObjective`, `TopologyEvaluation`, `TopologyEngine` compatibility object |
+| `ProtocolAnatomy.kt` | `HeaderField`, `HeaderRow`, `ProtocolBlueprint` (`isCustom`, `isOverridden`, `sourceLabel`), `PacketChallengeKind`, `PacketDissectChallenge` |
+
+### `:engine:subnet` (`engine/subnet/src/main/java/com/example/engine/subnet/`)
+| File | Responsibility |
+|---|---|
+| `SubnetEngineContract.kt` | `SubnetEngineContract` interface |
+| `IpCidrCalculator.kt` | Low-level IPv4 bitmask, network/broadcast/host range, CIDR summarization |
+| `SubnetQuizGenerator.kt` | Procedural generator for adaptive/L1–L3 subnet blitz challenges (`EXACT_INPUT`) |
+| `ModularSubnetEngine.kt` | Default `SubnetEngineContract` implementation |
+
+### `:engine:topology` (`engine/topology/src/main/java/com/example/engine/topology/`)
+| File | Responsibility |
+|---|---|
+| `TopologyEngineContract.kt` | `TopologyEngineContract` interface |
+| `TopologyMutator.kt` | Immutable graph updates (add/remove/move/toggle nodes & links, device config, auto-layout) |
+| `TopologyAnalyzer.kt` | Shortest path (weighted by link cost & device adminUp/status), cycle detection, single-link redundancy, objective & `requiredNodeConfigs` verification |
+| `TopologyJsonCodec.kt` | JSON export/import (`exportJson`, `exportObjectiveObject`) and AI prompt template for topology graphs & objectives |
+| `ModularTopologyEngine.kt` | Default `TopologyEngineContract` facade |
+
+### `:engine:anatomy` (`engine/anatomy/src/main/java/com/example/engine/anatomy/`)
+| File | Responsibility |
+|---|---|
+| `DeviceAnatomyModels.kt` | `DeviceArchitectureType`, `HardwarePlane`, `PacketFlowOutcome`, `HardwareComponentSpec`, `HardwareBusSpec`, `PacketStepState`, `PacketTraversalScenario` (`isCustom`, `isOverridden`, `sourceLabel`), `DeviceArchitectureSpec`, `TraversalSummary`, `AnatomyEmbedSpec` |
+| `DeviceAnatomyEngine.kt` | `DeviceAnatomyContract` + `ModularDeviceAnatomyEngine` (L2 Switch incl. `sw_lacp_hash`, L3 Router, MLS incl. `mls_vxlan_encap`, `findScenarioById`) |
+| `AnatomyJsonCodec.kt` | `toJson`, `parseAnatomyEmbedJson`, `scenarioToJson`, `parseScenarioJson`, `buildPromptComponentCatalog` |
+| `ProtocolLabCodec.kt` | `toJson`, `parseJson` for full Wire Lab `ProtocolBlueprint` CRUD & overrides |
+| `PacketDissectEngine.kt` | `PacketDissectEngineContract` + `ModularPacketDissectEngine` (tap-field, hex decode, bit-register flip evaluation & XP calculation) |
+
+### `:engine:visualization` (`engine/visualization/src/main/java/com/example/engine/visualization/`)
+| File | Responsibility |
+|---|---|
+| `VisualizationEngineContract.kt` | `VisualizationKind`, `ViewportTransform`, `PathTraceNodeLayout`, `RadarAxisVertex`, `VisualizationEngineContract` |
+| `ModularVisualizationEngine.kt` | Zoom/pan scale clamping, serpentine S-curve path trace layout, radar vertex geometry |
+| `VisualizationViewport.kt` | `VisualizationCanvasFrame`, `ZoomableCanvasViewport` (pinch-to-zoom & pan), `FullscreenVisualizationModal` (one-tap fullscreen + orientation rotation toggle) |
+| `UnifiedPathTraceVisualizer.kt` | Interactive hop-by-hop path trace canvas powered by `VisualizationCanvasFrame` |
+| `UnifiedCompetencyVisualizer.kt` | Dual-mode Competency Radar (`AXES` / `DOMAINS`) + axis progress bars powered by `VisualizationCanvasFrame` |
+
+### `:engine:quiz` (`engine/quiz/src/main/java/com/example/engine/quiz/`)
+| File | Responsibility |
+|---|---|
+| `QuizEngineContract.kt` | `QuizEngineContract` interface |
+| `ModularQuizEngine.kt` | Quiz grading, deterministic `shuffledRightIndices`, SM-2 spacing + retention decay, weighted `DomainMastery`, 4-axis `computeCompetencyProfile`, streak & XP formulas (`0 XP` on 0 correct), prioritized drill selection |
+
+### `:engine:ai` (`engine/ai/src/main/java/com/example/engine/`)
+| Path | Responsibility |
+|---|---|
+| `ai/AiEngineContract.kt` | `AiEngineContract` + `ModularAiEngine` (incl. `generateAnatomyEmbedForArticle`, `generateOrEditSingleQuestion`) |
+| `../data/ai/AiConfigStore.kt` | DataStore (`"netops_ai_config"`) storing API key/endpoint/model, theme (`isDarkTheme`), and dynamic color toggle |
+| `../data/ai/LiveNetworkSimulatorClient.kt` | Async OkHttp client for live incident simulation, AI quiz generation, AI curriculum + anatomy embeds, AI single-question creation/rewriting, and AI topology generation |
+| `../data/ai/CurriculumTransfer.kt` | JSON import/export schema (including `anatomyEmbedJson`) and prompt builder for custom topics/categories/articles/questions |
+
+### `:app` (`app/src/main/java/com/example/`)
+| Path | Responsibility |
+|---|---|
+| `MainActivity.kt` | Edge-to-edge host (with `configChanges` for seamless fullscreen rotation), `TopDestination` (`arena`, `tracks`, `live_sim`, `manual`) with adaptive `NavigationBar`/`NavigationRail`, full-screen overlays (`ProfileScreen`, `QuizManagerScreen`, `TopologyStudioScreen`, `PacketLabScreen`, `DeviceAnatomyScreen`, `LiveNetworkSessionOverlay`, `ChallengeSessionScreen`) |
+| `engine/NetOpsEngines.kt` | `NetOpsEngines` DI container holding all 7 engine contracts (`subnet`, `topology`, `anatomy`, `packet`, `quiz`, `ai`, `visualization`) |
+| `data/NetOpsRepository.kt` | Combines static content banks with Room overrides/tombstones/custom items, merges `anatomyEmbedJson`, records solved results & SM-2 reviews |
+| `data/local/NetOpsEntities.kt` | 10 Room entities (`engineer_profile`, `question_progress`, `session_history`, `engineer_notes`, `custom_categories`, `custom_topics`, `custom_questions`, `custom_articles`, `saved_topologies`, `custom_lab_items`) with `isDeleted` tombstone support |
+| `data/local/NetOpsDao.kt` | Room DAO queries & reactive `Flow` streams |
+| `data/local/NetOpsDatabase.kt` | Room DB **v8** (`netops_arena.db`) with explicit migrations `1->2..7->8` |
+| `data/content/TopicMapBank.kt` | Built-in domain categories (`CategoryInfo`) and prerequisite topic tree (`TopicNode`) |
+| `data/content/ChallengeBank.kt` | Core hands-on L1/L2 questions (`EXACT_INPUT`, `ORDERED_SEQUENCE`, `MATCH_PAIRS`, `TOPOLOGY_FAULT_TAP`) |
+| `data/content/SeniorHardcoreBank.kt` | L3/Senior diagnostic & RFC/BGP/kernel scenarios |
+| `data/content/ProtocolHeaderBank.kt` | RFC packet bit-grids, hex frames, and Wire Lab dissection tasks |
+| `data/content/TopologyChallengeBank.kt` | Interactive brownfield & greenfield (`topo_build_*_scratch`) `TOPOLOGY_BUILD` lab missions with initial graphs, device configs, and evaluation objectives |
+| `data/content/FieldManualBank.kt` | Reference guides + authoritative RFC/man-page primary sources + mapped `anatomyScenarioId` embeds |
+| `data/content/TheoryBank.kt` | Deep networking theory (`THEORY_NETWORK`: L1–L7, ARP/NAT/TCP/TLS/OSPF/BGP) and network device hardware theory (`THEORY_DEVICE`: Switch ASIC vs CPU, Router TCAM FIB, NGFW/LB) |
+| `ui/NetOpsViewModel.kt` | Unidirectional UI state (`NetOpsUiState` incl. `manualArticles`, `protocols`, `anatomyArchitectures`, `hiddenBuiltIn*Ids`, `articleEditorAiDraft`), background pipelines, and CRUD actions for every database |
+| `ui/theme/Color.kt`, `Theme.kt`, `Type.kt` | Blueprint NOC Console Material 3 dark/light tonal palette, SpaceGrotesk / PlusJakartaSans / JetBrainsMono typography, dynamic color toggle |
+| `ui/components/NetOpsDesignSystem.kt` | `BlueprintScreenHeader`, `BlueprintSectionHeader`, `BlueprintModuleTile`, `BlueprintCollapsibleCard`, `BlueprintCollapsibleSection`, `AiCacheSettingsCard`, `AiCacheSettingsDialog`, `TopologyMissionLauncherDialog` |
+| `ui/components/InteractiveTopologyCanvas.kt` | Memoized 2D interactive topology canvas wrapped in `VisualizationCanvasFrame` (zoom/pan/fullscreen rotation, gated link animation) |
+| `ui/components/TopologyNodeConfigInspector.kt` | Collapsible per-device configuration editor (`adminUp`, IP/Loopback, MTU, VLAN, STP priority, OSPF area, BGP ASN, ACL policy, `customSettings`) |
+| `ui/components/DeviceAnatomyCanvas.kt` | Interactive PCB/ASIC Control Plane vs Data Plane visualizer wrapped in `VisualizationCanvasFrame` |
+| `ui/components/ManualAnatomyEmbedSection.kt` | Inline Reference Manual switch/device process anatomy player + AI diagram generator dialog |
+| `ui/components/NetworkVisuals.kt` | `CliTerminalBox`, `TopologyPathDiagram` (`UnifiedPathTraceVisualizer`), `SkillRadarChart` (`UnifiedCompetencyVisualizer`) |
+| `ui/screens/ArenaHomeScreen.kt` | Blueprint NOC Command Center dashboard, XP/rank, daily drill, Theory launcher (`open_theory_tile`), AI Synthesis Deck, categorized module tiles |
+| `ui/screens/TracksScreen.kt` | Mastery skill map, domain filters, weighted domain summary cards, weak-topic radar drills, custom/hidden topic & category restore, Quiz Bank trigger |
+| `ui/screens/TrackStudioSheet.kt` | Bottom sheet for AI or JSON topic/category import, manual creation, and built-in hide/override |
+| `ui/screens/QuizManagerScreen.kt` | Editable Quiz Bank browser with search, AI-Cache filter & cache settings dialog, category/type filters, hidden built-in restore |
+| `ui/screens/QuizQuestionEditorSheet.kt` | Create/edit modal for all 5 non-choice question types (including live `TopologyObjective` checklist preview) + AI Question Editor assistant |
+| `ui/screens/LiveSimScreen.kt` | AI provider & collapsible AI Cache configuration (`LiveSimLobbyScreen`), AI Topology Task launcher + interactive NOC incident simulator (`LiveNetworkSessionOverlay`) |
+| `ui/screens/ManualScreen.kt` | 4-tab Reference Console (`Теория`, `Гайды`, `CIDR`, `Заметки`) with L1–L7/Device theory filter chips, inline ASIC/CPU embeds, collapsible CIDR/bookmarks cards, and full article/note CRUD + AI article creation |
+| `ui/screens/ManualArticleEditorSheet.kt` | Modal bottom sheet to create, edit, delete/hide, restore, and AI-generate networking theory & guide articles (with inline ASIC JSON preview) |
+| `ui/screens/ChallengeSessionScreen.kt` | Session runner with collapsible requirements & node palette, 1-tap `+ В базу` AI caching, and all 5 non-choice challenge runners |
+| `ui/screens/PacketLabScreen.kt` | RFC Bit Grid Explorer + Wire Lab challenges with collapsible Hex/DeepDive panels and full protocol JSON CRUD/hide/restore (`ProtocolEditorDialog`) |
+| `ui/screens/DeviceAnatomyScreen.kt` | L2 Switch / L3 Router / MLS Hardware Anatomy explorer with collapsible lookup tables/inspector/tap-check and full scenario JSON CRUD/hide/restore (`AnatomyScenarioEditorDialog`) |
+| `ui/screens/TopologyStudioScreen.kt` | Freeform 2D topology editor with collapsible control panels (`metadata`, `add_node`, `trace`, `task_builder`, `ai_draw`, `saved`), AI topology generator, JSON import/export, Room persistence |
+| `ui/screens/ProfileScreen.kt` | Callsign settings, Deepened Competency Index card, and collapsible Radar, Topic Analysis, Achievements, Recent Sessions, AI Cache, and Appearance cards |
+
+---
+
+## 3. Core Invariants & Rules
+
+1. **Zero Multiple-Choice Questions (`SINGLE_CHOICE` / `MULTI_SELECT` removed)**:
+   - Every challenge in static banks, Quiz Editor, and AI-generated sessions must use `EXACT_INPUT`, `ORDERED_SEQUENCE`, `MATCH_PAIRS`, `TOPOLOGY_FAULT_TAP`, or `TOPOLOGY_BUILD`.
+2. **Strict `0 XP` on Unsolved Work**:
+   - Sessions with `0` correct answers, unfinished challenges, unverified Wire Lab / Device Anatomy checks, and unresolved AI Live Sim incidents always award `0 XP`.
+3. **No Answer Leaks in Questions**:
+   - Scenario text, `cliOutput`, `inputHint`, hop `HopStatus`, and topology link labels must never spoil the exact expected answer (`SubnetEngineTest` verifies core bank invariants).
+4. **Cross-Module Smart-Cast Safety**:
+   - Properties from `:core:model` classes cannot always be Kotlin smart-cast across Gradle module boundaries; bind nullable fields to local `val`s before checks (`val src = objective.sourceNodeId`).
+5. **UI Palette Discipline**:
+   - General UI chrome uses calm Material 3 tonal surfaces (`surfaceContainerLow`, `surfaceContainer`, `outlineVariant`). High-contrast dark NOC colors stay scoped inside telemetry/hardware canvases (`CliTerminalBox`, `HexDumpInspectorBox`, `DeviceAnatomyCanvas`, `InteractiveTopologyCanvas`).
+6. **Database & Preferences Compatibility**:
+   - Keep `NetOpsDatabase` (`netops_arena.db`, **v8**) migrations intact (`1->2..7->8`) and preserve `AiConfigStore` (`"netops_ai_config"`).
+
+---
+
+## 4. Quick "Where to Change X" Guide
+
+| Task | Primary Files |
+|---|---|
+| Add, edit, or test quiz questions | `QuizManagerScreen.kt`, `QuizQuestionEditorSheet.kt`, `ChallengeBank.kt`, `SeniorHardcoreBank.kt`, `TopologyChallengeBank.kt` |
+| Edit networking theory, guides, or AI article writer | `TheoryBank.kt`, `FieldManualBank.kt`, `ManualScreen.kt`, `ManualArticleEditorSheet.kt` |
+| Change XP, SM-2 intervals, or competency scoring | `engine/quiz/src/main/java/com/example/engine/quiz/ModularQuizEngine.kt` |
+| Customize zoom/pan, fullscreen rotation, or charts | `engine/visualization/src/main/java/com/example/engine/visualization/` (`VisualizationViewport.kt`, `UnifiedPathTraceVisualizer.kt`, `UnifiedCompetencyVisualizer.kt`) |
+| Modify CIDR math or Subnet Blitz generator | `engine/subnet/src/main/java/com/example/engine/subnet/` (`IpCidrCalculator.kt`, `SubnetQuizGenerator.kt`) |
+| Adjust topology validation, shortest path, or JSON schema | `engine/topology/src/main/java/com/example/engine/topology/` (`TopologyAnalyzer.kt`, `TopologyMutator.kt`, `TopologyJsonCodec.kt`) |
+| Edit L2/L3/MLS hardware blocks, Wire Lab protocols & codecs | `engine/anatomy/src/main/java/com/example/engine/anatomy/` (`DeviceAnatomyEngine.kt`, `AnatomyJsonCodec.kt`, `ProtocolLabCodec.kt`), `DeviceAnatomyScreen.kt`, `PacketLabScreen.kt` |
+| Modify AI prompts, response parsing, or provider settings | `engine/ai/src/main/java/com/example/data/ai/LiveNetworkSimulatorClient.kt`, `CurriculumTransfer.kt`, `AiConfigStore.kt` |
+| Add a Room table or field | `app/.../data/local/NetOpsEntities.kt`, `NetOpsDao.kt`, `NetOpsDatabase.kt` (increment version + add `Migration`) |
+| Add tests (non-Robolectric unit tests) | `engine/*/src/test/...` or `app/src/test/java/com/example/SubnetEngineTest.kt` |

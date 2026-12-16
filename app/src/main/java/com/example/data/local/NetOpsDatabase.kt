@@ -1,0 +1,194 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+@Database(
+    entities = [
+        EngineerProfileEntity::class,
+        QuestionProgressEntity::class,
+        SessionHistoryEntity::class,
+        EngineerNoteEntity::class,
+        CustomCategoryEntity::class,
+        CustomTopicEntity::class,
+        CustomQuestionEntity::class,
+        CustomArticleEntity::class,
+        CustomLabItemEntity::class,
+        SavedTopologyEntity::class
+    ],
+    version = 8,
+    exportSchema = false
+)
+abstract class NetOpsDatabase : RoomDatabase() {
+    abstract fun netOpsDao(): NetOpsDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: NetOpsDatabase? = null
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS custom_categories (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        titleRu TEXT NOT NULL,
+                        shortCode TEXT NOT NULL,
+                        subtitleRu TEXT NOT NULL,
+                        sourceLabel TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS custom_topics (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        categoryId TEXT NOT NULL,
+                        tier INTEGER NOT NULL,
+                        titleRu TEXT NOT NULL,
+                        shortLabel TEXT NOT NULL,
+                        descriptionRu TEXT NOT NULL,
+                        prerequisitesCsv TEXT NOT NULL,
+                        linkedProtocolId TEXT,
+                        sourceLabel TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS custom_questions (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        categoryId TEXT NOT NULL,
+                        topicId TEXT NOT NULL,
+                        difficulty INTEGER NOT NULL,
+                        challengeTypeName TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        scenario TEXT NOT NULL,
+                        cliOutput TEXT,
+                        optionsJson TEXT NOT NULL,
+                        correctIndex INTEGER NOT NULL,
+                        correctIndicesCsv TEXT NOT NULL,
+                        expectedAnswersJson TEXT NOT NULL,
+                        inputHint TEXT NOT NULL,
+                        correctOrderCsv TEXT NOT NULL,
+                        postMortem TEXT NOT NULL,
+                        standardRef TEXT NOT NULL,
+                        sourceLabel TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS custom_articles (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        categoryId TEXT NOT NULL,
+                        topicId TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        summary TEXT NOT NULL,
+                        cliSnippet TEXT NOT NULL,
+                        keyPointsJson TEXT NOT NULL,
+                        sourcesJson TEXT NOT NULL,
+                        sourceLabel TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE custom_questions ADD COLUMN topologyJson TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS saved_topologies (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        graphJson TEXT NOT NULL,
+                        sourceLabel TEXT NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS tycoon_state (
+                        id INTEGER NOT NULL PRIMARY KEY,
+                        stateJson TEXT NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS tycoon_state")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE custom_questions ADD COLUMN isDeleted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE custom_articles ADD COLUMN anatomyJson TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE custom_categories ADD COLUMN isDeleted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE custom_topics ADD COLUMN isDeleted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE custom_articles ADD COLUMN sectionName TEXT NOT NULL DEFAULT 'GUIDE'")
+                db.execSQL("ALTER TABLE custom_articles ADD COLUMN isDeleted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS custom_lab_items (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        kind TEXT NOT NULL,
+                        parentKey TEXT NOT NULL,
+                        payloadJson TEXT NOT NULL,
+                        sourceLabel TEXT NOT NULL,
+                        isDeleted INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        fun getInstance(context: Context): NetOpsDatabase {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    NetOpsDatabase::class.java,
+                    "netops_arena.db"
+                )
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
+                    )
+                    .build()
+                    .also { INSTANCE = it }
+            }
+        }
+    }
+}

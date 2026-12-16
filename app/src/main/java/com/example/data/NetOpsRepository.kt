@@ -1,0 +1,1325 @@
+package com.example.data
+
+import com.example.data.ai.AiCacheMode
+import com.example.data.ai.AiCachePrefs
+import com.example.data.ai.ImportedCurriculumPackDto
+import com.example.data.content.ChallengeBank
+import com.example.data.content.FieldManualBank
+import com.example.data.content.ProtocolHeaderBank
+import com.example.data.content.TheoryBank
+import com.example.data.content.TopicMapBank
+import com.example.data.local.CustomArticleEntity
+import com.example.data.local.CustomCategoryEntity
+import com.example.data.local.CustomLabItemEntity
+import com.example.data.local.CustomQuestionEntity
+import com.example.data.local.CustomTopicEntity
+import com.example.data.local.EngineerNoteEntity
+import com.example.data.local.EngineerProfileEntity
+import com.example.data.local.NetOpsDao
+import com.example.data.local.QuestionProgressEntity
+import com.example.data.local.SavedTopologyEntity
+import com.example.data.local.SessionHistoryEntity
+import com.example.engine.NetOpsEngines
+import com.example.engine.anatomy.AnatomyJsonCodec
+import com.example.engine.anatomy.DeviceArchitectureSpec
+import com.example.engine.anatomy.DeviceArchitectureType
+import com.example.engine.anatomy.PacketTraversalScenario
+import com.example.engine.anatomy.ProtocolLabCodec
+import com.example.model.CategoryInfo
+import com.example.model.ChallengeQuestion
+import com.example.model.ChallengeType
+import com.example.model.GameMode
+import com.example.model.HopStatus
+import com.example.model.ManualArticle
+import com.example.model.ManualSection
+import com.example.model.NetworkDomain
+import com.example.model.ProtocolBlueprint
+import com.example.model.QuizDifficulty
+import com.example.model.TopicMasteryState
+import com.example.model.TopicNode
+import com.example.model.TopicProgressRecord
+import com.example.model.TopologyGraph
+import com.example.model.TopologyHop
+import com.example.model.TopologyObjective
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+class NetOpsRepository(
+    private val dao: NetOpsDao,
+    private val engines: NetOpsEngines = NetOpsEngines()
+) {
+    val builtInCategoryIds: Set<String> = NetworkDomain.entries.map { it.name }.toSet()
+    val builtInTopicIds: Set<String> = TopicMapBank.topics.map { it.id }.toSet()
+    val builtInQuestionIds: Set<String> = ChallengeBank.allQuestions.map { it.id }.toSet()
+    private val builtInQuestionById: Map<String, ChallengeQuestion> = ChallengeBank.allQuestions.associateBy { it.id }
+    private val allBuiltInArticles: List<ManualArticle> = TheoryBank.articles + FieldManualBank.articles
+    val builtInArticleIds: Set<String> = allBuiltInArticles.map { it.id }.toSet()
+    private val builtInArticleById: Map<String, ManualArticle> = allBuiltInArticles.associateBy { it.id }
+    val builtInProtocolIds: Set<String> = ProtocolHeaderBank.protocols.map { it.id }.toSet()
+    private val builtInProtocolById: Map<String, ProtocolBlueprint> = ProtocolHeaderBank.protocols.associateBy { it.id }
+    val builtInAnatomyScenarioIds: Set<String> = engines.anatomy.getAllArchitectures()
+        .flatMap { arch -> arch.scenarios.map { it.id } }
+        .toSet()
+
+    val profileFlow: Flow<EngineerProfileEntity> = dao.observeProfile().map {
+        it ?: EngineerProfileEntity()
+    }
+
+    val progressListFlow: Flow<List<QuestionProgressEntity>> = dao.observeAllQuestionProgress()
+
+    val recentSessionsFlow: Flow<List<SessionHistoryEntity>> = dao.observeRecentSessions()
+
+    val notesFlow: Flow<List<EngineerNoteEntity>> = dao.observeNotes()
+
+    val customCategoriesFlow: Flow<List<CustomCategoryEntity>> = dao.observeCustomCategories()
+
+    val customTopicsFlow: Flow<List<CustomTopicEntity>> = dao.observeCustomTopics()
+
+    val customQuestionsFlow: Flow<List<CustomQuestionEntity>> = dao.observeCustomQuestions()
+
+    val customArticlesFlow: Flow<List<CustomArticleEntity>> = dao.observeCustomArticles()
+
+    val customLabItemsFlow: Flow<List<CustomLabItemEntity>> = dao.observeCustomLabItems()
+
+    val savedTopologiesFlow: Flow<List<SavedTopologyEntity>> = dao.observeSavedTopologies()
+
+    fun currentEpochDay(): Long = System.currentTimeMillis() / 86_400_000L
+
+    suspend fun ensureProfileInitialized() = withContext(Dispatchers.IO) {
+        if (dao.getProfileOnce() == null) {
+            dao.upsertProfile(
+                EngineerProfileEntity(
+                    id = 1,
+                    callsign = "NetOps-01",
+                    xp = 0,
+                    streakDays = 1,
+                    lastPlayedEpochDay = 0L
+                )
+            )
+        }
+    }
+
+    fun mergeCategories(customCategories: List<CustomCategoryEntity>): List<CategoryInfo> {
+        if (customCategories.isEmpty()) {
+            return NetworkDomain.entries.map { domain ->
+                CategoryInfo(
+                    id = domain.name,
+                    titleRu = domain.titleRu,
+                    shortCode = domain.shortCode,
+                    subtitleRu = domain.subtitleRu,
+                    isCustom = false,
+                    isOverridden = false,
+                    builtInDomain = domain,
+                    sourceLabel = "Built-in"
+                )
+            }
+        }
+        val customById = customCategories.associateBy { it.id }
+        val builtIn = NetworkDomain.entries.mapNotNull { domain ->
+            val override = customById[domain.name]
+            if (override?.isDeleted == true) {
+                null
+            } else {
+                CategoryInfo(
+                    id = domain.name,
+                    titleRu = override?.titleRu ?: domain.titleRu,
+                    shortCode = override?.shortCode ?: domain.shortCode,
+                    subtitleRu = override?.subtitleRu ?: domain.subtitleRu,
+                    isCustom = false,
+                    isOverridden = override != null,
+                    builtInDomain = domain,
+                    sourceLabel = override?.sourceLabel ?: "Built-in"
+                )
+            }
+        }
+        val extra = customCategories
+            .filter { it.id !in builtInCategoryIds && !it.isDeleted }
+            .map { c ->
+                CategoryInfo(
+                    id = c.id,
+                    titleRu = c.titleRu,
+                    shortCode = c.shortCode,
+                    subtitleRu = c.subtitleRu,
+                    isCustom = true,
+                    isOverridden = false,
+                    builtInDomain = null,
+                    sourceLabel = c.sourceLabel
+                )
+            }
+        return builtIn + extra
+    }
+
+    fun mergeTopics(
+        customTopics: List<CustomTopicEntity>,
+        categories: List<CategoryInfo>
+    ): List<TopicNode> {
+        val catById = categories.associateBy { it.id }
+        val customById = customTopics.associateBy { it.id }
+
+        val builtInMerged = TopicMapBank.topics.mapNotNull { base ->
+            val override = customById[base.id]
+            if (override?.isDeleted == true) {
+                null
+            } else {
+                val catId = override?.categoryId ?: base.domain.name
+                val catInfo = catById[catId]
+                val fallbackDomain = catInfo?.builtInDomain ?: base.domain
+                TopicNode(
+                    id = base.id,
+                    domain = fallbackDomain,
+                    categoryId = catId,
+                    categoryTitle = catInfo?.titleRu ?: fallbackDomain.titleRu,
+                    categoryShortCode = catInfo?.shortCode ?: fallbackDomain.shortCode,
+                    tier = override?.tier ?: base.tier,
+                    titleRu = override?.titleRu ?: base.titleRu,
+                    shortLabel = override?.shortLabel ?: base.shortLabel,
+                    descriptionRu = override?.descriptionRu ?: base.descriptionRu,
+                    prerequisites = if (override != null && override.prerequisitesCsv.isNotBlank()) {
+                        override.prerequisitesCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                    } else base.prerequisites,
+                    isCustom = false,
+                    isOverridden = override != null,
+                    sourceLabel = override?.sourceLabel ?: "Built-in",
+                    linkedProtocolId = override?.linkedProtocolId ?: base.linkedProtocolId
+                )
+            }
+        }
+
+        val extra = customTopics
+            .filter { it.id !in builtInTopicIds && !it.isDeleted }
+            .map { t ->
+                val catInfo = catById[t.categoryId]
+                val domain = catInfo?.builtInDomain ?: NetworkDomain.MODERN_PROTOCOLS
+                TopicNode(
+                    id = t.id,
+                    domain = domain,
+                    categoryId = t.categoryId,
+                    categoryTitle = catInfo?.titleRu ?: t.categoryId,
+                    categoryShortCode = catInfo?.shortCode ?: t.categoryId.take(8),
+                    tier = t.tier.coerceIn(1, 3),
+                    titleRu = t.titleRu,
+                    shortLabel = t.shortLabel,
+                    descriptionRu = t.descriptionRu,
+                    prerequisites = t.prerequisitesCsv.split(",").map { it.trim() }.filter { it.isNotBlank() },
+                    isCustom = true,
+                    isOverridden = false,
+                    sourceLabel = t.sourceLabel,
+                    linkedProtocolId = t.linkedProtocolId
+                )
+            }
+
+        return builtInMerged + extra
+    }
+
+    fun mergeQuestions(
+        customQuestions: List<CustomQuestionEntity>,
+        categories: List<CategoryInfo>
+    ): List<ChallengeQuestion> {
+        if (customQuestions.isEmpty()) return ChallengeBank.allQuestions
+        val catById = categories.associateBy { it.id }
+        val customById = customQuestions.associateBy { it.id }
+
+        val builtInMerged = ChallengeBank.allQuestions.mapNotNull { base ->
+            val override = customById[base.id]
+            when {
+                override == null -> base
+                override.isDeleted -> null
+                else -> convertEntityToQuestion(override, catById, baseOverride = base) ?: base
+            }
+        }
+
+        val extraCustom = customQuestions
+            .filter { it.id !in builtInQuestionIds && !it.isDeleted }
+            .mapNotNull { q -> convertEntityToQuestion(q, catById, baseOverride = null) }
+
+        return builtInMerged + extraCustom
+    }
+
+    private fun convertEntityToQuestion(
+        q: CustomQuestionEntity,
+        catById: Map<String, CategoryInfo>,
+        baseOverride: ChallengeQuestion?
+    ): ChallengeQuestion? {
+        val domain = catById[q.categoryId]?.builtInDomain ?: baseOverride?.domain ?: NetworkDomain.MODERN_PROTOCOLS
+        val parsedType = runCatching { ChallengeType.valueOf(q.challengeTypeName) }.getOrNull()
+            ?: return null
+        val options = parseJsonStringList(q.optionsJson)
+        val expected = parseJsonStringList(q.expectedAnswersJson)
+        val orderIndices = q.correctOrderCsv.split(",")
+            .mapNotNull { it.trim().toIntOrNull() }
+        val topoBundle = parseCustomTopologyBundle(q.topologyJson)
+        val matchPairs = if (parsedType == ChallengeType.MATCH_PAIRS &&
+            options.size >= 2 && options.size == expected.size
+        ) {
+            options.zip(expected)
+        } else {
+            emptyList()
+        }
+
+        if (parsedType == ChallengeType.EXACT_INPUT && expected.isEmpty()) return null
+        if (parsedType == ChallengeType.MATCH_PAIRS && matchPairs.isEmpty()) return null
+        if (parsedType == ChallengeType.ORDERED_SEQUENCE &&
+            (options.size < 3 || orderIndices.size != options.size)
+        ) return null
+
+        val resolvedHops = topoBundle.hops.ifEmpty { baseOverride?.topologyHops.orEmpty() }
+        val resolvedFaultIdx = if (topoBundle.faultHopIndex >= 0) topoBundle.faultHopIndex else (baseOverride?.faultHopIndex ?: -1)
+        val resolvedGraph = topoBundle.graph ?: baseOverride?.topologyGraph
+        val resolvedObj = topoBundle.objective ?: baseOverride?.topologyObjective
+        if (parsedType == ChallengeType.TOPOLOGY_BUILD && (resolvedGraph == null || resolvedObj == null)) {
+            return null
+        }
+
+        return ChallengeQuestion(
+            id = q.id,
+            domain = domain,
+            categoryId = q.categoryId,
+            topicId = q.topicId,
+            modeTag = baseOverride?.modeTag ?: when (parsedType) {
+                ChallengeType.TOPOLOGY_BUILD -> GameMode.TOPOLOGY_LAB
+                ChallengeType.TOPOLOGY_FAULT_TAP -> GameMode.PACKET_PATH
+                ChallengeType.MATCH_PAIRS -> GameMode.PROTOCOL_BLITZ
+                else -> GameMode.HARDCORE_LAB
+            },
+            difficulty = q.difficulty.coerceIn(1, 3),
+            challengeType = parsedType,
+            title = q.title,
+            scenario = q.scenario,
+            cliOutput = q.cliOutput,
+            topologyHops = resolvedHops,
+            options = if (parsedType == ChallengeType.MATCH_PAIRS) emptyList() else options,
+            expectedAnswers = if (parsedType == ChallengeType.MATCH_PAIRS) emptyList() else expected,
+            inputHint = q.inputHint,
+            correctOrderIndices = orderIndices,
+            matchPairs = matchPairs,
+            faultHopIndex = resolvedFaultIdx,
+            topologyGraph = resolvedGraph,
+            topologyObjective = resolvedObj,
+            postMortem = q.postMortem,
+            standardRef = q.standardRef,
+            isCustom = baseOverride == null,
+            isOverridden = baseOverride != null,
+            sourceLabel = q.sourceLabel
+        )
+    }
+
+    fun questionToEntity(
+        question: ChallengeQuestion,
+        isDeleted: Boolean = false,
+        sourceLabelOverride: String? = null
+    ): CustomQuestionEntity {
+        val optionsJson = if (question.challengeType == ChallengeType.MATCH_PAIRS) {
+            JSONArray(question.matchPairs.map { it.first }).toString()
+        } else {
+            JSONArray(question.options).toString()
+        }
+        val expectedJson = if (question.challengeType == ChallengeType.MATCH_PAIRS) {
+            JSONArray(question.matchPairs.map { it.second }).toString()
+        } else {
+            JSONArray(question.expectedAnswers).toString()
+        }
+
+        val topoObj = JSONObject()
+        var hasTopo = false
+        question.topologyGraph?.let { graph ->
+            topoObj.put("topologyGraph", JSONObject(engines.topology.exportJson(graph)))
+            hasTopo = true
+        }
+        question.topologyObjective?.let { objective ->
+            topoObj.put("topologyObjective", engines.topology.exportObjectiveObject(objective))
+            hasTopo = true
+        }
+        if (question.topologyHops.isNotEmpty()) {
+            val hopsArr = JSONArray()
+            question.topologyHops.forEach { hop ->
+                hopsArr.put(
+                    JSONObject()
+                        .put("label", hop.label)
+                        .put("role", hop.role)
+                        .put("status", hop.status.name)
+                )
+            }
+            topoObj.put("topologyHops", hopsArr)
+            topoObj.put("faultHopIndex", question.faultHopIndex)
+            hasTopo = true
+        }
+
+        return CustomQuestionEntity(
+            id = question.id,
+            categoryId = question.categoryId,
+            topicId = question.topicId,
+            difficulty = question.difficulty.coerceIn(1, 3),
+            challengeTypeName = question.challengeType.name,
+            title = question.title,
+            scenario = question.scenario,
+            cliOutput = question.cliOutput,
+            optionsJson = optionsJson,
+            correctIndex = 0,
+            correctIndicesCsv = "",
+            expectedAnswersJson = expectedJson,
+            inputHint = question.inputHint,
+            correctOrderCsv = question.correctOrderIndices.joinToString(","),
+            topologyJson = if (hasTopo) topoObj.toString() else "",
+            postMortem = question.postMortem,
+            standardRef = question.standardRef,
+            sourceLabel = sourceLabelOverride ?: question.sourceLabel,
+            isDeleted = isDeleted
+        )
+    }
+
+    fun mergeManualArticles(
+        customArticles: List<CustomArticleEntity>,
+        categories: List<CategoryInfo>
+    ): List<ManualArticle> {
+        if (customArticles.isEmpty()) return allBuiltInArticles
+        val catById = categories.associateBy { it.id }
+        val customById = customArticles.associateBy { it.id }
+        val builtInMerged = allBuiltInArticles.mapNotNull { base ->
+            val override = customById[base.id]
+            when {
+                override == null -> base
+                override.isDeleted -> null
+                else -> {
+                    val catInfo = catById[override.categoryId]
+                    val resolvedSection = ManualSection.entries.firstOrNull {
+                        it.name.equals(override.sectionName, ignoreCase = true)
+                    } ?: base.section
+                    ManualArticle(
+                        id = base.id,
+                        domain = catInfo?.builtInDomain ?: base.domain,
+                        categoryId = override.categoryId,
+                        topicId = override.topicId.ifBlank { base.topicId },
+                        section = resolvedSection,
+                        title = override.title.ifBlank { base.title },
+                        summary = override.summary.ifBlank { base.summary },
+                        cliSnippet = override.cliSnippet.ifBlank { base.cliSnippet },
+                        keyPoints = parseJsonStringList(override.keyPointsJson).ifEmpty { base.keyPoints },
+                        sources = parseJsonStringList(override.sourcesJson).ifEmpty { base.sources },
+                        anatomyScenarioId = base.anatomyScenarioId,
+                        anatomyEmbedJson = override.anatomyJson.ifBlank { base.anatomyEmbedJson },
+                        isCustom = false,
+                        isOverridden = true,
+                        sourceLabel = override.sourceLabel
+                    )
+                }
+            }
+        }
+        val extra = customArticles
+            .filter { it.id !in builtInArticleIds && !it.isDeleted }
+            .map { art ->
+                val catInfo = catById[art.categoryId]
+                val resolvedSection = ManualSection.entries.firstOrNull {
+                    it.name.equals(art.sectionName, ignoreCase = true)
+                } ?: ManualSection.GUIDE
+                ManualArticle(
+                    id = art.id,
+                    domain = catInfo?.builtInDomain ?: NetworkDomain.MODERN_PROTOCOLS,
+                    categoryId = art.categoryId,
+                    topicId = art.topicId.takeIf { it.isNotBlank() },
+                    section = resolvedSection,
+                    title = art.title,
+                    summary = art.summary,
+                    cliSnippet = art.cliSnippet,
+                    keyPoints = parseJsonStringList(art.keyPointsJson),
+                    sources = parseJsonStringList(art.sourcesJson),
+                    anatomyScenarioId = null,
+                    anatomyEmbedJson = art.anatomyJson,
+                    isCustom = true,
+                    isOverridden = false,
+                    sourceLabel = art.sourceLabel
+                )
+            }
+        return extra + builtInMerged
+    }
+
+    fun mergeProtocols(customLabItems: List<CustomLabItemEntity>): List<ProtocolBlueprint> {
+        val protocolItems = customLabItems.filter { it.kind == LAB_KIND_PROTOCOL }
+        if (protocolItems.isEmpty()) return ProtocolHeaderBank.protocols
+        val byId = protocolItems.associateBy { it.id }
+
+        val builtInMerged = ProtocolHeaderBank.protocols.mapNotNull { base ->
+            val override = byId[base.id]
+            when {
+                override == null -> base
+                override.isDeleted -> null
+                else -> ProtocolLabCodec.parseJson(
+                    raw = override.payloadJson,
+                    fallbackDomain = base.domain,
+                    fallbackId = base.id,
+                    isCustom = false,
+                    isOverridden = true,
+                    sourceLabel = override.sourceLabel
+                ).getOrDefault(base)
+            }
+        }
+        val extra = protocolItems
+            .filter { it.id !in builtInProtocolIds && !it.isDeleted }
+            .mapNotNull { item ->
+                val fallbackDomain = NetworkDomain.entries.firstOrNull { it.name == item.parentKey }
+                    ?: NetworkDomain.MODERN_PROTOCOLS
+                ProtocolLabCodec.parseJson(
+                    raw = item.payloadJson,
+                    fallbackDomain = fallbackDomain,
+                    fallbackId = item.id,
+                    isCustom = true,
+                    isOverridden = false,
+                    sourceLabel = item.sourceLabel
+                ).getOrNull()
+            }
+        return extra + builtInMerged
+    }
+
+    fun mergeAnatomyArchitectures(customLabItems: List<CustomLabItemEntity>): List<DeviceArchitectureSpec> {
+        val baseArchitectures = engines.anatomy.getAllArchitectures()
+        val scenarioItems = customLabItems.filter { it.kind == LAB_KIND_ANATOMY_SCENARIO }
+        if (scenarioItems.isEmpty()) return baseArchitectures
+
+        val byId = scenarioItems.associateBy { it.id }
+        return baseArchitectures.map { arch ->
+            val builtInMerged = arch.scenarios.mapNotNull { base ->
+                val override = byId[base.id]
+                when {
+                    override == null -> base
+                    override.isDeleted -> null
+                    else -> AnatomyJsonCodec.parseScenarioJson(
+                        raw = override.payloadJson,
+                        fallbackType = arch.type,
+                        engine = engines.anatomy,
+                        isCustom = false,
+                        isOverridden = true,
+                        sourceLabel = override.sourceLabel
+                    ).getOrNull()?.second?.copy(id = base.id) ?: base
+                }
+            }
+            val extra = scenarioItems
+                .filter { it.id !in builtInAnatomyScenarioIds && !it.isDeleted && it.parentKey == arch.type.name }
+                .mapNotNull { item ->
+                    AnatomyJsonCodec.parseScenarioJson(
+                        raw = item.payloadJson,
+                        fallbackType = arch.type,
+                        engine = engines.anatomy,
+                        isCustom = true,
+                        isOverridden = false,
+                        sourceLabel = item.sourceLabel
+                    ).getOrNull()?.second?.copy(id = item.id)
+                }
+            arch.copy(scenarios = extra + builtInMerged)
+        }
+    }
+
+    fun toProgressRecords(progressList: List<QuestionProgressEntity>): Map<String, TopicProgressRecord> =
+        progressList.associate { entity ->
+            entity.questionId to TopicProgressRecord(
+                questionId = entity.questionId,
+                attempts = entity.attempts,
+                correctCount = entity.correctCount,
+                lastResultCorrect = entity.lastResultCorrect,
+                nextReviewAtMillis = entity.nextReviewAtMillis
+            )
+        }
+
+    fun computeTopicMastery(
+        progressList: List<QuestionProgressEntity>,
+        topics: List<TopicNode> = TopicMapBank.topics,
+        allQuestions: List<ChallengeQuestion> = ChallengeBank.allQuestions,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<TopicMasteryState> = engines.quiz.computeTopicMastery(
+        topics = topics,
+        allQuestions = allQuestions,
+        progressById = toProgressRecords(progressList),
+        nowMillis = nowMillis
+    )
+
+    suspend fun buildQuestionSet(
+        mode: GameMode,
+        focusDomain: NetworkDomain? = null,
+        focusCategoryId: String? = null,
+        focusTopicId: String? = null,
+        difficulty: QuizDifficulty = QuizDifficulty.ADAPTIVE,
+        count: Int = 5
+    ): List<ChallengeQuestion> = withContext(Dispatchers.Default) {
+        if (mode == GameMode.SUBNET_BLITZ) {
+            return@withContext engines.subnet.generateSubnetBlitzSession(count = count, difficulty = difficulty)
+        }
+
+        val snapshot = withContext(Dispatchers.IO) {
+            DbSnapshotOnce(
+                allProgress = dao.getAllQuestionProgressOnce(),
+                profile = dao.getProfileOnce() ?: EngineerProfileEntity(),
+                customCats = dao.getCustomCategoriesOnce(),
+                customTopics = dao.getCustomTopicsOnce(),
+                customQs = dao.getCustomQuestionsOnce()
+            )
+        }
+
+        val progressById = toProgressRecords(snapshot.allProgress)
+        val categories = mergeCategories(snapshot.customCats)
+        val mergedTopics = mergeTopics(snapshot.customTopics, categories)
+        val allQuestions = mergeQuestions(snapshot.customQs, categories)
+
+        engines.quiz.selectPrioritizedQuestions(
+            mode = mode,
+            allQuestions = allQuestions,
+            mergedTopics = mergedTopics,
+            progressById = progressById,
+            profileXp = snapshot.profile.xp,
+            focusDomain = focusDomain,
+            focusCategoryId = focusCategoryId,
+            focusTopicId = focusTopicId,
+            difficulty = difficulty,
+            count = count,
+            todayEpochDay = currentEpochDay(),
+            nowMillis = System.currentTimeMillis()
+        )
+    }
+
+    private data class DbSnapshotOnce(
+        val allProgress: List<QuestionProgressEntity>,
+        val profile: EngineerProfileEntity,
+        val customCats: List<CustomCategoryEntity>,
+        val customTopics: List<CustomTopicEntity>,
+        val customQs: List<CustomQuestionEntity>
+    )
+
+    // ==================== CONFIGURABLE AI QUIZ & TOPOLOGY TASK CACHING ====================
+
+    private fun normalizeTitleKey(title: String): String =
+        title.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+
+    private fun resolveBestTopic(
+        question: ChallengeQuestion,
+        focusHint: String,
+        mergedTopics: List<TopicNode>
+    ): TopicNode? {
+        if (mergedTopics.isEmpty()) return null
+        val existingExact = mergedTopics.firstOrNull { it.id == question.topicId }
+        if (existingExact != null) return existingExact
+
+        val haystack = "${focusHint.lowercase(Locale.ROOT)} ${question.title.lowercase(Locale.ROOT)} ${question.scenario.lowercase(Locale.ROOT)}"
+        val byKeyword = mergedTopics.maxByOrNull { topic ->
+            var score = 0
+            if (topic.domain == question.domain) score += 3
+            val shortLow = topic.shortLabel.lowercase(Locale.ROOT)
+            val titleLow = topic.titleRu.lowercase(Locale.ROOT)
+            if (shortLow.length >= 3 && shortLow in haystack) score += 6
+            titleLow.split(" ", "/", "-", "(", ")").forEach { token ->
+                if (token.length >= 4 && token in haystack) score += 2
+            }
+            score
+        }
+        return byKeyword ?: mergedTopics.firstOrNull { it.domain == question.domain } ?: mergedTopics.firstOrNull()
+    }
+
+    suspend fun cacheAiQuestions(
+        questions: List<ChallengeQuestion>,
+        prefs: AiCachePrefs,
+        focusHint: String = ""
+    ): List<ChallengeQuestion> = withContext(Dispatchers.IO) {
+        if (questions.isEmpty()) return@withContext emptyList()
+
+        val customCats = dao.getCustomCategoriesOnce()
+        val customTopics = dao.getCustomTopicsOnce()
+        val existingCustomQs = dao.getCustomQuestionsOnce()
+
+        val categories = mergeCategories(customCats)
+        val mergedTopics = mergeTopics(customTopics, categories)
+
+        val existingByNormTitle = mutableMapOf<String, String>()
+        ChallengeBank.allQuestions.forEach { q ->
+            existingByNormTitle[normalizeTitleKey(q.title)] = q.id
+        }
+        existingCustomQs.filter { !it.isDeleted }.forEach { q ->
+            existingByNormTitle[normalizeTitleKey(q.title)] = q.id
+        }
+
+        val nowStamp = System.currentTimeMillis() % 100000
+        val entitiesToUpsert = mutableListOf<CustomQuestionEntity>()
+
+        val upgraded = questions.mapIndexed { idx, q ->
+            val normTitle = normalizeTitleKey(q.title)
+            val matchedExistingId = if (prefs.deduplicateByTitle) existingByNormTitle[normTitle] else null
+
+            val resolvedId = when {
+                matchedExistingId != null && matchedExistingId !in builtInQuestionIds -> matchedExistingId
+                !q.id.startsWith("gen_") && q.id.isNotBlank() -> q.id
+                else -> "ai_cache_${engines.ai.slugify(q.title).take(20)}_${nowStamp}_$idx"
+            }
+            existingByNormTitle[normTitle] = resolvedId
+
+            val bestTopic = if (prefs.autoBindTopic) resolveBestTopic(q, focusHint, mergedTopics) else null
+            val resolvedCategoryId = bestTopic?.categoryId ?: q.categoryId.ifBlank { q.domain.name }
+            val resolvedTopicId = bestTopic?.id ?: q.topicId.ifBlank { "ai_dynamic" }
+            val resolvedDomain = bestTopic?.domain ?: q.domain
+
+            val modelTag = q.sourceLabel
+                .removePrefix("AI Кеш •")
+                .removePrefix("AI")
+                .trim()
+                .trim('(', ')')
+                .ifBlank { "LLM" }
+            val cacheSource = "AI Кеш • $modelTag"
+
+            val persistedQuestion = q.copy(
+                id = resolvedId,
+                domain = resolvedDomain,
+                categoryId = resolvedCategoryId,
+                topicId = resolvedTopicId,
+                modeTag = if (q.challengeType == ChallengeType.TOPOLOGY_BUILD) GameMode.TOPOLOGY_LAB else GameMode.HARDCORE_LAB,
+                isCustom = resolvedId !in builtInQuestionIds,
+                isOverridden = resolvedId in builtInQuestionIds,
+                sourceLabel = cacheSource
+            )
+
+            // Do not overwrite built-in questions during automatic AI deduplication
+            if (resolvedId !in builtInQuestionIds) {
+                entitiesToUpsert.add(
+                    questionToEntity(
+                        question = persistedQuestion,
+                        isDeleted = false,
+                        sourceLabelOverride = cacheSource
+                    )
+                )
+            }
+            persistedQuestion
+        }
+
+        if (entitiesToUpsert.isNotEmpty()) {
+            dao.upsertCustomQuestions(entitiesToUpsert)
+        }
+        upgraded
+    }
+
+    suspend fun cacheSingleQuestionManually(
+        question: ChallengeQuestion,
+        autoBindTopic: Boolean = true,
+        deduplicateByTitle: Boolean = true,
+        focusHint: String = ""
+    ): ChallengeQuestion {
+        val list = cacheAiQuestions(
+            questions = listOf(question),
+            prefs = AiCachePrefs(
+                cacheMode = AiCacheMode.MANUAL_ONLY,
+                cacheAiQuizzes = true,
+                cacheAiTopologyTasks = true,
+                deduplicateByTitle = deduplicateByTitle,
+                autoBindTopic = autoBindTopic
+            ),
+            focusHint = focusHint
+        )
+        return list.firstOrNull() ?: question
+    }
+
+    suspend fun clearAiCachedQuestions() = withContext(Dispatchers.IO) {
+        dao.clearAiCachedQuestions()
+    }
+
+    // ==================== CUSTOM CONTENT CRUD ====================
+
+    suspend fun saveCustomCategory(category: CustomCategoryEntity) = withContext(Dispatchers.IO) {
+        dao.upsertCustomCategory(category.copy(isDeleted = false))
+    }
+
+    suspend fun deleteCustomCategory(categoryId: String) = withContext(Dispatchers.IO) {
+        val builtIn = NetworkDomain.entries.firstOrNull { it.name == categoryId }
+        if (builtIn != null) {
+            dao.upsertCustomCategory(
+                CustomCategoryEntity(
+                    id = builtIn.name,
+                    titleRu = builtIn.titleRu,
+                    shortCode = builtIn.shortCode,
+                    subtitleRu = builtIn.subtitleRu,
+                    sourceLabel = "Built-in",
+                    isDeleted = true
+                )
+            )
+        } else {
+            dao.deleteCustomCategory(categoryId)
+        }
+    }
+
+    suspend fun restoreBuiltInCategory(categoryId: String) = withContext(Dispatchers.IO) {
+        if (categoryId in builtInCategoryIds) {
+            dao.deleteCustomCategory(categoryId)
+        }
+    }
+
+    suspend fun saveCustomTopic(topic: CustomTopicEntity) = withContext(Dispatchers.IO) {
+        dao.upsertCustomTopic(topic.copy(isDeleted = false))
+    }
+
+    suspend fun deleteCustomTopic(topicId: String) = withContext(Dispatchers.IO) {
+        val builtIn = TopicMapBank.findTopic(topicId)
+        if (builtIn != null) {
+            dao.upsertCustomTopic(
+                CustomTopicEntity(
+                    id = builtIn.id,
+                    categoryId = builtIn.domain.name,
+                    tier = builtIn.tier,
+                    titleRu = builtIn.titleRu,
+                    shortLabel = builtIn.shortLabel,
+                    descriptionRu = builtIn.descriptionRu,
+                    prerequisitesCsv = builtIn.prerequisites.joinToString(","),
+                    linkedProtocolId = builtIn.linkedProtocolId,
+                    sourceLabel = "Built-in",
+                    isDeleted = true
+                )
+            )
+        } else {
+            dao.deleteCustomTopic(topicId)
+            dao.deleteCustomQuestionsByTopic(topicId)
+            dao.deleteCustomArticlesByTopic(topicId)
+        }
+    }
+
+    suspend fun restoreBuiltInTopic(topicId: String) = withContext(Dispatchers.IO) {
+        if (topicId in builtInTopicIds) {
+            dao.deleteCustomTopic(topicId)
+        }
+    }
+
+    suspend fun restoreAllCurriculumBuiltIns() = withContext(Dispatchers.IO) {
+        if (builtInCategoryIds.isNotEmpty()) {
+            dao.deleteCustomCategoriesByIds(builtInCategoryIds.toList())
+        }
+        if (builtInTopicIds.isNotEmpty()) {
+            dao.deleteCustomTopicsByIds(builtInTopicIds.toList())
+        }
+    }
+
+    suspend fun importCurriculumPack(pack: ImportedCurriculumPackDto) = withContext(Dispatchers.IO) {
+        pack.category?.let { cat ->
+            dao.upsertCustomCategory(
+                CustomCategoryEntity(
+                    id = cat.id,
+                    titleRu = cat.titleRu,
+                    shortCode = cat.shortCode,
+                    subtitleRu = cat.subtitleRu,
+                    sourceLabel = cat.sourceLabel,
+                    isDeleted = false
+                )
+            )
+        }
+        dao.upsertCustomTopic(
+            CustomTopicEntity(
+                id = pack.topic.id,
+                categoryId = pack.topic.categoryId,
+                tier = pack.topic.tier,
+                titleRu = pack.topic.titleRu,
+                shortLabel = pack.topic.shortLabel,
+                descriptionRu = pack.topic.descriptionRu,
+                prerequisitesCsv = pack.topic.prerequisitesCsv,
+                linkedProtocolId = pack.topic.linkedProtocolId,
+                sourceLabel = pack.topic.sourceLabel,
+                isDeleted = false
+            )
+        )
+        if (pack.questions.isNotEmpty()) {
+            dao.upsertCustomQuestions(
+                pack.questions.map { q ->
+                    CustomQuestionEntity(
+                        id = q.id,
+                        categoryId = q.categoryId,
+                        topicId = q.topicId,
+                        difficulty = q.difficulty,
+                        challengeTypeName = q.challengeTypeName,
+                        title = q.title,
+                        scenario = q.scenario,
+                        cliOutput = q.cliOutput,
+                        optionsJson = q.optionsJson,
+                        correctIndex = q.correctIndex,
+                        correctIndicesCsv = q.correctIndicesCsv,
+                        expectedAnswersJson = q.expectedAnswersJson,
+                        inputHint = q.inputHint,
+                        correctOrderCsv = q.correctOrderCsv,
+                        topologyJson = q.topologyJson,
+                        postMortem = q.postMortem,
+                        standardRef = q.standardRef,
+                        sourceLabel = q.sourceLabel
+                    )
+                }
+            )
+        }
+        pack.article?.let { art ->
+            dao.upsertCustomArticle(
+                CustomArticleEntity(
+                    id = art.id,
+                    categoryId = art.categoryId,
+                    topicId = art.topicId,
+                    sectionName = art.sectionName,
+                    title = art.title,
+                    summary = art.summary,
+                    cliSnippet = art.cliSnippet,
+                    keyPointsJson = art.keyPointsJson,
+                    sourcesJson = art.sourcesJson,
+                    sourceLabel = art.sourceLabel,
+                    anatomyJson = art.anatomyEmbedJson,
+                    isDeleted = false
+                )
+            )
+        }
+    }
+
+    suspend fun saveCustomQuestion(question: CustomQuestionEntity) = withContext(Dispatchers.IO) {
+        dao.upsertCustomQuestions(listOf(question))
+    }
+
+    suspend fun saveEditedQuestion(question: ChallengeQuestion) = withContext(Dispatchers.IO) {
+        dao.upsertCustomQuestions(listOf(questionToEntity(question, isDeleted = false)))
+    }
+
+    suspend fun deleteOrHideQuestion(questionId: String) = withContext(Dispatchers.IO) {
+        val builtIn = builtInQuestionById[questionId]
+        if (builtIn != null) {
+            dao.upsertCustomQuestions(listOf(questionToEntity(builtIn, isDeleted = true)))
+        } else {
+            dao.deleteCustomQuestion(questionId)
+        }
+    }
+
+    suspend fun restoreBuiltInQuestion(questionId: String) = withContext(Dispatchers.IO) {
+        if (questionId in builtInQuestionIds) {
+            dao.deleteCustomQuestion(questionId)
+        }
+    }
+
+    suspend fun restoreAllBuiltInOverrides() = withContext(Dispatchers.IO) {
+        if (builtInQuestionIds.isNotEmpty()) {
+            dao.deleteCustomQuestionsByIds(builtInQuestionIds.toList())
+        }
+    }
+
+    suspend fun saveCustomArticle(article: CustomArticleEntity) = withContext(Dispatchers.IO) {
+        dao.upsertCustomArticle(article.copy(isDeleted = false))
+    }
+
+    suspend fun saveManualArticle(article: ManualArticle) = withContext(Dispatchers.IO) {
+        dao.upsertCustomArticle(articleToEntity(article, isDeleted = false))
+    }
+
+    suspend fun deleteOrHideArticle(articleId: String) = withContext(Dispatchers.IO) {
+        val builtIn = builtInArticleById[articleId]
+        if (builtIn != null) {
+            dao.upsertCustomArticle(articleToEntity(builtIn, isDeleted = true))
+        } else {
+            dao.deleteCustomArticle(articleId)
+        }
+    }
+
+    suspend fun restoreBuiltInArticle(articleId: String) = withContext(Dispatchers.IO) {
+        if (articleId in builtInArticleIds) {
+            dao.deleteCustomArticle(articleId)
+        }
+    }
+
+    suspend fun restoreAllBuiltInArticles() = withContext(Dispatchers.IO) {
+        if (builtInArticleIds.isNotEmpty()) {
+            dao.deleteCustomArticlesByIds(builtInArticleIds.toList())
+        }
+    }
+
+    private fun articleToEntity(article: ManualArticle, isDeleted: Boolean = false): CustomArticleEntity {
+        return CustomArticleEntity(
+            id = article.id,
+            categoryId = article.categoryId,
+            topicId = article.topicId.orEmpty(),
+            sectionName = article.section.name,
+            title = article.title,
+            summary = article.summary,
+            cliSnippet = article.cliSnippet,
+            keyPointsJson = JSONArray(article.keyPoints).toString(),
+            sourcesJson = JSONArray(article.sources).toString(),
+            sourceLabel = article.sourceLabel,
+            anatomyJson = article.anatomyEmbedJson,
+            isDeleted = isDeleted
+        )
+    }
+
+    suspend fun saveArticleAnatomyOverride(
+        article: ManualArticle,
+        anatomyJson: String,
+        sourceLabel: String = "AI Anatomy"
+    ) = withContext(Dispatchers.IO) {
+        dao.upsertCustomArticle(
+            articleToEntity(
+                article = article.copy(
+                    anatomyEmbedJson = anatomyJson,
+                    sourceLabel = if (article.isCustom) article.sourceLabel else sourceLabel
+                ),
+                isDeleted = false
+            )
+        )
+    }
+
+    // ==================== WIRE LAB & DEVICE ANATOMY EDITING ====================
+
+    suspend fun saveProtocolBlueprint(protocol: ProtocolBlueprint) = withContext(Dispatchers.IO) {
+        val cleanId = protocol.id.trim().ifBlank { "proto_custom_${System.currentTimeMillis() % 100000}" }
+        val normalized = protocol.copy(
+            id = cleanId,
+            isCustom = cleanId !in builtInProtocolIds,
+            isOverridden = cleanId in builtInProtocolIds,
+            sourceLabel = if (protocol.sourceLabel == "Built-in") "Manual" else protocol.sourceLabel
+        )
+        dao.upsertCustomLabItem(
+            CustomLabItemEntity(
+                id = cleanId,
+                kind = LAB_KIND_PROTOCOL,
+                parentKey = normalized.domain.name,
+                payloadJson = ProtocolLabCodec.toJson(normalized),
+                sourceLabel = normalized.sourceLabel,
+                isDeleted = false
+            )
+        )
+    }
+
+    suspend fun deleteOrHideProtocol(protocolId: String) = withContext(Dispatchers.IO) {
+        val builtIn = builtInProtocolById[protocolId]
+        if (builtIn != null) {
+            dao.upsertCustomLabItem(
+                CustomLabItemEntity(
+                    id = builtIn.id,
+                    kind = LAB_KIND_PROTOCOL,
+                    parentKey = builtIn.domain.name,
+                    payloadJson = ProtocolLabCodec.toJson(builtIn),
+                    sourceLabel = "Built-in",
+                    isDeleted = true
+                )
+            )
+        } else {
+            dao.deleteCustomLabItem(protocolId)
+        }
+    }
+
+    suspend fun restoreBuiltInProtocol(protocolId: String) = withContext(Dispatchers.IO) {
+        if (protocolId in builtInProtocolIds) {
+            dao.deleteCustomLabItem(protocolId)
+        }
+    }
+
+    suspend fun restoreAllBuiltInProtocols() = withContext(Dispatchers.IO) {
+        if (builtInProtocolIds.isNotEmpty()) {
+            dao.deleteCustomLabItemsByIds(builtInProtocolIds.toList())
+        }
+    }
+
+    suspend fun saveAnatomyScenario(
+        archType: DeviceArchitectureType,
+        scenario: PacketTraversalScenario
+    ) = withContext(Dispatchers.IO) {
+        val cleanId = scenario.id.trim().ifBlank { "sc_custom_${System.currentTimeMillis() % 100000}" }
+        val normalized = scenario.copy(
+            id = cleanId,
+            isCustom = cleanId !in builtInAnatomyScenarioIds,
+            isOverridden = cleanId in builtInAnatomyScenarioIds,
+            sourceLabel = if (scenario.sourceLabel == "Built-in") "Manual" else scenario.sourceLabel
+        )
+        dao.upsertCustomLabItem(
+            CustomLabItemEntity(
+                id = cleanId,
+                kind = LAB_KIND_ANATOMY_SCENARIO,
+                parentKey = archType.name,
+                payloadJson = AnatomyJsonCodec.scenarioToJson(archType, normalized),
+                sourceLabel = normalized.sourceLabel,
+                isDeleted = false
+            )
+        )
+    }
+
+    suspend fun deleteOrHideAnatomyScenario(
+        archType: DeviceArchitectureType,
+        scenarioId: String
+    ) = withContext(Dispatchers.IO) {
+        val found = engines.anatomy.findScenarioById(scenarioId)
+        if (found != null) {
+            dao.upsertCustomLabItem(
+                CustomLabItemEntity(
+                    id = scenarioId,
+                    kind = LAB_KIND_ANATOMY_SCENARIO,
+                    parentKey = found.first.type.name,
+                    payloadJson = AnatomyJsonCodec.scenarioToJson(found.first.type, found.second),
+                    sourceLabel = "Built-in",
+                    isDeleted = true
+                )
+            )
+        } else {
+            dao.deleteCustomLabItem(scenarioId)
+        }
+    }
+
+    suspend fun restoreBuiltInAnatomyScenario(scenarioId: String) = withContext(Dispatchers.IO) {
+        if (scenarioId in builtInAnatomyScenarioIds) {
+            dao.deleteCustomLabItem(scenarioId)
+        }
+    }
+
+    suspend fun restoreAllBuiltInAnatomyScenarios() = withContext(Dispatchers.IO) {
+        if (builtInAnatomyScenarioIds.isNotEmpty()) {
+            dao.deleteCustomLabItemsByIds(builtInAnatomyScenarioIds.toList())
+        }
+    }
+
+    suspend fun saveTopology(graph: TopologyGraph, sourceLabel: String = "Player") = withContext(Dispatchers.IO) {
+        val cleanId = graph.id.trim().ifBlank { "topo_${System.currentTimeMillis()}" }
+        val normalized = engines.topology.autoLayout(graph.copy(id = cleanId))
+        dao.upsertSavedTopology(
+            SavedTopologyEntity(
+                id = cleanId,
+                title = normalized.title.ifBlank { "Топология" },
+                description = normalized.description,
+                graphJson = engines.topology.exportJson(normalized),
+                sourceLabel = sourceLabel,
+                updatedAtMillis = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun deleteSavedTopology(id: String) = withContext(Dispatchers.IO) {
+        dao.deleteSavedTopology(id)
+    }
+
+    suspend fun recordAnswer(question: ChallengeQuestion, isCorrect: Boolean) = withContext(Dispatchers.IO) {
+        if (question.id.startsWith("gen_")) return@withContext
+        val existing = dao.getQuestionProgressOnce(question.id)
+        val now = System.currentTimeMillis()
+        val newAttempts = (existing?.attempts ?: 0) + 1
+        val newCorrect = (existing?.correctCount ?: 0) + if (isCorrect) 1 else 0
+        val intervalMillis = engines.quiz.nextReviewIntervalMillis(isCorrect, newCorrect)
+        dao.upsertQuestionProgress(
+            QuestionProgressEntity(
+                questionId = question.id,
+                domainName = question.categoryId,
+                attempts = newAttempts,
+                correctCount = newCorrect,
+                lastResultCorrect = isCorrect,
+                nextReviewAtMillis = now + intervalMillis,
+                isBookmarked = existing?.isBookmarked ?: false
+            )
+        )
+    }
+
+    suspend fun toggleBookmark(question: ChallengeQuestion) = withContext(Dispatchers.IO) {
+        if (question.id.startsWith("gen_")) return@withContext
+        val existing = dao.getQuestionProgressOnce(question.id)
+        dao.upsertQuestionProgress(
+            QuestionProgressEntity(
+                questionId = question.id,
+                domainName = question.categoryId,
+                attempts = existing?.attempts ?: 0,
+                correctCount = existing?.correctCount ?: 0,
+                lastResultCorrect = existing?.lastResultCorrect ?: false,
+                nextReviewAtMillis = existing?.nextReviewAtMillis ?: 0L,
+                isBookmarked = !(existing?.isBookmarked ?: false)
+            )
+        )
+    }
+
+    suspend fun completeSession(
+        mode: GameMode,
+        domainLabel: String,
+        correctCount: Int,
+        totalCount: Int,
+        maxCombo: Int,
+        durationSec: Int,
+        difficulty: QuizDifficulty = QuizDifficulty.ADAPTIVE
+    ): Int = withContext(Dispatchers.IO) {
+        val current = dao.getProfileOnce() ?: EngineerProfileEntity()
+        val today = currentEpochDay()
+        val xpEarned = engines.quiz.calculateSessionXp(
+            mode = mode,
+            correctCount = correctCount,
+            maxCombo = maxCombo,
+            difficulty = difficulty
+        )
+        val newStreak = engines.quiz.computeUpdatedStreak(
+            lastPlayedEpochDay = current.lastPlayedEpochDay,
+            currentStreak = current.streakDays,
+            todayEpochDay = today
+        )
+
+        val dailyDoneDay = if (mode == GameMode.DAILY_INCIDENT && correctCount > 0) {
+            today
+        } else {
+            current.dailyCompletedEpochDay
+        }
+
+        dao.upsertProfile(
+            current.copy(
+                xp = current.xp + xpEarned,
+                streakDays = newStreak,
+                lastPlayedEpochDay = today,
+                totalSolved = current.totalSolved + totalCount,
+                totalCorrect = current.totalCorrect + correctCount,
+                bestCombo = maxOf(current.bestCombo, maxCombo),
+                dailyCompletedEpochDay = dailyDoneDay
+            )
+        )
+
+        val scorePercent = if (totalCount > 0) (correctCount * 100) / totalCount else 0
+        dao.insertSession(
+            SessionHistoryEntity(
+                modeName = mode.titleRu,
+                domainLabel = domainLabel,
+                score = scorePercent,
+                xpEarned = xpEarned,
+                correctCount = correctCount,
+                totalCount = totalCount,
+                durationSec = durationSec
+            )
+        )
+
+        xpEarned
+    }
+
+    suspend fun awardLabXp(
+        modeTitle: String,
+        topicLabel: String,
+        xpEarned: Int,
+        correctCount: Int,
+        totalCount: Int
+    ) = withContext(Dispatchers.IO) {
+        val effectiveXp = engines.quiz.calculateLabXp(correctCount, xpEarned)
+        val current = dao.getProfileOnce() ?: EngineerProfileEntity()
+        val today = currentEpochDay()
+        val newStreak = engines.quiz.computeUpdatedStreak(
+            lastPlayedEpochDay = current.lastPlayedEpochDay,
+            currentStreak = current.streakDays,
+            todayEpochDay = today
+        )
+        val scorePercent = if (totalCount > 0) (correctCount * 100) / totalCount else 0
+        dao.upsertProfile(
+            current.copy(
+                xp = current.xp + effectiveXp,
+                streakDays = newStreak,
+                lastPlayedEpochDay = today,
+                totalSolved = current.totalSolved + totalCount,
+                totalCorrect = current.totalCorrect + correctCount
+            )
+        )
+        dao.insertSession(
+            SessionHistoryEntity(
+                modeName = modeTitle,
+                domainLabel = topicLabel,
+                score = scorePercent,
+                xpEarned = effectiveXp,
+                correctCount = correctCount,
+                totalCount = totalCount,
+                durationSec = 45
+            )
+        )
+    }
+
+    suspend fun awardSimulatorXp(
+        topicLabel: String,
+        xpEarned: Int,
+        solvedCleanly: Boolean
+    ) {
+        awardLabXp(
+            modeTitle = "Живая сеть (AI)",
+            topicLabel = topicLabel,
+            xpEarned = xpEarned,
+            correctCount = if (solvedCleanly) 1 else 0,
+            totalCount = 1
+        )
+    }
+
+    suspend fun updateCallsign(newCallsign: String) = withContext(Dispatchers.IO) {
+        val clean = newCallsign.trim().take(24).ifEmpty { "NetOps-01" }
+        val current = dao.getProfileOnce() ?: EngineerProfileEntity()
+        dao.upsertProfile(current.copy(callsign = clean))
+    }
+
+    suspend fun addNote(title: String, commandOrSnippet: String, domain: NetworkDomain) = withContext(Dispatchers.IO) {
+        if (title.isBlank() || commandOrSnippet.isBlank()) return@withContext
+        dao.insertNote(
+            EngineerNoteEntity(
+                title = title.trim(),
+                commandOrSnippet = commandOrSnippet.trim(),
+                domainName = domain.name
+            )
+        )
+    }
+
+    suspend fun updateNote(noteId: Long, title: String, commandOrSnippet: String, domain: NetworkDomain) = withContext(Dispatchers.IO) {
+        if (title.isBlank() || commandOrSnippet.isBlank()) return@withContext
+        dao.updateNote(
+            noteId = noteId,
+            title = title.trim(),
+            commandOrSnippet = commandOrSnippet.trim(),
+            domainName = domain.name
+        )
+    }
+
+    suspend fun deleteNote(noteId: Long) = withContext(Dispatchers.IO) {
+        dao.deleteNoteById(noteId)
+    }
+
+    suspend fun resetAllProgress() = withContext(Dispatchers.IO) {
+        dao.clearQuestionProgress()
+        dao.clearSessionHistory()
+        dao.upsertProfile(EngineerProfileEntity(id = 1, callsign = "NetOps-01"))
+    }
+
+    private data class CustomTopologyBundle(
+        val graph: TopologyGraph? = null,
+        val objective: TopologyObjective? = null,
+        val hops: List<TopologyHop> = emptyList(),
+        val faultHopIndex: Int = -1
+    )
+
+    private fun parseCustomTopologyBundle(raw: String): CustomTopologyBundle {
+        if (raw.isBlank()) return CustomTopologyBundle()
+        return try {
+            val obj = JSONObject(raw)
+            val graphObj = obj.optJSONObject("topologyGraph")
+            val objRule = obj.optJSONObject("topologyObjective")
+            val graph = graphObj?.let { engines.topology.autoLayout(engines.topology.parseGraphObject(it)) }
+            val objective = engines.topology.parseObjectiveObject(objRule)
+            val hopsArr = obj.optJSONArray("topologyHops")
+            val hops = buildList {
+                if (hopsArr != null) {
+                    for (i in 0 until hopsArr.length()) {
+                        val h = hopsArr.optJSONObject(i) ?: continue
+                        val status = runCatching {
+                            HopStatus.valueOf(h.optString("status", "OK").uppercase())
+                        }.getOrDefault(HopStatus.OK)
+                        add(
+                            TopologyHop(
+                                label = h.optString("label", "Node-${i + 1}"),
+                                role = h.optString("role", ""),
+                                status = status
+                            )
+                        )
+                    }
+                }
+            }
+            val faultIdx = obj.optInt("faultHopIndex", -1)
+            CustomTopologyBundle(graph, objective, hops, faultIdx)
+        } catch (_: Exception) {
+            CustomTopologyBundle()
+        }
+    }
+
+    private fun parseJsonStringList(raw: String): List<String> {
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i)
+                    if (v.isNotBlank()) add(v)
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    companion object {
+        const val LAB_KIND_PROTOCOL = "PROTOCOL"
+        const val LAB_KIND_ANATOMY_SCENARIO = "ANATOMY_SCENARIO"
+    }
+}

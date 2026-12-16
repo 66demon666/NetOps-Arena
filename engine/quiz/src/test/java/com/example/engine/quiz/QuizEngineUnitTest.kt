@@ -1,0 +1,66 @@
+package com.example.engine.quiz
+
+import com.example.model.ChallengeQuestion
+import com.example.model.ChallengeType
+import com.example.model.GameMode
+import com.example.model.NetworkDomain
+import com.example.model.QuizDifficulty
+import com.example.model.TopicHealth
+import com.example.model.TopicNode
+import com.example.model.TopicProgressRecord
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class QuizEngineUnitTest {
+
+    private val engine: QuizEngineContract = ModularQuizEngine()
+
+    @Test
+    fun `evaluators handle exact input sequence pairs and zero xp rule`() {
+        assertTrue(engine.evaluateExactInput("  10.99.0.0/24  ", listOf("10.99.0.0/24")))
+        assertFalse(engine.evaluateExactInput("   ", listOf("")))
+        assertTrue(engine.evaluateSequence(listOf(2, 0, 1), listOf(2, 0, 1)))
+        assertFalse(engine.evaluateSequence(listOf(0, 1, 2), listOf(2, 0, 1)))
+        assertTrue(engine.evaluateMatchPairs(mapOf(0 to 0, 1 to 1, 2 to 2), 3))
+        assertFalse(engine.evaluateMatchPairs(mapOf(0 to 1, 1 to 0, 2 to 2), 3))
+
+        assertEquals(0, engine.calculateSessionXp(GameMode.HARDCORE_LAB, 0, 0, QuizDifficulty.L3_SENIOR))
+        assertTrue(engine.calculateSessionXp(GameMode.HARDCORE_LAB, 2, 2, QuizDifficulty.L3_SENIOR) > 0)
+        assertEquals(0, engine.calculateLabXp(0, 120))
+    }
+
+    @Test
+    fun `sm2 scheduler and topic mastery prioritize failed and due items`() {
+        val now = 1_000_000_000L
+        val t1 = TopicNode("t1", NetworkDomain.ROUTING_L3, tier = 1, titleRu = "T1", shortLabel = "T1", descriptionRu = "")
+        val t2 = TopicNode("t2", NetworkDomain.ROUTING_L3, tier = 2, titleRu = "T2", shortLabel = "T2", descriptionRu = "", prerequisites = listOf("t1"))
+
+        val q1 = ChallengeQuestion(
+            id = "q1", domain = NetworkDomain.ROUTING_L3, topicId = "t1",
+            modeTag = GameMode.INCIDENT_LAB, difficulty = 2, challengeType = ChallengeType.EXACT_INPUT,
+            title = "Q1", scenario = "S1", expectedAnswers = listOf("a"), postMortem = "PM", standardRef = "RFC"
+        )
+        val q2 = q1.copy(id = "q2", topicId = "t2")
+
+        val progress = mapOf(
+            "q1" to TopicProgressRecord("q1", attempts = 2, correctCount = 0, lastResultCorrect = false, nextReviewAtMillis = now + 1000)
+        )
+
+        val mastery = engine.computeTopicMastery(listOf(t1, t2), listOf(q1, q2), progress, now)
+        assertEquals(TopicHealth.WEAK, mastery[0].health)
+        assertEquals(TopicHealth.UNEXPLORED, mastery[1].health)
+        assertTrue(mastery[1].isUnlocked)
+
+        val selected = engine.selectPrioritizedQuestions(
+            mode = GameMode.TRACK_DRILL,
+            allQuestions = listOf(q2, q1),
+            mergedTopics = listOf(t1, t2),
+            progressById = progress,
+            profileXp = 0,
+            nowMillis = now
+        )
+        assertEquals("q1", selected.first().id)
+    }
+}

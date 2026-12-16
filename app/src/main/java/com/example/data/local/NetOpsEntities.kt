@@ -1,0 +1,134 @@
+package com.example.data.local
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "engineer_profile")
+data class EngineerProfileEntity(
+    @PrimaryKey val id: Int = 1,
+    val callsign: String = "NetOps-01",
+    val xp: Int = 0,
+    val streakDays: Int = 1,
+    val lastPlayedEpochDay: Long = 0L,
+    val totalSolved: Int = 0,
+    val totalCorrect: Int = 0,
+    val bestCombo: Int = 0,
+    val dailyCompletedEpochDay: Long = 0L
+)
+
+@Entity(tableName = "question_progress")
+data class QuestionProgressEntity(
+    @PrimaryKey val questionId: String,
+    val domainName: String,
+    val attempts: Int = 0,
+    val correctCount: Int = 0,
+    val lastResultCorrect: Boolean = false,
+    val nextReviewAtMillis: Long = 0L,
+    val isBookmarked: Boolean = false
+)
+
+@Entity(tableName = "session_history")
+data class SessionHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val modeName: String,
+    val domainLabel: String,
+    val score: Int,
+    val xpEarned: Int,
+    val correctCount: Int,
+    val totalCount: Int,
+    val durationSec: Int,
+    val playedAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "engineer_notes")
+data class EngineerNoteEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val commandOrSnippet: String,
+    val domainName: String,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "custom_categories")
+data class CustomCategoryEntity(
+    @PrimaryKey val id: String,
+    val titleRu: String,
+    val shortCode: String,
+    val subtitleRu: String,
+    val sourceLabel: String = "Manual",
+    val isDeleted: Boolean = false
+)
+
+@Entity(tableName = "custom_topics")
+data class CustomTopicEntity(
+    @PrimaryKey val id: String,
+    val categoryId: String,
+    val tier: Int,
+    val titleRu: String,
+    val shortLabel: String,
+    val descriptionRu: String,
+    val prerequisitesCsv: String = "",
+    val linkedProtocolId: String? = null,
+    val sourceLabel: String = "Manual",
+    val isDeleted: Boolean = false
+)
+
+@Entity(tableName = "custom_questions")
+data class CustomQuestionEntity(
+    @PrimaryKey val id: String,
+    val categoryId: String,
+    val topicId: String,
+    val difficulty: Int,
+    val challengeTypeName: String,
+    val title: String,
+    val scenario: String,
+    val cliOutput: String? = null,
+    val optionsJson: String = "[]",
+    val correctIndex: Int = 0,
+    val correctIndicesCsv: String = "",
+    val expectedAnswersJson: String = "[]",
+    val inputHint: String = "",
+    val correctOrderCsv: String = "",
+    val topologyJson: String = "",
+    val postMortem: String,
+    val standardRef: String,
+    val sourceLabel: String = "AI",
+    val isDeleted: Boolean = false
+)
+
+@Entity(tableName = "custom_articles")
+data class CustomArticleEntity(
+    @PrimaryKey val id: String,
+    val categoryId: String,
+    val topicId: String,
+    val sectionName: String = "GUIDE",
+    val title: String,
+    val summary: String,
+    val cliSnippet: String,
+    val keyPointsJson: String = "[]",
+    val sourcesJson: String = "[]",
+    val sourceLabel: String = "AI",
+    val anatomyJson: String = "",
+    val isDeleted: Boolean = false
+)
+
+@Entity(tableName = "custom_lab_items")
+data class CustomLabItemEntity(
+    @PrimaryKey val id: String,
+    val kind: String, // "PROTOCOL" or "ANATOMY_SCENARIO"
+    val parentKey: String, // NetworkDomain.name or DeviceArchitectureType.name
+    val payloadJson: String,
+    val sourceLabel: String = "Custom",
+    val isDeleted: Boolean = false
+)
+
+@Entity(tableName = "saved_topologies")
+data class SavedTopologyEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val description: String = "",
+    val graphJson: String,
+    val sourceLabel: String = "Player",
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+

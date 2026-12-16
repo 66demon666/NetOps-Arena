@@ -1,0 +1,6 @@
+{
+  "name": "NetOps Arena",
+  "description": "Интерактивная игра-тренажёр для сетевых инженеров: диагностика инцидентов, расчёт подсетей, трассировка пакетов и актуальные сетевые протоколы.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,582 @@
+package com.example.engine.quiz
+
+import com.example.engine.subnet.ModularSubnetEngine
+import com.example.engine.subnet.SubnetEngineContract
+import com.example.model.CategoryInfo
+import com.example.model.ChallengeQuestion
+import com.example.model.ChallengeType
+import com.example.model.CompetencyAxis
+import com.example.model.CompetencyAxisScore
+import com.example.model.CompetencyProfile
+import com.example.model.DomainMastery
+import com.example.model.GameMode
+import com.example.model.NetworkDomain
+import com.example.model.QuizDifficulty
+import com.example.model.TopicHealth
+import com.example.model.TopicMasteryState
+import com.example.model.TopicNode
+import com.example.model.TopicProgressRecord
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
+class ModularQuizEngine(
+    private val subnetEngine: SubnetEngineContract = ModularSubnetEngine()
+) : QuizEngineContract {
+
+    override fun normalizeAnswer(raw: String): String {
+        return raw.trim().lowercase().replace(WHITESPACE_REGEX, " ")
+    }
+
+    override fun evaluateExactInput(input: String, expectedAnswers: List<String>): Boolean {
+        val norm = normalizeAnswer(input)
+        if (norm.isBlank()) return false
+        return expectedAnswers.any { normalizeAnswer(it) == norm }
+    }
+
+    override fun evaluateSequence(
+        selectedIndices: List<Int>,
+        expectedIndices: List<Int>
+    ): Boolean {
+        return expectedIndices.isNotEmpty() && selectedIndices == expectedIndices
+    }
+
+    override fun evaluateMatchPairs(selection: Map<Int, Int>, pairCount: Int): Boolean {
+        if (pairCount <= 0 || selection.size != pairCount) return false
+        return (0 until pairCount).all { leftIdx -> selection[leftIdx] == leftIdx }
+    }
+
+    override fun shuffledRightIndices(questionId: String, pairCount: Int): List<Int> {
+        if (pairCount <= 0) return emptyList()
+        return (0 until pairCount).shuffled(Random(questionId.hashCode()))
+    }
+
+    override fun evaluateFaultHop(selectedIndex: Int?, faultHopIndex: Int): Boolean {
+        return selectedIndex != null && selectedIndex == faultHopIndex
+    }
+
+    override fun nextReviewIntervalMillis(isCorrect: Boolean, newCorrectCount: Int): Long {
+        return when {
+            !isCorrect -> 5 * 60 * 1000L
+            newCorrectCount == 1 -> 24 * 60 * 60 * 1000L
+            else -> 3L * 24 * 60 * 60 * 1000L
+        }
+    }
+
+    /**
+     * Strict Zero-Points Rule: 0 correct answers strictly awards 0 XP.
+     */
+    override fun calculateSessionXp(
+        mode: GameMode,
+        correctCount: Int,
+        maxCombo: Int,
+        difficulty: QuizDifficulty
+    ): Int {
+        if (correctCount <= 0) return 0
+        val diffBonus = when (difficulty) {
+            QuizDifficulty.L3_SENIOR -> 1.25f
+            QuizDifficulty.L2_MIDDLE -> 1.1f
+            else -> 1.0f
+        }
+        val baseXp = correctCount * 30 + maxCombo * 10
+        return (baseXp * mode.xpMultiplier * diffBonus).toInt().coerceAtLeast(20)
+    }
+
+    override fun calculateLabXp(correctCount: Int, requestedXp: Int): Int {
+        return if (correctCount <= 0) 0 else requestedXp.coerceAtLeast(0)
+    }
+
+    override fun computeUpdatedStreak(
+        lastPlayedEpochDay: Long,
+        currentStreak: Int,
+        todayEpochDay: Long
+    ): Int {
+        return when {
+            lastPlayedEpochDay == 0L -> 1
+            lastPlayedEpochDay == todayEpochDay -> currentStreak.coerceAtLeast(1)
+            lastPlayedEpochDay == todayEpochDay - 1L -> currentStreak + 1
+            else -> 1
+        }
+    }
+
+    override fun selectPrioritizedQuestions(
+        mode: GameMode,
+        allQuestions: List<ChallengeQuestion>,
+        mergedTopics: List<TopicNode>,
+        progressById: Map<String, TopicProgressRecord>,
+        profileXp: Int,
+        focusDomain: NetworkDomain?,
+        focusCategoryId: String?,
+        focusTopicId: String?,
+        difficulty: QuizDifficulty,
+        count: Int,
+        todayEpochDay: Long,
+        nowMillis: Long
+    ): List<ChallengeQuestion> {
+        if (mode == GameMode.SUBNET_BLITZ) {
+            return subnetEngine.generateSubnetBlitzSession(
+                count = count,
+                difficulty = difficulty,
+                seed = nowMillis
+            )
+        }
+
+        if (mode == GameMode.DAILY_INCIDENT) {
+            val rng = Random(todayEpochDay)
+            val curated = allQuestions.shuffled(rng).take((count - 1).coerceAtLeast(1))
+            val subnet = subnetEngine.generateSubnetBlitzSession(
+                count = 1,
+                difficulty = difficulty,
+                seed = todayEpochDay
+            )
+            return curated + subnet
+        }
+
+        val pool = when {
+            focusTopicId != null -> {
+                val direct = allQuestions.filter { it.topicId == focusTopicId }
+                val topic = mergedTopics.firstOrNull { it.id == focusTopicId }
+                if (direct.size >= 3 || topic == null) direct
+                else (direct + allQuestions.filter { it.categoryId == topic.categoryId }).distinctBy { it.id }
+            }
+            focusCategoryId != null -> allQuestions.filter { it.categoryId == focusCategoryId }
+            focusDomain != null -> allQuestions.filter { it.domain == focusDomain }
+            mode == GameMode.TRACK_DRILL -> allQuestions
+            mode == GameMode.HARDCORE_LAB -> allQuestions.filter {
+                it.difficulty == 3 ||
+                    it.challengeType == ChallengeType.EXACT_INPUT ||
+                    it.challengeType == ChallengeType.ORDERED_SEQUENCE ||
+                    it.challengeType == ChallengeType.MATCH_PAIRS
+            }
+            mode == GameMode.INCIDENT_LAB -> allQuestions.filter {
+                it.modeTag == GameMode.INCIDENT_LAB || it.cliOutput != null
+            }
+            mode == GameMode.PACKET_PATH -> allQuestions.filter {
+                it.modeTag == GameMode.PACKET_PATH || it.topologyHops.isNotEmpty()
+            }
+            mode == GameMode.TOPOLOGY_LAB -> allQuestions.filter {
+                it.challengeType == ChallengeType.TOPOLOGY_BUILD
+            }
+            mode == GameMode.PROTOCOL_BLITZ -> allQuestions.filter { it.modeTag == GameMode.PROTOCOL_BLITZ }
+            else -> allQuestions
+        }.ifEmpty { allQuestions }
+
+        val targetDiff = when (difficulty) {
+            QuizDifficulty.L1_NOC -> 1
+            QuizDifficulty.L2_MIDDLE -> 2
+            QuizDifficulty.L3_SENIOR -> 3
+            QuizDifficulty.ADAPTIVE -> when {
+                profileXp < 250 -> 1
+                profileXp < 900 -> 2
+                else -> 3
+            }
+        }
+
+        val prioritized = pool.sortedWith(
+            compareBy<ChallengeQuestion> { q ->
+                val p = progressById[q.id]
+                val healthBucket = when {
+                    p == null -> 1
+                    !p.lastResultCorrect -> 0
+                    p.nextReviewAtMillis <= nowMillis -> 2
+                    else -> 3
+                }
+                if (difficulty == QuizDifficulty.ADAPTIVE || mode == GameMode.TRACK_DRILL) {
+                    healthBucket
+                } else {
+                    abs(q.difficulty - targetDiff) * 4 + healthBucket
+                }
+            }.thenBy { q ->
+                abs(q.difficulty - targetDiff)
+            }.thenBy { Random.nextInt(100) }
+        )
+
+        return prioritized.take(count.coerceAtMost(prioritized.size))
+    }
+
+    override fun computeDomainMastery(
+        categories: List<CategoryInfo>,
+        allQuestions: List<ChallengeQuestion>,
+        progressById: Map<String, TopicProgressRecord>,
+        nowMillis: Long
+    ): List<DomainMastery> {
+        val questionsByCategory = allQuestions.groupBy { it.categoryId }
+        return categories.map { cat ->
+            val catQuestions = questionsByCategory[cat.id].orEmpty()
+            var totalWeight = 0f
+            var earnedWeight = 0f
+            var masteredCount = 0
+            var needsReviewCount = 0
+            var totalAttempts = 0
+            var weightedAccuracyNum = 0f
+            var weightedAccuracyDen = 0f
+            var retentionSum = 0f
+            var retentionCount = 0
+            var l3SolvedCount = 0
+
+            catQuestions.forEach { q ->
+                val w = questionWeight(q)
+                totalWeight += w
+                val p = progressById[q.id]
+                if (p != null && p.attempts > 0) {
+                    totalAttempts += p.attempts
+                    val qAcc = (p.correctCount.toFloat() / p.attempts.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    weightedAccuracyNum += qAcc * w
+                    weightedAccuracyDen += w
+
+                    val retention = retentionFactor(p, nowMillis)
+                    if (p.lastResultCorrect && p.correctCount > 0) {
+                        retentionSum += retention
+                        retentionCount++
+                        masteredCount++
+                        earnedWeight += w * retention * (0.65f + 0.35f * qAcc)
+                        if (q.difficulty >= 3) l3SolvedCount++
+                    } else {
+                        needsReviewCount++
+                        earnedWeight += w * 0.15f * qAcc
+                    }
+                    if (p.lastResultCorrect && p.nextReviewAtMillis <= nowMillis) {
+                        needsReviewCount++
+                    }
+                }
+            }
+
+            val weightedAccuracy = if (weightedAccuracyDen > 0f) {
+                ((weightedAccuracyNum / weightedAccuracyDen) * 100f).roundToInt().coerceIn(0, 100)
+            } else 0
+            val weightedRatio = if (totalWeight > 0f) {
+                (earnedWeight / totalWeight).coerceIn(0f, 1f)
+            } else 0f
+            val avgRetention = if (retentionCount > 0) {
+                ((retentionSum / retentionCount) * 100f).roundToInt().coerceIn(0, 100)
+            } else 100
+
+            DomainMastery(
+                domain = cat.builtInDomain ?: NetworkDomain.MODERN_PROTOCOLS,
+                category = cat,
+                totalQuestions = catQuestions.size,
+                masteredCount = masteredCount,
+                needsReviewCount = needsReviewCount,
+                accuracyPercent = weightedAccuracy,
+                weightedMasteryRatio = weightedRatio,
+                retentionPercent = avgRetention,
+                l3SolvedCount = l3SolvedCount,
+                totalAttempts = totalAttempts
+            )
+        }
+    }
+
+    override fun computeTopicMastery(
+        topics: List<TopicNode>,
+        allQuestions: List<ChallengeQuestion>,
+        progressById: Map<String, TopicProgressRecord>,
+        nowMillis: Long
+    ): List<TopicMasteryState> {
+        val statusByTopicId = mutableMapOf<String, TopicMasteryState>()
+        val questionsByTopic = allQuestions.groupBy { it.topicId }
+
+        val raw = topics.map { topic ->
+            val questions = questionsByTopic[topic.id].orEmpty()
+            val progresses = questions.mapNotNull { progressById[it.id] }
+            val attempts = progresses.sumOf { it.attempts }
+            val correct = progresses.sumOf { it.correctCount }
+            val mastered = progresses.count { it.correctCount > 0 && it.lastResultCorrect }
+            val hasFailure = progresses.any { !it.lastResultCorrect && it.attempts > 0 }
+            val hasDueReview = progresses.any { it.lastResultCorrect && it.nextReviewAtMillis <= nowMillis }
+            val accuracy = if (attempts > 0) (correct * 100) / attempts else 0
+
+            val health = when {
+                attempts == 0 -> TopicHealth.UNEXPLORED
+                hasFailure || accuracy < 65 -> TopicHealth.WEAK
+                hasDueReview -> TopicHealth.REVIEW_DUE
+                else -> TopicHealth.STRONG
+            }
+
+            topic to TopicMasteryState(
+                topic = topic,
+                totalQuestions = questions.size,
+                attempts = attempts,
+                correctCount = correct,
+                masteredQuestions = mastered,
+                accuracyPercent = accuracy,
+                health = health,
+                isUnlocked = true
+            )
+        }
+
+        raw.forEach { (topic, state) -> statusByTopicId[topic.id] = state }
+
+        return raw.map { (topic, state) ->
+            val prereqsMet = topic.prerequisites.isEmpty() || topic.prerequisites.any { preId ->
+                val pre = statusByTopicId[preId]
+                pre != null && pre.health != TopicHealth.UNEXPLORED
+            }
+            state.copy(isUnlocked = prereqsMet || state.attempts > 0)
+        }
+    }
+
+    override fun computeCompetencyProfile(
+        categories: List<CategoryInfo>,
+        topics: List<TopicNode>,
+        allQuestions: List<ChallengeQuestion>,
+        progressById: Map<String, TopicProgressRecord>,
+        profileXp: Int,
+        nowMillis: Long,
+        precomputedDomains: List<DomainMastery>?,
+        precomputedTopics: List<TopicMasteryState>?
+    ): CompetencyProfile {
+        val domainMasteries = precomputedDomains
+            ?: computeDomainMastery(categories, allQuestions, progressById, nowMillis)
+        val topicStates = precomputedTopics
+            ?: computeTopicMastery(topics, allQuestions, progressById, nowMillis)
+
+        // Single-pass aggregation + 4-axis partitioning
+        var accNum = 0f
+        var accDen = 0f
+        var retentionSum = 0f
+        var retentionCount = 0
+        var l3Attempted = 0
+        var l3Mastered = 0
+        var l3TotalCount = 0
+
+        val cliQuestions = ArrayList<ChallengeQuestion>(allQuestions.size / 2 + 1)
+        val topoQuestions = ArrayList<ChallengeQuestion>(allQuestions.size / 3 + 1)
+        val protoQuestions = ArrayList<ChallengeQuestion>(allQuestions.size / 2 + 1)
+        val l2L3Questions = ArrayList<ChallengeQuestion>(allQuestions.size)
+
+        for (q in allQuestions) {
+            if (q.difficulty >= 3) l3TotalCount++
+            if (q.difficulty >= 2) l2L3Questions.add(q)
+
+            if (q.challengeType == ChallengeType.EXACT_INPUT ||
+                q.modeTag == GameMode.INCIDENT_LAB ||
+                q.modeTag == GameMode.SUBNET_BLITZ
+            ) {
+                cliQuestions.add(q)
+            }
+            if (q.challengeType == ChallengeType.TOPOLOGY_BUILD ||
+                q.challengeType == ChallengeType.TOPOLOGY_FAULT_TAP ||
+                q.modeTag == GameMode.TOPOLOGY_LAB ||
+                q.modeTag == GameMode.PACKET_PATH
+            ) {
+                topoQuestions.add(q)
+            }
+            if (q.challengeType == ChallengeType.MATCH_PAIRS ||
+                q.challengeType == ChallengeType.ORDERED_SEQUENCE ||
+                q.modeTag == GameMode.PROTOCOL_BLITZ
+            ) {
+                protoQuestions.add(q)
+            }
+
+            val p = progressById[q.id]
+            if (p != null && p.attempts > 0) {
+                val w = questionWeight(q)
+                val acc = (p.correctCount.toFloat() / p.attempts).coerceIn(0f, 1f)
+                accNum += acc * w
+                accDen += w
+                if (p.lastResultCorrect && p.correctCount > 0) {
+                    retentionSum += retentionFactor(p, nowMillis)
+                    retentionCount++
+                }
+                if (q.difficulty >= 3) {
+                    l3Attempted++
+                    if (p.lastResultCorrect && p.correctCount > 0) l3Mastered++
+                }
+            }
+        }
+
+        val weightedAccuracyPercent = if (accDen > 0f) ((accNum / accDen) * 100f).roundToInt().coerceIn(0, 100) else 0
+        val retentionScorePercent = if (retentionCount > 0) ((retentionSum / retentionCount) * 100f).roundToInt().coerceIn(0, 100) else 0
+        val totalL3Pool = l3TotalCount.coerceAtLeast(1)
+        val seniorSuccessPercent = if (l3Attempted > 0) {
+            ((l3Mastered.toFloat() / maxOf(l3Attempted, (totalL3Pool * 0.35f).toInt().coerceAtLeast(1))) * 100f)
+                .roundToInt()
+                .coerceIn(0, 100)
+        } else 0
+
+        val coveredTopics = topicStates.count { it.attempts > 0 }
+        val topicCoveragePercent = if (topicStates.isNotEmpty()) {
+            ((coveredTopics.toFloat() / topicStates.size) * 100f).roundToInt().coerceIn(0, 100)
+        } else 0
+
+        val cliAxis = computeAxisScore(
+            axis = CompetencyAxis.DIAGNOSTICS_CLI,
+            questions = cliQuestions,
+            progressById = progressById,
+            nowMillis = nowMillis,
+            emptyHint = "CLI-ввод и диагностика инцидентов"
+        )
+        val topoAxis = computeAxisScore(
+            axis = CompetencyAxis.TOPOLOGY_ARCHITECTURE,
+            questions = topoQuestions,
+            progressById = progressById,
+            nowMillis = nowMillis,
+            emptyHint = "2D-топологии N+1 и поиск сбойного хопа"
+        )
+        val protoAxis = computeAxisScore(
+            axis = CompetencyAxis.PROTOCOLS_RFC,
+            questions = protoQuestions,
+            progressById = progressById,
+            nowMillis = nowMillis,
+            emptyHint = "Сопоставление RFC, заголовки и порядок"
+        )
+        val resAxisRaw = computeAxisScore(
+            axis = CompetencyAxis.RESILIENCE_RETENTION,
+            questions = l2L3Questions,
+            progressById = progressById,
+            nowMillis = nowMillis,
+            emptyHint = "Удержание SM-2 и решение L2/L3-кейсов"
+        )
+        val resCombinedScore = if (accDen > 0f) {
+            (resAxisRaw.scorePercent * 0.55f + retentionScorePercent * 0.25f + seniorSuccessPercent * 0.20f)
+                .roundToInt()
+                .coerceIn(0, 100)
+        } else 0
+        val resAxis = resAxisRaw.copy(
+            scorePercent = resCombinedScore,
+            detailRu = "L3: $l3Mastered решено • Удержание SM-2: $retentionScorePercent%"
+        )
+
+        val axes = listOf(cliAxis, topoAxis, protoAxis, resAxis)
+        val xpBonus = ((profileXp.coerceAtMost(3000) / 3000f) * 10f).roundToInt()
+        val overallIndex = if (accDen > 0f) {
+            val axisAvg = axes.map { it.scorePercent }.average().toFloat()
+            (axisAvg * 0.72f + topicCoveragePercent * 0.18f + xpBonus).roundToInt().coerceIn(0, 100)
+        } else 0
+
+        val readinessTier = when {
+            overallIndex >= 82 -> "Principal / Lead NetOps"
+            overallIndex >= 65 -> "L3 Senior Network Architect"
+            overallIndex >= 45 -> "L2 Production NetOps"
+            overallIndex >= 22 -> "L1 NOC Дежурный"
+            else -> "L1 NOC Стажёр"
+        }
+
+        val weakestDomain = domainMasteries
+            .filter { it.totalQuestions > 0 }
+            .minWithOrNull(compareBy<DomainMastery> { it.masteryRatio }.thenBy { it.accuracyPercent })
+        val recommendedTopic = topicStates
+            .filter { it.totalQuestions > 0 }
+            .sortedWith(
+                compareBy<TopicMasteryState> {
+                    when (it.health) {
+                        TopicHealth.WEAK -> 0
+                        TopicHealth.REVIEW_DUE -> 1
+                        TopicHealth.UNEXPLORED -> 2
+                        TopicHealth.STRONG -> 3
+                    }
+                }.thenBy { it.accuracyPercent }.thenBy { it.topic.tier }
+            ).firstOrNull()
+
+        val weakestAxis = axes.minByOrNull { it.scorePercent }
+        val summaryRu = if (accDen == 0f) {
+            "Решите первую серию задач (CLI, трассировка или 2D-топология), чтобы система рассчитала инженерный индекс."
+        } else {
+            buildString {
+                append("Индекс готовности $overallIndex/100 ($readinessTier). ")
+                if (weakestAxis != null) {
+                    append("Зона роста — «${weakestAxis.axis.titleRu}» (${weakestAxis.scorePercent}%). ")
+                }
+                if (recommendedTopic != null) {
+                    append("Рекомендуем разобрать «${recommendedTopic.topic.titleRu}».")
+                }
+            }
+        }
+
+        return CompetencyProfile(
+            overallIndex = overallIndex,
+            readinessTierRu = readinessTier,
+            weightedAccuracyPercent = weightedAccuracyPercent,
+            retentionScorePercent = retentionScorePercent,
+            seniorChallengeSuccessPercent = seniorSuccessPercent,
+            topicCoveragePercent = topicCoveragePercent,
+            axes = axes,
+            weakestCategoryTitle = weakestDomain?.category?.titleRu,
+            recommendedTopicId = recommendedTopic?.topic?.id,
+            recommendedTopicTitle = recommendedTopic?.topic?.titleRu,
+            diagnosticSummaryRu = summaryRu
+        )
+    }
+
+    private fun computeAxisScore(
+        axis: CompetencyAxis,
+        questions: List<ChallengeQuestion>,
+        progressById: Map<String, TopicProgressRecord>,
+        nowMillis: Long,
+        emptyHint: String
+    ): CompetencyAxisScore {
+        if (questions.isEmpty()) {
+            return CompetencyAxisScore(axis, 0, 0, 0, emptyHint)
+        }
+        var totalWeight = 0f
+        var earnedWeight = 0f
+        var attempted = 0
+        var mastered = 0
+
+        questions.forEach { q ->
+            val w = questionWeight(q)
+            totalWeight += w
+            val p = progressById[q.id]
+            if (p != null && p.attempts > 0) {
+                attempted++
+                val acc = (p.correctCount.toFloat() / p.attempts).coerceIn(0f, 1f)
+                val retention = retentionFactor(p, nowMillis)
+                if (p.lastResultCorrect && p.correctCount > 0) {
+                    mastered++
+                    earnedWeight += w * retention * (0.65f + 0.35f * acc)
+                } else {
+                    earnedWeight += w * 0.15f * acc
+                }
+            }
+        }
+
+        // Balance both mastery depth over the whole pool and immediate performance on attempted items
+        val coverageRatio = if (totalWeight > 0f) (earnedWeight / totalWeight).coerceIn(0f, 1f) else 0f
+        val attemptedEfficiency = if (attempted > 0) {
+            (mastered.toFloat() / attempted).coerceIn(0f, 1f)
+        } else 0f
+        val score = if (attempted == 0) 0 else {
+            ((coverageRatio * 0.65f + attemptedEfficiency * 0.35f) * 100f).roundToInt().coerceIn(0, 100)
+        }
+
+        val detail = if (attempted == 0) {
+            emptyHint
+        } else {
+            "Освоено $mastered из ${questions.size} кейсов (попыток по $attempted)"
+        }
+        return CompetencyAxisScore(
+            axis = axis,
+            scorePercent = score,
+            attemptedCount = attempted,
+            masteredCount = mastered,
+            detailRu = detail
+        )
+    }
+
+    private fun questionWeight(q: ChallengeQuestion): Float {
+        val diffWeight = when (q.difficulty) {
+            3 -> 2.0f
+            2 -> 1.45f
+            else -> 1.0f
+        }
+        val rigorWeight = when (q.challengeType) {
+            ChallengeType.TOPOLOGY_BUILD -> 1.5f
+            ChallengeType.EXACT_INPUT -> 1.35f
+            ChallengeType.TOPOLOGY_FAULT_TAP -> 1.25f
+            ChallengeType.ORDERED_SEQUENCE -> 1.15f
+            ChallengeType.MATCH_PAIRS -> 1.0f
+        }
+        return diffWeight * rigorWeight
+    }
+
+    private fun retentionFactor(progress: TopicProgressRecord, nowMillis: Long): Float {
+        if (!progress.lastResultCorrect || progress.correctCount <= 0) return 0.25f
+        if (progress.nextReviewAtMillis <= 0L || progress.nextReviewAtMillis >= nowMillis) return 1.0f
+        val overdueDays = ((nowMillis - progress.nextReviewAtMillis).toFloat() / 86_400_000f).coerceAtLeast(0f)
+        return (1.0f - (overdueDays * 0.08f)).coerceIn(0.55f, 1.0f)
+    }
+
+    companion object {
+        private val WHITESPACE_REGEX = Regex("\\s+")
+    }
+}

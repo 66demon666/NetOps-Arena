@@ -1,0 +1,1215 @@
+package com.example.data.ai
+
+import com.example.engine.anatomy.AnatomyEmbedSpec
+import com.example.engine.anatomy.AnatomyJsonCodec
+import com.example.engine.anatomy.DeviceArchitectureType
+import com.example.engine.topology.ModularTopologyEngine
+import com.example.engine.topology.TopologyEngineContract
+import com.example.model.ChallengeQuestion
+import com.example.model.ChallengeType
+import com.example.model.GameMode
+import com.example.model.HopStatus
+import com.example.model.ManualArticle
+import com.example.model.ManualSection
+import com.example.model.NetworkDomain
+import com.example.model.QuizDifficulty
+import com.example.model.TopologyGraph
+import com.example.model.TopologyHop
+import com.example.model.TopologyLinkStatus
+import com.example.model.TopologyNodeType
+import com.example.model.TopologyObjective
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+data class SimTurnMessage(
+    val role: String, // "user" or "model"
+    val rawText: String
+)
+
+data class SimStepPayload(
+    val incidentTitle: String,
+    val alertSummary: String,
+    val terminalOutput: String,
+    val networkEventNote: String,
+    val topologyHops: List<TopologyHop>,
+    val topologyGraph: TopologyGraph? = null,
+    val suggestedCommands: List<String>,
+    val incidentResolved: Boolean,
+    val postMortemVerdict: String,
+    val rawModelText: String
+)
+
+class LiveNetworkSimulatorClient(
+    private val topologyEngine: TopologyEngineContract = ModularTopologyEngine()
+) {
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(25, TimeUnit.SECONDS)
+        .build()
+
+    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+
+    suspend fun testConnection(config: AiConfig): Result<String> = withContext(Dispatchers.IO) {
+        if (!config.isConfigured) {
+            return@withContext Result.failure(IllegalArgumentException("Укажите API-ключ и имя модели"))
+        }
+        val sys = "You are a connectivity check endpoint. Reply strictly with: PONG_OK"
+        val res = callLlm(
+            config = config,
+            systemPrompt = sys,
+            messages = listOf(SimTurnMessage("user", "PING"))
+        )
+        res.map { "Подключение успешно (${config.modelName})" }
+    }
+
+    suspend fun startIncidentSimulation(
+        config: AiConfig,
+        difficulty: QuizDifficulty,
+        focusLabel: String,
+        playerContextSummary: String
+    ): Result<SimStepPayload> = withContext(Dispatchers.IO) {
+        val systemPrompt = buildSystemPrompt(difficulty, focusLabel, playerContextSummary)
+        val userStartPrompt = """
+            Сгенерируй новый реалистичный сетевой инцидент для симуляции.
+            Фокус/тема: $focusLabel.
+            Уровень сложности: ${difficulty.titleRu} (${difficulty.descriptionRu}).
+            Контекст прогресса игрока: $playerContextSummary.
+            
+            Сформируй стартовое состояние сети в строгом JSON без пояснений снаружи:
+            {
+              "incidentTitle": "INC-XXXX: краткое название",
+              "alertSummary": "2-3 предложения: жалобы сервисов и алерты мониторинга без раскрытия скрытой причины",
+              "terminalOutput": "начальный вывод syslog/мониторинга на jumpbox",
+              "networkEventNote": "доступные узлы для диагностики, например R1, SW1, FW1, SRV1",
+              "topology": [
+                {"label": "Client", "role": "10.10.1.50", "status": "OK"},
+                {"label": "SW-LEAF", "role": "VLAN 20", "status": "OK"},
+                {"label": "R1-CORE", "role": "BGP AS65010", "status": "OK"},
+                {"label": "Service", "role": "10.90.0.10", "status": "OK"}
+              ],
+              "topologyGraph": {
+                "title": "Схема стенда",
+                "nodes": [
+                  {"id": "c1", "label": "Client", "role": "10.10.1.50", "type": "CLIENT", "status": "OK", "config": {"managementIp": "10.10.1.50/24", "vlanId": 20, "mtu": 1500, "adminUp": true}},
+                  {"id": "sw1", "label": "SW-LEAF", "role": "VLAN 20", "type": "SWITCH", "status": "OK", "config": {"managementIp": "10.10.1.2/24", "vlanId": 20, "stpPriority": 4096, "mtu": 1500, "adminUp": true}},
+                  {"id": "r1", "label": "R1-CORE", "role": "AS65010", "type": "ROUTER", "status": "OK", "config": {"managementIp": "10.255.0.1/32", "bgpAsn": 65010, "mtu": 1500, "adminUp": true}},
+                  {"id": "s1", "label": "Service", "role": "10.90.0.10", "type": "SERVER", "status": "OK", "config": {"managementIp": "10.90.0.10/24", "mtu": 1500, "adminUp": true}}
+                ],
+                "links": [
+                  {"id": "l1", "from": "c1", "to": "sw1", "label": "1G", "cost": 10, "status": "UP"},
+                  {"id": "l2", "from": "sw1", "to": "r1", "label": "10G", "cost": 10, "status": "UP"},
+                  {"id": "l3", "from": "r1", "to": "s1", "label": "10G", "cost": 10, "status": "UP"}
+                ]
+              },
+              "suggestedCommands": ["show ip bgp summary", "ping -c 3 10.90.0.10", "mtr -rn 10.90.0.10", "ip route get 10.90.0.10"],
+              "incidentResolved": false,
+              "postMortemVerdict": ""
+            }
+        """.trimIndent()
+
+        callLlm(config, systemPrompt, listOf(SimTurnMessage("user", userStartPrompt)))
+            .map { raw -> parseSimPayload(raw, fallbackTitle = "Живая сеть: $focusLabel") }
+    }
+
+    suspend fun stepSimulation(
+        config: AiConfig,
+        difficulty: QuizDifficulty,
+        focusLabel: String,
+        playerContextSummary: String,
+        history: List<SimTurnMessage>,
+        commandOrAction: String,
+        requestFinalPostMortem: Boolean = false
+    ): Result<SimStepPayload> = withContext(Dispatchers.IO) {
+        val systemPrompt = buildSystemPrompt(difficulty, focusLabel, playerContextSummary)
+        val instructionSuffix = if (requestFinalPostMortem) {
+            """
+            Инженер завершает тикет и просит финальный разбор.
+            Оцени все его команды и гипотезу/исправления, раскрой истинную первопричину сбоя и укажи что сделано хорошо или ошибочно.
+            Верни строгий JSON со всеми полями, в postMortemVerdict напиши подробный разбор.
+            """.trimIndent()
+        } else {
+            """
+            Выполни команду/действие инженера на симулируемой сети: "$commandOrAction".
+            Веди себя как реальное сетевое оборудование (Cisco/FRR/Linux/K8s/WireGuard):
+            - На команды чтения (show, ip, ss, ping, mtr, tcpdump, dig, wg) выдавай правдоподобный технический вывод CLI с текущими счётчиками и симптомами.
+            - На команды конфигурации/исправления (conf t, ip route, mtu, allowed-ips, networkpolicy, firewall) реально измени состояние симулируемой сети! Если причина устранена, обнови статусы в topology на OK и поставь incidentResolved: true, а если правка неполная или вредная — покажи новый побочный эффект!
+            - Не подсказывай ответ напрямую, пока инженер не починит проблему или не сдаст тикет.
+            Верни строгий JSON:
+            {
+              "incidentTitle": "текущий тикет",
+              "alertSummary": "актуальный статус сервисов",
+              "terminalOutput": "вывод CLI для введённой команды",
+              "networkEventNote": "краткая реакция сети / syslog",
+              "topology": [{"label": "...", "role": "...", "status": "OK|SUSPECT|FAIL"}],
+              "topologyGraph": {"title": "...", "nodes": [{"id": "...", "label": "...", "role": "...", "type": "ROUTER|SWITCH|FIREWALL|SERVER|CLIENT|CLOUD", "status": "OK|SUSPECT|FAIL", "config": {"managementIp": "...", "mtu": 1500, "adminUp": true}}], "links": [{"id": "...", "from": "...", "to": "...", "label": "10G", "cost": 10, "status": "UP|DEGRADED|DOWN|BLOCKED"}]},
+              "suggestedCommands": ["3-4 логичные следующие команды"],
+              "incidentResolved": false,
+              "postMortemVerdict": "заполняй только если incidentResolved == true"
+            }
+            """.trimIndent()
+        }
+
+        val fullHistory = history + SimTurnMessage("user", instructionSuffix)
+        callLlm(config, systemPrompt, fullHistory)
+            .map { raw -> parseSimPayload(raw, fallbackTitle = "Живая сеть") }
+    }
+
+    suspend fun generateAiQuizSession(
+        config: AiConfig,
+        difficulty: QuizDifficulty,
+        focusLabel: String,
+        playerContextSummary: String,
+        count: Int = 4
+    ): Result<List<ChallengeQuestion>> = withContext(Dispatchers.IO) {
+        if (!config.isConfigured) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Сначала укажите API-ключ и модель во вкладке «Сеть AI».")
+            )
+        }
+        val sys = """
+            Ты — Principal Network Architect, создающий динамический интерактивный квиз для сетевых инженеров.
+            СТРОГО ЗАПРЕЩЕНО создавать вопросы с выбором вариантов ответа (никаких single choice или multi select!).
+            Никогда не раскрывай правильный ответ в тексте scenario, cliOutput или inputHint.
+            Допустимы ТОЛЬКО три интерактивных формата:
+            1) "EXACT_INPUT": инженер сам вводит IP/CIDR/порт/имя параметра/флаг/команду. Дай 2-4 допустимых формата в expectedAnswers.
+            2) "MATCH_PAIRS": 4 пары left -> right для 1-к-1 сопоставления (протокол <-> порт/механизм, метрика <-> смысл, тип EVPN <-> роль).
+            3) "ORDERED_SEQUENCE": 4 этапа протокола/обработки пакета в перемешанном массиве options + верный порядок correctOrderIndices (например [2,0,3,1]).
+            Всегда возвращай СТРОГО валидный JSON без markdown-пояснений снаружи.
+        """.trimIndent()
+
+        val userPrompt = """
+            Сгенерируй квиз из $count сложных практических задач по теме/фокусу: "$focusLabel".
+            Уровень сложности: ${difficulty.titleRu} (${difficulty.descriptionRu}).
+            Контекст прогресса игрока: $playerContextSummary.
+            Включи минимум один EXACT_INPUT (с cliOutput), минимум один MATCH_PAIRS и минимум один ORDERED_SEQUENCE.
+            Формат ответа СТРОГО JSON:
+            {
+              "questions": [
+                {
+                  "challengeType": "EXACT_INPUT",
+                  "domain": "SWITCHING_L2|ROUTING_L3|SUBNETTING_IP|OVERLAY_CLOUD|SECURITY_VPN|MODERN_PROTOCOLS",
+                  "difficulty": 2,
+                  "title": "Краткий заголовок",
+                  "scenario": "Практический сценарий с чётким вопросом на ручной ввод",
+                  "cliOutput": "реалистичный вывод CLI / tcpdump / ss",
+                  "expectedAnswers": ["точное_значение", "синоним_формата"],
+                  "inputHint": "подсказка формата без раскрытия ответа",
+                  "postMortem": "подробный инженерный разбор",
+                  "standardRef": "RFC XXXX"
+                },
+                {
+                  "challengeType": "MATCH_PAIRS",
+                  "domain": "ROUTING_L3",
+                  "difficulty": 2,
+                  "title": "Сопоставление механизмов",
+                  "scenario": "Соедините элементы слева с их поведением справа:",
+                  "pairs": [
+                    {"left": "Ключ 1", "right": "Значение 1"},
+                    {"left": "Ключ 2", "right": "Значение 2"},
+                    {"left": "Ключ 3", "right": "Значение 3"},
+                    {"left": "Ключ 4", "right": "Значение 4"}
+                  ],
+                  "postMortem": "разбор пар",
+                  "standardRef": "RFC XXXX"
+                },
+                {
+                  "challengeType": "ORDERED_SEQUENCE",
+                  "domain": "MODERN_PROTOCOLS",
+                  "difficulty": 3,
+                  "title": "Последовательность шагов",
+                  "scenario": "Выстройте этапы в точном порядке:",
+                  "options": ["Шаг 3", "Шаг 1", "Шаг 4", "Шаг 2"],
+                  "correctOrderIndices": [1, 3, 0, 2],
+                  "postMortem": "пояснение порядка",
+                  "standardRef": "RFC XXXX"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)))
+            .fold(
+                onSuccess = { raw -> parseAiQuizQuestions(raw, modelLabel = config.modelName) },
+                onFailure = { Result.failure(it) }
+            )
+    }
+
+    suspend fun generateTopologyChallenge(
+        config: AiConfig,
+        requirementsPrompt: String,
+        difficulty: QuizDifficulty,
+        buildFromScratch: Boolean = true,
+        categoryIdHint: String = "ROUTING_L3",
+        topicIdHint: String = "top_ecmp_clos"
+    ): Result<ChallengeQuestion> = withContext(Dispatchers.IO) {
+        if (!config.isConfigured) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Сначала укажите API-ключ и модель во вкладке «Сеть AI».")
+            )
+        }
+        val cleanPrompt = requirementsPrompt.trim().ifBlank {
+            "Построить отказоустойчивую корпоративную сеть с DMZ Firewall и резервированием маршрутов"
+        }
+        val sys = """
+            Ты — Principal Network Architect, проектирующий практические инженерные задачи TOPOLOGY_BUILD для построения и верификации 2D-топологий сетей.
+            Задача должна проверяться детерминированным движком графов: связность пар узлов, резервирование N+1 (minLinkDisjointPaths), отсутствие L2-петель (forbidCycles), обязательный транзит через конкретный узел или тип устройства (TYPE:FIREWALL / TYPE:ROUTER), состав оборудования (minNodeCountByType), бюджет метрики (maxPathCost) и конфигурация устройств (requiredNodeConfigs с поддержкой ANY:FIREWALL, ALL:ROUTER или конкретного nodeId).
+            НИКОГДА не делай начальную схему уже полностью решённой: инженер обязан сам добавить устройства/линки и настроить параметры!
+            Всегда возвращай СТРОГО валидный JSON-объект без текста вокруг.
+        """.trimIndent()
+
+        val diffBadge = when (difficulty) {
+            QuizDifficulty.L1_NOC -> "L1 (Базовый NOC)"
+            QuizDifficulty.L2_MIDDLE -> "L2 (Middle NetOps)"
+            QuizDifficulty.L3_SENIOR -> "L3 (Senior Architect)"
+            QuizDifficulty.ADAPTIVE -> "L2-L3 (Практический инжиниринг)"
+        }
+        val userPrompt = topologyEngine.buildTopologyChallengePromptTemplate(
+            requirementsPrompt = cleanPrompt,
+            buildFromScratch = buildFromScratch,
+            difficultyBadge = diffBadge
+        )
+
+        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)))
+            .fold(
+                onSuccess = { raw ->
+                    parseAiTopologyChallenge(
+                        raw = raw,
+                        modelLabel = config.modelName,
+                        buildFromScratch = buildFromScratch,
+                        categoryIdHint = categoryIdHint,
+                        topicIdHint = topicIdHint
+                    )
+                },
+                onFailure = { Result.failure(it) }
+            )
+    }
+
+    fun parseAiTopologyChallenge(
+        raw: String,
+        modelLabel: String,
+        buildFromScratch: Boolean = true,
+        categoryIdHint: String = "ROUTING_L3",
+        topicIdHint: String = "top_ecmp_clos"
+    ): Result<ChallengeQuestion> {
+        return try {
+            val cleaned = extractJsonObject(raw)
+            val root = JSONObject(cleaned)
+            val item = root.optJSONArray("questions")?.optJSONObject(0) ?: root
+
+            val title = item.optString("title").trim().ifBlank { "Проектирование сетевой топологии" }
+            val scenario = item.optString("scenario").trim().ifBlank {
+                "Постройте и настройте сетевую топологию в соответствии с архитектурными требованиями."
+            }
+            val domain = runCatching {
+                NetworkDomain.valueOf(item.optString("domain", categoryIdHint).uppercase(Locale.US))
+            }.getOrDefault(NetworkDomain.ROUTING_L3)
+
+            val diffInt = when (item.optString("difficulty", "2").uppercase(Locale.US)) {
+                "1", "L1", "EASY", "LOW" -> 1
+                "3", "L3", "HARD", "HIGH", "SENIOR" -> 3
+                else -> item.optInt("difficulty", 2).coerceIn(1, 3)
+            }
+
+            val graphObj = item.optJSONObject("topologyGraph")
+                ?: return Result.failure(IllegalStateException("ИИ не вернул блок topologyGraph"))
+            var graph = topologyEngine.autoLayout(topologyEngine.parseGraphObject(graphObj, fallbackTitle = title))
+            if (graph.nodes.size < 2) {
+                return Result.failure(IllegalStateException("Топология задачи должна содержать минимум 2 опорных узла"))
+            }
+
+            val rawObjective = topologyEngine.parseObjectiveObject(item.optJSONObject("topologyObjective"))
+                ?: TopologyObjective(
+                    sourceNodeId = graph.nodes.first().id,
+                    targetNodeId = graph.nodes.last().id,
+                    allowAddNode = buildFromScratch,
+                    allowDeleteNode = buildFromScratch,
+                    allowAddLink = true,
+                    allowToggleLink = true,
+                    allowDeleteLink = true,
+                    allowEditNodeConfig = true
+                )
+
+            val nodeIds = graph.nodes.map { it.id }.toSet()
+            val resolvedSrc = rawObjective.sourceNodeId?.takeIf { it in nodeIds } ?: graph.nodes.first().id
+            val resolvedDst = rawObjective.targetNodeId?.takeIf { it in nodeIds && it != resolvedSrc }
+                ?: graph.nodes.lastOrNull { it.id != resolvedSrc }?.id
+                ?: graph.nodes.last().id
+
+            val sanitizedReqPairs = rawObjective.requiredReachablePairs
+                .filter { (a, b) -> a in nodeIds && b in nodeIds && a != b }
+            val sanitizedForbPairs = rawObjective.forbiddenReachablePairs
+                .filter { (a, b) -> a in nodeIds && b in nodeIds && a != b }
+            val sanitizedForbLinks = rawObjective.forbiddenActiveLinks
+                .filter { (a, b) -> a in nodeIds && b in nodeIds && a != b }
+            val sanitizedHop = rawObjective.requiredIntermediateNodeId?.takeIf { hop ->
+                hop.startsWith("TYPE:", ignoreCase = true) || hop in nodeIds
+            }
+            val sanitizedConfigs = rawObjective.requiredNodeConfigs.filter { cfg ->
+                cfg.nodeId.startsWith("ANY:", ignoreCase = true) ||
+                    cfg.nodeId.startsWith("ALL:", ignoreCase = true) ||
+                    cfg.nodeId in nodeIds
+            }
+
+            var objective = rawObjective.copy(
+                sourceNodeId = resolvedSrc,
+                targetNodeId = resolvedDst,
+                requiredReachablePairs = sanitizedReqPairs,
+                forbiddenReachablePairs = sanitizedForbPairs,
+                forbiddenActiveLinks = sanitizedForbLinks,
+                requiredIntermediateNodeId = sanitizedHop,
+                requiredNodeConfigs = sanitizedConfigs,
+                allowAddNode = buildFromScratch || rawObjective.allowAddNode || rawObjective.minNodeCountByType.isNotEmpty(),
+                allowDeleteNode = buildFromScratch || rawObjective.allowDeleteNode || rawObjective.minNodeCountByType.isNotEmpty(),
+                allowAddLink = true,
+                allowToggleLink = true,
+                allowDeleteLink = true,
+                allowEditNodeConfig = true
+            )
+
+            if (buildFromScratch && objective.minNodeCountByType.isEmpty()) {
+                objective = objective.copy(
+                    minNodeCountByType = mapOf(TopologyNodeType.ROUTER to 1)
+                )
+            }
+
+            // Guarantee the generated puzzle is NOT already solved out of the box
+            val initialEval = topologyEngine.evaluateObjective(graph, objective)
+            if (initialEval.passed) {
+                graph = if (objective.allowAddNode && graph.links.isNotEmpty()) {
+                    graph.copy(links = emptyList())
+                } else if (graph.links.isNotEmpty()) {
+                    val lastIdx = graph.links.lastIndex
+                    graph.copy(
+                        links = graph.links.mapIndexed { idx, link ->
+                            if (idx == lastIdx) link.copy(status = TopologyLinkStatus.DOWN) else link
+                        }
+                    )
+                } else {
+                    graph
+                }
+            }
+
+            val stamp = System.currentTimeMillis() % 100000
+            val question = ChallengeQuestion(
+                id = "gen_ai_topo_$stamp",
+                domain = domain,
+                categoryId = categoryIdHint.ifBlank { domain.name },
+                topicId = topicIdHint.ifBlank { "ai_dynamic" },
+                modeTag = GameMode.TOPOLOGY_LAB,
+                difficulty = diffInt,
+                challengeType = ChallengeType.TOPOLOGY_BUILD,
+                title = title,
+                scenario = scenario,
+                topologyGraph = graph,
+                topologyObjective = objective,
+                postMortem = item.optString("postMortem").trim()
+                    .ifBlank { "Проверьте выполнение всех архитектурных инвариантов топологии и конфигураций узлов." },
+                standardRef = item.optString("standardRef").trim()
+                    .ifBlank { "AI Topology Architect ($modelLabel)" },
+                sourceLabel = "AI ($modelLabel)"
+            )
+            Result.success(question)
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException("Ошибка разбора AI-задачи на топологию: ${e.message}"))
+        }
+    }
+
+    fun parseAiQuizQuestions(raw: String, modelLabel: String): Result<List<ChallengeQuestion>> {
+        return try {
+            val cleaned = extractJsonObject(raw)
+            val root = JSONObject(cleaned)
+            val arr = root.optJSONArray("questions") ?: JSONArray()
+            val stamp = System.currentTimeMillis() % 100000
+            val parsed = buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val title = obj.optString("title").trim()
+                    val scenario = obj.optString("scenario").trim()
+                    if (title.isBlank() || scenario.isBlank()) continue
+
+                    val domain = runCatching {
+                        NetworkDomain.valueOf(obj.optString("domain", "ROUTING_L3").uppercase(Locale.US))
+                    }.getOrDefault(NetworkDomain.ROUTING_L3)
+
+                    val rawType = obj.optString("challengeType", "EXACT_INPUT").uppercase(Locale.US)
+                    val cli = obj.optString("cliOutput").takeIf { it.isNotBlank() && it != "null" }
+                    val postMortem = obj.optString("postMortem").ifBlank { "Проверьте вывод CLI и стандарт RFC." }
+                    val stdRef = obj.optString("standardRef").ifBlank { "AI Quiz ($modelLabel)" }
+                    val diff = obj.optInt("difficulty", 2).coerceIn(1, 3)
+
+                    when (rawType) {
+                        "TOPOLOGY_BUILD" -> {
+                            parseAiTopologyChallenge(
+                                raw = obj.toString(),
+                                modelLabel = modelLabel,
+                                buildFromScratch = obj.optJSONObject("topologyObjective")?.optBoolean("allowAddNode", false) ?: false,
+                                categoryIdHint = domain.name,
+                                topicIdHint = "ai_dynamic"
+                            ).getOrNull()?.let { topoQ ->
+                                add(topoQ.copy(id = "gen_ai_topo_${i}_$stamp"))
+                            }
+                        }
+                        "MATCH_PAIRS" -> {
+                            val pairsArr = obj.optJSONArray("pairs") ?: obj.optJSONArray("matchPairs")
+                            val pairs = buildList {
+                                if (pairsArr != null) {
+                                    for (p in 0 until pairsArr.length()) {
+                                        val pObj = pairsArr.optJSONObject(p) ?: continue
+                                        val l = pObj.optString("left").trim()
+                                        val r = pObj.optString("right").trim()
+                                        if (l.isNotBlank() && r.isNotBlank()) add(l to r)
+                                    }
+                                }
+                            }
+                            if (pairs.size >= 2) {
+                                add(
+                                    ChallengeQuestion(
+                                        id = "gen_ai_mp_${i}_$stamp",
+                                        domain = domain,
+                                        topicId = "ai_dynamic",
+                                        modeTag = GameMode.AI_QUIZ,
+                                        difficulty = diff,
+                                        challengeType = ChallengeType.MATCH_PAIRS,
+                                        title = title,
+                                        scenario = scenario,
+                                        cliOutput = cli,
+                                        matchPairs = pairs,
+                                        postMortem = postMortem,
+                                        standardRef = stdRef,
+                                        sourceLabel = "AI ($modelLabel)"
+                                    )
+                                )
+                            }
+                        }
+                        "ORDERED_SEQUENCE" -> {
+                            val optsArr = obj.optJSONArray("options")
+                            val orderArr = obj.optJSONArray("correctOrderIndices")
+                            val opts = buildList {
+                                if (optsArr != null) {
+                                    for (k in 0 until optsArr.length()) {
+                                        val v = optsArr.optString(k).trim()
+                                        if (v.isNotBlank()) add(v)
+                                    }
+                                }
+                            }
+                            val order = buildList {
+                                if (orderArr != null) {
+                                    for (k in 0 until orderArr.length()) add(orderArr.optInt(k))
+                                }
+                            }
+                            if (opts.size >= 3 && order.size == opts.size && order.all { it in opts.indices } && order.distinct().size == opts.size) {
+                                add(
+                                    ChallengeQuestion(
+                                        id = "gen_ai_ord_${i}_$stamp",
+                                        domain = domain,
+                                        topicId = "ai_dynamic",
+                                        modeTag = GameMode.AI_QUIZ,
+                                        difficulty = diff,
+                                        challengeType = ChallengeType.ORDERED_SEQUENCE,
+                                        title = title,
+                                        scenario = scenario,
+                                        cliOutput = cli,
+                                        options = opts,
+                                        correctOrderIndices = order,
+                                        postMortem = postMortem,
+                                        standardRef = stdRef,
+                                        sourceLabel = "AI ($modelLabel)"
+                                    )
+                                )
+                            }
+                        }
+                        else -> {
+                            val expArr = obj.optJSONArray("expectedAnswers")
+                            val expected = buildList {
+                                if (expArr != null) {
+                                    for (k in 0 until expArr.length()) {
+                                        val v = expArr.optString(k).trim()
+                                        if (v.isNotBlank()) add(v)
+                                    }
+                                }
+                            }
+                            if (expected.isNotEmpty()) {
+                                add(
+                                    ChallengeQuestion(
+                                        id = "gen_ai_inp_${i}_$stamp",
+                                        domain = domain,
+                                        topicId = "ai_dynamic",
+                                        modeTag = GameMode.AI_QUIZ,
+                                        difficulty = diff,
+                                        challengeType = ChallengeType.EXACT_INPUT,
+                                        title = title,
+                                        scenario = scenario,
+                                        cliOutput = cli,
+                                        expectedAnswers = expected,
+                                        inputHint = obj.optString("inputHint", "Введите точный ответ"),
+                                        postMortem = postMortem,
+                                        standardRef = stdRef,
+                                        sourceLabel = "AI ($modelLabel)"
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (parsed.isEmpty()) {
+                Result.failure(IllegalStateException("Нейросеть не вернула валидных интерактивных вопросов без вариантов ответа"))
+            } else {
+                Result.success(parsed)
+            }
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException("Ошибка разбора AI-квиза: ${e.message}"))
+        }
+    }
+
+    suspend fun generateCurriculumPack(
+        config: AiConfig,
+        topicPrompt: String,
+        targetCategoryId: String,
+        targetCategoryTitle: String,
+        createNewCategory: Boolean,
+        tier: Int
+    ): Result<ImportedCurriculumPackDto> = withContext(Dispatchers.IO) {
+        if (!config.isConfigured) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Сначала настройте API-ключ во вкладке «Сеть AI».")
+            )
+        }
+        val sys = """
+            Ты — Principal Network Architect и автор сложных технических тренажёров для сетевых инженеров.
+            Создавай глубокие, практические кейсы по протоколам (включая заголовки пакетов, битовые поля, флаги, hex/tcpdump, RFC, FRR/Cisco/Linux/eBPF), а также полноценный учебный раздел для «Справки» с реальными первоисточниками (RFC, IEEE, документация ядра Linux, IETF/OpenConfig).
+            СТРОГО ЗАПРЕЩЕНО создавать вопросы с выбором вариантов (без single choice и multi select)!
+            Всегда возвращай СТРОГО валидный JSON-объект без markdown-текста вокруг.
+        """.trimIndent()
+
+        val catInstruction = if (createNewCategory) {
+            "Создай НОВУЮ категорию в блоке \"category\" с латинским id (например \"CAT_${CurriculumTransfer.slugify(topicPrompt).uppercase()}\"), русским titleRu, shortCode (до 10 символов) и subtitleRu."
+        } else {
+            "Используй существующую категорию categoryId = \"$targetCategoryId\" ($targetCategoryTitle). Блок \"category\" в JSON опусти или поставь null."
+        }
+
+        val userPrompt = """
+            Сгенерируй учебный модуль уровня Tier $tier по теме: "$topicPrompt".
+            $catInstruction
+            Обязательно включи блок "article" для экрана «Справка» — с подробным разбором протокола, CLI/пакетной шпаргалкой, ключевыми выводами, списком первоисточников ("sources": минимум 2-4 авторитетных стандарта RFC/IEEE/vendor docs), И пошаговой схемой процессов внутри коммутатора/маршрутизатора "anatomyEmbed" (используй строго componentId из каталога: ${AnatomyJsonCodec.buildPromptComponentCatalog()}).
+            Сформируй ровно 4 глубоких вопроса без вариантов выбора:
+            1) EXACT_INPUT (точный ввод значения: поле пакета, hex/десятичное значение, IP/CIDR или ключевое слово CLI)
+            2) MATCH_PAIRS (4 пары left/right для сопоставления технических понятий, портов, флагов или причин)
+            3) ORDERED_SEQUENCE (4 этапа обработки пакета или работы протокола в строгом порядке)
+            4) EXACT_INPUT (диагностический разбор CLI/tcpdump с вводом параметра)
+            
+            Формат JSON:
+            ${CurriculumTransfer.buildExternalAiPromptTemplate(topicPrompt, targetCategoryId)}
+        """.trimIndent()
+
+        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)))
+            .fold(
+                onSuccess = { raw ->
+                    CurriculumTransfer.parseCurriculumPackJson(
+                        rawText = raw,
+                        fallbackCategoryId = targetCategoryId,
+                        sourceLabel = "AI (${config.modelName})"
+                    )
+                },
+                onFailure = { Result.failure(it) }
+            )
+    }
+
+    suspend fun generateAnatomyEmbedForArticle(
+        config: AiConfig,
+        articleTitle: String,
+        articleSummary: String,
+        preferredType: DeviceArchitectureType = DeviceArchitectureType.SWITCH_L2,
+        customInstruction: String = ""
+    ): Result<AnatomyEmbedSpec> = withContext(Dispatchers.IO) {
+        if (!config.isConfigured) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Настройте API-ключ и модель во вкладке «Сеть AI».")
+            )
+        }
+        val sys = """
+            Ты — Hardware ASIC & Control-Plane Architect.
+            Создавай точные интерактивные схемы прохождения пакета внутри сетевых устройств (ASIC Data Plane, TCAM/CAM, CoPP, Control Plane CPU) для встраивания в технический справочник.
+            Используй ТОЛЬКО реальные componentId из следующего каталога блоков:
+            ${AnatomyJsonCodec.buildPromptComponentCatalog()}
+            Всегда возвращай СТРОГО валидный JSON-объект без пояснений снаружи.
+        """.trimIndent()
+
+        val extraNote = if (customInstruction.isNotBlank()) "Дополнительное требование: $customInstruction." else ""
+        val userPrompt = """
+            Сделай интерактивную схему "анатомия процессов внутри коммутатора/устройства" для статьи справочника:
+            Название: "$articleTitle"
+            Контекст: "$articleSummary"
+            Предпочтительная архитектура: ${preferredType.name} (или выбери SWITCH_L2 / ROUTER_L3 / MULTILAYER_SWITCH под тему).
+            $extraNote
+            Сделай 4–6 последовательных шагов (steps), 1–2 аппаратные таблицы (hardwareTables) и 1 контрольный вопрос (checkTargetComponentId).
+            Верни строгий JSON формата:
+            {
+              "architectureType": "${preferredType.name}",
+              "customTitleRu": "Краткое название схемы для статьи",
+              "scenario": {
+                "titleRu": "Название процесса",
+                "subtitleRu": "Краткое техническое резюме",
+                "outcome": "FAST_PATH|CPU_PUNT|FLOOD|DROP",
+                "steps": [
+                  {
+                    "componentId": "sw_phy_in",
+                    "actionTitleRu": "Заголовок шага",
+                    "detailRu": "Подробное техническое действие на кристалле/CPU",
+                    "packetBadge": "RX/HIT/DROP",
+                    "l2HeaderSummary": "L2 состояние",
+                    "l3HeaderSummary": "L3/Control состояние",
+                    "pathKind": "FAST_PATH|CPU_PUNT|FLOOD|DROP",
+                    "stepLatencyNs": 90
+                  }
+                ],
+                "hardwareTables": [
+                  {
+                    "tableTitleRu": "Аппаратная таблица",
+                    "columns": ["Col1", "Col2", "Col3"],
+                    "rows": [{"cells": ["Val1", "Val2", "Val3"], "isHighlighted": true, "isAlert": false}]
+                  }
+                ],
+                "checkQuestionRu": "Нажмите на блок схемы, который...",
+                "checkTargetComponentId": "sw_cam",
+                "checkExplanationRu": "Инженерное пояснение роли блока"
+              }
+            }
+        """.trimIndent()
+
+        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)))
+            .fold(
+                onSuccess = { raw -> AnatomyJsonCodec.parseAnatomyEmbedJson(raw, fallbackType = preferredType) },
+                onFailure = { Result.failure(it) }
+            )
+    }
+
+    suspend fun generateOrEditSingleQuestion(
+        config: AiConfig,
+        instructionPrompt: String,
+        existingQuestion: ChallengeQuestion?,
+        domain: NetworkDomain,
+        categoryId: String,
+        topicId: String,
+        preferredType: ChallengeType,
+        difficulty: Int
+    ): Result<ChallengeQuestion> = withContext(Dispatchers.IO) {
+        if (!config.isConfigured) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Настройте API-ключ и модель во вкладке «Сеть AI».")
+            )
+        }
+        if (preferredType == ChallengeType.TOPOLOGY_BUILD) {
+            val diffEnum = when (difficulty.coerceIn(1, 3)) {
+                1 -> QuizDifficulty.L1_NOC
+                3 -> QuizDifficulty.L3_SENIOR
+                else -> QuizDifficulty.L2_MIDDLE
+            }
+            val combinedPrompt = buildString {
+                append(instructionPrompt.ifBlank { "Построить отказоустойчивую топологию по требованиям (${domain.titleRu})" })
+                existingQuestion?.let { q ->
+                    append(". Контекст текущей задачи: «${q.title}» — ${q.scenario}")
+                }
+            }
+            return@withContext generateTopologyChallenge(
+                config = config,
+                requirementsPrompt = combinedPrompt,
+                difficulty = diffEnum,
+                buildFromScratch = true,
+                categoryIdHint = categoryId,
+                topicIdHint = topicId
+            ).map { q ->
+                q.copy(
+                    id = existingQuestion?.id ?: q.id,
+                    domain = domain,
+                    categoryId = categoryId,
+                    topicId = topicId,
+                    difficulty = difficulty.coerceIn(1, 3),
+                    isCustom = existingQuestion?.isCustom ?: true,
+                    isOverridden = existingQuestion?.let { !it.isCustom } ?: false,
+                    sourceLabel = "AI (${config.modelName})"
+                )
+            }
+        }
+
+        val effectiveType = if (preferredType == ChallengeType.TOPOLOGY_FAULT_TAP) {
+            ChallengeType.EXACT_INPUT
+        } else preferredType
+
+        val sys = """
+            Ты — Principal Network Architect, создающий и редактирующий задачи для банка квизов NetOps Arena.
+            СТРОГО ЗАПРЕЩЕНО создавать вопросы с выбором вариантов ответа (single choice / multi select)!
+            Анти-спойлер (CRITICAL): формулировка scenario, cliOutput и inputHint НЕ должна содержать готовый ответ или прямую числовую подсказку к нему.
+            Поддерживаемые типы: EXACT_INPUT, MATCH_PAIRS, ORDERED_SEQUENCE.
+            Всегда возвращай СТРОГО валидный JSON-объект вида {"questions": [ { ... } ]} без текста снаружи.
+        """.trimIndent()
+
+        val existingBlock = existingQuestion?.let { q ->
+            """
+            ТЕКУЩАЯ ЗАДАЧА ДЛЯ ПЕРЕРАБОТКИ:
+            - id: ${q.id}
+            - тип: ${q.challengeType.name}
+            - сложность: L${q.difficulty}
+            - заголовок: ${q.title}
+            - сценарий: ${q.scenario}
+            - cliOutput: ${q.cliOutput.orEmpty()}
+            - ответ/данные: ${
+                when (q.challengeType) {
+                    ChallengeType.EXACT_INPUT -> q.expectedAnswers.joinToString(" | ")
+                    ChallengeType.MATCH_PAIRS -> q.matchPairs.joinToString("; ") { "${it.first} -> ${it.second}" }
+                    ChallengeType.ORDERED_SEQUENCE -> q.options.joinToString(" -> ")
+                    else -> q.inputHint
+                }
+            }
+            - postMortem: ${q.postMortem}
+            """.trimIndent()
+        } ?: "СОЗДАНИЕ НОВОЙ ЗАДАЧИ С НУЛЯ."
+
+        val userPrompt = """
+            $existingBlock
+
+            Задание редактора: "$instructionPrompt"
+            Параметры:
+            - domain: ${domain.name}
+            - challengeType: ${effectiveType.name}
+            - difficulty: ${difficulty.coerceIn(1, 3)}
+            Верни ровно 1 задачу в JSON {"questions": [ ... ]} строго формата parseAiQuizQuestions (EXACT_INPUT, MATCH_PAIRS или ORDERED_SEQUENCE).
+        """.trimIndent()
+
+        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)))
+            .fold(
+                onSuccess = { raw ->
+                    parseAiQuizQuestions(raw, modelLabel = config.modelName).map { list ->
+                        val q = list.first()
+                        q.copy(
+                            id = existingQuestion?.id ?: q.id,
+                            domain = domain,
+                            categoryId = categoryId,
+                            topicId = topicId,
+                            modeTag = existingQuestion?.modeTag ?: GameMode.HARDCORE_LAB,
+                            difficulty = difficulty.coerceIn(1, 3),
+                            isCustom = existingQuestion?.isCustom ?: true,
+                            isOverridden = existingQuestion?.let { !it.isCustom } ?: false,
+                            sourceLabel = "AI (${config.modelName})"
+                        )
+                    }
+                },
+                onFailure = { Result.failure(it) }
+            )
+    }
+
+    suspend fun generateTopologyGraph(
+        config: AiConfig,
+        architecturePrompt: String
+    ): Result<TopologyGraph> = withContext(Dispatchers.IO) {
+        if (!config.isConfigured) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Настройте API-ключ во вкладке «Сеть AI», либо используйте импорт JSON.")
+            )
+        }
+        val sys = """
+            Ты — Network Architect, проектирующий 2D-топологии сетей (Clos, BGP, DMZ, Campus L2/L3, WireGuard, Kubernetes/VXLAN) с параметрами устройств (config: managementIp, vlanId, stpPriority, mtu, ospfArea, bgpAsn, firewallPolicy, adminUp, customSettings).
+            Всегда возвращай СТРОГО валидный JSON-объект с узлами и линками, без пояснений снаружи.
+        """.trimIndent()
+        val userPrompt = topologyEngine.buildTopologyDrawPromptTemplate(architecturePrompt)
+        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)))
+            .fold(
+                onSuccess = { raw -> topologyEngine.fromJson(raw, fallbackTitle = architecturePrompt.take(36)) },
+                onFailure = { Result.failure(it) }
+            )
+    }
+
+    suspend fun generateOrEditManualArticle(
+        config: AiConfig,
+        instructionPrompt: String,
+        existingArticle: ManualArticle?,
+        targetSection: ManualSection,
+        domain: NetworkDomain,
+        categoryId: String,
+        includeAnatomyEmbed: Boolean = true
+    ): Result<ManualArticle> = withContext(Dispatchers.IO) {
+        if (!config.isConfigured) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Настройте API-ключ во вкладке «Сеть AI», чтобы генерировать и редактировать статьи с помощью ИИ.")
+            )
+        }
+        val catalog = AnatomyJsonCodec.buildPromptComponentCatalog()
+        val sys = """
+            Ты — Principal Network Architect & Technical Author.
+            Пиши глубокие, точные статьи по теории компьютерных сетей (L1–L7, RFC, заголовки, таймеры, алгоритмы) и внутреннему устройству сетевых устройств (ASIC, CAM/TCAM, MMU, FIB/RIB, CoPP, Conntrack, NGFW/LB).
+            Возвращай СТРОГО валидный JSON-объект без пояснений снаружи.
+        """.trimIndent()
+
+        val existingBlock = existingArticle?.let { art ->
+            """
+            РЕЖИМ РЕДАКТИРОВАНИЯ СУЩЕСТВУЮЩЕЙ СТАТЬИ:
+            - section: ${art.section.name}
+            - title: ${art.title}
+            - summary: ${art.summary}
+            - cliSnippet: ${art.cliSnippet}
+            - keyPoints: ${art.keyPoints.joinToString(" | ")}
+            - sources: ${art.sources.joinToString(" | ")}
+            """.trimIndent()
+        } ?: "СОЗДАНИЕ НОВОЙ СТАТЬИ С НУЛЯ."
+
+        val anatomyInstruction = if (includeAnatomyEmbed) {
+            """
+            Дополнительно сгенерируй объект "anatomyEmbed" (внутренняя аппаратная схема SWITCH_L2, ROUTER_L3 или MULTILAYER_SWITCH с прохождением пакета по 3-5 шагам и hardwareTables).
+            Допустимые блоки ASIC/CPU:
+            $catalog
+            """.trimIndent()
+        } else {
+            """Поле "anatomyEmbed" можно опустить (null)."""
+        }
+
+        val userPrompt = """
+            $existingBlock
+
+            Запрос инженера: "$instructionPrompt"
+            Целевой раздел: ${targetSection.name} (${targetSection.titleRu})
+            Домен: ${domain.name} (${domain.titleRu})
+            $anatomyInstruction
+
+            Верни JSON формата:
+            {
+              "section": "${targetSection.name}",
+              "title": "Чёткий инженерный заголовок",
+              "summary": "Подробное, связное объяснение теории/архитектуры (4-8 предложений: механика, отличия, узкие места, RFC/IEEE контекст).",
+              "cliSnippet": "# Диагностические команды CLI / схема инкапсуляции / фильтры tcpdump",
+              "keyPoints": ["Тезис 1", "Тезис 2", "Тезис 3", "Тезис 4"],
+              "sources": ["RFC XXXX — ...", "IEEE / Vendor Architecture Doc"],
+              "anatomyEmbed": { ... }
+            }
+        """.trimIndent()
+
+        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)))
+            .fold(
+                onSuccess = { raw ->
+                    try {
+                        val clean = CurriculumTransfer.extractJsonObject(raw)
+                        val root = JSONObject(clean)
+                        val title = root.optString("title").trim()
+                            .ifBlank { existingArticle?.title ?: instructionPrompt.take(48) }
+                        val summary = root.optString("summary").trim()
+                            .ifBlank { existingArticle?.summary ?: "Теоретическая справка" }
+                        val cliSnippet = root.optString("cliSnippet").trim()
+                            .ifBlank { existingArticle?.cliSnippet ?: "# show / iproute2 / tcpdump" }
+
+                        val keyPointsArr = root.optJSONArray("keyPoints")
+                        val keyPoints = buildList {
+                            if (keyPointsArr != null) {
+                                for (i in 0 until keyPointsArr.length()) {
+                                    val s = keyPointsArr.optString(i).trim()
+                                    if (s.isNotBlank()) add(s)
+                                }
+                            }
+                        }.ifEmpty { existingArticle?.keyPoints ?: listOf(summary) }
+
+                        val sourcesArr = root.optJSONArray("sources")
+                        val sources = buildList {
+                            if (sourcesArr != null) {
+                                for (i in 0 until sourcesArr.length()) {
+                                    val s = sourcesArr.optString(i).trim()
+                                    if (s.isNotBlank()) add(s)
+                                }
+                            }
+                        }.ifEmpty { existingArticle?.sources ?: listOf("IETF RFC Datatracker (datatracker.ietf.org)") }
+
+                        val section = ManualSection.entries.firstOrNull {
+                            it.name.equals(root.optString("section").trim(), ignoreCase = true)
+                        } ?: targetSection
+
+                        val rawEmbed = root.optJSONObject("anatomyEmbed")
+                        val embedJson = if (includeAnatomyEmbed && rawEmbed != null) {
+                            val fallbackArch = if (section == ManualSection.THEORY_DEVICE) {
+                                DeviceArchitectureType.ROUTER_L3
+                            } else {
+                                DeviceArchitectureType.SWITCH_L2
+                            }
+                            AnatomyJsonCodec.parseAnatomyEmbedJson(rawEmbed.toString(), fallbackType = fallbackArch)
+                                .getOrNull()?.let { AnatomyJsonCodec.toJson(it) }
+                                ?: existingArticle?.anatomyEmbedJson.orEmpty()
+                        } else {
+                            existingArticle?.anatomyEmbedJson.orEmpty()
+                        }
+
+                        val generatedId = existingArticle?.id ?: buildString {
+                            append(
+                                when (section) {
+                                    ManualSection.THEORY_NETWORK -> "th_net_ai_"
+                                    ManualSection.THEORY_DEVICE -> "th_dev_ai_"
+                                    ManualSection.GUIDE -> "man_ai_"
+                                }
+                            )
+                            append(CurriculumTransfer.slugify(title))
+                            append("_")
+                            append(System.currentTimeMillis() % 100000)
+                        }
+
+                        Result.success(
+                            ManualArticle(
+                                id = generatedId,
+                                domain = domain,
+                                categoryId = categoryId,
+                                topicId = existingArticle?.topicId,
+                                section = section,
+                                title = title,
+                                summary = summary,
+                                cliSnippet = cliSnippet,
+                                keyPoints = keyPoints,
+                                sources = sources,
+                                anatomyScenarioId = existingArticle?.anatomyScenarioId,
+                                anatomyEmbedJson = embedJson,
+                                isCustom = existingArticle?.isCustom ?: true,
+                                isOverridden = existingArticle?.let { !it.isCustom } ?: false,
+                                sourceLabel = "AI (${config.modelName})"
+                            )
+                        )
+                    } catch (e: Exception) {
+                        Result.failure(IllegalArgumentException("Ошибка разбора статьи от ИИ: ${e.message}"))
+                    }
+                },
+                onFailure = { Result.failure(it) }
+            )
+    }
+
+    private fun buildSystemPrompt(
+        difficulty: QuizDifficulty,
+        focusLabel: String,
+        playerContextSummary: String
+    ): String = """
+        Ты — симулятор реальной продакшн-сети "Живая сеть" (NOC Lab) для сетевого инженера.
+        Твоя задача — моделировать поведение настоящих сетевых устройств (Linux iproute2/netfilter, Cisco IOS/NX-OS, FRR/BGP/OSPF, VXLAN/EVPN, Cilium eBPF, WireGuard, DNS/QUIC) и отвечать реалистичным выводом терминала на русском/техническом CLI.
+        Учитывай уровень: ${difficulty.titleRu} и профиль игрока ($playerContextSummary). Фокус: $focusLabel.
+        Всегда отвечай валидным JSON-объектом без лишнего текста до и после JSON.
+        Поле status в topology может быть только: "OK", "SUSPECT" или "FAIL".
+    """.trimIndent()
+
+    private fun callLlm(
+        config: AiConfig,
+        systemPrompt: String,
+        messages: List<SimTurnMessage>
+    ): Result<String> {
+        return when (config.provider) {
+            AiProvider.GEMINI -> callGemini(config, systemPrompt, messages)
+            AiProvider.OPENAI_COMPATIBLE -> callOpenAiCompatible(config, systemPrompt, messages)
+        }
+    }
+
+    private fun callGemini(
+        config: AiConfig,
+        systemPrompt: String,
+        messages: List<SimTurnMessage>
+    ): Result<String> {
+        return try {
+            val base = config.baseUrl.trimEnd('/')
+            val url = "$base/v1beta/models/${config.modelName.trim()}:generateContent?key=${config.apiKey.trim()}"
+
+            val contentsArray = JSONArray()
+            messages.forEach { msg ->
+                val partObj = JSONObject().put("text", msg.rawText)
+                val role = if (msg.role == "model") "model" else "user"
+                contentsArray.put(
+                    JSONObject()
+                        .put("role", role)
+                        .put("parts", JSONArray().put(partObj))
+                )
+            }
+
+            val payload = JSONObject()
+                .put(
+                    "systemInstruction",
+                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
+                )
+                .put("contents", contentsArray)
+                .put(
+                    "generationConfig",
+                    JSONObject()
+                        .put("temperature", 0.45)
+                        .put("responseMimeType", "application/json")
+                )
+
+            val request = Request.Builder()
+                .url(url)
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    return Result.failure(IllegalStateException("Gemini HTTP ${response.code}: ${extractApiError(body)}"))
+                }
+                val root = JSONObject(body)
+                val candidates = root.optJSONArray("candidates")
+                val text = candidates
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                    ?.optJSONObject(0)
+                    ?.optString("text")
+                    .orEmpty()
+                if (text.isBlank()) {
+                    Result.failure(IllegalStateException("Пустой ответ от модели Gemini"))
+                } else {
+                    Result.success(text)
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun callOpenAiCompatible(
+        config: AiConfig,
+        systemPrompt: String,
+        messages: List<SimTurnMessage>
+    ): Result<String> {
+        return try {
+            val rawBase = config.baseUrl.trim().trimEnd('/')
+            val url = if (rawBase.endsWith("/chat/completions")) rawBase else "$rawBase/chat/completions"
+
+            val msgArray = JSONArray()
+            msgArray.put(JSONObject().put("role", "system").put("content", systemPrompt))
+            messages.forEach { msg ->
+                val role = if (msg.role == "model") "assistant" else "user"
+                msgArray.put(JSONObject().put("role", role).put("content", msg.rawText))
+            }
+
+            val resolvedModel = config.modelName.trim().ifBlank { "gpt-4o-mini" }
+            val payload = JSONObject()
+                .put("model", resolvedModel)
+                .put("messages", msgArray)
+                .put("temperature", 0.45)
+
+            val reqBuilder = Request.Builder()
+                .url(url)
+                .post(payload.toString().toRequestBody(jsonMediaType))
+            if (config.apiKey.isNotBlank()) {
+                reqBuilder.addHeader("Authorization", "Bearer ${config.apiKey.trim()}")
+            }
+            val request = reqBuilder.build()
+
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    return Result.failure(IllegalStateException("API HTTP ${response.code}: ${extractApiError(body)}"))
+                }
+                val root = JSONObject(body)
+                val text = root.optJSONArray("choices")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("message")
+                    ?.optString("content")
+                    .orEmpty()
+                if (text.isBlank()) {
+                    Result.failure(IllegalStateException("Пустой ответ от модели"))
+                } else {
+                    Result.success(text)
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.message ?: "Ошибка сети", e))
+        }
+    }
+
+    private fun extractApiError(body: String): String {
+        return try {
+            val obj = JSONObject(body)
+            obj.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+                ?: body.take(180)
+        } catch (_: Exception) {
+            body.take(180)
+        }
+    }
+
+    fun parseSimPayload(raw: String, fallbackTitle: String): SimStepPayload {
+        val jsonStr = extractJsonObject(raw)
+        return try {
+            val obj = JSONObject(jsonStr)
+            val hopsArr = obj.optJSONArray("topology")
+            val hops = buildList {
+                if (hopsArr != null) {
+                    for (i in 0 until hopsArr.length()) {
+                        val h = hopsArr.optJSONObject(i) ?: continue
+                        val statusStr = h.optString("status", "OK").uppercase()
+                        val status = when (statusStr) {
+                            "FAIL" -> HopStatus.FAIL
+                            "SUSPECT" -> HopStatus.SUSPECT
+                            else -> HopStatus.OK
+                        }
+                        add(
+                            TopologyHop(
+                                label = h.optString("label", "Node-${i + 1}"),
+                                role = h.optString("role", ""),
+                                status = status
+                            )
+                        )
+                    }
+                }
+            }
+            val graphObj = obj.optJSONObject("topologyGraph")
+            val parsedGraph = graphObj?.let {
+                val g = topologyEngine.parseGraphObject(it, fallbackTitle = fallbackTitle)
+                if (g.nodes.isNotEmpty()) topologyEngine.autoLayout(g) else null
+            }
+            val cmdArr = obj.optJSONArray("suggestedCommands")
+            val cmds = buildList {
+                if (cmdArr != null) {
+                    for (i in 0 until cmdArr.length()) {
+                        val c = cmdArr.optString(i)
+                        if (c.isNotBlank()) add(c)
+                    }
+                }
+            }
+            SimStepPayload(
+                incidentTitle = obj.optString("incidentTitle", fallbackTitle).ifBlank { fallbackTitle },
+                alertSummary = obj.optString("alertSummary", ""),
+                terminalOutput = obj.optString("terminalOutput", raw),
+                networkEventNote = obj.optString("networkEventNote", ""),
+                topologyHops = hops,
+                topologyGraph = parsedGraph,
+                suggestedCommands = cmds,
+                incidentResolved = obj.optBoolean("incidentResolved", false),
+                postMortemVerdict = obj.optString("postMortemVerdict", ""),
+                rawModelText = raw
+            )
+        } catch (_: Exception) {
+            SimStepPayload(
+                incidentTitle = fallbackTitle,
+                alertSummary = "Ответ получен в текстовом режиме терминала",
+                terminalOutput = raw,
+                networkEventNote = "",
+                topologyHops = emptyList(),
+                topologyGraph = null,
+                suggestedCommands = listOf("show ip route", "ping 10.0.0.1", "tcpdump -ni any"),
+                incidentResolved = false,
+                postMortemVerdict = "",
+                rawModelText = raw
+            )
+        }
+    }
+
+    private fun extractJsonObject(raw: String): String {
+        val cleaned = raw.trim()
+            .removePrefix("```json")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+        val start = cleaned.indexOf('{')
+        val end = cleaned.lastIndexOf('}')
+        return if (start >= 0 && end > start) {
+            cleaned.substring(start, end + 1)
+        } else {
+            cleaned
+        }
+    }
+}
