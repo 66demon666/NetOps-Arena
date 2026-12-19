@@ -77,7 +77,10 @@ data class UiAppearancePrefs(
     val useDynamicColor: Boolean = true
 )
 
-class AiConfigStore(private val context: Context) {
+class AiConfigStore(
+    private val context: Context,
+    private val secrets: SecretBox = SecretBox(AndroidKeystoreCipher())
+) {
 
     private object Keys {
         val PROVIDER = stringPreferencesKey("ai_provider")
@@ -98,7 +101,7 @@ class AiConfigStore(private val context: Context) {
         val provider = AiProvider.entries.firstOrNull { it.name == providerName } ?: AiProvider.GEMINI
         AiConfig(
             provider = provider,
-            apiKey = prefs[Keys.API_KEY] ?: "",
+            apiKey = secrets.open(prefs[Keys.API_KEY]),
             modelName = prefs[Keys.MODEL_NAME]?.takeIf { it.isNotBlank() } ?: provider.defaultModel,
             baseUrl = prefs[Keys.BASE_URL]?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl
         )
@@ -126,7 +129,7 @@ class AiConfigStore(private val context: Context) {
     suspend fun saveConfig(config: AiConfig) {
         context.aiDataStore.edit { prefs ->
             prefs[Keys.PROVIDER] = config.provider.name
-            prefs[Keys.API_KEY] = config.apiKey.trim()
+            prefs[Keys.API_KEY] = secrets.seal(config.apiKey.trim())
             prefs[Keys.MODEL_NAME] = config.modelName.trim().ifEmpty { config.provider.defaultModel }
             prefs[Keys.BASE_URL] = config.baseUrl.trim().ifEmpty { config.provider.defaultBaseUrl }
         }

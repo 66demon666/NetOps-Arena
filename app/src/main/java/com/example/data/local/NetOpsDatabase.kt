@@ -21,7 +21,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavedTopologyEntity::class
     ],
     version = 8,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class NetOpsDatabase : RoomDatabase() {
     abstract fun netOpsDao(): NetOpsDao

@@ -21,13 +21,11 @@ import com.example.model.TopologyObjective
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 data class SimTurnMessage(
     val role: String, // "user" or "model"
@@ -51,15 +49,19 @@ class LiveNetworkSimulatorClient(
     private val topologyEngine: TopologyEngineContract = ModularTopologyEngine()
 ) {
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(25, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(25, TimeUnit.SECONDS)
-        .build()
+    private val http = LlmHttp()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
-    private companion object {
+    internal companion object {
+        /** Keep the opening scenario plus the most recent turns; cost and latency stay bounded. */
+        const val MAX_HISTORY_MESSAGES = 16
+
+        fun trimHistory(history: List<SimTurnMessage>): List<SimTurnMessage> {
+            if (history.size <= MAX_HISTORY_MESSAGES) return history
+            return listOf(history.first()) + history.takeLast(MAX_HISTORY_MESSAGES - 1)
+        }
+
         const val DEFAULT_TEMPERATURE = 0.45
         /** Content generation benefits from more varied sampling than the deterministic simulator. */
         const val CREATIVE_TEMPERATURE = 0.9
@@ -165,7 +167,7 @@ class LiveNetworkSimulatorClient(
             """.trimIndent()
         }
 
-        val fullHistory = history + SimTurnMessage("user", instructionSuffix)
+        val fullHistory = trimHistory(history) + SimTurnMessage("user", instructionSuffix)
         callLlm(config, systemPrompt, fullHistory)
             .map { raw -> parseSimPayload(raw, fallbackTitle = "Живая сеть") }
     }
@@ -973,7 +975,7 @@ class LiveNetworkSimulatorClient(
         Поле status в topology может быть только: "OK", "SUSPECT" или "FAIL".
     """.trimIndent()
 
-    private fun callLlm(
+    private suspend fun callLlm(
         config: AiConfig,
         systemPrompt: String,
         messages: List<SimTurnMessage>,
@@ -985,7 +987,7 @@ class LiveNetworkSimulatorClient(
         }
     }
 
-    private fun callGemini(
+    private suspend fun callGemini(
         config: AiConfig,
         systemPrompt: String,
         messages: List<SimTurnMessage>,
@@ -1025,32 +1027,32 @@ class LiveNetworkSimulatorClient(
                 .post(payload.toString().toRequestBody(jsonMediaType))
                 .build()
 
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    return Result.failure(IllegalStateException("Gemini HTTP ${response.code}: ${extractApiError(body)}"))
-                }
-                val root = JSONObject(body)
-                val candidates = root.optJSONArray("candidates")
-                val text = candidates
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("content")
-                    ?.optJSONArray("parts")
-                    ?.optJSONObject(0)
-                    ?.optString("text")
-                    .orEmpty()
-                if (text.isBlank()) {
-                    Result.failure(IllegalStateException("Пустой ответ от модели Gemini"))
-                } else {
-                    Result.success(text)
-                }
+            val reply = http.execute(request)
+            if (!reply.isSuccessful) {
+                return Result.failure(IllegalStateException("Gemini HTTP ${reply.code}: ${extractApiError(reply.body)}"))
             }
+            val root = JSONObject(reply.body)
+            val candidates = root.optJSONArray("candidates")
+            val text = candidates
+                ?.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
+                ?.optJSONObject(0)
+                ?.optString("text")
+                .orEmpty()
+            if (text.isBlank()) {
+                Result.failure(IllegalStateException("Пустой ответ от модели Gemini"))
+            } else {
+                Result.success(text)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    private fun callOpenAiCompatible(
+    private suspend fun callOpenAiCompatible(
         config: AiConfig,
         systemPrompt: String,
         messages: List<SimTurnMessage>,
@@ -1081,23 +1083,23 @@ class LiveNetworkSimulatorClient(
             }
             val request = reqBuilder.build()
 
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    return Result.failure(IllegalStateException("API HTTP ${response.code}: ${extractApiError(body)}"))
-                }
-                val root = JSONObject(body)
-                val text = root.optJSONArray("choices")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("message")
-                    ?.optString("content")
-                    .orEmpty()
-                if (text.isBlank()) {
-                    Result.failure(IllegalStateException("Пустой ответ от модели"))
-                } else {
-                    Result.success(text)
-                }
+            val reply = http.execute(request)
+            if (!reply.isSuccessful) {
+                return Result.failure(IllegalStateException("API HTTP ${reply.code}: ${extractApiError(reply.body)}"))
             }
+            val root = JSONObject(reply.body)
+            val text = root.optJSONArray("choices")
+                ?.optJSONObject(0)
+                ?.optJSONObject("message")
+                ?.optString("content")
+                .orEmpty()
+            if (text.isBlank()) {
+                Result.failure(IllegalStateException("Пустой ответ от модели"))
+            } else {
+                Result.success(text)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(IllegalStateException(e.message ?: "Ошибка сети", e))
         }

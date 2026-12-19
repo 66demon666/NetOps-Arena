@@ -27,4 +27,5 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.okhttp)
   testImplementation(libs.junit)
+  testImplementation(libs.kotlinx.coroutines.test)
 }

@@ -259,42 +259,83 @@ class NetOpsViewModel(
         }
     }
 
-    // 1) Isolated heavy curriculum + SM-2 mastery + 4-axis competency flow.
-    //    Recomputes ONLY when Room profile, progress, or custom curriculum tables actually change.
+    // 1a) Merged content (built-in + user edits). Depends ONLY on the custom-content tables, so answering a
+    //     question (which writes question_progress) does not re-merge categories/topics/questions/articles.
+    private val mergedContentFlow = combine(
+        repository.customCategoriesFlow,
+        repository.customTopicsFlow,
+        repository.customQuestionsFlow,
+        repository.customArticlesFlow,
+        repository.customLabItemsFlow
+    ) { cats, topics, qs, articles, labItems ->
+        val custom = CustomCurriculumInputs(cats, topics, qs, articles, labItems)
+        val categories = repository.mergeCategories(custom.categories)
+        val mergedTopics = repository.mergeTopics(custom.topics, categories)
+        val mergedQuestions = repository.mergeQuestions(custom.questions, categories)
+
+        val builtInIds = repository.builtInQuestionIds
+        val hiddenBuiltIns = HashSet<String>()
+        var activeCustomCount = 0
+        var aiCachedCount = 0
+        for (cq in custom.questions) {
+            if (cq.isDeleted) {
+                if (cq.id in builtInIds) hiddenBuiltIns.add(cq.id)
+            } else {
+                activeCustomCount++
+                if (cq.sourceLabel.startsWith("AI Кеш") || cq.id.startsWith("ai_cache_")) aiCachedCount++
+            }
+        }
+
+        MergedContent(
+            categories = categories,
+            topics = mergedTopics,
+            questions = mergedQuestions,
+            articles = repository.mergeManualArticles(custom.articles, categories),
+            protocols = repository.mergeProtocols(custom.labItems),
+            anatomyArchitectures = repository.mergeAnatomyArchitectures(custom.labItems),
+            hiddenQuestionIds = hiddenBuiltIns,
+            hiddenArticleIds = custom.articles
+                .filter { it.isDeleted && it.id in repository.builtInArticleIds }
+                .mapTo(HashSet()) { it.id },
+            hiddenTopicIds = custom.topics
+                .filter { it.isDeleted && it.id in repository.builtInTopicIds }
+                .mapTo(HashSet()) { it.id },
+            hiddenCategoryIds = custom.categories
+                .filter { it.isDeleted && it.id in repository.builtInCategoryIds }
+                .mapTo(HashSet()) { it.id },
+            hiddenProtocolIds = custom.labItems
+                .filter { it.kind == NetOpsRepository.LAB_KIND_PROTOCOL && it.isDeleted && it.id in repository.builtInProtocolIds }
+                .mapTo(HashSet()) { it.id },
+            hiddenAnatomyScenarioIds = custom.labItems
+                .filter { it.kind == NetOpsRepository.LAB_KIND_ANATOMY_SCENARIO && it.isDeleted && it.id in repository.builtInAnatomyScenarioIds }
+                .mapTo(HashSet()) { it.id },
+            persistedQuestionIds = mergedQuestions.mapTo(HashSet(mergedQuestions.size)) { it.id },
+            customQuestionsCount = activeCustomCount,
+            aiCachedQuestionsCount = aiCachedCount
+        )
+    }.flowOn(Dispatchers.Default)
+
+    // 1b) SM-2 mastery + 4-axis competency. Recomputes when the profile or progress changes,
+    //     reusing the already merged content.
     private val computedCurriculumFlow = combine(
         repository.profileFlow,
         repository.progressListFlow,
-        combine(
-            repository.customCategoriesFlow,
-            repository.customTopicsFlow,
-            repository.customQuestionsFlow,
-            repository.customArticlesFlow,
-            repository.customLabItemsFlow
-        ) { cats, topics, qs, articles, labItems ->
-            CustomCurriculumInputs(cats, topics, qs, articles, labItems)
-        }
-    ) { profile, progressList, custom ->
+        mergedContentFlow
+    ) { profile, progressList, content ->
         val progressRecords = repository.toProgressRecords(progressList)
         val now = System.currentTimeMillis()
         val today = repository.currentEpochDay()
 
-        val categories = repository.mergeCategories(custom.categories)
-        val mergedTopics = repository.mergeTopics(custom.topics, categories)
-        val mergedQuestions = repository.mergeQuestions(custom.questions, categories)
-        val mergedArticles = repository.mergeManualArticles(custom.articles, categories)
-        val mergedProtocols = repository.mergeProtocols(custom.labItems)
-        val mergedAnatomyArchs = repository.mergeAnatomyArchitectures(custom.labItems)
-
         val masteryList = engines.quiz.computeDomainMastery(
-            categories = categories,
-            allQuestions = mergedQuestions,
+            categories = content.categories,
+            allQuestions = content.questions,
             progressById = progressRecords,
             nowMillis = now
         )
 
         val topicStates = engines.quiz.computeTopicMastery(
-            topics = mergedTopics,
-            allQuestions = mergedQuestions,
+            topics = content.topics,
+            allQuestions = content.questions,
             progressById = progressRecords,
             nowMillis = now
         )
@@ -318,43 +359,10 @@ class NetOpsViewModel(
             if (p.isBookmarked) bookmarks.add(p.questionId)
         }
 
-        val builtInIds = repository.builtInQuestionIds
-        val hiddenBuiltIns = HashSet<String>()
-        var activeCustomCount = 0
-        var aiCachedCount = 0
-        for (cq in custom.questions) {
-            if (cq.isDeleted) {
-                if (cq.id in builtInIds) hiddenBuiltIns.add(cq.id)
-            } else {
-                activeCustomCount++
-                if (cq.sourceLabel.startsWith("AI Кеш") || cq.id.startsWith("ai_cache_")) {
-                    aiCachedCount++
-                }
-            }
-        }
-
-        val hiddenArticles = custom.articles
-            .filter { it.isDeleted && it.id in repository.builtInArticleIds }
-            .mapTo(HashSet()) { it.id }
-        val hiddenTopics = custom.topics
-            .filter { it.isDeleted && it.id in repository.builtInTopicIds }
-            .mapTo(HashSet()) { it.id }
-        val hiddenCategories = custom.categories
-            .filter { it.isDeleted && it.id in repository.builtInCategoryIds }
-            .mapTo(HashSet()) { it.id }
-        val hiddenProtocols = custom.labItems
-            .filter { it.kind == NetOpsRepository.LAB_KIND_PROTOCOL && it.isDeleted && it.id in repository.builtInProtocolIds }
-            .mapTo(HashSet()) { it.id }
-        val hiddenAnatomyScenarios = custom.labItems
-            .filter { it.kind == NetOpsRepository.LAB_KIND_ANATOMY_SCENARIO && it.isDeleted && it.id in repository.builtInAnatomyScenarioIds }
-            .mapTo(HashSet()) { it.id }
-
-        val persistedIds = mergedQuestions.mapTo(HashSet(mergedQuestions.size)) { it.id }
-
         val competency = engines.quiz.computeCompetencyProfile(
-            categories = categories,
-            topics = mergedTopics,
-            allQuestions = mergedQuestions,
+            categories = content.categories,
+            topics = content.topics,
+            allQuestions = content.questions,
             progressById = progressRecords,
             profileXp = profile.xp,
             nowMillis = now,
@@ -365,22 +373,22 @@ class NetOpsViewModel(
         ComputedCurriculumBundle(
             profile = profile,
             rank = EngineerRank.fromXp(profile.xp),
-            categories = categories,
+            categories = content.categories,
             domainMastery = masteryList,
             topicMastery = topicStates,
-            manualArticles = mergedArticles,
-            allEditableQuestions = mergedQuestions,
-            hiddenBuiltInQuestionIds = hiddenBuiltIns,
-            hiddenBuiltInArticleIds = hiddenArticles,
-            hiddenBuiltInTopicIds = hiddenTopics,
-            hiddenBuiltInCategoryIds = hiddenCategories,
-            protocols = mergedProtocols,
-            hiddenBuiltInProtocolIds = hiddenProtocols,
-            anatomyArchitectures = mergedAnatomyArchs,
-            hiddenBuiltInAnatomyScenarioIds = hiddenAnatomyScenarios,
-            persistedQuestionIds = persistedIds,
-            customQuestionsCount = activeCustomCount,
-            aiCachedQuestionsCount = aiCachedCount,
+            manualArticles = content.articles,
+            allEditableQuestions = content.questions,
+            hiddenBuiltInQuestionIds = content.hiddenQuestionIds,
+            hiddenBuiltInArticleIds = content.hiddenArticleIds,
+            hiddenBuiltInTopicIds = content.hiddenTopicIds,
+            hiddenBuiltInCategoryIds = content.hiddenCategoryIds,
+            protocols = content.protocols,
+            hiddenBuiltInProtocolIds = content.hiddenProtocolIds,
+            anatomyArchitectures = content.anatomyArchitectures,
+            hiddenBuiltInAnatomyScenarioIds = content.hiddenAnatomyScenarioIds,
+            persistedQuestionIds = content.persistedQuestionIds,
+            customQuestionsCount = content.customQuestionsCount,
+            aiCachedQuestionsCount = content.aiCachedQuestionsCount,
             strongTopicsCount = strongCount,
             weakTopicsCount = weakCount,
             reviewDueCount = reviewCount,
@@ -2086,6 +2094,24 @@ private data class CustomCurriculumInputs(
     val questions: List<CustomQuestionEntity>,
     val articles: List<CustomArticleEntity>,
     val labItems: List<CustomLabItemEntity>
+)
+
+private data class MergedContent(
+    val categories: List<CategoryInfo>,
+    val topics: List<com.example.model.TopicNode>,
+    val questions: List<ChallengeQuestion>,
+    val articles: List<ManualArticle>,
+    val protocols: List<ProtocolBlueprint>,
+    val anatomyArchitectures: List<DeviceArchitectureSpec>,
+    val hiddenQuestionIds: Set<String>,
+    val hiddenArticleIds: Set<String>,
+    val hiddenTopicIds: Set<String>,
+    val hiddenCategoryIds: Set<String>,
+    val hiddenProtocolIds: Set<String>,
+    val hiddenAnatomyScenarioIds: Set<String>,
+    val persistedQuestionIds: Set<String>,
+    val customQuestionsCount: Int,
+    val aiCachedQuestionsCount: Int
 )
 
 private data class ComputedCurriculumBundle(
