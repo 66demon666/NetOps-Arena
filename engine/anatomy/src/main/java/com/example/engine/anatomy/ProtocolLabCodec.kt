@@ -97,7 +97,7 @@ object ProtocolLabCodec {
             }
             val root = JSONObject(clean)
             val id = root.optString("id").trim().ifBlank {
-                fallbackId ?: "proto_custom_${System.currentTimeMillis() % 100000}"
+                fallbackId ?: "proto_custom_${java.util.UUID.randomUUID().toString().take(8)}"
             }
             val name = root.optString("name").trim()
             if (name.isBlank()) {

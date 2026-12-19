@@ -172,7 +172,9 @@ class ModularQuizEngine(
             }
         }
 
-        val prioritized = pool.sortedWith(
+        // Shuffle first, then rely on the stable sort: a random key inside the comparator
+        // violates the Comparator contract and can crash TimSort.
+        val prioritized = pool.shuffled().sortedWith(
             compareBy<ChallengeQuestion> { q ->
                 val p = progressById[q.id]
                 val healthBucket = when {
@@ -188,7 +190,7 @@ class ModularQuizEngine(
                 }
             }.thenBy { q ->
                 abs(q.difficulty - targetDiff)
-            }.thenBy { Random.nextInt(100) }
+            }
         )
 
         return prioritized.take(count.coerceAtMost(prioritized.size))

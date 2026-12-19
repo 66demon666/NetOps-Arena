@@ -1170,7 +1170,7 @@ private fun ProtocolEditorDialog(
 ) {
     val template = remember(existing) {
         existing ?: ProtocolBlueprint(
-            id = "proto_custom_${System.currentTimeMillis() % 100000}",
+            id = "proto_custom_${java.util.UUID.randomUUID().toString().take(8)}",
             name = "UDP Header (Custom)",
             layerBadge = "L4 • Transport",
             rfcRef = "RFC 768",

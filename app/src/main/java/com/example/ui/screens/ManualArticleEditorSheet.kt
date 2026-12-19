@@ -500,7 +500,7 @@ fun ManualArticleEditorSheet(
                                 return@Button
                             }
                         }
-                        val cleanId = editingArticle?.id ?: "art_${System.currentTimeMillis() % 100000}"
+                        val cleanId = editingArticle?.id ?: "art_${java.util.UUID.randomUUID().toString().take(8)}"
                         val parsedPoints = keyPointsText.lines().map { it.trim() }.filter { it.isNotBlank() }
                             .ifEmpty { listOf(summary.trim().take(180)) }
                         val parsedSources = sourcesText.lines().map { it.trim() }.filter { it.isNotBlank() }

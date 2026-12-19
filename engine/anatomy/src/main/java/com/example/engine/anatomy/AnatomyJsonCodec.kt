@@ -85,7 +85,7 @@ object AnatomyJsonCodec {
                 ?: archSpec.components.first().id
 
             val scObj = root.optJSONObject("scenario") ?: root
-            val scenarioId = scObj.optString("id").ifBlank { "custom_anatomy_${System.currentTimeMillis() % 100000}" }
+            val scenarioId = scObj.optString("id").ifBlank { "custom_anatomy_${java.util.UUID.randomUUID().toString().take(8)}" }
             val titleRu = scObj.optString("titleRu").ifBlank { root.optString("titleRu").ifBlank { "Процесс обработки в ASIC/CPU" } }
             val subtitleRu = scObj.optString("subtitleRu").ifBlank { "Пошаговый разбор прохождения пакета через аппаратные блоки" }
             val outcome = parseOutcome(scObj.optString("outcome"), PacketFlowOutcome.FAST_PATH)

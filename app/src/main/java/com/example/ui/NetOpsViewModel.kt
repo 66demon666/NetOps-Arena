@@ -235,6 +235,7 @@ class NetOpsViewModel(
 ) : ViewModel() {
 
     private val activeSessionFlow = MutableStateFlow<ActiveSessionState?>(null)
+    private var sessionFinishing = false
     private val liveSimFlow = MutableStateFlow<LiveSimSessionState?>(null)
     private val packetLabFlow = MutableStateFlow<String?>(null)
     private val deviceAnatomyFlow = MutableStateFlow<DeviceArchitectureType?>(null)
@@ -783,7 +784,7 @@ class NetOpsViewModel(
         val cleanScenario = scenario.trim().ifBlank {
             "Постройте и настройте топологию сети согласно спецификации требований."
         }
-        val stamp = System.currentTimeMillis() % 100000
+        val stamp = java.util.UUID.randomUUID().toString().take(8)
         val newQuestion = ChallengeQuestion(
             id = "custom_topo_$stamp",
             domain = NetworkDomain.ROUTING_L3,
@@ -947,7 +948,7 @@ class NetOpsViewModel(
         if (cleanTitle.isEmpty()) return
         val isBrandNew = id.isBlank()
         val resolvedId = id.trim().ifBlank {
-            "top_manual_${engines.ai.slugify(cleanTitle)}_${System.currentTimeMillis() % 10000}"
+            "top_manual_${engines.ai.slugify(cleanTitle)}_${java.util.UUID.randomUUID().toString().take(8)}"
         }
         val cleanDesc = descriptionRu.trim().ifBlank { "Инженерная тема" }
         val sourcesList = sourcesRaw
@@ -1364,6 +1365,9 @@ class NetOpsViewModel(
                 isRevealed = false
             )
         } else {
+            // Guard against double taps: isFinished is only set after the DB write completes.
+            if (sessionFinishing) return
+            sessionFinishing = true
             val elapsed = ((System.currentTimeMillis() - current.startedAtMillis) / 1000L)
                 .toInt()
                 .coerceAtLeast(1)
@@ -1384,11 +1388,13 @@ class NetOpsViewModel(
                         elapsedSec = elapsed
                     )
                 }
+                sessionFinishing = false
             }
         }
     }
 
     fun closeSession() {
+        sessionFinishing = false
         activeSessionFlow.value = null
     }
 
@@ -1687,7 +1693,7 @@ class NetOpsViewModel(
     fun saveStudioTopology(graph: TopologyGraph) {
         viewModelScope.launch {
             val withId = if (graph.id == "studio_default") {
-                graph.copy(id = "topo_${System.currentTimeMillis() % 100000}")
+                graph.copy(id = "topo_${java.util.UUID.randomUUID().toString().take(8)}")
             } else {
                 graph
             }

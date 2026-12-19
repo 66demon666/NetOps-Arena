@@ -637,7 +637,7 @@ class NetOpsRepository(
             existingByNormTitle[normalizeTitleKey(q.title)] = q.id
         }
 
-        val nowStamp = System.currentTimeMillis() % 100000
+        val nowStamp = java.util.UUID.randomUUID().toString().take(8)
         val entitiesToUpsert = mutableListOf<CustomQuestionEntity>()
 
         val upgraded = questions.mapIndexed { idx, q ->
@@ -958,7 +958,7 @@ class NetOpsRepository(
     // ==================== WIRE LAB & DEVICE ANATOMY EDITING ====================
 
     suspend fun saveProtocolBlueprint(protocol: ProtocolBlueprint) = withContext(Dispatchers.IO) {
-        val cleanId = protocol.id.trim().ifBlank { "proto_custom_${System.currentTimeMillis() % 100000}" }
+        val cleanId = protocol.id.trim().ifBlank { "proto_custom_${java.util.UUID.randomUUID().toString().take(8)}" }
         val normalized = protocol.copy(
             id = cleanId,
             isCustom = cleanId !in builtInProtocolIds,
@@ -1011,7 +1011,7 @@ class NetOpsRepository(
         archType: DeviceArchitectureType,
         scenario: PacketTraversalScenario
     ) = withContext(Dispatchers.IO) {
-        val cleanId = scenario.id.trim().ifBlank { "sc_custom_${System.currentTimeMillis() % 100000}" }
+        val cleanId = scenario.id.trim().ifBlank { "sc_custom_${java.util.UUID.randomUUID().toString().take(8)}" }
         val normalized = scenario.copy(
             id = cleanId,
             isCustom = cleanId !in builtInAnatomyScenarioIds,

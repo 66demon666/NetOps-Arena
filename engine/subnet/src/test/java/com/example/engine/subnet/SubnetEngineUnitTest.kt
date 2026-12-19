@@ -54,4 +54,14 @@ class SubnetEngineUnitTest {
             }
         }
     }
+
+    @Test
+    fun `summarization handles addresses above 128_0_0_0 unsigned`() {
+        // Signed Int ordering would treat 192.168.x as lower than 10.x.
+        assertEquals("0.0.0.0/0", engine.summarizeCidrs(listOf("10.0.0.0" to 24, "192.168.1.0" to 24)))
+        assertEquals(
+            "192.168.0.0/23",
+            engine.summarizeCidrs(listOf("192.168.0.0" to 24, "192.168.1.0" to 24))
+        )
+    }
 }

@@ -399,7 +399,7 @@ class LiveNetworkSimulatorClient(
                 }
             }
 
-            val stamp = System.currentTimeMillis() % 100000
+            val stamp = java.util.UUID.randomUUID().toString().take(8)
             val question = ChallengeQuestion(
                 id = "gen_ai_topo_$stamp",
                 domain = domain,
@@ -429,7 +429,7 @@ class LiveNetworkSimulatorClient(
             val cleaned = extractJsonObject(raw)
             val root = JSONObject(cleaned)
             val arr = root.optJSONArray("questions") ?: JSONArray()
-            val stamp = System.currentTimeMillis() % 100000
+            val stamp = java.util.UUID.randomUUID().toString().take(8)
             val parsed = buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
@@ -953,7 +953,7 @@ class LiveNetworkSimulatorClient(
                             )
                             append(CurriculumTransfer.slugify(title))
                             append("_")
-                            append(System.currentTimeMillis() % 100000)
+                            append(java.util.UUID.randomUUID().toString().take(8))
                         }
 
                         Result.success(
@@ -1013,7 +1013,7 @@ class LiveNetworkSimulatorClient(
     ): Result<String> {
         return try {
             val base = config.baseUrl.trimEnd('/')
-            val url = "$base/v1beta/models/${config.modelName.trim()}:generateContent?key=${config.apiKey.trim()}"
+            val url = "$base/v1beta/models/${config.modelName.trim()}:generateContent"
 
             val contentsArray = JSONArray()
             messages.forEach { msg ->
@@ -1041,6 +1041,7 @@ class LiveNetworkSimulatorClient(
 
             val request = Request.Builder()
                 .url(url)
+                .addHeader("x-goog-api-key", config.apiKey.trim())
                 .post(payload.toString().toRequestBody(jsonMediaType))
                 .build()
 

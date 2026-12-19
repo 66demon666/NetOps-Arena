@@ -902,7 +902,7 @@ private fun AnatomyScenarioEditorDialog(
             val lastComp = architecture.components.lastOrNull { it.plane != HardwarePlane.CONTROL_PLANE }
                 ?: architecture.components.last()
             PacketTraversalScenario(
-                id = "custom_scen_${System.currentTimeMillis() % 100000}",
+                id = "custom_scen_${java.util.UUID.randomUUID().toString().take(8)}",
                 titleRu = "Новый сценарий ${architecture.type.shortBadge}",
                 subtitleRu = "Пользовательская трасса обработки пакета в ASIC/CPU",
                 outcome = PacketFlowOutcome.FAST_PATH,
