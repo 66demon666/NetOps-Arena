@@ -80,6 +80,9 @@ R8 в release удаляет неиспользуемый код, но не об
 ./gradlew testDebugUnitTest
 ```
 
+GitHub Actions: `CI` собирает и тестирует каждый PR (APK — в артефактах прогона), `Release APK`
+публикует релиз с APK — запуск из вкладки Actions («Run workflow», тег вида `v6.0`) или пушем тега `v*`.
+
 Скриншоты экранов можно получить тем же тестовым прогоном:
 `NETOPS_SCREENSHOT_DIR=/tmp/shots ./gradlew :app:testDebugUnitTest --tests '*ScreenTourTest'`.
 
