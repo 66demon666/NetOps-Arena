@@ -209,9 +209,13 @@ enum class Specialization(
         )
 
         /** Specializations whose vocabulary appears in [text] (title, subtitle, topic names of an AI category). */
-        fun inferTags(text: String): Set<String> {
+        fun inferTags(text: String): Set<String> = matchedKeywords(text).keys.map { it.name }.toSet()
+
+        /** Vocabulary of each specialization found in [text] (used for tags and for the specialization detector). */
+        fun matchedKeywords(text: String): Map<Specialization, List<String>> {
             val low = text.lowercase()
-            return KEYWORDS.filter { (_, words) -> words.any { it in low } }.keys.map { it.name }.toSet()
+            if (low.isBlank()) return emptyMap()
+            return KEYWORDS.mapValues { (_, words) -> words.filter { it in low } }.filterValues { it.isNotEmpty() }
         }
 
         fun toggleToken(csv: String, spec: Specialization, inTrack: Boolean, defaultIn: Boolean): String {

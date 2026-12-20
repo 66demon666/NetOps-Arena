@@ -83,6 +83,10 @@ class AiConfigStore(
     private val secrets: SecretBox = SecretBox(AndroidKeystoreCipher())
 ) {
 
+    companion object {
+        const val MAX_ABOUT_ME = 1500
+    }
+
     private object Keys {
         val PROVIDER = stringPreferencesKey("ai_provider")
         val API_KEY = stringPreferencesKey("ai_api_key")
@@ -99,6 +103,8 @@ class AiConfigStore(
         val HORIZON_JSON = stringPreferencesKey("horizon_ai_json")
         val HORIZON_HISTORY = stringPreferencesKey("horizon_ai_history")
         val AUTO_TASKS_WITH_LESSONS = booleanPreferencesKey("auto_tasks_with_lessons")
+        val ABOUT_ME = stringPreferencesKey("profile_about_me")
+        val AUTO_SPECIALIZATION = booleanPreferencesKey("profile_auto_specialization")
     }
 
     /** AI-generated "кругозор" card cached per day: (epochDay, json, recent titles separated by \n). */
@@ -129,6 +135,20 @@ class AiConfigStore(
 
     suspend fun writeCache(name: String, value: String) {
         context.aiDataStore.edit { it[stringPreferencesKey("cache_$name")] = value }
+    }
+
+    /** Free-form «О себе» text of the engineer; it is added to every AI prompt as context. */
+    val aboutMeFlow: Flow<String> = context.aiDataStore.data.map { it[Keys.ABOUT_ME].orEmpty() }
+
+    suspend fun setAboutMe(text: String) {
+        context.aiDataStore.edit { it[Keys.ABOUT_ME] = text.take(MAX_ABOUT_ME) }
+    }
+
+    /** Whether the specialization follows the automatic estimate (default off: the player chooses). */
+    val autoSpecializationFlow: Flow<Boolean> = context.aiDataStore.data.map { it[Keys.AUTO_SPECIALIZATION] ?: false }
+
+    suspend fun setAutoSpecialization(enabled: Boolean) {
+        context.aiDataStore.edit { it[Keys.AUTO_SPECIALIZATION] = enabled }
     }
 
     /** Whether saving a new topic lesson also generates practice tasks for it (default on). */

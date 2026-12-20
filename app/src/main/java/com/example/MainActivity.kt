@@ -163,6 +163,10 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
 
         when {
             uiState.isProfileOpen -> {
+                val achievements by viewModel.achievements.collectAsStateWithLifecycle()
+                val aboutMe by viewModel.aboutMe.collectAsStateWithLifecycle()
+                val specGuess by viewModel.specializationGuess.collectAsStateWithLifecycle()
+                val autoSpec by viewModel.autoSpecialization.collectAsStateWithLifecycle()
                 ProfileScreen(
                     uiState = uiState,
                     onUpdateCallsign = viewModel::updateCallsign,
@@ -175,6 +179,13 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     },
                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                     onClearAiCache = viewModel::clearAiCachedQuestions,
+                    achievements = achievements,
+                    aboutMe = aboutMe,
+                    onSaveAboutMe = viewModel::setAboutMe,
+                    specializationGuess = specGuess,
+                    autoSpecialization = autoSpec,
+                    onSetAutoSpecialization = viewModel::setAutoSpecialization,
+                    onApplySpecializationGuess = viewModel::applySpecializationGuess,
                     onClose = viewModel::closeProfile
                 )
             }

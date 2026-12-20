@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Shield
@@ -84,6 +85,13 @@ fun ProfileScreen(
     onOpenRecommendedTopic: (String) -> Unit = {},
     onSaveAiCachePrefs: (AiCachePrefs) -> Unit = {},
     onClearAiCache: () -> Unit = {},
+    achievements: List<com.example.ui.coach.AchievementUi> = emptyList(),
+    aboutMe: String = "",
+    onSaveAboutMe: (String) -> Unit = {},
+    specializationGuess: com.example.model.SpecializationGuess? = null,
+    autoSpecialization: Boolean = false,
+    onSetAutoSpecialization: (Boolean) -> Unit = {},
+    onApplySpecializationGuess: () -> Unit = {},
     onClose: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -211,6 +219,94 @@ fun ProfileScreen(
                         ProfileStatBox(stringResource(R.string.profile_tochnost), "$accuracy%", MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
                         ProfileStatBox(stringResource(R.string.profile_kombo), "x${profile.bestCombo}", MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
                         ProfileStatBox(stringResource(R.string.profile_seriya), stringResource(R.string.profile_dn, profile.streakDays), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                    }
+                }
+
+                item(key = "profile_about_me", contentType = "about") {
+                    var draft by remember(aboutMe) { mutableStateOf(aboutMe) }
+                    BlueprintCollapsibleCard(
+                        title = stringResource(R.string.profile_about_title),
+                        subtitle = stringResource(R.string.profile_about_subtitle),
+                        badgeText = if (aboutMe.isBlank()) "—" else "${aboutMe.length}",
+                        icon = Icons.Rounded.Person,
+                        initiallyExpanded = aboutMe.isBlank(),
+                        testTag = "profile_about_collapsible"
+                    ) {
+                        OutlinedTextField(
+                            value = draft,
+                            onValueChange = { draft = it.take(com.example.data.ai.AiConfigStore.MAX_ABOUT_ME) },
+                            modifier = Modifier.fillMaxWidth().testTag("profile_about_field"),
+                            minLines = 3,
+                            maxLines = 8,
+                            placeholder = { Text(stringResource(R.string.profile_about_hint), style = MaterialTheme.typography.bodySmall) }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = if (draft.trim() == aboutMe.trim() && aboutMe.isNotBlank()) stringResource(R.string.profile_about_saved) else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = { onSaveAboutMe(draft) },
+                                enabled = draft.trim() != aboutMe.trim(),
+                                modifier = Modifier.testTag("profile_about_save")
+                            ) { Text(stringResource(R.string.profile_about_save)) }
+                        }
+                    }
+                }
+
+                item(key = "profile_specialization", contentType = "specialization") {
+                    val current = com.example.model.Specialization.fromName(profile.specialization)
+                    val guess = specializationGuess
+                    BlueprintCollapsibleCard(
+                        title = stringResource(R.string.profile_spec_title),
+                        subtitle = stringResource(R.string.profile_spec_current, current.titleRu),
+                        badgeText = if (autoSpecialization) "AUTO" else current.titleRu.take(10),
+                        icon = Icons.Rounded.Radar,
+                        initiallyExpanded = false,
+                        testTag = "profile_spec_collapsible"
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (guess != null) {
+                                Text(
+                                    text = if (guess.specialization == com.example.model.Specialization.GENERALIST) stringResource(R.string.profile_spec_guess_none)
+                                    else stringResource(R.string.profile_spec_guess, guess.specialization.titleRu),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                guess.reasons.forEach {
+                                    Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                guess.scores.entries.sortedByDescending { it.value }.forEach { (spec, score) ->
+                                    Text(spec.titleRu, style = MaterialTheme.typography.labelSmall)
+                                    LinearProgressIndicator(
+                                        progress = { score / 100f },
+                                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        strokeCap = StrokeCap.Round
+                                    )
+                                }
+                                if (guess.hasEnoughData && guess.specialization != current && !autoSpecialization) {
+                                    OutlinedButton(
+                                        onClick = onApplySpecializationGuess,
+                                        modifier = Modifier.fillMaxWidth().testTag("profile_spec_apply")
+                                    ) { Text(stringResource(R.string.profile_spec_apply) + ": " + guess.specialization.titleRu) }
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.profile_spec_auto), style = MaterialTheme.typography.bodyMedium)
+                                    Text(stringResource(R.string.profile_spec_auto_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(
+                                    checked = autoSpecialization,
+                                    onCheckedChange = onSetAutoSpecialization,
+                                    modifier = Modifier.testTag("profile_spec_auto_switch")
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -350,47 +446,30 @@ fun ProfileScreen(
                     }
                 }
 
-                // Achievements
+                // Achievements (data-driven, with progress)
                 item(key = "profile_achievements", contentType = "achievements") {
-                    val unlockedCount = listOf(
-                        profile.totalSolved >= 5,
-                        profile.bestCombo >= 5,
-                        profile.xp >= 500,
-                        profile.streakDays >= 3
-                    ).count { it }
+                    val unlockedCount = achievements.count { it.unlocked }
                     BlueprintCollapsibleCard(
                         title = stringResource(R.string.profile_dostizheniya),
                         subtitle = stringResource(R.string.profile_inzhenernye_vehi_smeny),
-                        badgeText = "$unlockedCount/4",
+                        badgeText = "$unlockedCount/${achievements.size}",
                         icon = Icons.Rounded.EmojiEvents,
                         initiallyExpanded = false,
                         testTag = "profile_achievements_collapsible"
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            AchievementRow(
-                                title = stringResource(R.string.profile_pervyy_paket_v_prodakshne),
-                                subtitle = stringResource(R.string.profile_reshite_pervye_5_setevyh),
-                                unlocked = profile.totalSolved >= 5,
-                                icon = Icons.Rounded.Verified
-                            )
-                            AchievementRow(
-                                title = "Zero Packet Loss",
-                                subtitle = stringResource(R.string.profile_kombo_x5_vernyh_otvetov),
-                                unlocked = profile.bestCombo >= 5,
-                                icon = Icons.Rounded.Bolt
-                            )
-                            AchievementRow(
-                                title = stringResource(R.string.profile_dezhurnyy_bez_dauntayma),
-                                subtitle = stringResource(R.string.profile_naberite_500_xp_v),
-                                unlocked = profile.xp >= 500,
-                                icon = Icons.Rounded.EmojiEvents
-                            )
-                            AchievementRow(
-                                title = "7-Day Uptime",
-                                subtitle = stringResource(R.string.profile_zanimaytes_3_dnya_podryad),
-                                unlocked = profile.streakDays >= 3,
-                                icon = Icons.Rounded.LocalFireDepartment
-                            )
+                            // Unlocked first, then the closest to unlocking.
+                            achievements.sortedWith(compareByDescending<com.example.ui.coach.AchievementUi> { it.unlocked }.thenByDescending { it.progress })
+                                .forEach { a ->
+                                    AchievementRow(
+                                        title = stringResource(a.titleRes),
+                                        subtitle = stringResource(a.descriptionRes, a.target),
+                                        unlocked = a.unlocked,
+                                        icon = achievementIcon(a.kind),
+                                        progress = a.progress,
+                                        progressLabel = stringResource(R.string.profile_ach_progress, a.current.coerceAtMost(a.target), a.target)
+                                    )
+                                }
                         }
                     }
                 }
@@ -610,12 +689,24 @@ private fun ProfileStatBox(
     }
 }
 
+private fun achievementIcon(kind: com.example.ui.coach.AchievementKind): ImageVector = when (kind) {
+    com.example.ui.coach.AchievementKind.PRACTICE -> Icons.Rounded.Verified
+    com.example.ui.coach.AchievementKind.ACCURACY -> Icons.Rounded.Bolt
+    com.example.ui.coach.AchievementKind.STREAK -> Icons.Rounded.LocalFireDepartment
+    com.example.ui.coach.AchievementKind.LEARNING -> Icons.Rounded.Topic
+    com.example.ui.coach.AchievementKind.LEVEL -> Icons.Rounded.Shield
+    com.example.ui.coach.AchievementKind.BREADTH -> Icons.Rounded.Radar
+    com.example.ui.coach.AchievementKind.CRAFT -> Icons.Rounded.EmojiEvents
+}
+
 @Composable
 private fun AchievementRow(
     title: String,
     subtitle: String,
     unlocked: Boolean,
-    icon: ImageVector
+    icon: ImageVector,
+    progress: Float = if (unlocked) 1f else 0f,
+    progressLabel: String = ""
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -655,9 +746,19 @@ private fun AchievementRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (!unlocked && progress > 0f) {
+                    Spacer(Modifier.height(4.dp))
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        strokeCap = StrokeCap.Round
+                    )
+                }
             }
+            Spacer(Modifier.width(8.dp))
             Text(
-                text = if (unlocked) "OK" else "LOCK",
+                text = if (unlocked) "OK" else progressLabel.ifBlank { "LOCK" },
                 style = MaterialTheme.typography.labelSmall,
                 color = if (unlocked) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
             )
