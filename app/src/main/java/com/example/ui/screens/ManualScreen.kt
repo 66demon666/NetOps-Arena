@@ -846,6 +846,10 @@ private fun ManualArticleCard(
 
             AnimatedVisibility(visible = expanded) {
                 Column(modifier = Modifier.padding(top = 14.dp)) {
+                    article.sections.forEachIndexed { idx, sec ->
+                        Text("${idx + 1}. ${sec.title}", style = MaterialTheme.typography.titleMedium)
+                        com.example.ui.components.MarkdownLiteText(sec.body, modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
+                    }
                     CliTerminalBox(code = article.cliSnippet, headerLabel = "reference-sheet")
                     Spacer(Modifier.height(12.dp))
                     article.keyPoints.forEach { point ->

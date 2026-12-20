@@ -460,7 +460,8 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
         topicTaskCount = uiState.allEditableQuestions.count { it.topicId == topicId },
         onGenerateTasks = { withLesson, start ->
             viewModel.generateTopicTasks(topicId, count = 4, withLesson = withLesson, startAfter = start)
-        }
+        },
+        onDeepenLesson = { art -> viewModel.deepenLesson(art) }
     )
     if (showArticleEditor) {
         ManualArticleEditorSheet(

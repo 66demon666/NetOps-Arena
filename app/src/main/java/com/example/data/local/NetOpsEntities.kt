@@ -117,7 +117,9 @@ data class CustomArticleEntity(
     val sourcesJson: String = "[]",
     val sourceLabel: String = "AI",
     val anatomyJson: String = "",
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    /** Long-form lesson sections as JSON (LessonSectionsCodec). */
+    val sectionsJson: String = ""
 )
 
 @Entity(tableName = "custom_lab_items")

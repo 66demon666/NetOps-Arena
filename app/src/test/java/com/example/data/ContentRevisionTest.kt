@@ -108,4 +108,16 @@ class ContentRevisionTest {
         // Toggling a built-in into the track must not hide it or change its title.
         assertTrue(cats.any { it.id == "SWITCHING_L2" && it.titleRu == com.example.model.NetworkDomain.SWITCHING_L2.titleRu })
     }
+
+    @Test
+    fun lessonSectionsArePersistedAndRestored() = runBlocking {
+        val withSections = article("deep").copy(
+            sections = listOf(com.example.model.LessonSection("Механизм", "### CAM\n- learning"), com.example.model.LessonSection("Диагностика", "text"))
+        )
+        repo.saveManualArticle(withSections)
+        val stored = repo.mergeManualArticles(db.netOpsDao().getCustomArticlesOnce(), repo.mergeCategories(emptyList()))
+            .single { it.id == "art_test" }
+        assertEquals(2, stored.sections.size)
+        assertEquals("Механизм", stored.sections.first().title)
+    }
 }

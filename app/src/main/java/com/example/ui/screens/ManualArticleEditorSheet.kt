@@ -112,6 +112,10 @@ fun ManualArticleEditorSheet(
     var sourceLabel by remember(initialKey) {
         mutableStateOf(editingArticle?.sourceLabel ?: "Manual")
     }
+    // Long-form sections edited as one text: "## Заголовок" starts a section.
+    var sectionsText by remember(initialKey) {
+        mutableStateOf(sectionsToText(editingArticle?.sections.orEmpty()))
+    }
 
     var aiInstruction by remember(initialKey) { mutableStateOf("") }
     var includeAnatomyEmbed by remember(initialKey) {
@@ -142,6 +146,7 @@ fun ManualArticleEditorSheet(
             anatomyEmbedJson = draft.anatomyEmbedJson
         }
         sourceLabel = draft.sourceLabel
+        if (draft.sections.isNotEmpty()) sectionsText = sectionsToText(draft.sections)
         validationError = null
         onClearAiDraft()
     }
@@ -383,6 +388,18 @@ fun ManualArticleEditorSheet(
             )
 
             OutlinedTextField(
+                value = sectionsText,
+                onValueChange = { sectionsText = it },
+                label = { Text("Разделы урока (каждый начинается с «## Заголовок»)") },
+                placeholder = { Text("## Как это работает\nТекст, списки «- …», код в ```…```") },
+                minLines = 4,
+                maxLines = 14,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("article_sections_input")
+            )
+
+            OutlinedTextField(
                 value = sourcesText,
                 onValueChange = { sourcesText = it },
                 label = { Text("Первоисточники / RFC (каждый с новой строки)") },
@@ -530,7 +547,8 @@ fun ManualArticleEditorSheet(
                                 isOverridden = editingArticle != null && !editingArticle.isCustom,
                                 sourceLabel = resolvedSourceLabel,
                                 anatomyScenarioId = anatomyScenarioId,
-                                anatomyEmbedJson = anatomyEmbedJson.trim()
+                                anatomyEmbedJson = anatomyEmbedJson.trim(),
+                                sections = textToSections(sectionsText)
                             )
                         )
                         onDismiss()
@@ -549,4 +567,32 @@ fun ManualArticleEditorSheet(
             Spacer(Modifier.height(10.dp))
         }
     }
+}
+
+
+internal fun sectionsToText(sections: List<com.example.model.LessonSection>): String =
+    sections.joinToString("\n\n") { "## ${it.title}\n${it.body}" }
+
+internal fun textToSections(text: String): List<com.example.model.LessonSection> {
+    if (text.isBlank()) return emptyList()
+    val result = mutableListOf<com.example.model.LessonSection>()
+    var title: String? = null
+    val body = StringBuilder()
+    fun flush() {
+        val t = title
+        if (t != null || body.isNotBlank()) {
+            result += com.example.model.LessonSection(t?.trim().orEmpty().ifBlank { "Раздел" }, body.toString().trim())
+        }
+        body.clear()
+    }
+    text.lines().forEach { line ->
+        if (line.startsWith("## ")) {
+            flush()
+            title = line.removePrefix("## ")
+        } else {
+            body.appendLine(line)
+        }
+    }
+    flush()
+    return result.filter { it.body.isNotBlank() || it.title != "Раздел" }
 }

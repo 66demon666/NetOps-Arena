@@ -421,7 +421,8 @@ class NetOpsRepository(
                         anatomyEmbedJson = override.anatomyJson.ifBlank { base.anatomyEmbedJson },
                         isCustom = false,
                         isOverridden = true,
-                        sourceLabel = override.sourceLabel
+                        sourceLabel = override.sourceLabel,
+                        sections = com.example.model.LessonSectionsCodec.decode(override.sectionsJson).ifEmpty { base.sections }
                     )
                 }
             }
@@ -448,7 +449,8 @@ class NetOpsRepository(
                     anatomyEmbedJson = art.anatomyJson,
                     isCustom = true,
                     isOverridden = false,
-                    sourceLabel = art.sourceLabel
+                    sourceLabel = art.sourceLabel,
+                    sections = com.example.model.LessonSectionsCodec.decode(art.sectionsJson)
                 )
             }
         return extra + builtInMerged
@@ -1008,7 +1010,8 @@ class NetOpsRepository(
             sourcesJson = JSONArray(article.sources).toString(),
             sourceLabel = article.sourceLabel,
             anatomyJson = article.anatomyEmbedJson,
-            isDeleted = isDeleted
+            isDeleted = isDeleted,
+            sectionsJson = com.example.model.LessonSectionsCodec.encode(article.sections)
         )
     }
 

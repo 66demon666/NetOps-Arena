@@ -49,6 +49,7 @@ object ContentRevisionCodec {
         .put("sectionName", e.sectionName).put("title", e.title).put("summary", e.summary)
         .put("cliSnippet", e.cliSnippet).put("keyPointsJson", e.keyPointsJson).put("sourcesJson", e.sourcesJson)
         .put("sourceLabel", e.sourceLabel).put("anatomyJson", e.anatomyJson).put("isDeleted", e.isDeleted)
+        .put("sectionsJson", e.sectionsJson)
         .toString()
 
     fun decodeArticle(s: String): CustomArticleEntity = JSONObject(s).run {
@@ -58,7 +59,7 @@ object ContentRevisionCodec {
             summary = getString("summary"), cliSnippet = optString("cliSnippet"),
             keyPointsJson = optString("keyPointsJson", "[]"), sourcesJson = optString("sourcesJson", "[]"),
             sourceLabel = optString("sourceLabel", "AI"), anatomyJson = optString("anatomyJson"),
-            isDeleted = optBoolean("isDeleted")
+            isDeleted = optBoolean("isDeleted"), sectionsJson = optString("sectionsJson")
         )
     }
 

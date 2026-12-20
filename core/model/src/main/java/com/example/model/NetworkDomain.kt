@@ -215,6 +215,35 @@ data class ChallengeQuestion(
 )
 
 @Immutable
+data class LessonSection(
+    val title: String,
+    val body: String
+)
+
+/** JSON codec for lesson sections (shared by storage, import/export and AI). */
+object LessonSectionsCodec {
+    fun encode(sections: List<LessonSection>): String {
+        if (sections.isEmpty()) return ""
+        val arr = org.json.JSONArray()
+        sections.forEach { arr.put(org.json.JSONObject().put("title", it.title).put("body", it.body)) }
+        return arr.toString()
+    }
+
+    fun decode(raw: String?): List<LessonSection> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val title = o.optString("title").trim()
+                val body = o.optString("body").trim()
+                if (title.isBlank() && body.isBlank()) null else LessonSection(title, body)
+            }
+        }.getOrDefault(emptyList())
+    }
+}
+
+@Immutable
 data class EngineerRank(
     val level: Int,
     val titleRu: String,
@@ -262,5 +291,7 @@ data class ManualArticle(
     val anatomyEmbedJson: String = "",
     val isCustom: Boolean = false,
     val isOverridden: Boolean = false,
-    val sourceLabel: String = "Built-in"
+    val sourceLabel: String = "Built-in",
+    /** Long-form lesson body: ordered sections in a light markdown (### headings, lists, ``` code, | tables). */
+    val sections: List<LessonSection> = emptyList()
 )

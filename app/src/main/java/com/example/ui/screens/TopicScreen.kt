@@ -91,7 +91,8 @@ fun TopicScreen(
     onEditTopic: () -> Unit,
     onTopicHistory: () -> Unit,
     topicTaskCount: Int = topic.totalQuestions,
-    onGenerateTasks: (withLesson: Boolean, startAfter: Boolean) -> Unit = { _, _ -> }
+    onGenerateTasks: (withLesson: Boolean, startAfter: Boolean) -> Unit = { _, _ -> },
+    onDeepenLesson: (ManualArticle) -> Unit = {}
 ) {
     val gen = coach.topicGen.takeIf { it.topicId == topic.topic.id }
     BackHandler { onBack() }
@@ -173,6 +174,19 @@ fun TopicScreen(
                     }
                 }
 
+                gen?.message?.let { msg ->
+                    item(key = "gen_status") {
+                        InfoNote(
+                            text = msg,
+                            accent = if (gen.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                            icon = if (gen.isRunning) null else Icons.Rounded.AutoAwesome,
+                            trailing = if (gen.isRunning) ({
+                                androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            }) else null,
+                            modifier = Modifier.testTag("topic_gen_status")
+                        )
+                    }
+                }
                 item(key = "theory_title") {
                     SectionTitle(
                         title = "1. Теория",
@@ -202,8 +216,9 @@ fun TopicScreen(
                             onEdit = { onEditArticle(art) },
                             onHistory = { onArticleHistory(art) },
                             onImproveWithAi = {
-                                onAsk("Дополни урок «${art.title}» по теме ${t.id}: что важно знать на моём уровне и чего в нём не хватает? Если нужно — создай дополнительный урок через create_lesson.")
-                            }
+                                onAsk("Что в уроке «${art.title}» (тема ${t.id}) стоит понять глубже на моём уровне? Задай мне пару проверочных вопросов.")
+                            },
+                            onDeepen = if (aiConfigured && gen?.isRunning != true) ({ onDeepenLesson(art) }) else null
                         )
                     }
                 }
@@ -217,7 +232,8 @@ fun TopicScreen(
                                     initiallyExpanded = false,
                                     onEdit = { onEditArticle(g) },
                                     onHistory = { onArticleHistory(g) },
-                                    onImproveWithAi = { onAsk("Разбери гайд «${g.title}»: типичные ошибки и как их диагностировать.") }
+                                    onImproveWithAi = { onAsk("Разбери гайд «${g.title}»: типичные ошибки и как их диагностировать.") },
+                                    onDeepen = if (aiConfigured && gen?.isRunning != true) ({ onDeepenLesson(g) }) else null
                                 )
                             }
                         }
@@ -231,17 +247,6 @@ fun TopicScreen(
                             caption = if (topicTaskCount > 0) "В теме $topicTaskCount задач • AUTO держит ~70% успеха"
                             else "По теме пока нет задач"
                         )
-                        gen?.message?.let { msg ->
-                            InfoNote(
-                                text = msg,
-                                accent = if (gen.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
-                                icon = if (gen.isRunning) null else Icons.Rounded.AutoAwesome,
-                                trailing = if (gen.isRunning) ({
-                                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                }) else null,
-                                modifier = Modifier.testTag("topic_gen_status")
-                            )
-                        }
                         Button(
                             onClick = {
                                 if (topicTaskCount > 0) onPractice(null)
@@ -335,10 +340,17 @@ private fun LessonCard(
     initiallyExpanded: Boolean,
     onEdit: () -> Unit,
     onHistory: () -> Unit,
-    onImproveWithAi: () -> Unit
+    onImproveWithAi: () -> Unit,
+    onDeepen: (() -> Unit)? = null
 ) {
     var expanded by remember(article.id) { mutableStateOf(initiallyExpanded) }
     var menu by remember { mutableStateOf(false) }
+    val words = remember(article) {
+        com.example.ui.components.MarkdownLite.wordCount(
+            article.summary + " " + article.keyPoints.joinToString(" ") + " " + article.sections.joinToString(" ") { it.body }
+        )
+    }
+    val minutes = (words / 180).coerceAtLeast(1)
     PlainCard(onClick = { expanded = !expanded }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -346,7 +358,11 @@ private fun LessonCard(
             Column(Modifier.weight(1f)) {
                 Text(article.title, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    if (article.isCustom) "Своё • ${article.sourceLabel}" else if (article.isOverridden) "Изменено" else "Встроенное",
+                    buildString {
+                        append(if (article.isCustom) "Своё • ${article.sourceLabel}" else if (article.isOverridden) "Изменено" else "Встроенное")
+                        append(" • ~$minutes мин")
+                        if (article.sections.isNotEmpty()) append(" • разделов: ${article.sections.size}")
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -354,8 +370,16 @@ private fun LessonCard(
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "Действия с уроком") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (onDeepen != null) {
+                        DropdownMenuItem(
+                            text = { Text("Углубить урок с ИИ") },
+                            leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) },
+                            onClick = { menu = false; onDeepen() },
+                            modifier = Modifier.testTag("lesson_deepen_${article.id}")
+                        )
+                    }
                     DropdownMenuItem(text = { Text("Изменить вручную / с ИИ") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { menu = false; onEdit() })
-                    DropdownMenuItem(text = { Text("Дополнить с наставником") }, leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) }, onClick = { menu = false; onImproveWithAi() })
+                    DropdownMenuItem(text = { Text("Обсудить с наставником") }, leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) }, onClick = { menu = false; onImproveWithAi() })
                     DropdownMenuItem(text = { Text("История и откат") }, leadingIcon = { Icon(Icons.Rounded.History, null) }, onClick = { menu = false; onHistory() })
                 }
             }
@@ -365,10 +389,26 @@ private fun LessonCard(
             Text(article.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
         }
         AnimatedVisibility(visible = expanded) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(article.summary, style = MaterialTheme.typography.bodyLarge)
+                if (article.sections.size >= 3) {
+                    Text("Содержание", style = MaterialTheme.typography.titleSmall)
+                    article.sections.forEachIndexed { i, sec ->
+                        Text(
+                            "${i + 1}. ${sec.title}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                article.sections.forEachIndexed { i, sec ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        Text("${i + 1}. ${sec.title}", style = MaterialTheme.typography.titleMedium)
+                        com.example.ui.components.MarkdownLiteText(sec.body)
+                    }
+                }
                 if (article.keyPoints.isNotEmpty()) {
-                    Text("Главное", style = MaterialTheme.typography.titleSmall)
+                    Text(if (article.sections.isEmpty()) "Главное" else "Итоги", style = MaterialTheme.typography.titleSmall)
                     article.keyPoints.forEach { kp ->
                         Row {
                             Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(16.dp))
@@ -376,11 +416,28 @@ private fun LessonCard(
                         }
                     }
                 }
-                if (article.cliSnippet.isNotBlank()) CliTerminalBox(code = article.cliSnippet)
+                if (article.cliSnippet.isNotBlank()) {
+                    Text("Диагностика", style = MaterialTheme.typography.titleSmall)
+                    CliTerminalBox(code = article.cliSnippet)
+                }
                 if (article.sources.isNotEmpty()) {
                     Text("Источники", style = MaterialTheme.typography.titleSmall)
                     article.sources.forEach {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (article.isCustom && article.sourceLabel.contains("AI", ignoreCase = true)) {
+                        Text(
+                            "Источники подобраны ИИ и прошли его самопроверку, но сверяйтесь с оригиналом.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                }
+                if (onDeepen != null && article.sections.size < 5) {
+                    androidx.compose.material3.OutlinedButton(onClick = onDeepen, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Мало? Углубить урок с ИИ")
                     }
                 }
             }

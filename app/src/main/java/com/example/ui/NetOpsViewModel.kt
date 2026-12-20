@@ -1779,15 +1779,30 @@ class NetOpsViewModel(
         }
         articleEditorFlow.update { it.copy(isAiGenerating = true, aiError = null) }
         viewModelScope.launch {
-            val res = engines.ai.generateOrEditManualArticle(
-                config = config,
-                instructionPrompt = instructionPrompt,
-                existingArticle = existingArticle,
-                targetSection = targetSection,
-                domain = domain,
-                categoryId = categoryId,
-                includeAnatomyEmbed = includeAnatomyEmbed
-            )
+            val coach = coachState.value
+            val res = if (existingArticle == null && targetSection != ManualSection.GUIDE) {
+                // New theory lesson: multi-pass long-form writer instead of a one-paragraph summary.
+                lessonWriter.write(
+                    config = config,
+                    topicTitle = instructionPrompt.take(160),
+                    topicDescription = instructionPrompt,
+                    domain = domain,
+                    categoryId = categoryId,
+                    topicId = null,
+                    levelTitle = coach.skillLevel.titleRu,
+                    specializationTitle = coach.specialization.titleRu
+                ).map { it.copy(section = targetSection) }
+            } else {
+                engines.ai.generateOrEditManualArticle(
+                    config = config,
+                    instructionPrompt = instructionPrompt,
+                    existingArticle = existingArticle,
+                    targetSection = targetSection,
+                    domain = domain,
+                    categoryId = categoryId,
+                    includeAnatomyEmbed = includeAnatomyEmbed
+                ).map { draft -> draft.copy(sections = existingArticle?.sections.orEmpty()) }
+            }
             res.fold(
                 onSuccess = { draft ->
                     articleEditorFlow.update {
@@ -2334,7 +2349,14 @@ class NetOpsViewModel(
                 keyPoints = jsonStrings(args.optJSONArray("key_points")),
                 sources = jsonStrings(args.optJSONArray("sources")),
                 isCustom = true,
-                sourceLabel = "AI Ассистент"
+                sourceLabel = "AI Ассистент",
+                sections = args.optJSONArray("sections")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i ->
+                        arr.optJSONObject(i)?.let { o ->
+                            com.example.model.LessonSection(o.optString("title"), o.optString("body"))
+                        }
+                    }.filter { it.body.isNotBlank() }
+                }.orEmpty()
             )
         )
     }
@@ -2566,24 +2588,23 @@ class NetOpsViewModel(
         viewModelScope.launch {
             var savedLesson = lesson
             if (withLesson) {
-                engines.ai.generateOrEditManualArticle(
+                val coach = coachState.value
+                lessonWriter.write(
                     config = config,
-                    instructionPrompt = "Подробный урок по теме «${topic.titleRu}»: ${topic.descriptionRu}. Объясни механизм, типичные ошибки, команды диагностики, источники (RFC/стандарты).",
-                    existingArticle = null,
-                    targetSection = ManualSection.THEORY_NETWORK,
+                    topicTitle = topic.titleRu,
+                    topicDescription = topic.descriptionRu,
                     domain = topic.domain,
                     categoryId = topic.categoryId,
-                    includeAnatomyEmbed = false
-                ).onSuccess { draft ->
-                    val art = draft.copy(
-                        id = "art_ai_${java.util.UUID.randomUUID().toString().take(8)}",
-                        topicId = topic.id,
-                        categoryId = topic.categoryId,
-                        isCustom = true,
-                        sourceLabel = "AI • урок темы"
-                    )
+                    topicId = topic.id,
+                    levelTitle = coach.skills[topic.id]?.level?.titleRu ?: coach.skillLevel.titleRu,
+                    specializationTitle = coach.specialization.titleRu,
+                    onProgress = { p ->
+                        topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, isRunning = true, message = "Урок: ${p.label}")
+                    }
+                ).onSuccess { art ->
                     repository.saveManualArticle(art)
                     savedLesson = art
+                    topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, isRunning = true, message = "Урок готов, составляю задачи…")
                 }.onFailure {
                     topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = "Урок не создан: ${it.message}", isError = true)
                     return@launch
@@ -2593,8 +2614,9 @@ class NetOpsViewModel(
                 append("Тема «${topic.titleRu}» (${topic.categoryTitle}). ${topic.descriptionRu}. ")
                 append("Все задачи СТРОГО по этой теме, без ухода в соседние. ")
                 savedLesson?.let { l ->
-                    append("Задачи должны проверять понимание урока «${l.title}»: ${l.summary.take(700)} ")
-                    if (l.keyPoints.isNotEmpty()) append("Ключевые факты: ${l.keyPoints.joinToString("; ").take(500)}")
+                    append("Задачи должны проверять понимание урока «${l.title}»: ${l.summary.take(500)} ")
+                    if (l.sections.isNotEmpty()) append("Разделы урока: ${l.sections.joinToString("; ") { it.title }}. ")
+                    if (l.keyPoints.isNotEmpty()) append("Ключевые факты: ${l.keyPoints.joinToString("; ").take(900)}")
                 }
             }
             engines.ai.generateAiQuizSession(
@@ -2630,6 +2652,39 @@ class NetOpsViewModel(
     }
 
     fun clearTopicGenStatus() { topicGenFlow.value = com.example.ui.coach.TopicGenUiState() }
+
+    private val lessonWriter by lazy { com.example.data.ai.LessonWriter(engines.ai.llm) }
+
+    /** Extends an existing lesson (built-in or custom) with the sections it lacks; old version stays in history. */
+    fun deepenLesson(article: ManualArticle, focus: String = "") {
+        val config = uiState.value.aiConfig
+        val key = article.topicId ?: article.id
+        if (!config.isConfigured) {
+            topicGenFlow.value = com.example.ui.coach.TopicGenUiState(key, message = "Нужен API-ключ (Лаборатория → Настройки ИИ)", isError = true)
+            return
+        }
+        if (topicGenFlow.value.isRunning) return
+        topicGenFlow.value = com.example.ui.coach.TopicGenUiState(key, isRunning = true, message = "Углубляю урок…")
+        viewModelScope.launch {
+            val coach = coachState.value
+            lessonWriter.deepen(
+                config = config,
+                article = article,
+                levelTitle = article.topicId?.let { coach.skills[it]?.level?.titleRu } ?: coach.skillLevel.titleRu,
+                focus = focus,
+                onProgress = { p ->
+                    topicGenFlow.value = com.example.ui.coach.TopicGenUiState(key, isRunning = true, message = p.label)
+                }
+            ).onSuccess { deeper ->
+                repository.saveManualArticle(deeper)
+                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(
+                    key, message = "Добавлено разделов: ${deeper.sections.size - article.sections.size}. Прежняя версия — в истории."
+                )
+            }.onFailure {
+                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(key, message = "Не удалось углубить: ${it.message}", isError = true)
+            }
+        }
+    }
 
     // ---------------- AI "кругозор дня" ----------------
 
