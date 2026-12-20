@@ -88,7 +88,51 @@ class NetOpsDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migrate10To11_addsCategoryTrackTags() {
+        helper.createDatabase(DB11, 10).use { db ->
+            db.execSQL("INSERT INTO custom_categories (id, titleRu, shortCode, subtitleRu, sourceLabel, isDeleted) VALUES ('CAT_X', 'X', 'X', 's', 'AI', 0)")
+            db.execSQL("INSERT INTO custom_categories (id, titleRu, shortCode, subtitleRu, sourceLabel, isDeleted) VALUES ('ROUTING_L3', 'R', 'R', 's', 'Built-in', 0)")
+            db.execSQL(
+                "INSERT INTO engineer_profile (id, callsign, xp, streakDays, lastPlayedEpochDay, totalSolved, totalCorrect, bestCombo, dailyCompletedEpochDay, certifiedLevel, weeklyGoal, specialization) " +
+                    "VALUES (1, 'NOC', 0, 1, 0, 0, 0, 0, 0, 0, 40, 'SECURITY')"
+            )
+        }
+        val migrated = helper.runMigrationsAndValidate(DB11, 11, true, NetOpsDatabase.MIGRATION_10_11)
+        // Pre-existing AI category joins the current track; built-in overrides keep their defaults.
+        migrated.query("SELECT id, trackTagsCsv FROM custom_categories ORDER BY id").use { c ->
+            c.moveToFirst()
+            assertEquals("CAT_X", c.getString(0)); assertEquals("SECURITY", c.getString(1))
+            c.moveToNext()
+            assertEquals("ROUTING_L3", c.getString(0)); assertEquals("", c.getString(1))
+        }
+    }
+
+    @Test
+    fun migrate11To12_addsLessonSections() {
+        helper.createDatabase(DB12, 11).use { db ->
+            db.execSQL(
+                "INSERT INTO custom_articles (id, categoryId, topicId, sectionName, title, summary, cliSnippet, keyPointsJson, sourcesJson, sourceLabel, anatomyJson, isDeleted) " +
+                    "VALUES ('a1', 'c', 't', 'THEORY_NETWORK', 'T', 'S', '', '[]', '[]', 'AI', '', 0)"
+            )
+        }
+        val migrated = helper.runMigrationsAndValidate(DB12, 12, true, NetOpsDatabase.MIGRATION_11_12)
+        migrated.query("SELECT sectionsJson FROM custom_articles WHERE id = 'a1'").use { c ->
+            c.moveToFirst(); assertEquals("", c.getString(0))
+        }
+    }
+
+    @Test
+    fun migrate12To13_addsStepKeyAndCourseProgress() {
+        helper.createDatabase(DB13, 12).close()
+        val migrated = helper.runMigrationsAndValidate(DB13, 13, true, NetOpsDatabase.MIGRATION_12_13)
+        migrated.query("SELECT COUNT(*) FROM lesson_progress").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
+
     private companion object {
+        const val DB13 = "migration-test-13.db"
+        const val DB12 = "migration-test-12.db"
+        const val DB11 = "migration-test-11.db"
         const val DB10 = "migration-test-10.db"
         const val DB9 = "migration-test-9.db"
         const val DB = "migration-test.db"

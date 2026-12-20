@@ -187,4 +187,17 @@ interface NetOpsDao {
 
     @Query("SELECT * FROM saved_topologies")
     suspend fun getSavedTopologiesOnce(): List<SavedTopologyEntity>
+
+    // ==================== COURSE PROGRESS ====================
+    @Query("SELECT * FROM lesson_progress")
+    fun observeLessonProgress(): Flow<List<LessonProgressEntity>>
+
+    @Query("SELECT * FROM lesson_progress WHERE stepKey = :key")
+    suspend fun getLessonProgress(key: String): LessonProgressEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLessonProgress(progress: LessonProgressEntity)
+
+    @Query("DELETE FROM lesson_progress")
+    suspend fun clearLessonProgress()
 }

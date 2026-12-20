@@ -38,7 +38,7 @@ object AssistantTools {
         start_topology_mission {"requirements": string, "level": уровень, "from_scratch": boolean} — задача на построение/доработку топологии по ТЗ.
         start_level_exam {"level": уровень} — экзамен на подтверждение уровня.
         open_lab {"lab": "STUDIO"|"WIRE_LAB"|"ANATOMY"|"LIVE"|"CIDR"|"QUESTION_BANK"|"HORIZON"} — открыть инструмент лаборатории.
-        create_lesson {"topic_id": string, "title": string, "summary": string (3–8 предложений теории), "key_points": [string], "cli": string, "sources": [string]} — добавить урок в справочник темы.
+        create_lesson {"topic_id": string, "title": string, "summary": string (вступление), "sections": [{"title": string, "body": string (markdown: ### подзаголовки, списки, ```код```)}] (5–8 разделов, каждый 200+ слов), "key_points": [string], "cli": string (команды с пометкой платформы), "sources": [string] (только реальные)} — добавить ПОЛНЫЙ урок в справочник темы. Для очень большой темы лучше предложи кнопку темы «Урок + задачи»: там урок пишется по разделам.
         create_question {"topic_id": string, "type": "EXACT_INPUT"|"ORDERED_SEQUENCE"|"MATCH_PAIRS", "difficulty": 1|2|3, "title": string, "scenario": string, "cli_output"?: string, "expected_answers"?: [string], "input_hint"?: string, "options"?: [string] (шаги в ПРАВИЛЬНОМ порядке для ORDERED_SEQUENCE), "pairs"?: [[left, right]], "post_mortem": string, "standard_ref": string} — добавить задачу в банк.
         create_topic {"category_id": string, "title": string, "short_label": string, "tier": 1|2|3, "description": string} — добавить тему в учебный план.
         set_weekly_goal {"tasks": number} — изменить недельную цель (решённых задач).

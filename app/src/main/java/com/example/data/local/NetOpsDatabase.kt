@@ -20,9 +20,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CustomLabItemEntity::class,
         SavedTopologyEntity::class,
         TopicSkillEntity::class,
-        ContentRevisionEntity::class
+        ContentRevisionEntity::class,
+        LessonProgressEntity::class
     ],
-    version = 10,
+    version = 13,
     exportSchema = true
 )
 abstract class NetOpsDatabase : RoomDatabase() {
@@ -209,6 +210,47 @@ abstract class NetOpsDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE custom_categories ADD COLUMN trackTagsCsv TEXT NOT NULL DEFAULT ''")
+                // Custom/AI categories created before track tags existed join the player's current track.
+                val builtIns = com.example.model.NetworkDomain.entries.joinToString(",") { "'${it.name}'" }
+                db.execSQL(
+                    """
+                    UPDATE custom_categories
+                    SET trackTagsCsv = (SELECT specialization FROM engineer_profile WHERE id = 1)
+                    WHERE id NOT IN ($builtIns)
+                      AND EXISTS (SELECT 1 FROM engineer_profile WHERE id = 1 AND specialization != 'GENERALIST')
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE custom_articles ADD COLUMN sectionsJson TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE custom_questions ADD COLUMN lessonStepKey TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS lesson_progress (
+                        stepKey TEXT NOT NULL PRIMARY KEY,
+                        topicId TEXT NOT NULL,
+                        isRead INTEGER NOT NULL,
+                        isPassed INTEGER NOT NULL,
+                        bestCorrect INTEGER NOT NULL,
+                        bestTotal INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): NetOpsDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -225,7 +267,10 @@ abstract class NetOpsDatabase : RoomDatabase() {
                         MIGRATION_6_7,
                         MIGRATION_7_8,
                         MIGRATION_8_9,
-                        MIGRATION_9_10
+                        MIGRATION_9_10,
+                        MIGRATION_10_11,
+                        MIGRATION_11_12,
+                        MIGRATION_12_13
                     )
                     .build()
                     .also { INSTANCE = it }

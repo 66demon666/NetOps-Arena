@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.text.AppText
+
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -112,6 +118,10 @@ fun ManualArticleEditorSheet(
     var sourceLabel by remember(initialKey) {
         mutableStateOf(editingArticle?.sourceLabel ?: "Manual")
     }
+    // Long-form sections edited as one text: "## Заголовок" starts a section.
+    var sectionsText by remember(initialKey) {
+        mutableStateOf(sectionsToText(editingArticle?.sections.orEmpty()))
+    }
 
     var aiInstruction by remember(initialKey) { mutableStateOf("") }
     var includeAnatomyEmbed by remember(initialKey) {
@@ -142,6 +152,7 @@ fun ManualArticleEditorSheet(
             anatomyEmbedJson = draft.anatomyEmbedJson
         }
         sourceLabel = draft.sourceLabel
+        if (draft.sections.isNotEmpty()) sectionsText = sectionsToText(draft.sections)
         validationError = null
         onClearAiDraft()
     }
@@ -164,7 +175,7 @@ fun ManualArticleEditorSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = if (editingArticle == null) "Новая тема в Справку / Теорию" else "Редактирование статьи",
+                text = if (editingArticle == null) stringResource(R.string.manual_article_editor_novaya_tema_v_spravku) else stringResource(R.string.manual_article_editor_redaktirovanie_stati),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -189,7 +200,7 @@ fun ManualArticleEditorSheet(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (editingArticle == null) "Сгенерировать тему через ИИ" else "Улучшить / дополнить через ИИ",
+                            text = if (editingArticle == null) stringResource(R.string.manual_article_editor_sgenerirovat_temu_cherez_ii) else stringResource(R.string.manual_article_editor_uluchshit_dopolnit_cherez_ii),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -197,13 +208,13 @@ fun ManualArticleEditorSheet(
                     OutlinedTextField(
                         value = aiInstruction,
                         onValueChange = { aiInstruction = it },
-                        label = { Text("Тема или инструкция для нейросети") },
+                        label = { Text(stringResource(R.string.manual_article_editor_tema_ili_instrukciya_dlya)) },
                         placeholder = {
                             Text(
                                 if (section == ManualSection.THEORY_DEVICE) {
-                                    "Напр.: Архитектура L3 Clos Leaf ASIC, VOQ буферы и ECMP"
+                                    stringResource(R.string.manual_article_editor_napr_arhitektura_l3_clos)
                                 } else {
-                                    "Напр.: BGP EVPN Type-2 vs Type-5 и Anycast Gateway"
+                                    stringResource(R.string.manual_article_editor_napr_bgp_evpn_type)
                                 }
                             )
                         },
@@ -219,7 +230,7 @@ fun ManualArticleEditorSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Сгенерировать схему ASIC/CPU",
+                            text = stringResource(R.string.manual_article_editor_sgenerirovat_shemu_asic_cpu),
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f)
                         )
@@ -276,11 +287,11 @@ fun ManualArticleEditorSheet(
                         if (uiState.isAiEditingArticle) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("Генерация статьи...")
+                            Text(stringResource(R.string.manual_article_editor_generaciya_stati))
                         } else {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (uiState.aiConfig.isConfigured) "Синтезировать через ИИ" else "Настройте API во вкладке «Сеть AI»")
+                            Text(if (uiState.aiConfig.isConfigured) stringResource(R.string.manual_article_editor_sintezirovat_cherez_ii) else stringResource(R.string.manual_article_editor_nastroyte_api_vo_vkladke))
                         }
                     }
                 }
@@ -289,7 +300,7 @@ fun ManualArticleEditorSheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             // Section selector
-            Text("Раздел:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.manual_article_editor_razdel), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -307,7 +318,7 @@ fun ManualArticleEditorSheet(
             }
 
             // Domain / Category selector
-            Text("Категория и домен:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.manual_article_editor_kategoriya_i_domen), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -345,7 +356,7 @@ fun ManualArticleEditorSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("Заголовок темы") },
+                label = { Text(stringResource(R.string.manual_article_editor_zagolovok_temy)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -355,7 +366,7 @@ fun ManualArticleEditorSheet(
             OutlinedTextField(
                 value = summary,
                 onValueChange = { summary = it },
-                label = { Text("Теория / техническое объяснение") },
+                label = { Text(stringResource(R.string.manual_article_editor_teoriya_tehnicheskoe_obyasnenie)) },
                 minLines = 3,
                 maxLines = 7,
                 modifier = Modifier
@@ -366,7 +377,7 @@ fun ManualArticleEditorSheet(
             OutlinedTextField(
                 value = cliSnippet,
                 onValueChange = { cliSnippet = it },
-                label = { Text("CLI-команды, пакетная схема или блок-диаграмма") },
+                label = { Text(stringResource(R.string.manual_article_editor_cli_komandy_paketnaya_shema)) },
                 minLines = 3,
                 maxLines = 8,
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
@@ -376,16 +387,28 @@ fun ManualArticleEditorSheet(
             OutlinedTextField(
                 value = keyPointsText,
                 onValueChange = { keyPointsText = it },
-                label = { Text("Ключевые тезисы (каждый с новой строки)") },
+                label = { Text(stringResource(R.string.manual_article_editor_klyuchevye_tezisy_kazhdyy_s)) },
                 minLines = 2,
                 maxLines = 6,
                 modifier = Modifier.fillMaxWidth()
             )
 
             OutlinedTextField(
+                value = sectionsText,
+                onValueChange = { sectionsText = it },
+                label = { Text(stringResource(R.string.manual_article_editor_razdely_uroka_kazhdyy_nachinaetsya)) },
+                placeholder = { Text(stringResource(R.string.manual_article_editor_kak_eto_rabotaet_ntekst)) },
+                minLines = 4,
+                maxLines = 14,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("article_sections_input")
+            )
+
+            OutlinedTextField(
                 value = sourcesText,
                 onValueChange = { sourcesText = it },
-                label = { Text("Первоисточники / RFC (каждый с новой строки)") },
+                label = { Text(stringResource(R.string.manual_article_editor_pervoistochniki_rfc_kazhdyy_s)) },
                 placeholder = { Text("RFC 4271 — BGP-4\nIEEE 802.1Q — VLAN Tagging") },
                 minLines = 2,
                 maxLines = 4,
@@ -393,7 +416,7 @@ fun ManualArticleEditorSheet(
             )
 
             // Link built-in or custom ASIC/CPU anatomy scenario
-            Text("Встроенная схема ASIC / CPU (опционально):", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.manual_article_editor_vstroennaya_shema_asic_cpu), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -403,7 +426,7 @@ fun ManualArticleEditorSheet(
                 FilterChip(
                     selected = anatomyScenarioId == null,
                     onClick = { anatomyScenarioId = null },
-                    label = { Text("Без привязки") }
+                    label = { Text(stringResource(R.string.manual_article_editor_bez_privyazki)) }
                 )
                 availableScenarios.forEach { (archBadge, sc) ->
                     FilterChip(
@@ -415,15 +438,15 @@ fun ManualArticleEditorSheet(
             }
 
             BlueprintCollapsibleSection(
-                title = "JSON inline-схемы ASIC/CPU",
-                badgeText = if (anatomyEmbedJson.isNotBlank()) "задано" else "пусто",
+                title = stringResource(R.string.manual_article_editor_json_inline_shemy_asic),
+                badgeText = if (anatomyEmbedJson.isNotBlank()) stringResource(R.string.manual_article_editor_zadano) else stringResource(R.string.manual_article_editor_pusto),
                 icon = Icons.Rounded.DeveloperBoard,
                 initiallyExpanded = false
             ) {
                 OutlinedTextField(
                     value = anatomyEmbedJson,
                     onValueChange = { anatomyEmbedJson = it },
-                    label = { Text("JSON AnatomyEmbedSpec (необязательно)") },
+                    label = { Text(stringResource(R.string.manual_article_editor_json_anatomyembedspec_neobyazatelno)) },
                     minLines = 4,
                     maxLines = 8,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
@@ -456,7 +479,7 @@ fun ManualArticleEditorSheet(
                         ) {
                             Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Сбросить правку")
+                            Text(stringResource(R.string.manual_article_editor_sbrosit_pravku))
                         }
                     }
                     OutlinedButton(
@@ -472,7 +495,7 @@ fun ManualArticleEditorSheet(
                     ) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (editingArticle.isCustom) "Удалить" else "Скрыть")
+                        Text(if (editingArticle.isCustom) stringResource(R.string.interactive_topology_canvas_udalit) else stringResource(R.string.manual_article_editor_skryt))
                     }
                 }
             }
@@ -489,18 +512,18 @@ fun ManualArticleEditorSheet(
                     },
                     modifier = Modifier.height(48.dp)
                 ) {
-                    Text("Отмена")
+                    Text(stringResource(R.string.manual_anatomy_embed_section_otmena))
                 }
                 Button(
                     onClick = {
                         if (title.isBlank() || summary.isBlank()) {
-                            validationError = "Укажите заголовок и текст теории/справки."
+                            validationError = AppText.get(R.string.manual_article_editor_ukazhite_zagolovok_i_tekst)
                             return@Button
                         }
                         if (anatomyEmbedJson.isNotBlank()) {
                             val check = AnatomyJsonCodec.parseAnatomyEmbedJson(anatomyEmbedJson)
                             if (check.isFailure) {
-                                validationError = check.exceptionOrNull()?.message ?: "Некорректный JSON ASIC/CPU"
+                                validationError = check.exceptionOrNull()?.message ?: AppText.get(R.string.manual_article_editor_nekorrektnyy_json_asic_cpu)
                                 return@Button
                             }
                         }
@@ -508,7 +531,7 @@ fun ManualArticleEditorSheet(
                         val parsedPoints = keyPointsText.lines().map { it.trim() }.filter { it.isNotBlank() }
                             .ifEmpty { listOf(summary.trim().take(180)) }
                         val parsedSources = sourcesText.lines().map { it.trim() }.filter { it.isNotBlank() }
-                            .ifEmpty { listOf("Инженерный конспект NetOps Arena") }
+                            .ifEmpty { listOf(AppText.get(R.string.manual_article_editor_inzhenernyy_konspekt_netops_arena)) }
                         val resolvedSourceLabel = when {
                             editingArticle != null && !editingArticle.isCustom -> "Manual Edit"
                             sourceLabel.isNotBlank() -> sourceLabel
@@ -523,14 +546,15 @@ fun ManualArticleEditorSheet(
                                 section = section,
                                 title = title.trim(),
                                 summary = summary.trim(),
-                                cliSnippet = cliSnippet.trim().ifBlank { "# Справка: ${title.trim()}" },
+                                cliSnippet = cliSnippet.trim().ifBlank { AppText.get(R.string.manual_article_editor_spravka, title.trim()) },
                                 keyPoints = parsedPoints,
                                 sources = parsedSources,
                                 isCustom = editingArticle?.isCustom ?: true,
                                 isOverridden = editingArticle != null && !editingArticle.isCustom,
                                 sourceLabel = resolvedSourceLabel,
                                 anatomyScenarioId = anatomyScenarioId,
-                                anatomyEmbedJson = anatomyEmbedJson.trim()
+                                anatomyEmbedJson = anatomyEmbedJson.trim(),
+                                sections = textToSections(sectionsText)
                             )
                         )
                         onDismiss()
@@ -542,11 +566,39 @@ fun ManualArticleEditorSheet(
                 ) {
                     Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Сохранить в базу", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.manual_article_editor_sohranit_v_bazu), fontWeight = FontWeight.Bold)
                 }
             }
 
             Spacer(Modifier.height(10.dp))
         }
     }
+}
+
+
+internal fun sectionsToText(sections: List<com.example.model.LessonSection>): String =
+    sections.joinToString("\n\n") { "## ${it.title}\n${it.body}" }
+
+internal fun textToSections(text: String): List<com.example.model.LessonSection> {
+    if (text.isBlank()) return emptyList()
+    val result = mutableListOf<com.example.model.LessonSection>()
+    var title: String? = null
+    val body = StringBuilder()
+    fun flush() {
+        val t = title
+        if (t != null || body.isNotBlank()) {
+            result += com.example.model.LessonSection(t?.trim().orEmpty().ifBlank { AppText.get(R.string.manual_article_editor_razdel_2) }, body.toString().trim())
+        }
+        body.clear()
+    }
+    text.lines().forEach { line ->
+        if (line.startsWith("## ")) {
+            flush()
+            title = line.removePrefix("## ")
+        } else {
+            body.appendLine(line)
+        }
+    }
+    flush()
+    return result.filter { it.body.isNotBlank() || it.title != AppText.get(R.string.manual_article_editor_razdel_2) }
 }

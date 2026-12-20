@@ -62,7 +62,9 @@ data class CustomCategoryEntity(
     val shortCode: String,
     val subtitleRu: String,
     val sourceLabel: String = "Manual",
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    /** Track membership tokens: "SECURITY" adds, "!SECURITY" removes (see Specialization.resolveTags). */
+    val trackTagsCsv: String = ""
 )
 
 @Entity(tableName = "custom_topics")
@@ -99,7 +101,9 @@ data class CustomQuestionEntity(
     val postMortem: String,
     val standardRef: String,
     val sourceLabel: String = "AI",
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    /** Course step this task checks ("" = general topic task). */
+    val lessonStepKey: String = ""
 )
 
 @Entity(tableName = "custom_articles")
@@ -115,7 +119,9 @@ data class CustomArticleEntity(
     val sourcesJson: String = "[]",
     val sourceLabel: String = "AI",
     val anatomyJson: String = "",
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    /** Long-form lesson sections as JSON (LessonSectionsCodec). */
+    val sectionsJson: String = ""
 )
 
 @Entity(tableName = "custom_lab_items")
@@ -159,4 +165,16 @@ data class ContentRevisionEntity(
     val snapshotJson: String,
     val origin: String,
     val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+/** Progress through a topic course: one row per step ("articleId#index") and one per final check ("topicId#final"). */
+@Entity(tableName = "lesson_progress")
+data class LessonProgressEntity(
+    @PrimaryKey val stepKey: String,
+    val topicId: String,
+    val isRead: Boolean = false,
+    val isPassed: Boolean = false,
+    val bestCorrect: Int = 0,
+    val bestTotal: Int = 0,
+    val updatedAtMillis: Long = System.currentTimeMillis()
 )

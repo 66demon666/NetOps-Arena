@@ -24,6 +24,7 @@ import com.example.data.local.ContentRevisionCodec
 import com.example.data.local.ContentRevisionEntity
 import com.example.engine.quiz.AdaptiveSkill
 import com.example.model.EngineerLevel
+import com.example.model.Specialization
 import com.example.data.local.SessionHistoryEntity
 import com.example.engine.NetOpsEngines
 import com.example.engine.anatomy.AnatomyJsonCodec
@@ -128,7 +129,8 @@ class NetOpsRepository(
                     isCustom = false,
                     isOverridden = false,
                     builtInDomain = domain,
-                    sourceLabel = "Built-in"
+                    sourceLabel = "Built-in",
+                    trackTags = Specialization.defaultTagsFor(domain)
                 )
             }
         }
@@ -146,7 +148,8 @@ class NetOpsRepository(
                     isCustom = false,
                     isOverridden = override != null,
                     builtInDomain = domain,
-                    sourceLabel = override?.sourceLabel ?: "Built-in"
+                    sourceLabel = override?.sourceLabel ?: "Built-in",
+                    trackTags = Specialization.resolveTags(Specialization.defaultTagsFor(domain), override?.trackTagsCsv.orEmpty())
                 )
             }
         }
@@ -161,7 +164,8 @@ class NetOpsRepository(
                     isCustom = true,
                     isOverridden = false,
                     builtInDomain = null,
-                    sourceLabel = c.sourceLabel
+                    sourceLabel = c.sourceLabel,
+                    trackTags = Specialization.resolveTags(emptySet(), c.trackTagsCsv)
                 )
             }
         return builtIn + extra
@@ -317,7 +321,8 @@ class NetOpsRepository(
             standardRef = q.standardRef,
             isCustom = baseOverride == null,
             isOverridden = baseOverride != null,
-            sourceLabel = q.sourceLabel
+            sourceLabel = q.sourceLabel,
+            lessonStepKey = q.lessonStepKey
         )
     }
 
@@ -381,7 +386,8 @@ class NetOpsRepository(
             postMortem = question.postMortem,
             standardRef = question.standardRef,
             sourceLabel = sourceLabelOverride ?: question.sourceLabel,
-            isDeleted = isDeleted
+            isDeleted = isDeleted,
+            lessonStepKey = question.lessonStepKey
         )
     }
 
@@ -417,7 +423,8 @@ class NetOpsRepository(
                         anatomyEmbedJson = override.anatomyJson.ifBlank { base.anatomyEmbedJson },
                         isCustom = false,
                         isOverridden = true,
-                        sourceLabel = override.sourceLabel
+                        sourceLabel = override.sourceLabel,
+                        sections = com.example.model.LessonSectionsCodec.decode(override.sectionsJson).ifEmpty { base.sections }
                     )
                 }
             }
@@ -444,7 +451,8 @@ class NetOpsRepository(
                     anatomyEmbedJson = art.anatomyJson,
                     isCustom = true,
                     isOverridden = false,
-                    sourceLabel = art.sourceLabel
+                    sourceLabel = art.sourceLabel,
+                    sections = com.example.model.LessonSectionsCodec.decode(art.sectionsJson)
                 )
             }
         return extra + builtInMerged
@@ -590,9 +598,9 @@ class NetOpsRepository(
             todayEpochDay = currentEpochDay(),
             nowMillis = System.currentTimeMillis(),
             topicRatings = snapshot.skills.associate { it.topicId to it.rating },
-            preferredCategoryIds = com.example.model.Specialization.fromName(snapshot.profile.specialization)
-                .takeIf { it != com.example.model.Specialization.GENERALIST }
-                ?.domains?.map { it.name }?.toSet().orEmpty()
+            preferredCategoryIds = Specialization.fromName(snapshot.profile.specialization)
+                .takeIf { it != Specialization.GENERALIST }
+                ?.trackCategoryIds(categories).orEmpty()
         )
     }
 
@@ -613,7 +621,8 @@ class NetOpsRepository(
     private fun resolveBestTopic(
         question: ChallengeQuestion,
         focusHint: String,
-        mergedTopics: List<TopicNode>
+        mergedTopics: List<TopicNode>,
+        trackCategoryIds: Set<String> = emptySet()
     ): TopicNode? {
         if (mergedTopics.isEmpty()) return null
         val existingExact = mergedTopics.firstOrNull { it.id == question.topicId }
@@ -623,6 +632,8 @@ class NetOpsRepository(
         val byKeyword = mergedTopics.maxByOrNull { topic ->
             var score = 0
             if (topic.domain == question.domain) score += 3
+            // Ties go to the player's track so generated tasks land in the chosen specialization.
+            if (topic.categoryId in trackCategoryIds) score += 2
             val shortLow = topic.shortLabel.lowercase(Locale.ROOT)
             val titleLow = topic.titleRu.lowercase(Locale.ROOT)
             if (shortLow.length >= 3 && shortLow in haystack) score += 6
@@ -647,6 +658,8 @@ class NetOpsRepository(
 
         val categories = mergeCategories(customCats)
         val mergedTopics = mergeTopics(customTopics, categories)
+        val trackIds = Specialization.fromName(dao.getProfileOnce()?.specialization)
+            .takeIf { it != Specialization.GENERALIST }?.trackCategoryIds(categories).orEmpty()
 
         val existingByNormTitle = mutableMapOf<String, String>()
         ChallengeBank.allQuestions.forEach { q ->
@@ -670,7 +683,7 @@ class NetOpsRepository(
             }
             existingByNormTitle[normTitle] = resolvedId
 
-            val bestTopic = if (prefs.autoBindTopic) resolveBestTopic(q, focusHint, mergedTopics) else null
+            val bestTopic = if (prefs.autoBindTopic) resolveBestTopic(q, focusHint, mergedTopics, trackIds) else null
             val resolvedCategoryId = bestTopic?.categoryId ?: q.categoryId.ifBlank { q.domain.name }
             val resolvedTopicId = bestTopic?.id ?: q.topicId.ifBlank { "ai_dynamic" }
             val resolvedDomain = bestTopic?.domain ?: q.domain
@@ -741,7 +754,39 @@ class NetOpsRepository(
 
     suspend fun saveCustomCategory(category: CustomCategoryEntity) = withContext(Dispatchers.IO) {
         snapshotBefore(ContentKind.CATEGORY, category.id, originOf(category.sourceLabel))
-        dao.upsertCustomCategory(category.copy(isDeleted = false))
+        val existing = dao.getCustomCategoriesOnce().firstOrNull { it.id == category.id }
+        val tags = when {
+            category.trackTagsCsv.isNotBlank() -> category.trackTagsCsv
+            existing != null -> existing.trackTagsCsv
+            else -> newCategoryTrackCsv(category.id)
+        }
+        dao.upsertCustomCategory(category.copy(isDeleted = false, trackTagsCsv = tags))
+    }
+
+    /** A brand-new custom category joins the player's current track (unless generalist). */
+    private suspend fun newCategoryTrackCsv(categoryId: String): String {
+        if (categoryId in builtInCategoryIds) return ""
+        val spec = Specialization.fromName(dao.getProfileOnce()?.specialization)
+        return if (spec == Specialization.GENERALIST) "" else spec.name
+    }
+
+    /** Adds or removes a category from a specialization's track (works for built-in and custom). */
+    suspend fun setCategoryInTrack(categoryId: String, spec: Specialization, inTrack: Boolean) = withContext(Dispatchers.IO) {
+        if (spec == Specialization.GENERALIST) return@withContext
+        val builtIn = NetworkDomain.entries.firstOrNull { it.name == categoryId }
+        val existing = dao.getCustomCategoriesOnce().firstOrNull { it.id == categoryId }
+        val defaultIn = builtIn != null && spec.name in Specialization.defaultTagsFor(builtIn)
+        val base = existing ?: CustomCategoryEntity(
+            id = categoryId,
+            titleRu = builtIn?.titleRu ?: categoryId,
+            shortCode = builtIn?.shortCode ?: categoryId.take(8),
+            subtitleRu = builtIn?.subtitleRu ?: "",
+            sourceLabel = "Built-in"
+        )
+        snapshotBefore(ContentKind.CATEGORY, categoryId, "Трек")
+        dao.upsertCustomCategory(
+            base.copy(trackTagsCsv = Specialization.toggleToken(base.trackTagsCsv, spec, inTrack, defaultIn))
+        )
     }
 
     suspend fun deleteCustomCategory(categoryId: String) = withContext(Dispatchers.IO) {
@@ -816,6 +861,7 @@ class NetOpsRepository(
 
     suspend fun importCurriculumPack(pack: ImportedCurriculumPackDto) = withContext(Dispatchers.IO) {
         pack.category?.let { cat ->
+            val existing = dao.getCustomCategoriesOnce().firstOrNull { it.id == cat.id }
             dao.upsertCustomCategory(
                 CustomCategoryEntity(
                     id = cat.id,
@@ -823,7 +869,9 @@ class NetOpsRepository(
                     shortCode = cat.shortCode,
                     subtitleRu = cat.subtitleRu,
                     sourceLabel = cat.sourceLabel,
-                    isDeleted = false
+                    isDeleted = false,
+                    // AI/imported categories land in the player's current track.
+                    trackTagsCsv = existing?.trackTagsCsv ?: newCategoryTrackCsv(cat.id)
                 )
             )
         }
@@ -964,7 +1012,8 @@ class NetOpsRepository(
             sourcesJson = JSONArray(article.sources).toString(),
             sourceLabel = article.sourceLabel,
             anatomyJson = article.anatomyEmbedJson,
-            isDeleted = isDeleted
+            isDeleted = isDeleted,
+            sectionsJson = com.example.model.LessonSectionsCodec.encode(article.sections)
         )
     }
 
@@ -1160,6 +1209,37 @@ class NetOpsRepository(
         if (level.ordinal > current.certifiedLevel) {
             dao.upsertProfile(current.copy(certifiedLevel = level.ordinal))
         }
+    }
+
+    // ==================== TOPIC COURSE (step-by-step) ====================
+
+    val lessonProgressFlow: Flow<List<com.example.data.local.LessonProgressEntity>> = dao.observeLessonProgress()
+
+    suspend fun markStepRead(stepKey: String, topicId: String) = withContext(Dispatchers.IO) {
+        val cur = dao.getLessonProgress(stepKey) ?: com.example.data.local.LessonProgressEntity(stepKey, topicId)
+        if (!cur.isRead) dao.upsertLessonProgress(cur.copy(isRead = true, updatedAtMillis = System.currentTimeMillis()))
+    }
+
+    /** Stores a step check result; a step stays passed once passed, best score is kept. */
+    suspend fun recordStepCheck(stepKey: String, topicId: String, correct: Int, total: Int, passed: Boolean) =
+        withContext(Dispatchers.IO) {
+            val cur = dao.getLessonProgress(stepKey) ?: com.example.data.local.LessonProgressEntity(stepKey, topicId)
+            val better = total > 0 && correct.toDouble() / total >= (if (cur.bestTotal > 0) cur.bestCorrect.toDouble() / cur.bestTotal else -1.0)
+            dao.upsertLessonProgress(
+                cur.copy(
+                    isRead = true,
+                    isPassed = cur.isPassed || passed,
+                    bestCorrect = if (better) correct else cur.bestCorrect,
+                    bestTotal = if (better) total else cur.bestTotal,
+                    updatedAtMillis = System.currentTimeMillis()
+                )
+            )
+        }
+
+    /** Tasks bound to one course step (built-in fallback is decided by the caller). */
+    suspend fun questionsForStep(stepKey: String): List<ChallengeQuestion> = withContext(Dispatchers.IO) {
+        val cats = mergeCategories(dao.getCustomCategoriesOnce())
+        mergeQuestions(dao.getCustomQuestionsOnce(), cats).filter { it.lessonStepKey == stepKey }
     }
 
     suspend fun setSpecialization(spec: com.example.model.Specialization) = withContext(Dispatchers.IO) {
@@ -1384,6 +1464,7 @@ class NetOpsRepository(
         dao.clearQuestionProgress()
         dao.clearSessionHistory()
         dao.clearTopicSkills()
+        dao.clearLessonProgress()
         dao.upsertProfile(EngineerProfileEntity(id = 1, callsign = "NetOps-01"))
     }
 

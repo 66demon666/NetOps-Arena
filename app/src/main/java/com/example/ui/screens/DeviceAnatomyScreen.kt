@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.text.AppText
+
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -190,11 +196,11 @@ fun DeviceAnatomyScreen(
                             onClick = onExit,
                             modifier = Modifier.testTag("anatomy_back_button")
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Назад")
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.net_ops_kit_nazad))
                         }
                         Column {
                             Text(
-                                text = "Анатомия L2/L3",
+                                text = stringResource(R.string.device_anatomy_anatomiya_l2_l3),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
@@ -242,18 +248,18 @@ fun DeviceAnatomyScreen(
                             },
                             modifier = Modifier.testTag("anatomy_add_scenario_btn")
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Добавить сценарий")
+                            Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.device_anatomy_dobavit_scenariy))
                         }
                         var aiMenu by remember { mutableStateOf(false) }
                         Box {
                             IconButton(onClick = { aiMenu = true }, modifier = Modifier.testTag("anatomy_ai_menu")) {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = "ИИ и история")
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.device_anatomy_ii_i_istoriya))
                             }
                             DropdownMenu(expanded = aiMenu, onDismissRequest = { aiMenu = false }) {
-                                DropdownMenuItem(text = { Text("Новый сценарий с ИИ") }, onClick = { aiMenu = false; aiMode = 0 })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.device_anatomy_novyy_scenariy_s_ii)) }, onClick = { aiMenu = false; aiMode = 0 })
                                 if (scenario != null) {
-                                    DropdownMenuItem(text = { Text("Улучшить текущий с ИИ") }, onClick = { aiMenu = false; aiMode = 1 })
-                                    DropdownMenuItem(text = { Text("История и откат") }, onClick = { aiMenu = false; onShowHistory(scenario) })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.device_anatomy_uluchshit_tekuschiy_s_ii)) }, onClick = { aiMenu = false; aiMode = 1 })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.device_anatomy_istoriya_i_otkat)) }, onClick = { aiMenu = false; onShowHistory(scenario) })
                                 }
                             }
                         }
@@ -302,7 +308,7 @@ fun DeviceAnatomyScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Скрыто эталонных сценариев: ${hiddenBuiltInScenarioIds.size}",
+                                text = stringResource(R.string.device_anatomy_skryto_etalonnyh_scenariev, hiddenBuiltInScenarioIds.size),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.weight(1f)
@@ -313,7 +319,7 @@ fun DeviceAnatomyScreen(
                             ) {
                                 Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Вернуть все")
+                                Text(stringResource(R.string.device_anatomy_vernut_vse))
                             }
                         }
                     }
@@ -376,14 +382,14 @@ fun DeviceAnatomyScreen(
                                         },
                                         modifier = Modifier.testTag("anatomy_edit_scenario_btn")
                                     ) {
-                                        Icon(Icons.Rounded.Edit, contentDescription = "Редактировать сценарий", modifier = Modifier.size(19.dp))
+                                        Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.device_anatomy_redaktirovat_scenariy), modifier = Modifier.size(19.dp))
                                     }
                                     if (scenario.isOverridden) {
                                         IconButton(
                                             onClick = { onRestoreBuiltInScenario(scenario.id) },
                                             modifier = Modifier.testTag("anatomy_reset_override_btn")
                                         ) {
-                                            Icon(Icons.Rounded.Restore, contentDescription = "Сбросить правки", modifier = Modifier.size(19.dp))
+                                            Icon(Icons.Rounded.Restore, contentDescription = stringResource(R.string.device_anatomy_sbrosit_pravki), modifier = Modifier.size(19.dp))
                                         }
                                     }
                                     IconButton(
@@ -395,7 +401,7 @@ fun DeviceAnatomyScreen(
                                     ) {
                                         Icon(
                                             imageVector = if (scenario.isCustom) Icons.Rounded.DeleteOutline else Icons.Rounded.VisibilityOff,
-                                            contentDescription = if (scenario.isCustom) "Удалить сценарий" else "Скрыть сценарий",
+                                            contentDescription = if (scenario.isCustom) stringResource(R.string.device_anatomy_udalit_scenariy) else stringResource(R.string.device_anatomy_skryt_scenariy),
                                             tint = MaterialTheme.colorScheme.error,
                                             modifier = Modifier.size(19.dp)
                                         )
@@ -422,7 +428,7 @@ fun DeviceAnatomyScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "Сценарии для ${architecture.titleRu} скрыты или отсутствуют",
+                                text = stringResource(R.string.device_anatomy_scenarii_dlya_skryty_ili, architecture.titleRu),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
@@ -435,11 +441,11 @@ fun DeviceAnatomyScreen(
                                 ) {
                                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Создать")
+                                    Text(stringResource(R.string.device_anatomy_sozdat))
                                 }
                                 if (hiddenBuiltInScenarioIds.isNotEmpty()) {
                                     OutlinedButton(onClick = onRestoreAllScenarios) {
-                                        Text("Вернуть эталонные")
+                                        Text(stringResource(R.string.device_anatomy_vernut_etalonnye))
                                     }
                                 }
                             }
@@ -487,7 +493,7 @@ fun DeviceAnatomyScreen(
                                     enabled = stepIndex > 0,
                                     modifier = Modifier.testTag("anatomy_prev_step")
                                 ) {
-                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Предыдущий шаг")
+                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = stringResource(R.string.manual_anatomy_embed_section_predyduschiy_shag))
                                 }
 
                                 Button(
@@ -516,9 +522,9 @@ fun DeviceAnatomyScreen(
                                     Spacer(Modifier.width(4.dp))
                                     Text(
                                         text = when {
-                                            isAutoPlaying -> "Пауза"
-                                            stepIndex >= scenario.steps.lastIndex -> "Повтор"
-                                            else -> "Пуск"
+                                            isAutoPlaying -> stringResource(R.string.device_anatomy_pauza)
+                                            stepIndex >= scenario.steps.lastIndex -> stringResource(R.string.device_anatomy_povtor)
+                                            else -> stringResource(R.string.device_anatomy_pusk)
                                         },
                                         fontWeight = FontWeight.Bold
                                     )
@@ -532,19 +538,19 @@ fun DeviceAnatomyScreen(
                                     enabled = stepIndex < scenario.steps.lastIndex,
                                     modifier = Modifier.testTag("anatomy_next_step")
                                 ) {
-                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Следующий шаг")
+                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = stringResource(R.string.manual_anatomy_embed_section_sleduyuschiy_shag))
                                 }
                             }
 
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = "Шаг ${stepIndex + 1}/${scenario.steps.size}",
+                                    text = stringResource(R.string.device_anatomy_shag, stepIndex + 1, scenario.steps.size),
                                     fontFamily = JetBrainsMonoFontFamily,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = if (summary.usesControlPlaneCpu) "Задействован CPU" else "Чистый ASIC",
+                                    text = if (summary.usesControlPlaneCpu) stringResource(R.string.device_anatomy_zadeystvovan_cpu) else stringResource(R.string.device_anatomy_chistyy_asic),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (summary.usesControlPlaneCpu) AmberTertiary else EmeraldSecondary
                                 )
@@ -602,13 +608,13 @@ fun DeviceAnatomyScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 HeaderSnapshotBox(
-                                    tag = "L2 КАДР",
+                                    tag = stringResource(R.string.device_anatomy_l2_kadr),
                                     value = cur.l2HeaderSummary,
                                     accent = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.weight(1f)
                                 )
                                 HeaderSnapshotBox(
-                                    tag = "L3 / СОСТОЯНИЕ",
+                                    tag = stringResource(R.string.device_anatomy_l3_sostoyanie),
                                     value = cur.l3HeaderSummary,
                                     accent = MaterialTheme.colorScheme.secondary,
                                     modifier = Modifier.weight(1f)
@@ -628,7 +634,7 @@ fun DeviceAnatomyScreen(
                     BlueprintCollapsibleCard(
                         title = tbl.tableTitleRu,
                         subtitle = tbl.columns.joinToString(" • "),
-                        badgeText = "${tbl.rows.size} зап.",
+                        badgeText = stringResource(R.string.device_anatomy_zap, tbl.rows.size),
                         icon = Icons.Rounded.TableChart,
                         initiallyExpanded = false,
                         testTag = "anatomy_table_collapsible_$idx"
@@ -663,7 +669,7 @@ fun DeviceAnatomyScreen(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                         ) {
                             Text(
-                                text = "Телеметрия: ${inspectedComp.telemetryMetricRu}",
+                                text = stringResource(R.string.device_anatomy_telemetriya, inspectedComp.telemetryMetricRu),
                                 fontFamily = JetBrainsMonoFontFamily,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -681,9 +687,9 @@ fun DeviceAnatomyScreen(
                     val isCorrectTarget = candidateComponentId == scenario.checkTargetComponentId
 
                     BlueprintCollapsibleCard(
-                        title = "Проверка на схеме платы",
+                        title = stringResource(R.string.device_anatomy_proverka_na_sheme_platy),
                         subtitle = scenario.checkQuestionRu,
-                        badgeText = if (scenario.id in rewardedScenarioIds) "Решено" else "+35 XP",
+                        badgeText = if (scenario.id in rewardedScenarioIds) stringResource(R.string.device_anatomy_resheno) else "+35 XP",
                         icon = Icons.Rounded.TouchApp,
                         accent = if (scenario.id in rewardedScenarioIds) EmeraldSecondary else CyanPrimary,
                         initiallyExpanded = false,
@@ -708,9 +714,9 @@ fun DeviceAnatomyScreen(
                                 ) {
                                     Text(
                                         text = when {
-                                            selectedCandidate != null -> "Выбран: ${selectedCandidate.shortTitle}"
-                                            isTargetQuizArmed -> "Нажмите на блок выше..."
-                                            else -> "Выбрать блок на схеме"
+                                            selectedCandidate != null -> stringResource(R.string.device_anatomy_vybran, selectedCandidate.shortTitle)
+                                            isTargetQuizArmed -> stringResource(R.string.device_anatomy_nazhmite_na_blok_vyshe)
+                                            else -> stringResource(R.string.device_anatomy_vybrat_blok_na_sheme)
                                         },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -737,7 +743,7 @@ fun DeviceAnatomyScreen(
                                     ),
                                     modifier = Modifier.testTag("anatomy_verify_target_btn")
                                 ) {
-                                    Text("Проверить", fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.device_anatomy_proverit), fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -767,7 +773,7 @@ fun DeviceAnatomyScreen(
                                         )
                                         Spacer(Modifier.width(6.dp))
                                         Text(
-                                            text = if (isCorrectTarget) "Верно! +35 XP начислено" else "Ошибка (0 XP). Целевой блок: $targetTitle",
+                                            text = if (isCorrectTarget) stringResource(R.string.device_anatomy_verno_35_xp_nachisleno) else stringResource(R.string.device_anatomy_oshibka_0_xp_celevoy, targetTitle),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = if (isCorrectTarget) EmeraldSecondary else CrimsonError
@@ -791,8 +797,8 @@ fun DeviceAnatomyScreen(
 
     aiMode?.let { mode ->
         com.example.ui.components.AiInstructionDialog(
-            title = if (mode == 0) "Новый сценарий с ИИ" else "Улучшить «${scenario?.titleRu}» с ИИ",
-            placeholder = "Напр.: пакет с TTL=1 уходит на CPU через CoPP",
+            title = if (mode == 0) AppText.get(R.string.device_anatomy_novyy_scenariy_s_ii) else AppText.get(R.string.device_anatomy_uluchshit_s_ii, scenario?.titleRu),
+            placeholder = stringResource(R.string.device_anatomy_napr_paket_s_ttl),
             onDismiss = { aiMode = null },
             onSubmit = { text ->
                 onGenerateWithAi(selectedType, text, if (mode == 1) scenario else null)
@@ -935,15 +941,15 @@ private fun AnatomyScenarioEditorDialog(
                 ?: architecture.components.last()
             PacketTraversalScenario(
                 id = "custom_scen_${java.util.UUID.randomUUID().toString().take(8)}",
-                titleRu = "Новый сценарий ${architecture.type.shortBadge}",
-                subtitleRu = "Пользовательская трасса обработки пакета в ASIC/CPU",
+                titleRu = AppText.get(R.string.device_anatomy_novyy_scenariy, architecture.type.shortBadge),
+                subtitleRu = AppText.get(R.string.device_anatomy_polzovatelskaya_trassa_obrabotki_paketa),
                 outcome = PacketFlowOutcome.FAST_PATH,
                 steps = listOf(
                     PacketStepState(
                         stepIndex = 0,
                         componentId = firstComp.id,
-                        actionTitleRu = "1. Входной разбор кадра (${firstComp.shortTitle})",
-                        detailRu = "Пакет поступил на порт и прошёл первичный парсинг заголовков L2/L3.",
+                        actionTitleRu = AppText.get(R.string.device_anatomy_1_vhodnoy_razbor_kadra, firstComp.shortTitle),
+                        detailRu = AppText.get(R.string.device_anatomy_paket_postupil_na_port),
                         packetBadge = "INGRESS",
                         l2HeaderSummary = "Src=00:11:22 -> Dst=AA:BB:CC",
                         l3HeaderSummary = "10.0.1.10 -> 10.0.2.20",
@@ -953,8 +959,8 @@ private fun AnatomyScenarioEditorDialog(
                     PacketStepState(
                         stepIndex = 1,
                         componentId = lastComp.id,
-                        actionTitleRu = "2. Выходная передача (${lastComp.shortTitle})",
-                        detailRu = "Кадр направлен в выходной порт без передачи на Control Plane CPU.",
+                        actionTitleRu = AppText.get(R.string.device_anatomy_2_vyhodnaya_peredacha, lastComp.shortTitle),
+                        detailRu = AppText.get(R.string.device_anatomy_kadr_napravlen_v_vyhodnoy),
                         packetBadge = "EGRESS",
                         l2HeaderSummary = "Rewrite Dst MAC • VLAN tag",
                         l3HeaderSummary = "TTL-1 • Checksum OK",
@@ -963,9 +969,9 @@ private fun AnatomyScenarioEditorDialog(
                     )
                 ),
                 hardwareTables = emptyList(),
-                checkQuestionRu = "Какой блок схемы завершает аппаратную обработку в этом сценарии?",
+                checkQuestionRu = AppText.get(R.string.device_anatomy_kakoy_blok_shemy_zavershaet),
                 checkTargetComponentId = lastComp.id,
-                checkExplanationRu = "Узел ${lastComp.fullTitle} выполняет финальную передачу в Data Plane.",
+                checkExplanationRu = AppText.get(R.string.device_anatomy_uzel_vypolnyaet_finalnuyu_peredachu, lastComp.fullTitle),
                 isCustom = true,
                 sourceLabel = "Custom"
             )
@@ -983,8 +989,8 @@ private fun AnatomyScenarioEditorDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (existingScenario == null) "Новый сценарий ${architecture.type.shortBadge}"
-                else "Редактирование: ${existingScenario.titleRu}",
+                text = if (existingScenario == null) stringResource(R.string.device_anatomy_novyy_scenariy, architecture.type.shortBadge)
+                else stringResource(R.string.device_anatomy_redaktirovanie, existingScenario.titleRu),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -997,7 +1003,7 @@ private fun AnatomyScenarioEditorDialog(
                 OutlinedTextField(
                     value = titleRu,
                     onValueChange = { titleRu = it },
-                    label = { Text("Название сценария") },
+                    label = { Text(stringResource(R.string.device_anatomy_nazvanie_scenariya)) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1006,18 +1012,18 @@ private fun AnatomyScenarioEditorDialog(
                 OutlinedTextField(
                     value = subtitleRu,
                     onValueChange = { subtitleRu = it },
-                    label = { Text("Краткое описание") },
+                    label = { Text(stringResource(R.string.device_anatomy_kratkoe_opisanie)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                BlueprintCollapsibleSectionTitle("JSON шагов и аппаратных таблиц", architecture.components.joinToString(", ") { it.id })
+                BlueprintCollapsibleSectionTitle(stringResource(R.string.device_anatomy_json_shagov_i_apparatnyh), architecture.components.joinToString(", ") { it.id })
                 OutlinedTextField(
                     value = jsonText,
                     onValueChange = {
                         jsonText = it
                         errorMsg = null
                     },
-                    label = { Text("JSON сценария") },
+                    label = { Text(stringResource(R.string.device_anatomy_json_scenariya)) },
                     minLines = 7,
                     maxLines = 12,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
@@ -1032,7 +1038,7 @@ private fun AnatomyScenarioEditorDialog(
                     ) {
                         Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Сбросить изменения к эталону")
+                        Text(stringResource(R.string.device_anatomy_sbrosit_izmeneniya_k_etalonu))
                     }
                 }
                 errorMsg?.let { err ->
@@ -1064,16 +1070,16 @@ private fun AnatomyScenarioEditorDialog(
                         )
                         onSave(parsedArch, finalScenario)
                     }.onFailure { err ->
-                        errorMsg = err.message ?: "Не удалось разобрать JSON сценария"
+                        errorMsg = err.message ?: AppText.get(R.string.device_anatomy_ne_udalos_razobrat_json)
                     }
                 },
                 modifier = Modifier.testTag("anatomy_editor_save_btn")
             ) {
-                Text("Сохранить")
+                Text(stringResource(R.string.device_anatomy_sohranit))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.manual_anatomy_embed_section_otmena)) }
         }
     )
 }
@@ -1088,7 +1094,7 @@ private fun BlueprintCollapsibleSectionTitle(label: String, componentIdsHint: St
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = "Доступные componentId: $componentIdsHint",
+            text = stringResource(R.string.device_anatomy_dostupnye_componentid, componentIdsHint),
             fontFamily = JetBrainsMonoFontFamily,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

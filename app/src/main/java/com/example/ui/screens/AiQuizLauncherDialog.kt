@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.ui.text.AppText
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -113,7 +117,7 @@ internal fun AiQuizLauncherDialog(
 ) {
     val presets = remember {
         listOf(
-            "Адаптивно по слабым темам",
+            AppText.get(R.string.ai_quiz_launcher_dialog_adaptivno_po_slabym_temam),
             "BGP & OSPF Troubleshooting",
             "VXLAN EVPN & MTU",
             "TCP / QUIC / HTTP/3",
@@ -125,11 +129,11 @@ internal fun AiQuizLauncherDialog(
 
     LauncherSheet(
         onDismissRequest = { if (!uiState.isGeneratingAiQuiz) onDismiss() },
-        title = { Text("Квиз с нейросетью") },
+        title = { Text(stringResource(R.string.ai_quiz_launcher_dialog_kviz_s_neyrosetyu)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Модель сгенерирует 4 уникальных кейса без вариантов выбора (ручной ввод CLI, пары 1-к-1 и порядок этапов).",
+                    text = stringResource(R.string.ai_quiz_launcher_dialog_model_sgeneriruet_4_unikalnyh),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -142,12 +146,12 @@ internal fun AiQuizLauncherDialog(
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "API-ключ ещё не указан. Настройте модель во вкладке «Сеть AI».",
+                                text = stringResource(R.string.ai_quiz_launcher_dialog_api_klyuch_esche_ne),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.tertiary
                             )
                             OutlinedButton(onClick = onOpenApiSettings, modifier = Modifier.fillMaxWidth()) {
-                                Text("Перейти к настройкам API")
+                                Text(stringResource(R.string.ai_quiz_launcher_dialog_pereyti_k_nastroykam_api))
                             }
                         }
                     }
@@ -189,8 +193,8 @@ internal fun AiQuizLauncherDialog(
                         value = customFocus,
                         onValueChange = { customFocus = it },
                         singleLine = true,
-                        label = { Text("Своя тема / протокол") },
-                        placeholder = { Text("Напр.: MPLS L3VPN или BGP Flowspec") },
+                        label = { Text(stringResource(R.string.ai_quiz_launcher_dialog_svoya_tema_protokol)) },
+                        placeholder = { Text(stringResource(R.string.ai_quiz_launcher_dialog_napr_mpls_l3vpn_ili)) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("ai_quiz_focus_input")
@@ -218,9 +222,9 @@ internal fun AiQuizLauncherDialog(
                 if (uiState.isGeneratingAiQuiz) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(6.dp))
-                    Text("Генерация...")
+                    Text(stringResource(R.string.ai_quiz_launcher_dialog_generaciya))
                 } else {
-                    Text("Начать квиз")
+                    Text(stringResource(R.string.ai_quiz_launcher_dialog_nachat_kviz))
                 }
             }
         },
@@ -229,7 +233,7 @@ internal fun AiQuizLauncherDialog(
                 onClick = onDismiss,
                 enabled = !uiState.isGeneratingAiQuiz
             ) {
-                Text("Отмена")
+                Text(stringResource(R.string.manual_anatomy_embed_section_otmena))
             }
         }
     )

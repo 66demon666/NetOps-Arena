@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -127,13 +131,13 @@ fun TodayScreen(
     ) {
         item(key = "header") {
             TabRootHeader(
-                eyebrow = "${uiState.profile.callsign} • серия ${uiState.profile.streakDays} дн.",
-                title = "Сегодня",
+                eyebrow = stringResource(R.string.today_seriya_dn, uiState.profile.callsign, uiState.profile.streakDays),
+                title = stringResource(R.string.main_activity_segodnya),
                 actions = {
                     IconButton(onClick = onToggleTheme, modifier = Modifier.testTag("toggle_theme_button")) {
                         Icon(
                             if (uiState.isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            contentDescription = "Переключить тему"
+                            contentDescription = stringResource(R.string.today_pereklyuchit_temu)
                         )
                     }
                     IconButton(onClick = onOpenProfile, modifier = Modifier.testTag("open_profile_pill")) {
@@ -143,7 +147,7 @@ fun TodayScreen(
                                 .clip(CircleShape)
                                 .background(primary.copy(alpha = 0.18f)),
                             contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Rounded.Person, contentDescription = "Профиль", tint = primary, modifier = Modifier.size(20.dp)) }
+                        ) { Icon(Icons.Rounded.Person, contentDescription = stringResource(R.string.profile_profil), tint = primary, modifier = Modifier.size(20.dp)) }
                     }
                 }
             )
@@ -162,7 +166,7 @@ fun TodayScreen(
 
         item(key = "plan") {
             Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle(title = "План на сегодня", caption = "Подобран по вашим слабым местам, повторам и уровню")
+                SectionTitle(title = stringResource(R.string.today_plan_na_segodnya), caption = stringResource(R.string.today_podobran_po_vashim_slabym))
                 ListGroup {
                     coach.plan.forEachIndexed { i, item ->
                         if (i > 0) ListDivider()
@@ -184,25 +188,25 @@ fun TodayScreen(
 
         item(key = "modes") {
             Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle(title = "Быстрые режимы", caption = "Сложность AUTO подстраивается под ваш рейтинг в каждой теме")
+                SectionTitle(title = stringResource(R.string.today_bystrye_rezhimy), caption = stringResource(R.string.today_slozhnost_auto_podstraivaetsya_pod))
                 DifficultySelector(uiState.selectedDifficulty, onSelectDifficulty, tagPrefix = "arena_diff")
                 Spacer(Modifier.height(2.dp))
                 ListGroup {
-                    ListRow("Инциденты", subtitle = "CLI, логи и первопричина", icon = Icons.Rounded.Terminal, accent = primary, badge = "x1.4", tag = "start_incident_lab", onClick = { onStartMode(GameMode.INCIDENT_LAB) })
+                    ListRow(stringResource(R.string.today_incidenty), subtitle = stringResource(R.string.today_cli_logi_i_pervoprichina), icon = Icons.Rounded.Terminal, accent = primary, badge = "x1.4", tag = "start_incident_lab", onClick = { onStartMode(GameMode.INCIDENT_LAB) })
                     ListDivider()
-                    ListRow("Топологии", subtitle = "Сборка и настройка схем", icon = Icons.Rounded.Hub, accent = primary, badge = "x1.65", tag = "start_topology_lab", onClick = { onStartMode(GameMode.TOPOLOGY_LAB) })
+                    ListRow(stringResource(R.string.today_topologii), subtitle = stringResource(R.string.today_sborka_i_nastroyka_shem), icon = Icons.Rounded.Hub, accent = primary, badge = "x1.65", tag = "start_topology_lab", onClick = { onStartMode(GameMode.TOPOLOGY_LAB) })
                     ListDivider()
-                    ListRow("Трассировка", subtitle = "Найти, где ломается путь", icon = Icons.AutoMirrored.Rounded.AltRoute, accent = secondary, badge = "x1.35", tag = "start_packet_path", onClick = { onStartMode(GameMode.PACKET_PATH) })
+                    ListRow(stringResource(R.string.today_trassirovka), subtitle = stringResource(R.string.today_nayti_gde_lomaetsya_put), icon = Icons.AutoMirrored.Rounded.AltRoute, accent = secondary, badge = "x1.35", tag = "start_packet_path", onClick = { onStartMode(GameMode.PACKET_PATH) })
                     ListDivider()
-                    ListRow("CIDR блиц", subtitle = "Подсети и маски", icon = Icons.Rounded.Calculate, accent = tertiary, badge = "x1.3", tag = "start_subnet_blitz", onClick = { onStartMode(GameMode.SUBNET_BLITZ) })
+                    ListRow(stringResource(R.string.today_cidr_blic), subtitle = stringResource(R.string.today_podseti_i_maski), icon = Icons.Rounded.Calculate, accent = tertiary, badge = "x1.3", tag = "start_subnet_blitz", onClick = { onStartMode(GameMode.SUBNET_BLITZ) })
                     ListDivider()
-                    ListRow("RFC стек", subtitle = "Протоколы, порты, заголовки", icon = Icons.Rounded.School, accent = primary, badge = "x1.15", tag = "start_protocol_blitz", onClick = { onStartMode(GameMode.PROTOCOL_BLITZ) })
+                    ListRow(stringResource(R.string.today_rfc_stek), subtitle = stringResource(R.string.today_protokoly_porty_zagolovki), icon = Icons.Rounded.School, accent = primary, badge = "x1.15", tag = "start_protocol_blitz", onClick = { onStartMode(GameMode.PROTOCOL_BLITZ) })
                     ListDivider()
-                    ListRow("Hardcore Lab", subtitle = "Senior-кейсы без подсказок", icon = Icons.Rounded.Bolt, accent = tertiary, badge = "x1.8", tag = "start_hardcore_lab", onClick = { onStartMode(GameMode.HARDCORE_LAB) })
+                    ListRow("Hardcore Lab", subtitle = stringResource(R.string.today_senior_keysy_bez_podskazok), icon = Icons.Rounded.Bolt, accent = tertiary, badge = "x1.8", tag = "start_hardcore_lab", onClick = { onStartMode(GameMode.HARDCORE_LAB) })
                     ListDivider()
-                    ListRow("Квиз от ИИ", subtitle = "Уникальные задачи по любой теме", icon = Icons.Rounded.Quiz, accent = secondary, badge = "x1.5", tag = "open_ai_quiz_banner", onClick = { onClearAiQuizError(); showAiQuiz = true })
+                    ListRow(stringResource(R.string.today_kviz_ot_ii), subtitle = stringResource(R.string.today_unikalnye_zadachi_po_lyuboy), icon = Icons.Rounded.Quiz, accent = secondary, badge = "x1.5", tag = "open_ai_quiz_banner", onClick = { onClearAiQuizError(); showAiQuiz = true })
                     ListDivider()
-                    ListRow("Топология по ТЗ от ИИ", subtitle = "Проектирование, проверяет движок графов", icon = Icons.Rounded.AutoAwesome, accent = primary, tag = "open_ai_topology_banner", onClick = { onClearTopologyMissionError(); showTopoMission = true })
+                    ListRow(stringResource(R.string.today_topologiya_po_tz_ot), subtitle = stringResource(R.string.today_proektirovanie_proveryaet_dvizhok_grafov), icon = Icons.Rounded.AutoAwesome, accent = primary, tag = "open_ai_topology_banner", onClick = { onClearTopologyMissionError(); showTopoMission = true })
                 }
             }
         }
@@ -285,17 +289,17 @@ private fun LevelCard(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Ваш уровень", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.today_vash_uroven), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(coach.skillLevel.titleRu, style = MaterialTheme.typography.headlineMedium, color = primary)
                     Text(
-                        if (coach.certifiedLevel == coach.skillLevel) "подтверждён экзаменом"
-                        else "подтверждён: ${coach.certifiedLevel.titleRu}",
+                        if (coach.certifiedLevel == coach.skillLevel) stringResource(R.string.today_podtverzhden_ekzamenom)
+                        else stringResource(R.string.today_podtverzhden, coach.certifiedLevel.titleRu),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("рейтинг ${coach.globalRating.toInt()}", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.today_reyting, coach.globalRating.toInt()), style = MaterialTheme.typography.labelMedium)
                     Text("$xp XP", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     androidx.compose.material3.AssistChip(
                         onClick = onManagePlan,
@@ -318,7 +322,7 @@ private fun LevelCard(
                     drawStopIndicator = {}
                 )
                 Text(
-                    "До ${next.titleRu}: ${(coach.levelProgress * 100).toInt()}% • ${next.descriptionRu}",
+                    stringResource(R.string.today_do, next.titleRu, (coach.levelProgress * 100).toInt(), next.descriptionRu),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -334,7 +338,7 @@ private fun LevelCard(
                 ) {
                     Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Сдать экзамен на ${lv.titleRu}")
+                    Text(stringResource(R.string.today_sdat_ekzamen_na, lv.titleRu))
                 }
             }
             // Weekly goal
@@ -349,7 +353,7 @@ private fun LevelCard(
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "Цель недели: ${coach.weeklyDone} / ${coach.weeklyGoal} задач",
+                            stringResource(R.string.today_cel_nedeli_zadach, coach.weeklyDone, coach.weeklyGoal),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Spacer(Modifier.height(6.dp))
@@ -367,7 +371,7 @@ private fun LevelCard(
                         )
                     }
                     Spacer(Modifier.width(10.dp))
-                    Text("Изм.", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.manual_izm), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -426,16 +430,16 @@ private fun HorizonCardView(
                 Icon(Icons.Rounded.Explore, contentDescription = null, tint = accent)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (coach.horizonFromAi) "Кругозор дня • подобран ИИ" else "Кругозор дня",
+                    if (coach.horizonFromAi) stringResource(R.string.today_krugozor_dnya_podobran_ii) else stringResource(R.string.today_krugozor_dnya),
                     style = MaterialTheme.typography.titleSmall, color = accent, modifier = Modifier.weight(1f)
                 )
-                MonoBadge(text = "охват ${coach.breadthPercent}%", accent = accent)
+                MonoBadge(text = stringResource(R.string.today_ohvat, coach.breadthPercent), accent = accent)
                 if (onRefresh != null) {
                     if (coach.horizonLoading) {
                         androidx.compose.material3.CircularProgressIndicator(Modifier.padding(start = 8.dp).size(18.dp), strokeWidth = 2.dp)
                     } else {
                         IconButton(onClick = onRefresh, modifier = Modifier.testTag("horizon_refresh")) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Подобрать другую область")
+                            Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.today_podobrat_druguyu_oblast))
                         }
                     }
                 }
@@ -444,12 +448,12 @@ private fun HorizonCardView(
             Text(card.title, style = MaterialTheme.typography.titleLarge)
             Text(card.summary, style = MaterialTheme.typography.bodyMedium)
             Text(
-                "Зачем инженеру: ${card.whyItMatters}",
+                stringResource(R.string.today_zachem_inzheneru, card.whyItMatters),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (coach.untouchedAreas.isNotEmpty()) {
-                Text("Ещё не практиковались:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.today_esche_ne_praktikovalis), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     coach.untouchedAreas.forEach { MonoBadge(text = it, accent = MaterialTheme.colorScheme.tertiary) }
                 }
@@ -458,9 +462,9 @@ private fun HorizonCardView(
                 Button(onClick = onAsk, modifier = Modifier.testTag("horizon_ask_ai")) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Разобрать с ИИ")
+                    Text(stringResource(R.string.today_razobrat_s_ii))
                 }
-                OutlinedButton(onClick = onOpenAll, modifier = Modifier.testTag("horizon_open_all")) { Text("Все области") }
+                OutlinedButton(onClick = onOpenAll, modifier = Modifier.testTag("horizon_open_all")) { Text(stringResource(R.string.today_vse_oblasti)) }
             }
         }
     }
@@ -471,20 +475,20 @@ private fun WeeklyGoalDialog(current: Int, onDismiss: () -> Unit, onSave: (Int) 
     var value by remember { mutableFloatStateOf(current.toFloat()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Цель на неделю") },
+        title = { Text(stringResource(R.string.today_cel_na_nedelyu)) },
         text = {
             Column {
-                Text("${value.toInt()} задач", style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.today_zadach, value.toInt()), style = MaterialTheme.typography.headlineSmall)
                 Slider(value = value, onValueChange = { value = it }, valueRange = 10f..200f, steps = 18)
                 Text(
-                    "Около ${(value / 7).toInt().coerceAtLeast(1)} задач в день. Реалистичная цель мотивирует лучше рекордной.",
+                    stringResource(R.string.today_okolo_zadach_v_den, (value / 7).toInt().coerceAtLeast(1)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(value.toInt()) }) { Text("Сохранить") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+        confirmButton = { TextButton(onClick = { onSave(value.toInt()) }) { Text(stringResource(R.string.device_anatomy_sohranit)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.manual_anatomy_embed_section_otmena)) } }
     )
 }
 
@@ -504,8 +508,8 @@ fun HorizonScreen(
                 .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.navigationBars)
         ) {
             com.example.ui.components.ScreenTopBar(
-                title = "Кругозор",
-                subtitle = "Смежные области, которые делают инженера сильнее",
+                title = stringResource(R.string.today_krugozor),
+                subtitle = stringResource(R.string.today_smezhnye_oblasti_kotorye_delayut),
                 onBack = onClose,
                 backTag = "horizon_back"
             )
@@ -516,7 +520,7 @@ fun HorizonScreen(
             ) {
                 item {
                     Text(
-                        "Охват учебных областей: ${coach.breadthPercent}%. Выберите незнакомую тему и разберите её с ИИ — 10 минут в день расширяют картину сильнее, чем ещё одна задача по любимой теме.",
+                        stringResource(R.string.today_ohvat_uchebnyh_oblastey_vyberite, coach.breadthPercent),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -536,9 +540,9 @@ fun HorizonScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SuggestionChip(onClick = { onAsk(card.aiPrompt) }, label = { Text("Разобрать с ИИ") })
+                                    SuggestionChip(onClick = { onAsk(card.aiPrompt) }, label = { Text(stringResource(R.string.today_razobrat_s_ii)) })
                                     card.relatedTopicId?.let { tid ->
-                                        SuggestionChip(onClick = { onOpenTopic(tid) }, label = { Text("Связанная тема") })
+                                        SuggestionChip(onClick = { onOpenTopic(tid) }, label = { Text(stringResource(R.string.today_svyazannaya_tema)) })
                                     }
                                 }
                             }

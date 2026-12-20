@@ -175,10 +175,39 @@ enum class Specialization(
         setOf(NetworkDomain.MODERN_PROTOCOLS, NetworkDomain.SECURITY_VPN)
     );
 
-    fun includes(categoryId: String): Boolean =
-        this == GENERALIST || domains.any { it.name == categoryId }
+    /** Track membership is data-driven: custom/AI categories carry their own tags. */
+    fun covers(category: CategoryInfo?): Boolean =
+        this == GENERALIST || (category != null && name in category.trackTags)
+
+    /** Category ids that belong to this track among [categories]. */
+    fun trackCategoryIds(categories: List<CategoryInfo>): Set<String> =
+        categories.filter { covers(it) }.map { it.id }.toSet()
 
     companion object {
         fun fromName(name: String?): Specialization = entries.firstOrNull { it.name == name } ?: GENERALIST
+
+        /** Default tags of a built-in domain: every specialization that lists the domain. */
+        fun defaultTagsFor(domain: NetworkDomain): Set<String> =
+            entries.filter { it != GENERALIST && domain in it.domains }.map { it.name }.toSet()
+
+        /**
+         * Applies a stored CSV of "SPEC" (include) / "!SPEC" (exclude) tokens on top of [defaults].
+         */
+        fun resolveTags(defaults: Set<String>, csv: String): Set<String> {
+            val tokens = csv.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            val add = tokens.filterNot { it.startsWith("!") }.toSet()
+            val remove = tokens.filter { it.startsWith("!") }.map { it.drop(1) }.toSet()
+            return (defaults + add) - remove
+        }
+
+        fun toggleToken(csv: String, spec: Specialization, inTrack: Boolean, defaultIn: Boolean): String {
+            val tokens = csv.split(',').map { it.trim() }.filter { it.isNotEmpty() && it != spec.name && it != "!${spec.name}" }
+            val extra = when {
+                inTrack && !defaultIn -> listOf(spec.name)
+                !inTrack && defaultIn -> listOf("!${spec.name}")
+                else -> emptyList()
+            }
+            return (tokens + extra).joinToString(",")
+        }
     }
 }

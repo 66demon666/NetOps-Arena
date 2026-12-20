@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.text.AppText
+
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -106,7 +112,8 @@ fun TracksScreen(
     /** v3: topic taps open the full topic page instead of the quick sheet. */
     onOpenTopic: ((String) -> Unit)? = null,
     showHeader: Boolean = true,
-    specialization: com.example.model.Specialization = com.example.model.Specialization.GENERALIST
+    specialization: com.example.model.Specialization = com.example.model.Specialization.GENERALIST,
+    trackCategoryIds: Set<String> = emptySet()
 ) {
     var onlyTrack by remember(specialization) { mutableStateOf(specialization != com.example.model.Specialization.GENERALIST) }
     var selectedSection by remember { mutableIntStateOf(0) } // 0 = Topics Map, 1 = Categories
@@ -118,10 +125,10 @@ fun TracksScreen(
     var studioEditingCategory by remember { mutableStateOf<CategoryInfo?>(null) }
     var studioInitialTab by remember { mutableIntStateOf(0) }
 
-    val filteredTopics = remember(uiState.topicMastery, filterHealth, onlyTrack, specialization) {
+    val filteredTopics = remember(uiState.topicMastery, filterHealth, onlyTrack, trackCategoryIds) {
         uiState.topicMastery
             .filter { filterHealth == null || it.health == filterHealth }
-            .filter { !onlyTrack || specialization.includes(it.topic.categoryId) }
+            .filter { !onlyTrack || it.topic.categoryId in trackCategoryIds }
     }
     val tier1 = remember(filteredTopics) { filteredTopics.filter { it.topic.tier == 1 } }
     val tier2 = remember(filteredTopics) { filteredTopics.filter { it.topic.tier == 2 } }
@@ -136,14 +143,14 @@ fun TracksScreen(
     ) {
         if (showHeader) item(key = "tracks_header", contentType = "header") {
             TabRootHeader(
-                eyebrow = "Учебный план • SM-2",
-                title = "Карта компетенций",
+                eyebrow = stringResource(R.string.tracks_uchebnyy_plan_sm_2),
+                title = stringResource(R.string.tracks_karta_kompetenciy),
                 actions = {
                     IconButton(
                         onClick = onOpenQuizManager,
                         modifier = Modifier.testTag("tracks_open_quiz_manager")
                     ) {
-                        Icon(Icons.Rounded.Quiz, contentDescription = "Банк задач")
+                        Icon(Icons.Rounded.Quiz, contentDescription = stringResource(R.string.lab_bank_zadach))
                     }
                     FilledTonalIconButton(
                         onClick = {
@@ -154,7 +161,7 @@ fun TracksScreen(
                         },
                         modifier = Modifier.testTag("open_track_studio_button")
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Новая тема")
+                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.tracks_novaya_tema))
                     }
                 }
             )
@@ -167,14 +174,14 @@ fun TracksScreen(
                     onClick = { selectedSection = 0 },
                     shape = SegmentedButtonDefaults.itemShape(0, 2),
                     icon = {},
-                    label = { Text("Темы · ${uiState.topicMastery.size}") }
+                    label = { Text(stringResource(R.string.tracks_temy, uiState.topicMastery.size)) }
                 )
                 SegmentedButton(
                     selected = selectedSection == 1,
                     onClick = { selectedSection = 1 },
                     shape = SegmentedButtonDefaults.itemShape(1, 2),
                     icon = {},
-                    label = { Text("Категории · ${uiState.domainMastery.size}") }
+                    label = { Text(stringResource(R.string.tracks_kategorii, uiState.domainMastery.size)) }
                 )
             }
         }
@@ -182,7 +189,7 @@ fun TracksScreen(
         if (hiddenCurricCount > 0) {
             item(key = "tracks_hidden", contentType = "note") {
                 InfoNote(
-                    text = "Скрыто стандартных элементов: $hiddenCurricCount",
+                    text = stringResource(R.string.tracks_skryto_standartnyh_elementov, hiddenCurricCount),
                     icon = Icons.Rounded.Restore,
                     accent = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.gutter(),
@@ -190,7 +197,7 @@ fun TracksScreen(
                         TextButton(
                             onClick = onRestoreAllCurriculumBuiltIns,
                             modifier = Modifier.testTag("restore_curriculum_builtins_btn")
-                        ) { Text("Вернуть") }
+                        ) { Text(stringResource(R.string.curriculum_manager_vernut)) }
                     }
                 )
             }
@@ -200,8 +207,8 @@ fun TracksScreen(
             item(key = "tracks_drill", contentType = "drill") {
                 val comp = uiState.competencyProfile
                 InfoNote(
-                    text = "Прокачать слабые и новые темы • ${uiState.selectedDifficulty.badge}" +
-                        if (comp.overallIndex > 0) "\nИндекс ${comp.overallIndex}/100 • SM-2 ${comp.retentionScorePercent}% • охват ${comp.topicCoveragePercent}%" else "",
+                    text = stringResource(R.string.tracks_prokachat_slabye_i_novye, uiState.selectedDifficulty.badge) +
+                        if (comp.overallIndex > 0) stringResource(R.string.tracks_nindeks_100_sm_2, comp.overallIndex, comp.retentionScorePercent, comp.topicCoveragePercent) else "",
                     icon = Icons.Rounded.AutoGraph,
                     accent = MaterialTheme.colorScheme.primary,
                     onClick = onStartSmartDrill,
@@ -218,7 +225,7 @@ fun TracksScreen(
                             FilterChip(
                                 selected = onlyTrack,
                                 onClick = { onlyTrack = !onlyTrack },
-                                label = { Text("Мой трек: ${specialization.titleRu}") },
+                                label = { Text(stringResource(R.string.tracks_moy_trek, specialization.titleRu)) },
                                 modifier = Modifier.testTag("tracks_only_my_track")
                             )
                         }
@@ -227,48 +234,48 @@ fun TracksScreen(
                         FilterChip(
                             selected = filterHealth == null,
                             onClick = { filterHealth = null },
-                            label = { Text("Все") }
+                            label = { Text(stringResource(R.string.tracks_vse)) }
                         )
                     }
                     item {
                         FilterChip(
                             selected = filterHealth == TopicHealth.WEAK,
                             onClick = { filterHealth = if (filterHealth == TopicHealth.WEAK) null else TopicHealth.WEAK },
-                            label = { Text("Слабые · ${uiState.weakTopicsCount}") }
+                            label = { Text(stringResource(R.string.tracks_slabye, uiState.weakTopicsCount)) }
                         )
                     }
                     item {
                         FilterChip(
                             selected = filterHealth == TopicHealth.REVIEW_DUE,
                             onClick = { filterHealth = if (filterHealth == TopicHealth.REVIEW_DUE) null else TopicHealth.REVIEW_DUE },
-                            label = { Text("Повтор · ${uiState.reviewDueCount}") }
+                            label = { Text(stringResource(R.string.tracks_povtor, uiState.reviewDueCount)) }
                         )
                     }
                     item {
                         FilterChip(
                             selected = filterHealth == TopicHealth.STRONG,
                             onClick = { filterHealth = if (filterHealth == TopicHealth.STRONG) null else TopicHealth.STRONG },
-                            label = { Text("Сильные · ${uiState.strongTopicsCount}") }
+                            label = { Text(stringResource(R.string.tracks_silnye, uiState.strongTopicsCount)) }
                         )
                     }
                     item {
                         FilterChip(
                             selected = filterHealth == TopicHealth.UNEXPLORED,
                             onClick = { filterHealth = if (filterHealth == TopicHealth.UNEXPLORED) null else TopicHealth.UNEXPLORED },
-                            label = { Text("Новые") }
+                            label = { Text(stringResource(R.string.tracks_novye)) }
                         )
                     }
                 }
             }
             listOf(
-                Triple(1, "Уровень 1 • Фундамент", tier1),
-                Triple(2, "Уровень 2 • NetOps и продакшн", tier2),
-                Triple(3, "Уровень 3 • Современный стек", tier3)
+                Triple(1, AppText.get(R.string.tracks_uroven_1_fundament), tier1),
+                Triple(2, AppText.get(R.string.tracks_uroven_2_netops_i), tier2),
+                Triple(3, AppText.get(R.string.tracks_uroven_3_sovremennyy_stek), tier3)
             ).forEach { (tier, title, topics) ->
                 if (topics.isNotEmpty()) {
                     item(key = "t${tier}_group", contentType = "tier_group") {
                         Column(modifier = Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SectionTitle(title = title, caption = "Тем: ${topics.size}")
+                            SectionTitle(title = title, caption = stringResource(R.string.tracks_tem, topics.size))
                             ListGroup {
                                 topics.forEachIndexed { i, state ->
                                     if (i > 0) ListDivider(inset = 16.dp)
@@ -285,7 +292,7 @@ fun TracksScreen(
             if (filteredTopics.isEmpty()) {
                 item(key = "tracks_empty", contentType = "empty") {
                     Text(
-                        text = "Нет тем с таким статусом",
+                        text = stringResource(R.string.tracks_net_tem_s_takim),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.gutter()
@@ -295,9 +302,9 @@ fun TracksScreen(
         } else {
             item(key = "cats_add", contentType = "action") {
                 SectionTitle(
-                    title = "Категории",
-                    caption = "Нажмите, чтобы начать тренировку по категории",
-                    actionLabel = "+ Новая",
+                    title = stringResource(R.string.tracks_kategorii_2),
+                    caption = stringResource(R.string.tracks_nazhmite_chtoby_nachat_trenirovku),
+                    actionLabel = stringResource(R.string.tracks_novaya),
                     onAction = {
                         studioEditingTopic = null
                         studioEditingCategory = null
@@ -474,7 +481,7 @@ private fun TopicListRow(
                     color = if (state.attempts > 0) statusColor else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = if (state.attempts > 0) "${state.masteredQuestions}/${state.totalQuestions}" else "кейсов",
+                    text = if (state.attempts > 0) "${state.masteredQuestions}/${state.totalQuestions}" else stringResource(R.string.tracks_keysov),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -521,7 +528,7 @@ private fun TopicDetailSheetContent(
                 onClick = onEditTopic,
                 modifier = Modifier.testTag("sheet_edit_topic_button")
             ) {
-                Icon(Icons.Rounded.Edit, contentDescription = "Редактировать тему")
+                Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.tracks_redaktirovat_temu))
             }
         }
 
@@ -542,7 +549,7 @@ private fun TopicDetailSheetContent(
         ) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Пройти практику (${state.totalQuestions})", fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.tracks_proyti_praktiku, state.totalQuestions), fontWeight = FontWeight.Bold)
         }
 
         OutlinedButton(
@@ -555,7 +562,7 @@ private fun TopicDetailSheetContent(
         ) {
             Icon(Icons.Rounded.Quiz, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.width(8.dp))
-            Text("AI Квиз по теме (x1.5 XP)")
+            Text(stringResource(R.string.tracks_ai_kviz_po_teme))
         }
 
         if (hasManualArticle) {
@@ -569,7 +576,7 @@ private fun TopicDetailSheetContent(
             ) {
                 Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                 Spacer(Modifier.width(8.dp))
-                Text("Справка и первоисточники")
+                Text(stringResource(R.string.tracks_spravka_i_pervoistochniki))
             }
         }
 
@@ -584,7 +591,7 @@ private fun TopicDetailSheetContent(
             ) {
                 Icon(Icons.Rounded.Memory, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                 Spacer(Modifier.width(8.dp))
-                Text("Wire Lab: биты пакета")
+                Text(stringResource(R.string.tracks_wire_lab_bity_paketa))
             }
         }
 
@@ -598,7 +605,7 @@ private fun TopicDetailSheetContent(
         ) {
             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(8.dp))
-            Text("Сбой в Живой сети")
+            Text(stringResource(R.string.tracks_sboy_v_zhivoy_seti))
         }
 
         Spacer(Modifier.height(12.dp))
@@ -633,9 +640,9 @@ private fun DomainSummaryRow(
                     Text(mastery.category.titleRu, style = MaterialTheme.typography.titleMedium)
                     Text(
                         text = if (mastery.totalAttempts > 0) {
-                            "${mastery.masteredCount}/${mastery.totalQuestions} кейсов • Точность ${mastery.accuracyPercent}% • SM-2 ${mastery.retentionPercent}% • L3: ${mastery.l3SolvedCount}"
+                            stringResource(R.string.tracks_keysov_tochnost_sm_2, mastery.masteredCount, mastery.totalQuestions, mastery.accuracyPercent, mastery.retentionPercent, mastery.l3SolvedCount)
                         } else {
-                            "${mastery.masteredCount}/${mastery.totalQuestions} кейсов • Пока не изучено"
+                            stringResource(R.string.tracks_keysov_poka_ne_izucheno, mastery.masteredCount, mastery.totalQuestions)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -644,7 +651,7 @@ private fun DomainSummaryRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("$percent%", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = accent)
                     IconButton(onClick = onEditClick, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Rounded.Edit, contentDescription = "Изменить", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.tracks_izmenit), modifier = Modifier.size(16.dp))
                     }
                 }
             }

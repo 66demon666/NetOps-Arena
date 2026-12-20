@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.text.AppText
+
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +47,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -91,7 +101,10 @@ fun TopicScreen(
     onEditTopic: () -> Unit,
     onTopicHistory: () -> Unit,
     topicTaskCount: Int = topic.totalQuestions,
-    onGenerateTasks: (withLesson: Boolean, startAfter: Boolean) -> Unit = { _, _ -> }
+    onGenerateTasks: (withLesson: Boolean, startAfter: Boolean) -> Unit = { _, _ -> },
+    onDeepenLesson: (ManualArticle) -> Unit = {},
+    course: com.example.ui.coach.TopicCourse = com.example.ui.coach.TopicCourse(topic.topic.id, emptyList()),
+    onOpenStep: (com.example.ui.coach.CourseStep) -> Unit = {}
 ) {
     val gen = coach.topicGen.takeIf { it.topicId == topic.topic.id }
     BackHandler { onBack() }
@@ -109,30 +122,30 @@ fun TopicScreen(
         ) {
             ScreenTopBar(
                 title = t.titleRu,
-                subtitle = "${t.categoryTitle} • уровень ${t.tier}",
+                subtitle = stringResource(R.string.topic_uroven, t.categoryTitle, t.tier),
                 onBack = onBack,
                 backTag = "topic_back"
             ) {
                 Box {
                     IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("topic_menu")) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "Действия с темой")
+                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.topic_deystviya_s_temoy))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("Изменить тему") },
+                            text = { Text(stringResource(R.string.curriculum_manager_izmenit_temu)) },
                             leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                             onClick = { menuOpen = false; onEditTopic() }
                         )
                         DropdownMenuItem(
-                            text = { Text("Улучшить описание с ИИ") },
+                            text = { Text(stringResource(R.string.topic_uluchshit_opisanie_s_ii)) },
                             leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) },
                             onClick = {
                                 menuOpen = false
-                                onAsk("Предложи улучшенное описание темы «${t.titleRu}» (topic_id=${t.id}) и 2 недостающие подтемы. Если уместно — создай тему через create_topic.")
+                                onAsk(AppText.get(R.string.topic_predlozhi_uluchshennoe_opisanie_temy, t.titleRu, t.id))
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("История изменений") },
+                            text = { Text(stringResource(R.string.topic_istoriya_izmeneniy)) },
                             leadingIcon = { Icon(Icons.Rounded.History, null) },
                             onClick = { menuOpen = false; onTopicHistory() }
                         )
@@ -149,11 +162,11 @@ fun TopicScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(t.descriptionRu, style = MaterialTheme.typography.bodyLarge)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            MonoBadge(text = skill?.level?.titleRu ?: "не начато")
+                            MonoBadge(text = skill?.level?.titleRu ?: stringResource(R.string.topic_ne_nachato))
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                if (skill != null && skill.answered > 0) "верно ${skill.correct} из ${skill.answered} • рейтинг ${skill.rating.toInt()}"
-                                else "Кейсов в банке: ${topic.totalQuestions}",
+                                if (skill != null && skill.answered > 0) stringResource(R.string.topic_verno_iz_reyting, skill.correct, skill.answered, skill.rating.toInt())
+                                else stringResource(R.string.topic_keysov_v_banke, topic.totalQuestions),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -173,11 +186,30 @@ fun TopicScreen(
                     }
                 }
 
+                gen?.message?.let { msg ->
+                    item(key = "gen_status") {
+                        InfoNote(
+                            text = msg,
+                            accent = if (gen.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                            icon = if (gen.isRunning) null else Icons.Rounded.AutoAwesome,
+                            trailing = if (gen.isRunning) ({
+                                androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            }) else null,
+                            modifier = Modifier.testTag("topic_gen_status")
+                        )
+                    }
+                }
+                if (course.steps.isNotEmpty()) {
+                    item(key = "course") {
+                        CourseBlock(course = course, onOpenStep = onOpenStep)
+                    }
+                }
                 item(key = "theory_title") {
                     SectionTitle(
-                        title = "1. Теория",
-                        caption = if (theory.isEmpty()) "Урока пока нет — добавьте вручную или с ИИ" else "Прочитайте перед практикой",
-                        actionLabel = "+ Урок",
+                        title = if (course.steps.isEmpty()) stringResource(R.string.topic_1_teoriya) else stringResource(R.string.topic_uroki_celikom),
+                        caption = if (theory.isEmpty()) stringResource(R.string.topic_uroka_poka_net_dobavte)
+                        else stringResource(R.string.topic_spravochnyy_vid_redaktirovanie_i),
+                        actionLabel = stringResource(R.string.topic_urok),
                         actionTag = "topic_add_lesson",
                         onAction = { onEditArticle(null) }
                     )
@@ -185,11 +217,11 @@ fun TopicScreen(
                 if (theory.isEmpty()) {
                     item(key = "theory_empty") {
                         InfoNote(
-                            text = if (aiConfigured) "ИИ напишет урок (теория, факты, команды, источники) и сразу задачи по нему."
-                            else "Добавьте урок вручную или настройте ИИ, чтобы он написал урок и задачи.",
+                            text = if (aiConfigured) stringResource(R.string.topic_ii_napishet_urok_teoriya)
+                            else stringResource(R.string.topic_dobavte_urok_vruchnuyu_ili),
                             icon = Icons.Rounded.AutoAwesome,
                             onClick = if (aiConfigured) ({ onGenerateTasks(true, false) }) else null,
-                            trailing = if (aiConfigured) ({ Text("Урок + задачи", color = MaterialTheme.colorScheme.primary) }) else null,
+                            trailing = if (aiConfigured) ({ Text(stringResource(R.string.topic_urok_zadachi), color = MaterialTheme.colorScheme.primary) }) else null,
                             modifier = Modifier.testTag("topic_generate_lesson_tasks")
                         )
                     }
@@ -198,26 +230,28 @@ fun TopicScreen(
                     item(key = "art_${art.id}") {
                         LessonCard(
                             article = art,
-                            initiallyExpanded = theory.size == 1,
+                            initiallyExpanded = false,
                             onEdit = { onEditArticle(art) },
                             onHistory = { onArticleHistory(art) },
                             onImproveWithAi = {
-                                onAsk("Дополни урок «${art.title}» по теме ${t.id}: что важно знать на моём уровне и чего в нём не хватает? Если нужно — создай дополнительный урок через create_lesson.")
-                            }
+                                onAsk(AppText.get(R.string.topic_chto_v_uroke_tema, art.title, t.id))
+                            },
+                            onDeepen = if (aiConfigured && gen?.isRunning != true) ({ onDeepenLesson(art) }) else null
                         )
                     }
                 }
                 if (guides.isNotEmpty()) {
                     item(key = "guides") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Полевые гайды", style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.topic_polevye_gaydy), style = MaterialTheme.typography.titleSmall)
                             guides.forEach { g ->
                                 LessonCard(
                                     article = g,
                                     initiallyExpanded = false,
                                     onEdit = { onEditArticle(g) },
                                     onHistory = { onArticleHistory(g) },
-                                    onImproveWithAi = { onAsk("Разбери гайд «${g.title}»: типичные ошибки и как их диагностировать.") }
+                                    onImproveWithAi = { onAsk(AppText.get(R.string.topic_razberi_gayd_tipichnye_oshibki, g.title)) },
+                                    onDeepen = if (aiConfigured && gen?.isRunning != true) ({ onDeepenLesson(g) }) else null
                                 )
                             }
                         }
@@ -227,21 +261,10 @@ fun TopicScreen(
                 item(key = "practice") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionTitle(
-                            title = "2. Практика по теме",
-                            caption = if (topicTaskCount > 0) "В теме $topicTaskCount задач • AUTO держит ~70% успеха"
-                            else "По теме пока нет задач"
+                            title = stringResource(R.string.topic_svobodnaya_praktika),
+                            caption = if (topicTaskCount > 0) stringResource(R.string.topic_v_teme_zadach_auto, topicTaskCount)
+                            else stringResource(R.string.topic_po_teme_poka_net)
                         )
-                        gen?.message?.let { msg ->
-                            InfoNote(
-                                text = msg,
-                                accent = if (gen.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
-                                icon = if (gen.isRunning) null else Icons.Rounded.AutoAwesome,
-                                trailing = if (gen.isRunning) ({
-                                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                }) else null,
-                                modifier = Modifier.testTag("topic_gen_status")
-                            )
-                        }
                         Button(
                             onClick = {
                                 if (topicTaskCount > 0) onPractice(null)
@@ -258,23 +281,23 @@ fun TopicScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 when {
-                                    topicTaskCount > 0 -> "Решать задачи этой темы"
-                                    aiConfigured -> "Сгенерировать задачи и начать"
-                                    else -> "Нет задач — добавьте в банк или настройте ИИ"
+                                    topicTaskCount > 0 -> stringResource(R.string.topic_reshat_zadachi_etoy_temy)
+                                    aiConfigured -> stringResource(R.string.topic_sgenerirovat_zadachi_i_nachat)
+                                    else -> stringResource(R.string.topic_net_zadach_dobavte_v)
                                 }
                             )
                         }
                         if (topicTaskCount > 0) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 EngineerLevel.entries.filter { it != EngineerLevel.ARCHITECT }.forEach { lv ->
-                                    AssistChip(onClick = { onPractice(lv) }, label = { Text("Тема на ${lv.titleRu}") })
+                                    AssistChip(onClick = { onPractice(lv) }, label = { Text(stringResource(R.string.topic_tema_na, lv.titleRu)) })
                                 }
                             }
                         }
                         ListGroup {
                             if (aiConfigured) {
                                 ListRow(
-                                    "Ещё задачи по теме с ИИ", subtitle = "Сохранятся в банк этой темы и попадут в практику",
+                                    stringResource(R.string.topic_esche_zadachi_po_teme), subtitle = stringResource(R.string.topic_sohranyatsya_v_bank_etoy),
                                     icon = Icons.Rounded.AutoAwesome, tag = "topic_more_tasks",
                                     enabled = gen?.isRunning != true,
                                     onClick = { onGenerateTasks(false, false) }
@@ -282,19 +305,19 @@ fun TopicScreen(
                                 ListDivider()
                             }
                             ListRow(
-                                "Разовый квиз от ИИ", subtitle = if (aiConfigured) "Новые задачи без сохранения в план" else "Нужен API-ключ",
+                                stringResource(R.string.topic_razovyy_kviz_ot_ii), subtitle = if (aiConfigured) stringResource(R.string.topic_novye_zadachi_bez_sohraneniya) else stringResource(R.string.topic_nuzhen_api_klyuch),
                                 icon = Icons.Rounded.Quiz, tag = "topic_ai_quiz", onClick = onAiQuiz
                             )
                             ListDivider()
                             ListRow(
-                                "Живой инцидент", subtitle = "Сеть ломается по этой теме — чините через CLI",
+                                stringResource(R.string.topic_zhivoy_incident), subtitle = stringResource(R.string.topic_set_lomaetsya_po_etoy),
                                 icon = Icons.Rounded.Terminal, accent = MaterialTheme.colorScheme.tertiary,
                                 tag = "topic_live", onClick = onLiveIncident
                             )
                             t.linkedProtocolId?.let { proto ->
                                 ListDivider()
                                 ListRow(
-                                    "Wire Lab", subtitle = "Разбор заголовков протокола по битам",
+                                    "Wire Lab", subtitle = stringResource(R.string.topic_razbor_zagolovkov_protokola_po),
                                     icon = Icons.Rounded.Memory, accent = MaterialTheme.colorScheme.secondary,
                                     onClick = { onOpenPacketLab(proto) }
                                 )
@@ -305,14 +328,14 @@ fun TopicScreen(
 
                 item(key = "mentor") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionTitle(title = "3. Разобрать с наставником")
+                        SectionTitle(title = stringResource(R.string.topic_razobrat_s_nastavnikom))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(
-                                "Объясни проще, с аналогией" to "Объясни тему «${t.titleRu}» простыми словами с аналогией, затем коротко по-инженерному.",
-                                "Вопросы как на собеседовании" to "Задай мне 3 вопроса по теме «${t.titleRu}» уровня ${skill?.level?.titleRu ?: "Junior"}, по одному, и оценивай ответы.",
-                                "Типичные ошибки в проде" to "Какие типичные ошибки и инциденты бывают в теме «${t.titleRu}» и как их диагностировать?",
-                                "Сделай задачи сложнее" to "Создай 2 задачи по теме ${t.id} на уровень выше моего через create_question.",
-                                "Что изучить рядом" to "Какие смежные темы и области стоит изучить после «${t.titleRu}», чтобы расширить кругозор?"
+                                stringResource(R.string.topic_obyasni_prosche_s_analogiey) to stringResource(R.string.topic_obyasni_temu_prostymi_slovami, t.titleRu),
+                                stringResource(R.string.topic_voprosy_kak_na_sobesedovanii) to "Задай мне 3 вопроса по теме «${t.titleRu}» уровня ${skill?.level?.titleRu ?: "Junior"}, по одному, и оценивай ответы.",
+                                stringResource(R.string.topic_tipichnye_oshibki_v_prode) to stringResource(R.string.topic_kakie_tipichnye_oshibki_i, t.titleRu),
+                                stringResource(R.string.topic_sdelay_zadachi_slozhnee) to stringResource(R.string.topic_sozday_2_zadachi_po, t.id),
+                                stringResource(R.string.topic_chto_izuchit_ryadom) to stringResource(R.string.topic_kakie_smezhnye_temy_i, t.titleRu)
                             ).forEach { (label, prompt) ->
                                 AssistChip(
                                     onClick = { onAsk(prompt) },
@@ -335,10 +358,17 @@ private fun LessonCard(
     initiallyExpanded: Boolean,
     onEdit: () -> Unit,
     onHistory: () -> Unit,
-    onImproveWithAi: () -> Unit
+    onImproveWithAi: () -> Unit,
+    onDeepen: (() -> Unit)? = null
 ) {
     var expanded by remember(article.id) { mutableStateOf(initiallyExpanded) }
     var menu by remember { mutableStateOf(false) }
+    val words = remember(article) {
+        com.example.ui.components.MarkdownLite.wordCount(
+            article.summary + " " + article.keyPoints.joinToString(" ") + " " + article.sections.joinToString(" ") { it.body }
+        )
+    }
+    val minutes = (words / 180).coerceAtLeast(1)
     PlainCard(onClick = { expanded = !expanded }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -346,17 +376,29 @@ private fun LessonCard(
             Column(Modifier.weight(1f)) {
                 Text(article.title, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    if (article.isCustom) "Своё • ${article.sourceLabel}" else if (article.isOverridden) "Изменено" else "Встроенное",
+                    buildString {
+                        append(if (article.isCustom) stringResource(R.string.topic_svoe, article.sourceLabel) else if (article.isOverridden) stringResource(R.string.topic_izmeneno) else stringResource(R.string.topic_vstroennoe))
+                        append(stringResource(R.string.topic_min, minutes))
+                        if (article.sections.isNotEmpty()) append(stringResource(R.string.topic_razdelov, article.sections.size))
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "Действия с уроком") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.topic_deystviya_s_urokom)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Изменить вручную / с ИИ") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { menu = false; onEdit() })
-                    DropdownMenuItem(text = { Text("Дополнить с наставником") }, leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) }, onClick = { menu = false; onImproveWithAi() })
-                    DropdownMenuItem(text = { Text("История и откат") }, leadingIcon = { Icon(Icons.Rounded.History, null) }, onClick = { menu = false; onHistory() })
+                    if (onDeepen != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.topic_uglubit_urok_s_ii)) },
+                            leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) },
+                            onClick = { menu = false; onDeepen() },
+                            modifier = Modifier.testTag("lesson_deepen_${article.id}")
+                        )
+                    }
+                    DropdownMenuItem(text = { Text(stringResource(R.string.topic_izmenit_vruchnuyu_s_ii)) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { menu = false; onEdit() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.topic_obsudit_s_nastavnikom)) }, leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) }, onClick = { menu = false; onImproveWithAi() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.device_anatomy_istoriya_i_otkat)) }, leadingIcon = { Icon(Icons.Rounded.History, null) }, onClick = { menu = false; onHistory() })
                 }
             }
             Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
@@ -365,10 +407,26 @@ private fun LessonCard(
             Text(article.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
         }
         AnimatedVisibility(visible = expanded) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(article.summary, style = MaterialTheme.typography.bodyLarge)
+                if (article.sections.size >= 3) {
+                    Text(stringResource(R.string.topic_soderzhanie), style = MaterialTheme.typography.titleSmall)
+                    article.sections.forEachIndexed { i, sec ->
+                        Text(
+                            "${i + 1}. ${sec.title}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                article.sections.forEachIndexed { i, sec ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        Text("${i + 1}. ${sec.title}", style = MaterialTheme.typography.titleMedium)
+                        com.example.ui.components.MarkdownLiteText(sec.body)
+                    }
+                }
                 if (article.keyPoints.isNotEmpty()) {
-                    Text("Главное", style = MaterialTheme.typography.titleSmall)
+                    Text(if (article.sections.isEmpty()) stringResource(R.string.topic_glavnoe) else stringResource(R.string.topic_itogi), style = MaterialTheme.typography.titleSmall)
                     article.keyPoints.forEach { kp ->
                         Row {
                             Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(16.dp))
@@ -376,11 +434,212 @@ private fun LessonCard(
                         }
                     }
                 }
-                if (article.cliSnippet.isNotBlank()) CliTerminalBox(code = article.cliSnippet)
+                if (article.cliSnippet.isNotBlank()) {
+                    Text(stringResource(R.string.topic_diagnostika), style = MaterialTheme.typography.titleSmall)
+                    CliTerminalBox(code = article.cliSnippet)
+                }
                 if (article.sources.isNotEmpty()) {
-                    Text("Источники", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.topic_istochniki), style = MaterialTheme.typography.titleSmall)
                     article.sources.forEach {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (article.isCustom && article.sourceLabel.contains("AI", ignoreCase = true)) {
+                        Text(
+                            stringResource(R.string.topic_istochniki_podobrany_ii_i),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                }
+                if (onDeepen != null && article.sections.size < 5) {
+                    androidx.compose.material3.OutlinedButton(onClick = onDeepen, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.topic_malo_uglubit_urok_s))
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun CourseBlock(
+    course: com.example.ui.coach.TopicCourse,
+    onOpenStep: (com.example.ui.coach.CourseStep) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("topic_course")) {
+        SectionTitle(
+            title = stringResource(R.string.topic_kurs_temy),
+            caption = if (course.isComplete) stringResource(R.string.topic_tema_proydena_polnostyu_mozhno)
+            else stringResource(R.string.topic_shag_za_shagom_korotkaya)
+        )
+        LinearProgressIndicator(
+            progress = { course.progress },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(99.dp)),
+            strokeCap = StrokeCap.Round,
+            gapSize = 0.dp,
+            drawStopIndicator = {}
+        )
+        Text(
+            stringResource(R.string.topic_proydeno_iz, course.passedCount, course.steps.size),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        course.current?.let { cur ->
+            Button(
+                onClick = { onOpenStep(cur) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("course_continue"),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(Icons.Rounded.PlayArrow, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (course.passedCount == 0) stringResource(R.string.topic_nachat, cur.title) else stringResource(R.string.topic_prodolzhit, cur.title), maxLines = 1)
+            }
+        }
+        ListGroup {
+            course.steps.forEachIndexed { i, step ->
+                if (i > 0) ListDivider(inset = 60.dp)
+                val accent = when {
+                    step.isPassed -> MaterialTheme.colorScheme.secondary
+                    step.isUnlocked -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                ListRow(
+                    title = "${i + 1}. ${step.title}",
+                    subtitle = when {
+                        !step.isUnlocked -> stringResource(R.string.topic_otkroetsya_posle_predyduschego_shaga)
+                        step.isFinal -> stringResource(R.string.topic_smeshannye_zadachi_porog_75) + (step.bestScore?.let { stringResource(R.string.topic_luchshiy_rezultat, it) } ?: "")
+                        step.isIntro -> stringResource(R.string.topic_min_chteniya, step.readMinutes)
+                        else -> stringResource(R.string.topic_min_proverka, step.readMinutes) + (step.bestScore?.let { " • $it" } ?: "")
+                    },
+                    icon = when {
+                        step.isPassed -> Icons.Rounded.CheckCircle
+                        !step.isUnlocked -> Icons.Rounded.Lock
+                        step.isFinal -> Icons.Rounded.WorkspacePremium
+                        else -> Icons.AutoMirrored.Rounded.MenuBook
+                    },
+                    accent = accent,
+                    enabled = step.isUnlocked,
+                    tag = "course_step_$i",
+                    onClick = if (step.isUnlocked) ({ onOpenStep(step) }) else null
+                )
+            }
+        }
+    }
+}
+
+/** Reader for one course step: focused theory, then "check understanding" in thumb reach. */
+@Composable
+fun CourseStepScreen(
+    topicTitle: String,
+    course: com.example.ui.coach.TopicCourse,
+    step: com.example.ui.coach.CourseStep,
+    aiConfigured: Boolean,
+    onBack: () -> Unit,
+    onOpenStep: (com.example.ui.coach.CourseStep) -> Unit,
+    onCheck: () -> Unit,
+    onAsk: (String) -> Unit
+) {
+    BackHandler { onBack() }
+    val next = course.steps.getOrNull(step.index + 1)
+    val prev = course.steps.getOrNull(step.index - 1)
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize()) {
+            ScreenTopBar(
+                title = step.title,
+                subtitle = stringResource(R.string.topic_shag_iz, step.index + 1, course.steps.size, topicTitle),
+                onBack = onBack,
+                backTag = "step_back"
+            ) {
+                IconButton(onClick = { onAsk(AppText.get(R.string.topic_obyasni_podrobnee_shag_temy, step.title, topicTitle)) }) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.topic_sprosit_ii_pro_etot))
+                }
+            }
+            LinearProgressIndicator(
+                progress = { (step.index + 1f) / course.steps.size },
+                modifier = Modifier.fillMaxWidth(),
+                gapSize = 0.dp,
+                drawStopIndicator = {}
+            )
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("step_reader"),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
+            ) {
+                item {
+                    if (step.isFinal) {
+                        Text(step.body, style = MaterialTheme.typography.bodyLarge)
+                    } else {
+                        com.example.ui.components.MarkdownLiteText(step.body)
+                    }
+                }
+                if (step.isPassed && !step.isIntro) {
+                    item {
+                        Spacer(Modifier.height(16.dp))
+                        InfoNote(
+                            text = stringResource(R.string.topic_shag_proyden) + (step.bestScore?.let { stringResource(R.string.topic_luchshiy_rezultat, it) } ?: "") + stringResource(R.string.topic_mozhno_pereproverit_sebya),
+                            icon = Icons.Rounded.CheckCircle,
+                            accent = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                }
+            }
+            com.example.ui.components.StickyActionBar {
+                if (prev != null) {
+                    IconButton(onClick = { onOpenStep(prev) }, modifier = Modifier.testTag("step_prev")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.manual_anatomy_embed_section_predyduschiy_shag))
+                    }
+                }
+                when {
+                    step.isIntro -> Button(
+                        onClick = { next?.let(onOpenStep) ?: onBack() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .testTag("step_next"),
+                        shape = RoundedCornerShape(16.dp)
+                    ) { Text(if (next != null) stringResource(R.string.topic_dalshe, next.title) else stringResource(R.string.net_ops_design_system_gotovo), maxLines = 1) }
+                    step.isPassed && next != null && next.isUnlocked -> {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onCheck,
+                            modifier = Modifier.height(52.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) { Text(stringResource(R.string.topic_esche_raz)) }
+                        Button(
+                            onClick = { onOpenStep(next) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp)
+                                .testTag("step_next"),
+                            shape = RoundedCornerShape(16.dp)
+                        ) { Text(stringResource(R.string.manual_anatomy_embed_section_sleduyuschiy_shag), maxLines = 1) }
+                    }
+                    else -> Button(
+                        onClick = onCheck,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .testTag("step_check"),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text(
+                            when {
+                                step.isFinal -> stringResource(R.string.topic_nachat_itogovyy_kontrol)
+                                step.ownTaskCount > 0 -> stringResource(R.string.topic_proverit_ponimanie)
+                                aiConfigured -> stringResource(R.string.topic_proverit_ponimanie_ii_sostavit)
+                                else -> stringResource(R.string.topic_proverit_po_zadacham_temy)
+                            },
+                            maxLines = 1
+                        )
                     }
                 }
             }

@@ -1,5 +1,9 @@
 package com.example.ui.coach
 
+import com.example.R
+
+import com.example.ui.text.AppText
+
 import androidx.compose.runtime.Immutable
 import com.example.data.ai.AssistantAction
 import com.example.data.ai.DesignReview
@@ -69,6 +73,16 @@ data class TopicGenUiState(
     val isError: Boolean = false
 )
 
+/** Result of "list available models" for the AI settings screen. */
+@Immutable
+data class ModelListUi(
+    val isLoading: Boolean = false,
+    val models: List<String> = emptyList(),
+    val error: String? = null,
+    /** API key the list was fetched for (the list is stale once the key changes). */
+    val forKey: String = ""
+)
+
 @Immutable
 data class RevisionUi(
     val id: Long,
@@ -95,6 +109,8 @@ data class CoachState(
     val horizonFromAi: Boolean = false,
     val horizonLoading: Boolean = false,
     val specialization: Specialization = Specialization.GENERALIST,
+    /** Categories (built-in and custom) that belong to the current track. */
+    val trackCategoryIds: Set<String> = emptySet(),
     val topicGen: TopicGenUiState = TopicGenUiState(),
     val autoTasksWithLessons: Boolean = true,
     val isCurriculumManagerOpen: Boolean = false,
@@ -158,15 +174,17 @@ object CoachPlanner {
         skillLevel: EngineerLevel,
         aiConfigured: Boolean,
         horizon: HorizonCard,
-        specialization: Specialization = Specialization.GENERALIST
+        specialization: Specialization = Specialization.GENERALIST,
+        trackCategoryIds: Set<String> = emptySet()
     ): List<PlanItem> {
-        fun inSpec(t: TopicMasteryState) = specialization.includes(t.topic.categoryId)
+        fun inSpec(t: TopicMasteryState) =
+            specialization == Specialization.GENERALIST || t.topic.categoryId in trackCategoryIds
         val items = mutableListOf<PlanItem>()
         items += PlanItem(
             id = "daily", kind = PlanKind.DAILY,
-            title = "Дежурство дня",
-            subtitle = "5 кейсов • x2 XP",
-            reason = if (dailyDone) "Смена закрыта — можно пройти ещё раз" else "Ежедневная разминка держит серию",
+            title = AppText.get(R.string.coach_models_dezhurstvo_dnya),
+            subtitle = AppText.get(R.string.coach_models_5_keysov_x2_xp),
+            reason = if (dailyDone) AppText.get(R.string.coach_models_smena_zakryta_mozhno_proyti) else AppText.get(R.string.coach_models_ezhednevnaya_razminka_derzhit_seriyu),
             done = dailyDone
         )
 
@@ -178,11 +196,11 @@ object CoachPlanner {
             val sk = skills[weakest.topic.id]
             items += PlanItem(
                 id = "weak_${weakest.topic.id}", kind = PlanKind.WEAK_TOPIC,
-                title = "Закрыть пробел: ${weakest.topic.titleRu}",
-                subtitle = "Теория + задачи под ваш уровень",
+                title = AppText.get(R.string.profile_zakryt_probel, weakest.topic.titleRu),
+                subtitle = AppText.get(R.string.coach_models_teoriya_zadachi_pod_vash),
                 reason = if (sk != null && sk.answered > 0) {
-                    "Самая слабая тема: верно ${sk.correct} из ${sk.answered}"
-                } else "Тема отмечена как слабая",
+                    AppText.get(R.string.coach_models_samaya_slabaya_tema_verno, sk.correct, sk.answered)
+                } else AppText.get(R.string.coach_models_tema_otmechena_kak_slabaya),
                 topicId = weakest.topic.id
             )
         }
@@ -190,9 +208,9 @@ object CoachPlanner {
         if (reviewDue > 0) {
             items += PlanItem(
                 id = "review", kind = PlanKind.REVIEW,
-                title = "Повторение: $reviewDue кейсов",
-                subtitle = "Интервальное повторение SM-2",
-                reason = "Пора освежить, пока не забылось"
+                title = AppText.get(R.string.coach_models_povtorenie_keysov, reviewDue),
+                subtitle = AppText.get(R.string.coach_models_intervalnoe_povtorenie_sm_2),
+                reason = AppText.get(R.string.coach_models_pora_osvezhit_poka_ne)
             )
         }
 
@@ -203,9 +221,9 @@ object CoachPlanner {
         if (trackNext != null && specialization != Specialization.GENERALIST) {
             items += PlanItem(
                 id = "track_${trackNext.topic.id}", kind = PlanKind.NEW_AREA,
-                title = "Следующая тема трека: ${trackNext.topic.titleRu}",
+                title = AppText.get(R.string.coach_models_sleduyuschaya_tema_treka, trackNext.topic.titleRu),
                 subtitle = trackNext.topic.categoryTitle,
-                reason = "Специализация «${specialization.titleRu}»: тема ещё не открыта",
+                reason = AppText.get(R.string.coach_models_specializaciya_tema_esche_ne, specialization.titleRu),
                 topicId = trackNext.topic.id
             )
         }
@@ -225,14 +243,14 @@ object CoachPlanner {
         if (newTopic != null) {
             items += PlanItem(
                 id = "new_${newTopic.topic.id}", kind = PlanKind.NEW_AREA,
-                title = "Новая тема: ${newTopic.topic.titleRu}",
+                title = AppText.get(R.string.coach_models_novaya_tema, newTopic.topic.titleRu),
                 subtitle = newTopic.topic.categoryTitle,
                 reason = when {
                     specialization != Specialization.GENERALIST && !inSpec(newTopic) ->
-                        "Кругозор: вне вашей специализации, но пригодится в инцидентах"
+                        AppText.get(R.string.coach_models_krugozor_vne_vashey_specializacii)
                     newTopic.topic.categoryTitle in untouchedAreas ->
-                        "Кругозор: в области «${newTopic.topic.categoryTitle}» вы ещё не практиковались"
-                    else -> "Расширяйте карту: тема ещё не открыта"
+                        AppText.get(R.string.coach_models_krugozor_v_oblasti_vy, newTopic.topic.categoryTitle)
+                    else -> AppText.get(R.string.coach_models_rasshiryayte_kartu_tema_esche)
                 },
                 topicId = newTopic.topic.id
             )
@@ -241,20 +259,20 @@ object CoachPlanner {
         certified.next?.takeIf { it.ordinal <= skillLevel.ordinal }?.let { examLevel ->
             items += PlanItem(
                 id = "exam_${examLevel.name}", kind = PlanKind.EXAM,
-                title = "Экзамен на ${examLevel.titleRu}",
-                subtitle = if (examLevel == EngineerLevel.ARCHITECT) "Проектирование топологий по ТЗ" else "8 задач уровня ${examLevel.titleRu}",
-                reason = "Навыки уже на уровне ${skillLevel.titleRu} — подтвердите его",
+                title = AppText.get(R.string.coach_models_ekzamen_na, examLevel.titleRu),
+                subtitle = if (examLevel == EngineerLevel.ARCHITECT) AppText.get(R.string.coach_models_proektirovanie_topologiy_po_tz) else AppText.get(R.string.coach_models_8_zadach_urovnya, examLevel.titleRu),
+                reason = AppText.get(R.string.coach_models_navyki_uzhe_na_urovne, skillLevel.titleRu),
                 level = examLevel
             )
         }
 
         if (aiConfigured) {
-            val focus = weakest?.topic?.titleRu ?: newTopic?.topic?.titleRu ?: "адаптивно"
+            val focus = weakest?.topic?.titleRu ?: newTopic?.topic?.titleRu ?: AppText.get(R.string.main_activity_adaptivno)
             items += PlanItem(
                 id = "live", kind = PlanKind.LIVE,
-                title = "Живой инцидент",
-                subtitle = "ИИ-симуляция сети с CLI",
-                reason = "Фокус: $focus",
+                title = AppText.get(R.string.topic_zhivoy_incident),
+                subtitle = AppText.get(R.string.coach_models_ii_simulyaciya_seti_s),
+                reason = AppText.get(R.string.coach_models_fokus, focus),
                 topicId = weakest?.topic?.id ?: newTopic?.topic?.id
             )
         }
@@ -263,7 +281,7 @@ object CoachPlanner {
             id = "horizon_${horizon.id}", kind = PlanKind.HORIZON,
             title = horizon.title,
             subtitle = horizon.area,
-            reason = "Кругозор дня: ${horizon.whyItMatters}",
+            reason = AppText.get(R.string.coach_models_krugozor_dnya, horizon.whyItMatters),
             topicId = horizon.relatedTopicId
         )
         return items

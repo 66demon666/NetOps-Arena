@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.text.AppText
+
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -121,7 +127,7 @@ fun QuizManagerScreen(
             pool.filter { item ->
                 val matchesAiCache = !showAiCacheOnly ||
                     item.id.startsWith("ai_cache_") ||
-                    item.sourceLabel.startsWith("AI Кеш", ignoreCase = true)
+                    item.sourceLabel.startsWith(AppText.get(R.string.quiz_manager_ai_kesh), ignoreCase = true)
                 val matchesCat = selectedCategoryId == null || item.categoryId == selectedCategoryId
                 val matchesType = selectedType == null || item.challengeType == selectedType
                 val matchesQuery = q.isEmpty() ||
@@ -146,15 +152,15 @@ fun QuizManagerScreen(
                 .padding(innerPadding)
         ) {
             BlueprintScreenHeader(
-                eyebrow = "AI-кеш: ${uiState.aiCachedQuestionsCount}",
-                title = "Банк задач",
+                eyebrow = stringResource(R.string.quiz_manager_ai_kesh_2, uiState.aiCachedQuestionsCount),
+                title = stringResource(R.string.lab_bank_zadach),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 leadingAction = {
                     IconButton(
                         onClick = onClose,
                         modifier = Modifier.testTag("quiz_manager_back_button")
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.net_ops_kit_nazad))
                     }
                 },
                 trailingActions = {
@@ -164,7 +170,7 @@ fun QuizManagerScreen(
                     ) {
                         Icon(
                             Icons.Rounded.Storage,
-                            contentDescription = "Настройки AI-кеша",
+                            contentDescription = stringResource(R.string.quiz_manager_nastroyki_ai_kesha),
                             tint = MaterialTheme.colorScheme.secondary
                         )
                     }
@@ -180,7 +186,7 @@ fun QuizManagerScreen(
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Создать")
+                        Text(stringResource(R.string.device_anatomy_sozdat))
                     }
                 }
             )
@@ -195,7 +201,7 @@ fun QuizManagerScreen(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    placeholder = { Text("Поиск по названию, RFC, CLI или теме...") },
+                    placeholder = { Text(stringResource(R.string.quiz_manager_poisk_po_nazvaniyu_rfc)) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -215,7 +221,7 @@ fun QuizManagerScreen(
                             showAiCacheOnly = false
                             selectedCategoryId = null
                         },
-                        label = { Text("Все (${uiState.allEditableQuestions.size})") }
+                        label = { Text(stringResource(R.string.manual_vse, uiState.allEditableQuestions.size)) }
                     )
                     FilterChip(
                         selected = showAiCacheOnly,
@@ -223,7 +229,7 @@ fun QuizManagerScreen(
                             showHiddenOnly = false
                             showAiCacheOnly = !showAiCacheOnly
                         },
-                        label = { Text("AI-кеш (${uiState.aiCachedQuestionsCount})") },
+                        label = { Text(stringResource(R.string.quiz_manager_ai_kesh_3, uiState.aiCachedQuestionsCount)) },
                         modifier = Modifier.testTag("quiz_manager_filter_ai_cache")
                     )
                     if (hiddenBuiltInQuestions.isNotEmpty()) {
@@ -233,7 +239,7 @@ fun QuizManagerScreen(
                                 showAiCacheOnly = false
                                 showHiddenOnly = !showHiddenOnly
                             },
-                            label = { Text("Скрытые (${hiddenBuiltInQuestions.size})") }
+                            label = { Text(stringResource(R.string.quiz_manager_skrytye, hiddenBuiltInQuestions.size)) }
                         )
                     }
                     uiState.categories.forEach { cat ->
@@ -257,7 +263,7 @@ fun QuizManagerScreen(
                     FilterChip(
                         selected = selectedType == null,
                         onClick = { selectedType = null },
-                        label = { Text("Все типы") }
+                        label = { Text(stringResource(R.string.quiz_manager_vse_tipy)) }
                     )
                     ChallengeType.entries.forEach { type ->
                         FilterChip(
@@ -281,7 +287,7 @@ fun QuizManagerScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Скрытых стандартных задач: ${hiddenBuiltInQuestions.size}",
+                                text = stringResource(R.string.quiz_manager_skrytyh_standartnyh_zadach, hiddenBuiltInQuestions.size),
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.weight(1f)
                             )
@@ -289,7 +295,7 @@ fun QuizManagerScreen(
                                 onRestoreAllBuiltInQuestions()
                                 showHiddenOnly = false
                             }) {
-                                Text("Восстановить все")
+                                Text(stringResource(R.string.quiz_manager_vosstanovit_vse))
                             }
                         }
                     }
@@ -427,7 +433,7 @@ private fun QuizQuestionManagerRow(
                             color = MaterialTheme.colorScheme.tertiaryContainer
                         ) {
                             Text(
-                                text = if (question.isOverridden) "Изменён" else question.sourceLabel,
+                                text = if (question.isOverridden) stringResource(R.string.quiz_manager_izmenen) else question.sourceLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -444,7 +450,7 @@ private fun QuizQuestionManagerRow(
                         ) {
                             Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Вернуть")
+                            Text(stringResource(R.string.curriculum_manager_vernut))
                         }
                     } else {
                         if (question.isOverridden) {
@@ -454,7 +460,7 @@ private fun QuizQuestionManagerRow(
                             ) {
                                 Icon(
                                     Icons.Rounded.Restore,
-                                    contentDescription = "Сбросить к стандарту",
+                                    contentDescription = stringResource(R.string.quiz_manager_sbrosit_k_standartu),
                                     tint = MaterialTheme.colorScheme.secondary,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -468,7 +474,7 @@ private fun QuizQuestionManagerRow(
                         ) {
                             Icon(
                                 Icons.Rounded.History,
-                                contentDescription = "История и откат",
+                                contentDescription = stringResource(R.string.device_anatomy_istoriya_i_otkat),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -478,7 +484,7 @@ private fun QuizQuestionManagerRow(
                         ) {
                             Icon(
                                 Icons.Rounded.Edit,
-                                contentDescription = "Редактировать задачу",
+                                contentDescription = stringResource(R.string.quiz_manager_redaktirovat_zadachu),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -488,7 +494,7 @@ private fun QuizQuestionManagerRow(
                         ) {
                             Icon(
                                 Icons.Rounded.DeleteOutline,
-                                contentDescription = if (question.isCustom) "Удалить" else "Скрыть",
+                                contentDescription = if (question.isCustom) stringResource(R.string.interactive_topology_canvas_udalit) else stringResource(R.string.manual_article_editor_skryt),
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -515,9 +521,9 @@ private fun QuizQuestionManagerRow(
 }
 
 internal fun challengeTypeShortLabel(type: ChallengeType): String = when (type) {
-    ChallengeType.EXACT_INPUT -> "CLI-ввод"
-    ChallengeType.MATCH_PAIRS -> "Пары 1-к-1"
-    ChallengeType.ORDERED_SEQUENCE -> "Порядок"
-    ChallengeType.TOPOLOGY_FAULT_TAP -> "Сбой хопа"
-    ChallengeType.TOPOLOGY_BUILD -> "Топология 2D"
+    ChallengeType.EXACT_INPUT -> AppText.get(R.string.quiz_manager_cli_vvod)
+    ChallengeType.MATCH_PAIRS -> AppText.get(R.string.challenge_session_pary_1_k_1)
+    ChallengeType.ORDERED_SEQUENCE -> AppText.get(R.string.quiz_manager_poryadok)
+    ChallengeType.TOPOLOGY_FAULT_TAP -> AppText.get(R.string.quiz_manager_sboy_hopa)
+    ChallengeType.TOPOLOGY_BUILD -> AppText.get(R.string.quiz_manager_topologiya_2d)
 }

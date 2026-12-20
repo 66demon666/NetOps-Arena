@@ -11,7 +11,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34])
 class CoachPlannerTest {
+
+    @org.junit.Before
+    fun initText() {
+        com.example.ui.text.AppText.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+    }
 
     private fun topic(id: String, domain: NetworkDomain, health: TopicHealth = TopicHealth.UNEXPLORED, attempts: Int = 0) =
         TopicMasteryState(
@@ -72,7 +79,8 @@ class CoachPlannerTest {
             topics, skills, dailyDone = true, reviewDue = 0,
             certified = EngineerLevel.JUNIOR, skillLevel = EngineerLevel.JUNIOR,
             aiConfigured = false, horizon = HorizonBank.cards.first(),
-            specialization = com.example.model.Specialization.SECURITY
+            specialization = com.example.model.Specialization.SECURITY,
+            trackCategoryIds = setOf("SECURITY_VPN", "MODERN_PROTOCOLS")
         )
         val track = plan.first { it.id.startsWith("track_") }
         assertEquals("wg", track.topicId) // the only unexplored SECURITY topic

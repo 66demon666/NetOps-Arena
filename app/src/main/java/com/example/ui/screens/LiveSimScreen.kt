@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.text.AppText
+
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -56,6 +62,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.OutlinedButton
@@ -113,7 +123,9 @@ fun LiveSimLobbyScreen(
     onStartAiTopologyChallenge: (requirementsPrompt: String, difficulty: QuizDifficulty, buildFromScratch: Boolean) -> Unit = { _, _, _ -> },
     onSaveAiCachePrefs: (AiCachePrefs) -> Unit = {},
     onClearAiCache: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    modelList: com.example.ui.coach.ModelListUi = com.example.ui.coach.ModelListUi(),
+    onLoadModels: (AiConfig) -> Unit = {}
 ) {
     val savedConfig = uiState.aiConfig
     var provider by remember(savedConfig.provider) { mutableStateOf(savedConfig.provider) }
@@ -132,7 +144,7 @@ fun LiveSimLobbyScreen(
 
     val focusPresets = remember {
         listOf(
-            "Адаптивно по слабым местам",
+            AppText.get(R.string.live_sim_adaptivno_po_slabym_mestam),
             "BGP / OSPF Core Routing",
             "L2 Campus: VLAN / STP / LACP",
             "VXLAN / BGP EVPN / K8s eBPF",
@@ -150,9 +162,9 @@ fun LiveSimLobbyScreen(
     ) {
         item(key = "sim_header", contentType = "header") {
             BlueprintScreenHeader(
-                eyebrow = "Нейросеть • квизы • топологии",
-                title = "Сеть AI",
-                subtitle = "Подключите облачный API (Gemini или OpenAI-совместимый) для инцидентов «Живая сеть», динамических квизов и задач на построение топологий по ТЗ."
+                eyebrow = stringResource(R.string.live_sim_neyroset_kvizy_topologii),
+                title = stringResource(R.string.live_sim_set_ai),
+                subtitle = stringResource(R.string.live_sim_podklyuchite_oblachnyy_api_gemini)
             )
         }
 
@@ -183,14 +195,14 @@ fun LiveSimLobbyScreen(
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = if (savedConfig.isConfigured) "Подключение к API настроено"
-                                    else "Укажите API-ключ нейросети",
+                                    text = if (savedConfig.isConfigured) stringResource(R.string.live_sim_podklyuchenie_k_api_nastroeno)
+                                    else stringResource(R.string.live_sim_ukazhite_api_klyuch_neyroseti),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = if (savedConfig.isConfigured) "${savedConfig.provider.titleRu} • ${savedConfig.displayModelLabel}"
-                                    else "Ключ сохраняется локально в зашифрованном хранилище устройства",
+                                    else stringResource(R.string.live_sim_klyuch_sohranyaetsya_lokalno_v),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -202,7 +214,7 @@ fun LiveSimLobbyScreen(
                         ) {
                             Icon(
                                 imageVector = if (showConfigPanel) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                contentDescription = "Настройки нейросети"
+                                contentDescription = stringResource(R.string.live_sim_nastroyki_neyroseti)
                             )
                         }
                     }
@@ -235,7 +247,7 @@ fun LiveSimLobbyScreen(
                             OutlinedTextField(
                                 value = apiKey,
                                 onValueChange = { apiKey = it },
-                                label = { Text("API-ключ") },
+                                label = { Text(stringResource(R.string.live_sim_api_klyuch)) },
                                 placeholder = {
                                     Text(
                                         when (provider) {
@@ -250,7 +262,7 @@ fun LiveSimLobbyScreen(
                                     IconButton(onClick = { showKey = !showKey }) {
                                         Icon(
                                             imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                            contentDescription = "Показать ключ"
+                                            contentDescription = stringResource(R.string.live_sim_pokazat_klyuch)
                                         )
                                     }
                                 },
@@ -259,13 +271,70 @@ fun LiveSimLobbyScreen(
                                     .testTag("ai_api_key_input")
                             )
 
-                            OutlinedTextField(
-                                value = modelName,
-                                onValueChange = { modelName = it },
-                                label = { Text("Модель") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            var modelMenu by remember { mutableStateOf(false) }
+                            Box {
+                                OutlinedTextField(
+                                    value = modelName,
+                                    onValueChange = { modelName = it; if (modelList.models.isNotEmpty()) modelMenu = true },
+                                    label = { Text(stringResource(R.string.live_sim_model)) },
+                                    singleLine = true,
+                                    trailingIcon = {
+                                        if (modelList.isLoading) {
+                                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                        } else {
+                                            IconButton(
+                                                onClick = {
+                                                    if (modelList.models.isNotEmpty() && modelList.forKey == apiKey.trim()) modelMenu = true
+                                                    else onLoadModels(draftConfig)
+                                                },
+                                                enabled = apiKey.isNotBlank(),
+                                                modifier = Modifier.testTag("ai_load_models")
+                                            ) {
+                                                Icon(Icons.Rounded.ArrowDropDown, contentDescription = stringResource(R.string.live_sim_zagruzit_spisok_modeley))
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("ai_model_input")
+                                )
+                                DropdownMenu(
+                                    expanded = modelMenu && modelList.models.isNotEmpty(),
+                                    onDismissRequest = { modelMenu = false },
+                                    modifier = Modifier.heightIn(max = 360.dp)
+                                ) {
+                                    val filtered = modelList.models.filter {
+                                        modelName.isBlank() || it.contains(modelName.trim(), ignoreCase = true) ||
+                                            modelList.models.contains(modelName.trim())
+                                    }
+                                    filtered.forEach { m ->
+                                        DropdownMenuItem(
+                                            text = { Text(m, maxLines = 1) },
+                                            onClick = { modelName = m; modelMenu = false }
+                                        )
+                                    }
+                                }
+                            }
+                            LaunchedEffect(modelList.models, modelList.forKey) {
+                                if (modelList.models.isNotEmpty() && modelList.forKey == apiKey.trim()) modelMenu = true
+                            }
+                            when {
+                                modelList.error != null -> Text(
+                                    modelList.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                modelList.models.isNotEmpty() -> Text(
+                                    stringResource(R.string.live_sim_dostupno_modeley_nazhmite_chtoby, modelList.models.size),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                else -> Text(
+                                    stringResource(R.string.live_sim_vvedite_klyuch_i_nazhmite),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
 
                             OutlinedTextField(
                                 value = baseUrl,
@@ -292,7 +361,7 @@ fun LiveSimLobbyScreen(
                                             strokeWidth = 2.dp
                                         )
                                     } else {
-                                        Text("Проверить")
+                                        Text(stringResource(R.string.device_anatomy_proverit))
                                     }
                                 }
                                 Button(
@@ -305,7 +374,7 @@ fun LiveSimLobbyScreen(
                                         .weight(1f)
                                         .testTag("save_ai_config_button")
                                 ) {
-                                    Text("Сохранить")
+                                    Text(stringResource(R.string.device_anatomy_sohranit))
                                 }
                             }
 
@@ -326,9 +395,9 @@ fun LiveSimLobbyScreen(
         // Configurable AI Cache Card
         item(key = "sim_ai_cache", contentType = "cache_prefs") {
             BlueprintCollapsibleCard(
-                title = "Кеширование задач ИИ в базу",
+                title = stringResource(R.string.net_ops_design_system_keshirovanie_zadach_ii_v),
                 subtitle = uiState.aiCachePrefs.cacheMode.titleRu,
-                badgeText = "В базе: ${uiState.aiCachedQuestionsCount}",
+                badgeText = stringResource(R.string.net_ops_design_system_v_baze, uiState.aiCachedQuestionsCount),
                 icon = Icons.Rounded.Storage,
                 accent = MaterialTheme.colorScheme.secondary,
                 initiallyExpanded = false,
@@ -347,7 +416,7 @@ fun LiveSimLobbyScreen(
         item(key = "sim_difficulty", contentType = "difficulty") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Сложность стенда / квиза",
+                    text = stringResource(R.string.live_sim_slozhnost_stenda_kviza),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -363,7 +432,7 @@ fun LiveSimLobbyScreen(
                     }
                 }
                 Text(
-                    text = "${uiState.selectedDifficulty.titleRu} • Сильных ${uiState.strongTopicsCount} • Слабых ${uiState.weakTopicsCount}",
+                    text = stringResource(R.string.live_sim_silnyh_slabyh, uiState.selectedDifficulty.titleRu, uiState.strongTopicsCount, uiState.weakTopicsCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -374,7 +443,7 @@ fun LiveSimLobbyScreen(
         item(key = "sim_focus", contentType = "focus") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Фокус темы или сбоя",
+                    text = stringResource(R.string.live_sim_fokus_temy_ili_sboya),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -397,8 +466,8 @@ fun LiveSimLobbyScreen(
                 OutlinedTextField(
                     value = customScenario,
                     onValueChange = { customScenario = it },
-                    label = { Text("Или свой запрос / протокол") },
-                    placeholder = { Text("Напр.: BGP EVPN Type-5 и MTU mismatch") },
+                    label = { Text(stringResource(R.string.live_sim_ili_svoy_zapros_protokol)) },
+                    placeholder = { Text(stringResource(R.string.live_sim_napr_bgp_evpn_type)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -442,7 +511,7 @@ fun LiveSimLobbyScreen(
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Запустить «Живую сеть»",
+                        text = stringResource(R.string.live_sim_zapustit_zhivuyu_set),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -464,12 +533,12 @@ fun LiveSimLobbyScreen(
                             color = MaterialTheme.colorScheme.secondary
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("Генерируем AI-квиз...", color = MaterialTheme.colorScheme.secondary)
+                        Text(stringResource(R.string.live_sim_generiruem_ai_kviz), color = MaterialTheme.colorScheme.secondary)
                     } else {
                         Icon(Icons.Rounded.Quiz, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Квиз с нейросетью (x1.5 XP)",
+                            text = stringResource(R.string.live_sim_kviz_s_neyrosetyu_x1),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.secondary
@@ -493,12 +562,12 @@ fun LiveSimLobbyScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("Синтезируем ТЗ топологии...", color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.live_sim_sinteziruem_tz_topologii), color = MaterialTheme.colorScheme.primary)
                     } else {
                         Icon(Icons.Rounded.Hub, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Задача на топологию по ТЗ (ИИ)",
+                            text = stringResource(R.string.live_sim_zadacha_na_topologiyu_po),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -567,7 +636,7 @@ fun LiveNetworkSessionOverlay(
                             onClick = onExit,
                             modifier = Modifier.testTag("live_sim_close_button")
                         ) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Выйти из симулятора")
+                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.live_sim_vyyti_iz_simulyatora))
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -595,7 +664,7 @@ fun LiveNetworkSessionOverlay(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(4.dp))
-                                Text("Сдать", style = MaterialTheme.typography.labelSmall)
+                                Text(stringResource(R.string.live_sim_sdat), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -610,14 +679,14 @@ fun LiveNetworkSessionOverlay(
                                 selected = activeTab == 0,
                                 onClick = { activeTab = 0 },
                                 icon = { Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                text = { Text("Терминал · ${sim.logEntries.size}") },
+                                text = { Text(stringResource(R.string.live_sim_terminal, sim.logEntries.size)) },
                                 modifier = Modifier.testTag("live_sim_tab_terminal")
                             )
                             Tab(
                                 selected = activeTab == 1,
                                 onClick = { activeTab = 1 },
                                 icon = { Icon(Icons.Rounded.Hub, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                text = { Text("Схема") },
+                                text = { Text(stringResource(R.string.challenge_session_shema)) },
                                 modifier = Modifier.testTag("live_sim_tab_topology")
                             )
                         }
@@ -703,7 +772,7 @@ fun LiveNetworkSessionOverlay(
                                     Spacer(Modifier.width(10.dp))
                                     Column {
                                         Text(
-                                            text = if (sim.incidentResolved) "Инцидент устранен! (+${sim.awardedXp} XP)" else "Сводка мониторинга:",
+                                            text = if (sim.incidentResolved) stringResource(R.string.live_sim_incident_ustranen_xp, sim.awardedXp) else stringResource(R.string.live_sim_svodka_monitoringa),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = summaryAccent
                                         )
@@ -747,9 +816,9 @@ fun LiveNetworkSessionOverlay(
                                 Column(modifier = Modifier.padding(16.dp)) {
                                     Text(
                                         text = if (sim.awardedXp > 0) {
-                                            "Итоговый разбор нейросети (+${sim.awardedXp} XP)"
+                                            stringResource(R.string.live_sim_itogovyy_razbor_neyroseti_xp, sim.awardedXp)
                                         } else {
-                                            "Разбор нейросети (+0 XP — инцидент не решён)"
+                                            stringResource(R.string.live_sim_razbor_neyroseti_0_xp)
                                         },
                                         style = MaterialTheme.typography.titleMedium,
                                         color = verdictAccent
@@ -767,7 +836,7 @@ fun LiveNetworkSessionOverlay(
                                     ) {
                                         Icon(Icons.Rounded.Refresh, contentDescription = null)
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Смоделировать новый инцидент")
+                                        Text(stringResource(R.string.live_sim_smodelirovat_novyy_incident))
                                     }
                                 }
                             }
@@ -788,7 +857,7 @@ fun LiveNetworkSessionOverlay(
                                     )
                                     Spacer(Modifier.height(8.dp))
                                     OutlinedButton(onClick = onExit) {
-                                        Text("Вернуться к настройкам")
+                                        Text(stringResource(R.string.live_sim_vernutsya_k_nastroykam))
                                     }
                                 }
                             }
@@ -807,7 +876,7 @@ fun LiveNetworkSessionOverlay(
                                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(10.dp))
                                 Text(
-                                    text = "Сеть обрабатывает пакеты и отвечает...",
+                                    text = stringResource(R.string.live_sim_set_obrabatyvaet_pakety_i),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -858,7 +927,7 @@ fun LiveNetworkSessionOverlay(
                             OutlinedTextField(
                                 value = commandInput,
                                 onValueChange = { commandInput = it },
-                                placeholder = { Text("CLI команда или действие (напр. show ip bgp)...") },
+                                placeholder = { Text(stringResource(R.string.live_sim_cli_komanda_ili_deystvie)) },
                                 singleLine = true,
                                 enabled = !sim.isLoading,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -893,7 +962,7 @@ fun LiveNetworkSessionOverlay(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.Send,
-                                        contentDescription = "Отправить команду",
+                                        contentDescription = stringResource(R.string.live_sim_otpravit_komandu),
                                         tint = MaterialTheme.colorScheme.onPrimary
                                     )
                                 }

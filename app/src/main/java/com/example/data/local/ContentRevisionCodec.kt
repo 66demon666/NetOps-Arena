@@ -27,6 +27,7 @@ object ContentRevisionCodec {
         .put("inputHint", e.inputHint).put("correctOrderCsv", e.correctOrderCsv)
         .put("topologyJson", e.topologyJson).put("postMortem", e.postMortem)
         .put("standardRef", e.standardRef).put("sourceLabel", e.sourceLabel).put("isDeleted", e.isDeleted)
+        .put("lessonStepKey", e.lessonStepKey)
         .toString()
 
     fun decodeQuestion(s: String): CustomQuestionEntity = JSONObject(s).run {
@@ -40,7 +41,7 @@ object ContentRevisionCodec {
             inputHint = optString("inputHint"), correctOrderCsv = optString("correctOrderCsv"),
             topologyJson = optString("topologyJson"), postMortem = getString("postMortem"),
             standardRef = getString("standardRef"), sourceLabel = optString("sourceLabel", "AI"),
-            isDeleted = optBoolean("isDeleted")
+            isDeleted = optBoolean("isDeleted"), lessonStepKey = optString("lessonStepKey")
         )
     }
 
@@ -49,6 +50,7 @@ object ContentRevisionCodec {
         .put("sectionName", e.sectionName).put("title", e.title).put("summary", e.summary)
         .put("cliSnippet", e.cliSnippet).put("keyPointsJson", e.keyPointsJson).put("sourcesJson", e.sourcesJson)
         .put("sourceLabel", e.sourceLabel).put("anatomyJson", e.anatomyJson).put("isDeleted", e.isDeleted)
+        .put("sectionsJson", e.sectionsJson)
         .toString()
 
     fun decodeArticle(s: String): CustomArticleEntity = JSONObject(s).run {
@@ -58,7 +60,7 @@ object ContentRevisionCodec {
             summary = getString("summary"), cliSnippet = optString("cliSnippet"),
             keyPointsJson = optString("keyPointsJson", "[]"), sourcesJson = optString("sourcesJson", "[]"),
             sourceLabel = optString("sourceLabel", "AI"), anatomyJson = optString("anatomyJson"),
-            isDeleted = optBoolean("isDeleted")
+            isDeleted = optBoolean("isDeleted"), sectionsJson = optString("sectionsJson")
         )
     }
 
@@ -82,13 +84,14 @@ object ContentRevisionCodec {
     fun encode(e: CustomCategoryEntity): String = JSONObject()
         .put("id", e.id).put("titleRu", e.titleRu).put("shortCode", e.shortCode)
         .put("subtitleRu", e.subtitleRu).put("sourceLabel", e.sourceLabel).put("isDeleted", e.isDeleted)
+        .put("trackTagsCsv", e.trackTagsCsv)
         .toString()
 
     fun decodeCategory(s: String): CustomCategoryEntity = JSONObject(s).run {
         CustomCategoryEntity(
             id = getString("id"), titleRu = getString("titleRu"), shortCode = getString("shortCode"),
             subtitleRu = getString("subtitleRu"), sourceLabel = optString("sourceLabel", "Manual"),
-            isDeleted = optBoolean("isDeleted")
+            isDeleted = optBoolean("isDeleted"), trackTagsCsv = optString("trackTagsCsv")
         )
     }
 

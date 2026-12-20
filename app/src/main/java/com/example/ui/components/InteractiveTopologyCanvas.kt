@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -200,23 +204,23 @@ fun InteractiveTopologyCanvas(
     } else null
 
     val helpText = when {
-        !editable -> "Схема в обзорном режиме • тапните по узлу для инспекции или раскройте во весь экран."
+        !editable -> stringResource(R.string.interactive_topology_canvas_shema_v_obzornom_rezhime)
         toolMode == TopologyToolMode.CONNECT_NODES && pendingConnectFromId == null ->
-            "Нажмите 1-й узел, затем 2-й узел для прокладки линка."
+            stringResource(R.string.interactive_topology_canvas_nazhmite_1_y_uzel)
         toolMode == TopologyToolMode.CONNECT_NODES && pendingConnectFromId != null ->
-            "Источник выбран — выберите целевой узел."
+            stringResource(R.string.interactive_topology_canvas_istochnik_vybran_vyberite_celevoy)
         toolMode == TopologyToolMode.DELETE_ITEMS ->
             "Тапните по бейджу линка${if (allowDeleteNode) " или узлу" else ""}, чтобы удалить."
         else ->
-            "Перетаскивайте узлы • тап по бейджу линка (UP ↔ BLK) • тап по узлу открывает конфиг."
+            stringResource(R.string.interactive_topology_canvas_peretaskivayte_uzly_tap_po)
     }
 
     val nodeIconPainters = TopologyNodeType.entries.associateWith { rememberVectorPainter(nodeIcon(it)) }
     val textMeasurer = rememberTextMeasurer()
 
     VisualizationCanvasFrame(
-        title = graph.title.ifBlank { "2D Движок топологий" },
-        subtitle = "Узлов: ${graph.nodes.size} • Линков: ${graph.links.count { it.isActive }}/${graph.links.size}",
+        title = graph.title.ifBlank { stringResource(R.string.interactive_topology_canvas_2d_dvizhok_topologiy) },
+        subtitle = stringResource(R.string.interactive_topology_canvas_uzlov_linkov, graph.nodes.size, graph.links.count { it.isActive }, graph.links.size),
         kind = VisualizationKind.TOPOLOGY_2D,
         modifier = modifier.testTag("interactive_topology_canvas"),
         inlineHeight = canvasHeight,
@@ -236,13 +240,13 @@ fun InteractiveTopologyCanvas(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Warning,
-                            contentDescription = "L2 петля",
+                            contentDescription = stringResource(R.string.interactive_topology_canvas_l2_petlya),
                             tint = CrimsonError,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "ПЕТЛЯ / ЦИКЛ",
+                            text = stringResource(R.string.interactive_topology_canvas_petlya_cikl),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = CrimsonError
@@ -269,7 +273,7 @@ fun InteractiveTopologyCanvas(
                         leadingIcon = {
                             Icon(Icons.Rounded.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
-                        label = { Text("Двигать / Линк") },
+                        label = { Text(stringResource(R.string.interactive_topology_canvas_dvigat_link)) },
                         modifier = Modifier.testTag("topo_tool_move")
                     )
 
@@ -285,8 +289,8 @@ fun InteractiveTopologyCanvas(
                             },
                             label = {
                                 Text(
-                                    if (pendingConnectFromId == null) "Соединить"
-                                    else "Выберите 2-й узел"
+                                    if (pendingConnectFromId == null) stringResource(R.string.interactive_topology_canvas_soedinit)
+                                    else stringResource(R.string.interactive_topology_canvas_vyberite_2_y_uzel)
                                 )
                             },
                             modifier = Modifier.testTag("topo_tool_connect")
@@ -303,7 +307,7 @@ fun InteractiveTopologyCanvas(
                             leadingIcon = {
                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
-                            label = { Text("Удалить") },
+                            label = { Text(stringResource(R.string.interactive_topology_canvas_udalit)) },
                             modifier = Modifier.testTag("topo_tool_delete")
                         )
                     }
@@ -318,7 +322,7 @@ fun InteractiveTopologyCanvas(
                             leadingIcon = {
                                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
-                            label = { Text("Сброс") },
+                            label = { Text(stringResource(R.string.interactive_topology_canvas_sbros)) },
                             modifier = Modifier.testTag("topo_tool_reset")
                         )
                     }
@@ -458,7 +462,7 @@ fun InteractiveTopologyCanvas(
             )
         )
 
-        val summary = "Топология: ${graph.nodes.size} узлов, ${graph.links.size} линков"
+        val summary = stringResource(R.string.interactive_topology_canvas_topologiya_uzlov_linkov, graph.nodes.size, graph.links.size)
 
         Box(
             modifier = Modifier
@@ -827,7 +831,7 @@ private fun TopologyLegend() {
         LegendItem(CyanPrimary, "UP")
         LegendItem(AmberTertiary, "LAG / BLK")
         LegendItem(CrimsonError, "DOWN / FAIL")
-        LegendItem(EmeraldSecondary, "Путь пакета")
+        LegendItem(EmeraldSecondary, stringResource(R.string.interactive_topology_canvas_put_paketa))
     }
 }
 

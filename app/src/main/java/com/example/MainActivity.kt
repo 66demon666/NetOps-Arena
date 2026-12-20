@@ -1,5 +1,11 @@
 package com.example
 
+import com.example.ui.text.AppText
+
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -100,6 +106,7 @@ import com.example.ui.screens.ManualArticleEditorSheet
 import com.example.ui.screens.RevisionsSheet
 import com.example.ui.screens.TodayScreen
 import com.example.ui.screens.TopicScreen
+import com.example.ui.screens.CourseStepScreen
 import com.example.ui.screens.CurriculumManagerScreen
 import com.example.ui.screens.TrackStudioSheet
 
@@ -109,15 +116,16 @@ enum class TopDestination(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    TODAY("today", "Сегодня", Icons.Rounded.Today, Icons.Outlined.Today),
-    LEARN("learn", "Обучение", Icons.Rounded.School, Icons.Outlined.School),
-    LAB("lab", "Лаборатория", Icons.Rounded.Science, Icons.Outlined.Science),
-    ASSISTANT("assistant", "Ассистент", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome)
+    TODAY("today", AppText.get(R.string.main_activity_segodnya), Icons.Rounded.Today, Icons.Outlined.Today),
+    LEARN("learn", AppText.get(R.string.main_activity_obuchenie), Icons.Rounded.School, Icons.Outlined.School),
+    LAB("lab", AppText.get(R.string.main_activity_laboratoriya), Icons.Rounded.Science, Icons.Outlined.Science),
+    ASSISTANT("assistant", AppText.get(R.string.main_activity_assistent), Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome)
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.example.ui.text.AppText.init(this)
         enableEdgeToEdge()
         setContent {
             val context = LocalContext.current
@@ -139,6 +147,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun NetOpsApp(viewModel: NetOpsViewModel) {
+    com.example.ui.text.AppText.init(LocalContext.current)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val coach by viewModel.coachState.collectAsStateWithLifecycle()
 
@@ -295,7 +304,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onReplay = {
                         if (activeSession.mode == GameMode.AI_QUIZ) {
                             viewModel.startAiQuiz(
-                                focusLabel = activeSession.domainLabel.removePrefix("AI Квиз • ").trim(),
+                                focusLabel = activeSession.domainLabel.removePrefix(AppText.get(R.string.main_activity_ai_kviz)).trim(),
                                 difficulty = activeSession.difficulty
                             )
                         } else {
@@ -370,7 +379,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     .align(Alignment.BottomCenter)
                     .padding(16.dp)
                     .windowInsetsPadding(WindowInsets.navigationBars)
-            ) { Text("ИИ генерирует контент…") }
+            ) { Text(stringResource(R.string.main_activity_ii_generiruet_kontent)) }
         }
         SnackbarHost(
             hostState = snackbar,
@@ -388,7 +397,7 @@ private fun CurriculumManagerHost(uiState: NetOpsUiState, coach: com.example.ui.
     var studioTab by remember { mutableStateOf<Int?>(null) }
     var editingTopic by remember { mutableStateOf<com.example.model.TopicNode?>(null) }
     var editingCategory by remember { mutableStateOf<com.example.model.CategoryInfo?>(null) }
-    LaunchedEffect(Unit) { viewModel.setScreenContext("Управление учебным планом") }
+    LaunchedEffect(Unit) { viewModel.setScreenContext(AppText.get(R.string.main_activity_upravlenie_uchebnym_planom)) }
 
     CurriculumManagerScreen(
         uiState = uiState,
@@ -404,6 +413,7 @@ private fun CurriculumManagerHost(uiState: NetOpsUiState, coach: com.example.ui.
         onEditCategory = { editingCategory = it; editingTopic = null; studioTab = 1 },
         onHideTopic = { viewModel.deleteCustomTopic(it.id) },
         onHideCategory = { viewModel.deleteCustomCategory(it.id) },
+        onSetCategoryInTrack = viewModel::setCategoryInTrack,
         onRestoreTopic = viewModel::restoreBuiltInTopic,
         onRestoreAll = viewModel::restoreAllCurriculumBuiltIns,
         onTopicHistory = { viewModel.openRevisions(ContentKind.TOPIC, it.id, it.titleRu) },
@@ -439,7 +449,31 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
     var editingArticle by remember { mutableStateOf<ManualArticle?>(null) }
     var showArticleEditor by remember { mutableStateOf(false) }
     var showTopicEditor by remember { mutableStateOf(false) }
-    LaunchedEffect(topicId) { viewModel.setScreenContext("Тема: ${topic.topic.titleRu} (topic_id=$topicId)") }
+    LaunchedEffect(topicId) { viewModel.setScreenContext(AppText.get(R.string.main_activity_tema_topic_id, topic.topic.titleRu, topicId)) }
+    val progress by viewModel.lessonProgress.collectAsStateWithLifecycle()
+    val openStepKey by viewModel.openStepKey.collectAsStateWithLifecycle()
+    val course = remember(articles, progress, uiState.allEditableQuestions, topicId) {
+        com.example.ui.coach.CourseBuilder.build(
+            topicId = topicId,
+            articles = articles,
+            progress = progress,
+            ownTaskCounts = uiState.allEditableQuestions.filter { it.lessonStepKey.isNotBlank() }.groupingBy { it.lessonStepKey }.eachCount()
+        )
+    }
+    val openStep = course.steps.firstOrNull { it.key == openStepKey }
+    if (openStep != null) {
+        CourseStepScreen(
+            topicTitle = topic.topic.titleRu,
+            course = course,
+            step = openStep,
+            aiConfigured = uiState.aiConfig.isConfigured,
+            onBack = viewModel::closeCourseStep,
+            onOpenStep = { viewModel.openCourseStep(topicId, it.key) },
+            onCheck = { viewModel.startCourseCheck(topicId, openStep) },
+            onAsk = { viewModel.askAssistant(it, openSheet = true) }
+        )
+        return
+    }
 
     TopicScreen(
         topic = topic,
@@ -459,7 +493,10 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
         topicTaskCount = uiState.allEditableQuestions.count { it.topicId == topicId },
         onGenerateTasks = { withLesson, start ->
             viewModel.generateTopicTasks(topicId, count = 4, withLesson = withLesson, startAfter = start)
-        }
+        },
+        onDeepenLesson = { art -> viewModel.deepenLesson(art) },
+        course = course,
+        onOpenStep = { step -> viewModel.openCourseStep(topicId, step.key) }
     )
     if (showArticleEditor) {
         ManualArticleEditorSheet(
@@ -528,9 +565,9 @@ private fun NetOpsMainShell(
     LaunchedEffect(currentRoute) {
         viewModel.setScreenContext(
             when {
-                currentRoute == "lab/live" -> "Лаборатория → Живая сеть / настройки ИИ"
-                currentRoute == "lab/cidr" -> "Лаборатория → CIDR-калькулятор"
-                currentRoute == "lab/notes" -> "Лаборатория → Заметки"
+                currentRoute == "lab/live" -> AppText.get(R.string.main_activity_laboratoriya_zhivaya_set_nastroyki)
+                currentRoute == "lab/cidr" -> AppText.get(R.string.main_activity_laboratoriya_cidr_kalkulyator)
+                currentRoute == "lab/notes" -> AppText.get(R.string.main_activity_laboratoriya_zametki)
                 else -> currentTab.label
             }
         )
@@ -595,7 +632,7 @@ private fun NetOpsMainShell(
                         containerColor = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.testTag("ask_ai_fab")
                     ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "Спросить ИИ")
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.main_activity_sprosit_ii))
                     }
                 }
             }
@@ -672,7 +709,7 @@ private fun NetOpsMainShell(
                         }
                         composable(TopDestination.LEARN.route) {
                             LearnScreen(
-                                tracks = { TracksTab(uiState, viewModel, openAiSettings, coach.specialization) },
+                                tracks = { TracksTab(uiState, viewModel, openAiSettings, coach.specialization, coach.trackCategoryIds) },
                                 manual = { ManualTab(uiState, viewModel, initialTab = 0) },
                                 specializationTitle = coach.specialization.titleRu,
                                 onManagePlan = viewModel::openCurriculumManager
@@ -704,7 +741,7 @@ private fun NetOpsMainShell(
                         composable("lab/live") {
                             Column(Modifier.fillMaxSize()) {
                                 ScreenTopBar(
-                                    title = "Живая сеть и ИИ",
+                                    title = stringResource(R.string.main_activity_zhivaya_set_i_ii),
                                     onBack = { navController.popBackStack() },
                                     applyStatusBarInsets = false
                                 )
@@ -718,19 +755,21 @@ private fun NetOpsMainShell(
                                     onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
                                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                                     onClearAiCache = viewModel::clearAiCachedQuestions,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    modelList = viewModel.modelList.collectAsStateWithLifecycle().value,
+                                    onLoadModels = viewModel::loadAiModels
                                 )
                             }
                         }
                         composable("lab/cidr") {
                             Column(Modifier.fillMaxSize()) {
-                                ScreenTopBar(title = "CIDR-калькулятор", onBack = { navController.popBackStack() }, applyStatusBarInsets = false)
+                                ScreenTopBar(title = stringResource(R.string.main_activity_cidr_kalkulyator), onBack = { navController.popBackStack() }, applyStatusBarInsets = false)
                                 Box(Modifier.weight(1f)) { ManualTab(uiState, viewModel, initialTab = 2) }
                             }
                         }
                         composable("lab/notes") {
                             Column(Modifier.fillMaxSize()) {
-                                ScreenTopBar(title = "Заметки инженера", onBack = { navController.popBackStack() }, applyStatusBarInsets = false)
+                                ScreenTopBar(title = stringResource(R.string.main_activity_zametki_inzhenera), onBack = { navController.popBackStack() }, applyStatusBarInsets = false)
                                 Box(Modifier.weight(1f)) { ManualTab(uiState, viewModel, initialTab = 3) }
                             }
                         }
@@ -766,7 +805,7 @@ private fun runPlanItem(
         com.example.ui.coach.PlanKind.EXAM -> item.level?.let { viewModel.startLevelExam(it) }
         com.example.ui.coach.PlanKind.LIVE -> {
             if (uiState.aiConfig.isConfigured) {
-                val focus = uiState.topicMastery.firstOrNull { it.topic.id == item.topicId }?.topic?.titleRu ?: "адаптивно"
+                val focus = uiState.topicMastery.firstOrNull { it.topic.id == item.topicId }?.topic?.titleRu ?: AppText.get(R.string.main_activity_adaptivno)
                 viewModel.startLiveSimulation(uiState.selectedDifficulty, focus)
             } else openAiSettings()
         }
@@ -779,7 +818,8 @@ private fun TracksTab(
     uiState: NetOpsUiState,
     viewModel: NetOpsViewModel,
     openAiSettings: () -> Unit,
-    specialization: com.example.model.Specialization
+    specialization: com.example.model.Specialization,
+    trackCategoryIds: Set<String>
 ) {
     TracksScreen(
         uiState = uiState,
@@ -807,7 +847,8 @@ private fun TracksTab(
         onOpenQuizManager = viewModel::openQuizManager,
         onOpenTopic = viewModel::openTopicPage,
         showHeader = false,
-        specialization = specialization
+        specialization = specialization,
+        trackCategoryIds = trackCategoryIds
     )
 }
 

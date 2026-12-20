@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.room.Room
@@ -55,6 +56,7 @@ class ScreenTourTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val ctx = ApplicationProvider.getApplicationContext<Context>()
+        com.example.ui.text.AppText.init(ctx)
         db = Room.inMemoryDatabaseBuilder(ctx, NetOpsDatabase::class.java).allowMainThreadQueries().build()
         val engines = NetOpsEngines()
         vm = NetOpsViewModel(NetOpsRepository(db.netOpsDao(), engines), AiConfigStore(ctx), engines)
@@ -113,7 +115,32 @@ class ScreenTourTest {
     fun topicAndHorizon() {
         val topicId = vm.uiState.value.topicMastery.firstOrNull { it.topic.id == "top_ospf_core" }?.topic?.id
         assumeTrue(topicId != null)
+        rule.runOnIdle {
+            vm.saveManualArticle(
+                com.example.model.ManualArticle(
+                    id = "art_tour_deep", domain = com.example.model.NetworkDomain.ROUTING_L3, topicId = topicId,
+                    section = com.example.model.ManualSection.THEORY_NETWORK,
+                    title = "Тестовый урок: OSPF по шагам", summary = "Вступление к уроку.", cliSnippet = "# FRR\nshow ip ospf neighbor",
+                    keyPoints = listOf("Факт 1"), isCustom = true, sourceLabel = "AI урок",
+                    sections = listOf(
+                        com.example.model.LessonSection("Состояния соседства", "### От Down до Full\nМаршрутизаторы проходят **8 состояний**.\n\n1. Down\n2. Init\n3. 2-Way\n\n| Состояние | Что происходит |\n|---|---|\n| ExStart | выбор master/slave |\n| Exchange | обмен DBD |"),
+                        com.example.model.LessonSection("Диагностика", "- проверьте MTU\n- сверьте `hello`/`dead`\n\n```\n# Cisco IOS-XE\nshow ip ospf neighbor detail\n```")
+                    )
+                )
+            )
+        }
+        settle()
         rule.runOnIdle { vm.openTopicPage(topicId!!) }; shot("30_topic")
+        rule.mainClock.autoAdvance = true
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasText("Тестовый урок: OSPF по шагам"))
+        rule.onNodeWithText("Тестовый урок: OSPF по шагам").performClick()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        shot("30b_topic_lesson")
+        rule.runOnIdle { vm.openCourseStep(topicId!!, "art_tour_deep#0") }
+        shot("30c_course_step")
+        rule.runOnIdle { vm.closeCourseStep() }
         rule.runOnIdle { vm.closeTopicPage(); vm.openHorizon() }; shot("31_horizon")
         rule.runOnIdle { vm.closeHorizon(); vm.setSpecialization(com.example.model.Specialization.SECURITY); vm.openCurriculumManager() }
         shot("32_curriculum")

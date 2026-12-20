@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -125,9 +129,9 @@ fun DeviceAnatomyCanvas(
     VisualizationCanvasFrame(
         title = headerTitle ?: architecture.titleRu,
         subtitle = if (isQuizTargetMode) {
-            "Режим проверки: тапните на искомый блок платы"
+            stringResource(R.string.device_anatomy_canvas_rezhim_proverki_tapnite_na)
         } else {
-            "${architecture.throughputSpecRu} • Тапните на блок для телеметрии"
+            stringResource(R.string.device_anatomy_canvas_tapnite_na_blok_dlya, architecture.throughputSpecRu)
         },
         kind = VisualizationKind.DEVICE_ANATOMY,
         modifier = Modifier.testTag("device_anatomy_canvas"),
@@ -318,7 +322,7 @@ fun DeviceAnatomyCanvas(
 
             // Zone Headers
             Text(
-                text = if (transposed) "CONTROL PLANE" else "CONTROL PLANE • CPU & NOS (Медленный путь управления)",
+                text = if (transposed) "CONTROL PLANE" else stringResource(R.string.device_anatomy_canvas_control_plane_cpu_amp),
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
