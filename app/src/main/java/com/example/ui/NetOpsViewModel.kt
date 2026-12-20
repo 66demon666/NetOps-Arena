@@ -67,6 +67,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import com.example.ui.coach.toQuizDifficulty
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -461,7 +463,7 @@ class NetOpsViewModel(
                 ?: uiState.value.categories.firstOrNull { it.id == focusCategoryId }?.titleRu
                 ?: focusDomain?.titleRu
                 ?: AppText.get(R.string.ai_quiz_launcher_dialog_adaptivno_po_slabym_temam)
-            startAiQuiz(focusLabel = label, difficulty = chosenDifficulty)
+            startAiQuiz(focusLabel = label, difficulty = chosenDifficulty, topicId = focusTopicId)
             return
         }
 
@@ -506,7 +508,8 @@ class NetOpsViewModel(
 
     fun startAiQuiz(
         focusLabel: String = AppText.get(R.string.ai_quiz_launcher_dialog_adaptivno_po_slabym_temam),
-        difficulty: QuizDifficulty = selectedDifficultyFlow.value
+        difficulty: QuizDifficulty = selectedDifficultyFlow.value,
+        topicId: String? = null
     ) {
         val stateSnap = uiState.value
         val config = stateSnap.aiConfig
@@ -525,10 +528,17 @@ class NetOpsViewModel(
                 difficulty = difficulty,
                 focusLabel = cleanFocus,
                 playerContextSummary = playerContext,
-                count = 4
+                count = 4,
+                avoidTitles = repository.knownTaskTitles(topicId)
             )
             result.fold(
-                onSuccess = { generated ->
+                onSuccess = { raw ->
+                    val generated = repository.classifyAiQuestions(
+                        questions = raw,
+                        focusHint = cleanFocus,
+                        forcedTopicId = topicId,
+                        difficultyLevel = difficulty.levelOrNull()
+                    )
                     val effectiveQuestions = if (
                         cachePrefs.cacheAiQuizzes && cachePrefs.cacheMode == AiCacheMode.ALL_GENERATED
                     ) {
@@ -542,6 +552,7 @@ class NetOpsViewModel(
                         mode = GameMode.AI_QUIZ,
                         difficulty = difficulty,
                         domainLabel = AppText.get(R.string.net_ops_view_model_ai_kviz, cleanFocus),
+                        focusTopicId = topicId,
                         questions = effectiveQuestions,
                         activeTopologyGraph = firstTopo,
                         selectedTopologyNodeId = firstTopo?.nodes?.firstOrNull()?.id,
@@ -1981,6 +1992,20 @@ class NetOpsViewModel(
     private val revisionsFlow = MutableStateFlow<Pair<String, List<com.example.ui.coach.RevisionUi>>?>(null)
     private var screenContextLabel: String = AppText.get(R.string.main_activity_segodnya)
     private var chatIds = 0L
+
+    init {
+        // The assistant chat survives restarts: restore it, then save every change of the messages.
+        viewModelScope.launch {
+            val restored = com.example.ui.coach.AiResultCodec.decodeChat(aiConfigStore.readCache(com.example.ui.coach.AiResultCodec.CHAT))
+            if (restored.isNotEmpty() && assistantFlow.value.messages.isEmpty()) {
+                chatIds = restored.maxOf { it.id }
+                assistantFlow.update { it.copy(messages = restored) }
+            }
+            assistantFlow.map { it.messages }.distinctUntilChanged().drop(1).collect { msgs ->
+                aiConfigStore.writeCache(com.example.ui.coach.AiResultCodec.CHAT, com.example.ui.coach.AiResultCodec.encodeChat(msgs))
+            }
+        }
+    }
     private val assistantAgent by lazy { com.example.data.ai.AssistantAgent(engines.ai.llm) }
 
     /** One-shot navigation requests (assistant tools, plan items) consumed by the app shell. */
@@ -2265,7 +2290,11 @@ class NetOpsViewModel(
                     ); null
                 }
                 "start_ai_quiz" -> {
-                    startAiQuiz(args.optString("focus", AppText.get(R.string.main_activity_adaptivno)), levelToDifficulty(levelArg(args))); null
+                    startAiQuiz(
+                        args.optString("focus", AppText.get(R.string.main_activity_adaptivno)),
+                        levelToDifficulty(levelArg(args)),
+                        topicId = args.optString("topic_id").takeIf { id -> id.isNotBlank() && state.topicMastery.any { it.topic.id == id } }
+                    ); null
                 }
                 "start_live_incident" -> {
                     startLiveSimulation(levelToDifficulty(levelArg(args)), args.optString("focus", AppText.get(R.string.main_activity_adaptivno))); null
@@ -2508,12 +2537,25 @@ class NetOpsViewModel(
         val graph = uiState.value.studioTopology
         designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(isRunning = true)
         viewModelScope.launch {
+            val graphJson = engines.topology.exportJson(graph)
+            val level = coachState.value.skillLevel.titleRu
+            // The same scheme with the same requirements gets the cached verdict instead of a new paid call.
+            val key = com.example.ui.coach.AiResultCodec.reviewKey(graphJson, requirements, level)
+            val store = aiConfigStore.readCache(com.example.ui.coach.AiResultCodec.REVIEWS)
+            com.example.ui.coach.AiResultCodec.findReview(store, key)?.let { cached ->
+                designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(review = cached)
+                return@launch
+            }
             engines.ai.llm.reviewTopologyDesign(
                 config,
-                engines.topology.exportJson(graph),
+                graphJson,
                 requirements,
-                coachState.value.skillLevel.titleRu
+                level
             ).onSuccess {
+                aiConfigStore.writeCache(
+                    com.example.ui.coach.AiResultCodec.REVIEWS,
+                    com.example.ui.coach.AiResultCodec.putReview(aiConfigStore.readCache(com.example.ui.coach.AiResultCodec.REVIEWS), key, it)
+                )
                 designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(review = it)
             }.onFailure {
                 designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(error = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message))
@@ -2630,8 +2672,10 @@ class NetOpsViewModel(
                 difficulty = difficulty,
                 focusLabel = focus,
                 playerContextSummary = buildPlayerProgressSummary(state),
-                count = count
-            ).onSuccess { generated ->
+                count = count,
+                avoidTitles = repository.knownTaskTitles(topic.id)
+            ).onSuccess { raw ->
+                val generated = repository.classifyAiQuestions(raw, topic.titleRu, topic.id, difficulty.levelOrNull())
                 val bound = generated.map { q ->
                     q.copy(
                         id = "q_ai_${topic.id.take(24)}_${java.util.UUID.randomUUID().toString().take(6)}",
@@ -2731,9 +2775,11 @@ class NetOpsViewModel(
             difficulty = level.toQuizDifficulty(),
             focusLabel = focus,
             playerContextSummary = buildPlayerProgressSummary(uiState.value),
-            count = 3
+            count = 3,
+            avoidTitles = repository.questionsForStep(step.key).map { it.title }
         ).fold(
-            onSuccess = { generated ->
+            onSuccess = { raw ->
+                val generated = repository.classifyAiQuestions(raw, topic.titleRu, topic.id, level.toQuizDifficulty().levelOrNull())
                 val bound = generated.map { q ->
                     q.copy(
                         id = "q_step_${java.util.UUID.randomUUID().toString().take(8)}",
@@ -2771,11 +2817,23 @@ class NetOpsViewModel(
     val modelList: StateFlow<com.example.ui.coach.ModelListUi> = _modelList
 
     /** Queries the provider for the models this key can use (settings screen picker). */
-    fun loadAiModels(config: com.example.data.ai.AiConfig) {
+    fun loadAiModels(config: com.example.data.ai.AiConfig, forceRefresh: Boolean = false) {
         _modelList.value = com.example.ui.coach.ModelListUi(isLoading = true, forKey = config.apiKey.trim())
+        val cacheKey = com.example.ui.coach.AiResultCodec.modelsKey(config.provider.name, config.apiKey)
         viewModelScope.launch {
+            // Model lists change rarely: reuse a list fetched for this key in the last 24 hours.
+            val cached = com.example.ui.coach.AiResultCodec.decodeModels(aiConfigStore.readCache(cacheKey))
+            if (!forceRefresh && cached != null && cached.second.isNotEmpty() &&
+                System.currentTimeMillis() - cached.first < 24L * 3600_000L
+            ) {
+                _modelList.value = com.example.ui.coach.ModelListUi(models = cached.second, forKey = config.apiKey.trim())
+                return@launch
+            }
             engines.ai.llm.listModels(config)
                 .onSuccess { list ->
+                    if (list.isNotEmpty()) {
+                        aiConfigStore.writeCache(cacheKey, com.example.ui.coach.AiResultCodec.encodeModels(list, System.currentTimeMillis()))
+                    }
                     _modelList.value = com.example.ui.coach.ModelListUi(
                         models = list,
                         error = if (list.isEmpty()) AppText.get(R.string.net_ops_view_model_provayder_ne_vernul_ni) else null,
@@ -2875,4 +2933,12 @@ class NetOpsViewModel(
 /** Navigation requests the ViewModel cannot perform itself. */
 sealed interface NavRequest {
     data class Tab(val route: String) : NavRequest
+}
+
+/** Fixed level of a chosen difficulty (1..3), or null for ADAPTIVE where the model's own estimate stays. */
+internal fun QuizDifficulty.levelOrNull(): Int? = when (this) {
+    QuizDifficulty.ADAPTIVE -> null
+    QuizDifficulty.L1_NOC -> 1
+    QuizDifficulty.L2_MIDDLE -> 2
+    QuizDifficulty.L3_SENIOR -> 3
 }

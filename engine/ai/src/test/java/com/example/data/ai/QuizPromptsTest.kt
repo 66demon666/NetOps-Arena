@@ -12,7 +12,7 @@ class QuizPromptsTest {
     fun `system prompt grants freedom and states only technical constraints`() {
         val sys = QuizPrompts.quizSystemPrompt()
         assertTrue(sys.contains("СВОБОДА"))
-        assertTrue(sys.contains("Квот нет"))
+        assertTrue(sys.contains("набор должен быть разнообразным"))
         // The old rigid wording must be gone.
         assertFalse(sys.contains("СТРОГО ЗАПРЕЩЕНО"))
         assertFalse(sys.contains("минимум один"))

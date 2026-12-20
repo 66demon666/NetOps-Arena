@@ -50,7 +50,8 @@ interface AiEngineContract {
         difficulty: QuizDifficulty,
         focusLabel: String,
         playerContextSummary: String,
-        count: Int = 4
+        count: Int = 4,
+        avoidTitles: List<String> = emptyList()
     ): Result<List<ChallengeQuestion>>
 
     suspend fun generateTopologyChallenge(
@@ -166,13 +167,15 @@ class ModularAiEngine(
         difficulty: QuizDifficulty,
         focusLabel: String,
         playerContextSummary: String,
-        count: Int
+        count: Int,
+        avoidTitles: List<String>
     ): Result<List<ChallengeQuestion>> = client.generateAiQuizSession(
         config = config,
         difficulty = difficulty,
         focusLabel = focusLabel,
         playerContextSummary = playerContextSummary,
-        count = count
+        count = count,
+        avoidTitles = avoidTitles
     )
 
     override suspend fun generateTopologyChallenge(

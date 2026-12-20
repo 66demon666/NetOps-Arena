@@ -308,7 +308,8 @@ class LiveNetworkSimulatorClient(
         difficulty: QuizDifficulty,
         focusLabel: String,
         playerContextSummary: String,
-        count: Int = 4
+        count: Int = 4,
+        avoidTitles: List<String> = emptyList()
     ): Result<List<ChallengeQuestion>> = withContext(Dispatchers.IO) {
         if (!config.isConfigured) {
             return@withContext Result.failure(
@@ -321,7 +322,8 @@ class LiveNetworkSimulatorClient(
             difficulty = difficulty,
             focusLabel = focusLabel,
             playerContextSummary = playerContextSummary,
-            angle = QuizPrompts.CREATIVE_ANGLES.random()
+            angle = QuizPrompts.CREATIVE_ANGLES.random(),
+            avoidTitles = avoidTitles
         )
 
         callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = CREATIVE_TEMPERATURE)

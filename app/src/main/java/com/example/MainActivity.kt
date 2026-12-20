@@ -485,7 +485,7 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
         aiConfigured = uiState.aiConfig.isConfigured,
         onBack = viewModel::closeTopicPage,
         onPractice = { level -> viewModel.startTopicPractice(topicId, level) },
-        onAiQuiz = { viewModel.startAiQuiz(topic.topic.titleRu, uiState.selectedDifficulty) },
+        onAiQuiz = { viewModel.startAiQuiz(topic.topic.titleRu, uiState.selectedDifficulty, topicId = topicId) },
         onLiveIncident = { viewModel.startLiveSimulation(uiState.selectedDifficulty, topic.topic.titleRu) },
         onOpenPacketLab = { viewModel.openPacketLab(it) },
         onAsk = { viewModel.askAssistant(it, openSheet = true) },
@@ -761,7 +761,7 @@ private fun NetOpsMainShell(
                                     onClearAiCache = viewModel::clearAiCachedQuestions,
                                     modifier = Modifier.weight(1f),
                                     modelList = viewModel.modelList.collectAsStateWithLifecycle().value,
-                                    onLoadModels = viewModel::loadAiModels
+                                    onLoadModels = { cfg -> viewModel.loadAiModels(cfg) }
                                 )
                             }
                         }

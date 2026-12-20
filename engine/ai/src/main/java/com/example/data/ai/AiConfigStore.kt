@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.aiDataStore: DataStore<Preferences> by preferencesDataStore(name = "netops_ai_config")
@@ -117,6 +118,17 @@ class AiConfigStore(
             prefs[Keys.HORIZON_JSON] = json
             prefs[Keys.HORIZON_HISTORY] = history.joinToString("\n")
         }
+    }
+
+    /**
+     * Small persistent cache for AI results that are expensive to regenerate and not content
+     * (assistant chat, provider model lists, architecture reviews). Values are opaque strings.
+     */
+    suspend fun readCache(name: String): String =
+        context.aiDataStore.data.first()[stringPreferencesKey("cache_$name")].orEmpty()
+
+    suspend fun writeCache(name: String, value: String) {
+        context.aiDataStore.edit { it[stringPreferencesKey("cache_$name")] = value }
     }
 
     /** Whether saving a new topic lesson also generates practice tasks for it (default on). */
