@@ -130,7 +130,9 @@ data class LiveSimSessionState(
     val incidentResolved: Boolean = false,
     val outcomeRecorded: Boolean = false,
     val postMortemVerdict: String = "",
-    val awardedXp: Int = 0
+    val awardedXp: Int = 0,
+    /** Graph as the model last described it: player edits since then are sent with the next command. */
+    val aiTopologyGraph: TopologyGraph? = null
 )
 
 @Immutable

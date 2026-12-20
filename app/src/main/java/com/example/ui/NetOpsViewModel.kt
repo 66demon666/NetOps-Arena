@@ -588,12 +588,29 @@ class NetOpsViewModel(
         topologyMissionStatusFlow.value = true to null
 
         viewModelScope.launch {
-            val res = engines.ai.generateTopologyChallenge(
+            // A generated task must have something to do: checks exist and the starting scheme fails them.
+            fun isSolvable(q: ChallengeQuestion): Boolean {
+                val objective = q.topologyObjective ?: return false
+                val start = q.topologyGraph ?: return true
+                return !engines.topology.evaluateObjective(start, objective).passed
+            }
+            var res = engines.ai.generateTopologyChallenge(
                 config = config,
                 requirementsPrompt = cleanPrompt,
                 difficulty = difficulty,
                 buildFromScratch = buildFromScratch
             )
+            if (res.getOrNull()?.let(::isSolvable) == false) {
+                res = engines.ai.generateTopologyChallenge(
+                    config = config,
+                    requirementsPrompt = cleanPrompt + "\nВАЖНО: исходная схема НЕ должна удовлетворять требованиям — игрок должен её исправить.",
+                    difficulty = difficulty,
+                    buildFromScratch = buildFromScratch
+                )
+                if (res.getOrNull()?.let(::isSolvable) == false) {
+                    res = Result.failure(IllegalStateException(AppText.get(R.string.net_ops_view_model_topo_ai_trivial)))
+                }
+            }
             res.fold(
                 onSuccess = { rawQuestion ->
                     val effectiveQuestion = if (
@@ -1165,6 +1182,17 @@ class NetOpsViewModel(
         val graph = current.activeTopologyGraph ?: return
         val objective = q.topologyObjective ?: return
         val eval = engines.topology.evaluateObjective(graph, objective)
+        // A task whose starting scheme already meets every requirement is broken: nothing to solve,
+        // so it neither awards points nor counts as a mistake.
+        val initialPasses = q.topologyGraph?.let { engines.topology.evaluateObjective(it, objective).passed } == true
+        if (initialPasses) {
+            val broken = eval.copy(
+                passed = false,
+                failedChecks = listOf(AppText.get(R.string.net_ops_view_model_topo_trivial)) + eval.failedChecks
+            )
+            activeSessionFlow.value = current.copy(topologyEvaluation = broken, lastAnswerCorrect = false, isRevealed = true)
+            return
+        }
         finalizeQuestionOutcome(current.copy(topologyEvaluation = eval), q, eval.passed)
     }
 
@@ -1336,6 +1364,7 @@ class NetOpsViewModel(
                         alertSummary = payload.alertSummary,
                         topologyHops = payload.topologyHops,
                         topologyGraph = payload.topologyGraph,
+                        aiTopologyGraph = payload.topologyGraph,
                         suggestedCommands = payload.suggestedCommands,
                         logEntries = listOf(entry),
                         conversationHistory = listOf(
@@ -1343,8 +1372,8 @@ class NetOpsViewModel(
                             SimTurnMessage("model", payload.rawModelText)
                         ),
                         isLoading = false,
-                        incidentResolved = payload.incidentResolved,
-                        postMortemVerdict = payload.postMortemVerdict
+                        // A fresh incident is never already solved, whatever the model says.
+                        incidentResolved = false
                     )
                 },
                 onFailure = { err ->
@@ -1372,11 +1401,17 @@ class NetOpsViewModel(
         liveSimFlow.update { it?.copy(isLoading = true, errorMessage = null) }
 
         viewModelScope.launch {
-            val actionText = if (requestFinalPostMortem) {
+            val baseAction = if (requestFinalPostMortem) {
                 AppText.get(R.string.net_ops_view_model_zavershit_tiket_i_vydat)
             } else {
                 cleanCmd
             }
+            // The model only knows the scheme it drew: tell it what the engineer changed on the canvas.
+            val edited = currentSim.topologyGraph
+            val actionText = if (edited != null && edited != currentSim.aiTopologyGraph) {
+                baseAction + "\n\n[Инженер изменил схему на стенде, текущее состояние (JSON): " +
+                    engines.topology.exportJson(edited) + "]"
+            } else baseAction
             val res = engines.ai.stepSimulation(
                 config = config,
                 difficulty = currentSim.difficulty,
@@ -1391,12 +1426,14 @@ class NetOpsViewModel(
                 onSuccess = { payload ->
                     val newEntry = SimLogEntry(
                         id = System.currentTimeMillis(),
-                        command = actionText,
+                        command = baseAction,
                         output = payload.terminalOutput,
                         eventNote = payload.networkEventNote
                     )
-                    val newlySolved = payload.incidentResolved && !currentSim.outcomeRecorded
-                    val surrenderedUnsolved = !payload.incidentResolved && requestFinalPostMortem && !currentSim.outcomeRecorded
+                    // Surrender never counts as a fix: only a resolution reached by the engineer's own commands does.
+                    val resolvedNow = payload.incidentResolved && !requestFinalPostMortem
+                    val newlySolved = resolvedNow && !currentSim.outcomeRecorded
+                    val surrenderedUnsolved = requestFinalPostMortem && !currentSim.incidentResolved && !currentSim.outcomeRecorded
                     val xpAwarded = when {
                         newlySolved -> {
                             val base = when (currentSim.difficulty) {
@@ -1436,7 +1473,8 @@ class NetOpsViewModel(
                                 SimTurnMessage("model", payload.rawModelText)
                             ),
                             isLoading = false,
-                            incidentResolved = payload.incidentResolved || sim.incidentResolved,
+                            incidentResolved = resolvedNow || sim.incidentResolved,
+                            aiTopologyGraph = payload.topologyGraph ?: sim.aiTopologyGraph,
                             outcomeRecorded = sim.outcomeRecorded || newlySolved || surrenderedUnsolved,
                             postMortemVerdict = payload.postMortemVerdict.ifBlank { sim.postMortemVerdict },
                             awardedXp = xpAwarded

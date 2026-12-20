@@ -353,6 +353,11 @@ class TopologyAnalyzer {
             emptyList()
         }
 
+        // An objective without a single checkable requirement can not be "solved".
+        if (passed.isEmpty() && failed.isEmpty()) {
+            failed.add("В задаче нет проверяемых требований — решение не может быть засчитано")
+        }
+
         return TopologyEvaluation(
             passed = failed.isEmpty(),
             passedChecks = passed,
