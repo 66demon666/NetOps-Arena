@@ -101,6 +101,7 @@ fun TopicScreen(
     onEditTopic: () -> Unit,
     onTopicHistory: () -> Unit,
     topicTaskCount: Int = topic.totalQuestions,
+    hasOfflineTasks: Boolean = false,
     onGenerateTasks: (withLesson: Boolean, startAfter: Boolean) -> Unit = { _, _ -> },
     onDeepenLesson: (ManualArticle) -> Unit = {},
     course: com.example.ui.coach.TopicCourse = com.example.ui.coach.TopicCourse(topic.topic.id, emptyList()),
@@ -262,32 +263,33 @@ fun TopicScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionTitle(
                             title = stringResource(R.string.topic_svobodnaya_praktika),
-                            caption = if (topicTaskCount > 0) stringResource(R.string.topic_v_teme_zadach_auto, topicTaskCount)
+                            caption = if (hasOfflineTasks) stringResource(R.string.topic_practice_offline_caption, topicTaskCount)
+                            else if (topicTaskCount > 0) stringResource(R.string.topic_v_teme_zadach_auto, topicTaskCount)
                             else stringResource(R.string.topic_po_teme_poka_net)
                         )
                         Button(
                             onClick = {
-                                if (topicTaskCount > 0) onPractice(null)
+                                if (topicTaskCount > 0 || hasOfflineTasks) onPractice(null)
                                 else if (aiConfigured) onGenerateTasks(false, true)
                             },
-                            enabled = (topicTaskCount > 0 || aiConfigured) && gen?.isRunning != true,
+                            enabled = (topicTaskCount > 0 || hasOfflineTasks || aiConfigured) && gen?.isRunning != true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp)
                                 .testTag("topic_practice_auto"),
                             shape = RoundedCornerShape(16.dp)
                         ) {
-                            Icon(if (topicTaskCount > 0) Icons.Rounded.PlayArrow else Icons.Rounded.AutoAwesome, null)
+                            Icon(if (topicTaskCount > 0 || hasOfflineTasks) Icons.Rounded.PlayArrow else Icons.Rounded.AutoAwesome, null)
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 when {
-                                    topicTaskCount > 0 -> stringResource(R.string.topic_reshat_zadachi_etoy_temy)
+                                    topicTaskCount > 0 || hasOfflineTasks -> stringResource(R.string.topic_reshat_zadachi_etoy_temy)
                                     aiConfigured -> stringResource(R.string.topic_sgenerirovat_zadachi_i_nachat)
                                     else -> stringResource(R.string.topic_net_zadach_dobavte_v)
                                 }
                             )
                         }
-                        if (topicTaskCount > 0) {
+                        if (topicTaskCount > 0 || hasOfflineTasks) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 EngineerLevel.entries.filter { it != EngineerLevel.ARCHITECT }.forEach { lv ->
                                     AssistChip(onClick = { onPractice(lv) }, label = { Text(stringResource(R.string.topic_tema_na, lv.titleRu)) })

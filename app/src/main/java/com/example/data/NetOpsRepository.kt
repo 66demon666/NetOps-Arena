@@ -65,7 +65,8 @@ class NetOpsRepository(
     val builtInQuestionIds: Set<String> = ChallengeBank.allQuestions.map { it.id }.toSet()
     private val builtInQuestionById: Map<String, ChallengeQuestion> = ChallengeBank.allQuestions.associateBy { it.id }
     private val allBuiltInArticles: List<ManualArticle> =
-        TheoryBank.articles + com.example.data.content.TheoryBankExtra.articles + FieldManualBank.articles
+        TheoryBank.articles + com.example.data.content.TheoryBankExtra.articles + FieldManualBank.articles +
+            com.example.data.content.course.CourseBank.articles
     val builtInArticleIds: Set<String> = allBuiltInArticles.map { it.id }.toSet()
     private val builtInArticleById: Map<String, ManualArticle> = allBuiltInArticles.associateBy { it.id }
     val builtInProtocolIds: Set<String> = ProtocolHeaderBank.protocols.map { it.id }.toSet()
@@ -584,9 +585,18 @@ class NetOpsRepository(
         val mergedTopics = mergeTopics(snapshot.customTopics, categories)
         val allQuestions = mergeQuestions(snapshot.customQs, categories)
 
+        // Offline variety: fresh tasks generated from built-in course facts join the pool.
+        val factTasks = when {
+            focusTopicId != null -> com.example.data.content.course.FactTaskGenerator.forTopic(focusTopicId, count = 6)
+            mode == GameMode.TRACK_DRILL || mode == GameMode.DAILY_INCIDENT -> mergedTopics.flatMap {
+                com.example.data.content.course.FactTaskGenerator.forTopic(it.id, count = 1)
+            }
+            else -> emptyList()
+        }
+
         engines.quiz.selectPrioritizedQuestions(
             mode = mode,
-            allQuestions = allQuestions,
+            allQuestions = allQuestions + factTasks,
             mergedTopics = mergedTopics,
             progressById = progressById,
             profileXp = snapshot.profile.xp,
