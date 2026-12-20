@@ -102,7 +102,10 @@ fun TracksScreen(
     onClearStudioStatus: () -> Unit,
     onRestoreAllCurriculumBuiltIns: () -> Unit = {},
     onOpenQuizManager: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** v3: topic taps open the full topic page instead of the quick sheet. */
+    onOpenTopic: ((String) -> Unit)? = null,
+    showHeader: Boolean = true
 ) {
     var selectedSection by remember { mutableIntStateOf(0) } // 0 = Topics Map, 1 = Categories
     var filterHealth by remember { mutableStateOf<TopicHealth?>(null) }
@@ -128,7 +131,7 @@ fun TracksScreen(
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "tracks_header", contentType = "header") {
+        if (showHeader) item(key = "tracks_header", contentType = "header") {
             TabRootHeader(
                 eyebrow = "Учебный план • SM-2",
                 title = "Карта компетенций",
@@ -256,7 +259,10 @@ fun TracksScreen(
                             ListGroup {
                                 topics.forEachIndexed { i, state ->
                                     if (i > 0) ListDivider(inset = 16.dp)
-                                    TopicListRow(state = state, onClick = { selectedTopic = state })
+                                    TopicListRow(
+                                        state = state,
+                                        onClick = { if (onOpenTopic != null) onOpenTopic(state.topic.id) else selectedTopic = state }
+                                    )
                                 }
                             }
                         }

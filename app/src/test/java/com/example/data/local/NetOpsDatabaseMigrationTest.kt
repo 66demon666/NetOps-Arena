@@ -53,7 +53,27 @@ class NetOpsDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migrate8To9_addsSkillRevisionTablesAndProfileColumns() {
+        helper.createDatabase(DB9, 8).use { db ->
+            db.execSQL(
+                "INSERT INTO engineer_profile (id, callsign, xp, streakDays, lastPlayedEpochDay, totalSolved, totalCorrect, bestCombo, dailyCompletedEpochDay) " +
+                    "VALUES (1, 'NOC', 300, 2, 0, 10, 7, 3, 0)"
+            )
+        }
+        val migrated = helper.runMigrationsAndValidate(DB9, 9, true, NetOpsDatabase.MIGRATION_8_9)
+        migrated.query("SELECT xp, certifiedLevel, weeklyGoal FROM engineer_profile WHERE id = 1").use { c ->
+            c.moveToFirst()
+            assertEquals(300, c.getInt(0))
+            assertEquals(0, c.getInt(1))
+            assertEquals(40, c.getInt(2))
+        }
+        migrated.query("SELECT COUNT(*) FROM topic_skill").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        migrated.query("SELECT COUNT(*) FROM content_revisions").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
+
     private companion object {
+        const val DB9 = "migration-test-9.db"
         const val DB = "migration-test.db"
     }
 }

@@ -111,7 +111,8 @@ class ModularQuizEngine(
         difficulty: QuizDifficulty,
         count: Int,
         todayEpochDay: Long,
-        nowMillis: Long
+        nowMillis: Long,
+        topicRatings: Map<String, Double>
     ): List<ChallengeQuestion> {
         if (mode == GameMode.SUBNET_BLITZ) {
             return subnetEngine.generateSubnetBlitzSession(
@@ -165,12 +166,18 @@ class ModularQuizEngine(
             QuizDifficulty.L1_NOC -> 1
             QuizDifficulty.L2_MIDDLE -> 2
             QuizDifficulty.L3_SENIOR -> 3
-            QuizDifficulty.ADAPTIVE -> when {
+            QuizDifficulty.ADAPTIVE -> if (topicRatings.isNotEmpty()) {
+                AdaptiveSkill.targetDifficulty(topicRatings.values.average())
+            } else when {
                 profileXp < 250 -> 1
                 profileXp < 900 -> 2
                 else -> 3
             }
         }
+        val globalRating = if (topicRatings.isEmpty()) AdaptiveSkill.START_RATING else topicRatings.values.average()
+        // Adaptive mode: per-topic target difficulty (≈70% expected success) from the skill model.
+        fun adaptiveTarget(q: ChallengeQuestion): Int =
+            AdaptiveSkill.targetDifficulty(topicRatings[q.topicId] ?: globalRating)
 
         // Shuffle first, then rely on the stable sort: a random key inside the comparator
         // violates the Comparator contract and can crash TimSort.
@@ -183,7 +190,9 @@ class ModularQuizEngine(
                     p.nextReviewAtMillis <= nowMillis -> 2
                     else -> 3
                 }
-                if (difficulty == QuizDifficulty.ADAPTIVE || mode == GameMode.TRACK_DRILL) {
+                if (difficulty == QuizDifficulty.ADAPTIVE && topicRatings.isNotEmpty()) {
+                    abs(q.difficulty - adaptiveTarget(q)) * 2 + healthBucket
+                } else if (difficulty == QuizDifficulty.ADAPTIVE || mode == GameMode.TRACK_DRILL) {
                     healthBucket
                 } else {
                     abs(q.difficulty - targetDiff) * 4 + healthBucket

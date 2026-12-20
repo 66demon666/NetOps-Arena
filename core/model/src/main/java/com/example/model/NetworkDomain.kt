@@ -62,18 +62,18 @@ enum class QuizDifficulty(
         descriptionRu = "Подбирает сложность и темы под ваш текущий уровень и слабые места"
     ),
     L1_NOC(
-        titleRu = "L1 NOC",
-        badge = "L1",
+        titleRu = "Junior",
+        badge = "Junior",
         descriptionRu = "Базовые принципы, порты, адресация, типовые сбои доступа"
     ),
     L2_MIDDLE(
-        titleRu = "L2 NetOps",
-        badge = "L2",
+        titleRu = "Middle",
+        badge = "Middle",
         descriptionRu = "Диагностика BGP/OSPF, LACP, NAT, VXLAN, WireGuard и MTU"
     ),
     L3_SENIOR(
-        titleRu = "L3 Architect",
-        badge = "L3",
+        titleRu = "Senior+",
+        badge = "Senior",
         descriptionRu = "Хардкор: точный CLI-ввод, сопоставление пар, порядок пакетов и топологии"
     )
 }

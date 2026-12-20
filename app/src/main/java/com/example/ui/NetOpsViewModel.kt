@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import com.example.ui.coach.toQuizDifficulty
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1226,11 +1227,13 @@ class NetOpsViewModel(
                     durationSec = elapsed,
                     difficulty = current.difficulty
                 )
+                val examPassed = finishExamIfAny(current)
                 activeSessionFlow.update {
                     it?.copy(
                         isFinished = true,
                         earnedXp = xp,
-                        elapsedSec = elapsed
+                        elapsedSec = elapsed,
+                        examPassed = examPassed
                     )
                 }
                 sessionFinishing = false
@@ -1923,4 +1926,531 @@ class NetOpsViewModel(
     fun clearQuizEditorAiError() {
         quizEditorFlow.update { it.copy(aiError = null) }
     }
+
+    // =====================================================================================
+    // v3 COACH: adaptive levels, "Сегодня" plan, exams, breadth, AI assistant with tools,
+    // AI for lab items, architecture review and content history.
+    // =====================================================================================
+
+    private val topicPageFlow = MutableStateFlow<String?>(null)
+    private val horizonOpenFlow = MutableStateFlow(false)
+    private val assistantFlow = MutableStateFlow(com.example.ui.coach.AssistantUiState())
+    private val designReviewFlow = MutableStateFlow(com.example.ui.coach.DesignReviewUiState())
+    private val labAiFlow = MutableStateFlow(com.example.ui.coach.LabAiUiState())
+    private val revisionsFlow = MutableStateFlow<Pair<String, List<com.example.ui.coach.RevisionUi>>?>(null)
+    private var screenContextLabel: String = "Сегодня"
+    private var chatIds = 0L
+    private val assistantAgent by lazy { com.example.data.ai.AssistantAgent(engines.ai.llm) }
+
+    /** One-shot navigation requests (assistant tools, plan items) consumed by the app shell. */
+    private val _navEvents = kotlinx.coroutines.flow.MutableSharedFlow<NavRequest>(extraBufferCapacity = 4)
+    val navEvents: kotlinx.coroutines.flow.SharedFlow<NavRequest> = _navEvents
+
+    private fun weekStartMillis(): Long {
+        val cal = java.util.Calendar.getInstance()
+        cal.firstDayOfWeek = java.util.Calendar.MONDAY
+        cal.set(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.MONDAY)
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
+        if (cal.timeInMillis > System.currentTimeMillis()) cal.add(java.util.Calendar.WEEK_OF_YEAR, -1)
+        return cal.timeInMillis
+    }
+
+    private val coachUiFlow = combine(
+        combine(topicPageFlow, horizonOpenFlow, assistantFlow) { a, b, c -> Triple(a, b, c) },
+        combine(designReviewFlow, labAiFlow, revisionsFlow) { a, b, c -> Triple(a, b, c) }
+    ) { first, second -> first to second }
+
+    val coachState: StateFlow<com.example.ui.coach.CoachState> = combine(
+        uiState,
+        repository.topicSkillsFlow,
+        repository.sessionsSinceFlow(weekStartMillis()),
+        coachUiFlow
+    ) { state, skillRows, weekSessions, ui ->
+        val skills = skillRows.associate {
+            it.topicId to com.example.model.TopicSkill(it.topicId, it.rating, it.answered, it.correct)
+        }
+        val rating = com.example.ui.coach.CoachPlanner.globalRating(skills.values)
+        val skillLevel = com.example.model.EngineerLevel.fromRating(rating)
+        val certified = com.example.model.EngineerLevel.entries
+            .getOrElse(state.profile.certifiedLevel) { com.example.model.EngineerLevel.JUNIOR }
+        val (breadth, untouched) = com.example.ui.coach.CoachPlanner.breadth(state.topicMastery, skills)
+        val horizon = com.example.data.content.HorizonBank.cardForDay(repository.currentEpochDay())
+        val (topicPage, horizonOpen, assistant) = ui.first
+        val (review, labAi, revisions) = ui.second
+        com.example.ui.coach.CoachState(
+            skills = skills,
+            globalRating = rating,
+            skillLevel = skillLevel,
+            certifiedLevel = certified,
+            levelProgress = com.example.ui.coach.CoachPlanner.levelProgress(rating),
+            weeklyGoal = state.profile.weeklyGoal,
+            weeklyDone = weekSessions.sumOf { it.totalCount },
+            breadthPercent = breadth,
+            untouchedAreas = untouched,
+            horizonCard = horizon,
+            plan = com.example.ui.coach.CoachPlanner.plan(
+                topics = state.topicMastery,
+                skills = skills,
+                dailyDone = state.dailyCompletedToday,
+                reviewDue = state.dueReviewCount,
+                certified = certified,
+                skillLevel = skillLevel,
+                aiConfigured = state.aiConfig.isConfigured,
+                horizon = horizon
+            ),
+            topicPageId = topicPage,
+            isHorizonOpen = horizonOpen,
+            assistant = assistant,
+            designReview = review,
+            labAi = labAi,
+            revisions = revisions?.second,
+            revisionTitle = revisions?.first.orEmpty()
+        )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.ui.coach.CoachState())
+
+    fun setScreenContext(label: String) {
+        screenContextLabel = label
+    }
+
+    fun openTopicPage(topicId: String) { topicPageFlow.value = topicId }
+    fun closeTopicPage() { topicPageFlow.value = null }
+    fun openHorizon() { horizonOpenFlow.value = true }
+    fun closeHorizon() { horizonOpenFlow.value = false }
+
+    fun setWeeklyGoal(goal: Int) {
+        viewModelScope.launch { repository.setWeeklyGoal(goal) }
+    }
+
+    /** Practice of one topic at the player's adaptive level (or an explicit one). */
+    fun startTopicPractice(topicId: String, level: com.example.model.EngineerLevel? = null) {
+        startSession(
+            GameMode.TRACK_DRILL,
+            focusTopicId = topicId,
+            difficultyOverride = level?.toQuizDifficulty() ?: QuizDifficulty.ADAPTIVE
+        )
+    }
+
+    /** Level exam: 8 mixed tasks of the level (Architect: topology design tasks); pass ≥ 75%. */
+    fun startLevelExam(level: com.example.model.EngineerLevel) {
+        val diff = level.toQuizDifficulty()
+        val isArchitect = level == com.example.model.EngineerLevel.ARCHITECT
+        viewModelScope.launch {
+            val questions = repository.buildQuestionSet(
+                mode = if (isArchitect) GameMode.TOPOLOGY_LAB else GameMode.HARDCORE_LAB,
+                difficulty = diff,
+                count = if (isArchitect) 3 else 8
+            )
+            if (questions.isEmpty()) return@launch
+            val firstTopo = questions.first().topologyGraph?.let { engines.topology.autoLayout(it) }
+            activeSessionFlow.value = ActiveSessionState(
+                mode = if (isArchitect) GameMode.TOPOLOGY_LAB else GameMode.HARDCORE_LAB,
+                difficulty = diff,
+                domainLabel = "Экзамен: ${level.titleRu}",
+                questions = questions,
+                activeTopologyGraph = firstTopo,
+                selectedTopologyNodeId = firstTopo?.nodes?.firstOrNull()?.id,
+                startedAtMillis = System.currentTimeMillis(),
+                examLevel = level
+            )
+        }
+    }
+
+    /** Called after a session is stored: certifies the level when an exam is passed. */
+    private suspend fun finishExamIfAny(session: ActiveSessionState): Boolean? {
+        val level = session.examLevel ?: return null
+        val total = session.questions.size.coerceAtLeast(1)
+        val passed = session.correctCount.toDouble() / total >= com.example.ui.coach.CoachPlanner.EXAM_PASS_RATIO
+        if (passed) repository.certifyLevel(level)
+        return passed
+    }
+
+    // ---------------- Assistant ----------------
+
+    private fun buildAssistantContext(): String {
+        val state = uiState.value
+        val coach = coachState.value
+        val root = org.json.JSONObject()
+            .put("callsign", state.profile.callsign)
+            .put("xp", state.profile.xp)
+            .put("streakDays", state.profile.streakDays)
+            .put("skillLevel", coach.skillLevel.titleRu)
+            .put("certifiedLevel", coach.certifiedLevel.titleRu)
+            .put("rating", coach.globalRating.toInt())
+            .put("weeklyGoal", coach.weeklyGoal)
+            .put("weeklyDone", coach.weeklyDone)
+            .put("breadthPercent", coach.breadthPercent)
+            .put("untouchedAreas", org.json.JSONArray(coach.untouchedAreas))
+            .put("dueReview", state.dueReviewCount)
+            .put("aiCachedTasks", state.aiCachedQuestionsCount)
+        val cats = org.json.JSONArray()
+        state.categories.forEach { cats.put(org.json.JSONObject().put("id", it.id).put("title", it.titleRu)) }
+        root.put("categories", cats)
+        val topics = org.json.JSONArray()
+        state.topicMastery.forEach { t ->
+            val sk = coach.skills[t.topic.id]
+            topics.put(
+                org.json.JSONObject()
+                    .put("id", t.topic.id)
+                    .put("title", t.topic.titleRu)
+                    .put("category", t.topic.categoryId)
+                    .put("tier", t.topic.tier)
+                    .put("health", t.health.name)
+                    .put("answered", sk?.answered ?: 0)
+                    .put("correct", sk?.correct ?: 0)
+                    .put("level", sk?.level?.titleRu ?: "нет данных")
+            )
+        }
+        root.put("topics", topics)
+        val recent = org.json.JSONArray()
+        state.recentSessions.take(5).forEach {
+            recent.put("${it.modeName}: ${it.correctCount}/${it.totalCount}")
+        }
+        root.put("recentSessions", recent)
+        return root.toString()
+    }
+
+    /** Sends a message to the assistant; [openSheet] shows the chat over the current screen. */
+    fun askAssistant(prompt: String, openSheet: Boolean = false) {
+        val text = prompt.trim()
+        if (text.isEmpty() || assistantFlow.value.isThinking) return
+        val config = uiState.value.aiConfig
+        assistantFlow.update {
+            it.copy(messages = it.messages + com.example.ui.coach.ChatMessage(++chatIds, true, text), isThinking = config.isConfigured)
+        }
+        if (openSheet) assistantFlow.update { it.copy(sheetOpen = true) }
+        if (!config.isConfigured) {
+            assistantFlow.update {
+                it.copy(
+                    messages = it.messages + com.example.ui.coach.ChatMessage(
+                        ++chatIds, false,
+                        "Чтобы я мог отвечать и действовать в приложении, добавьте API-ключ: Лаборатория → Сеть AI.",
+                        isError = true
+                    )
+                )
+            }
+            return
+        }
+        val history = assistantFlow.value.messages.filterNot { it.isError }.map {
+            com.example.data.ai.SimTurnMessage(if (it.fromUser) "user" else "model", it.text)
+        }
+        val context = buildAssistantContext()
+        val screen = screenContextLabel
+        viewModelScope.launch {
+            val result = assistantAgent.reply(config, history, context, screen)
+            assistantFlow.update { st ->
+                val msg = result.fold(
+                    onSuccess = { com.example.ui.coach.ChatMessage(++chatIds, false, it.text.ifBlank { "Готово." }, it.actions) },
+                    onFailure = { com.example.ui.coach.ChatMessage(++chatIds, false, "Ошибка ИИ: ${it.message}", isError = true) }
+                )
+                st.copy(messages = st.messages + msg, isThinking = false)
+            }
+        }
+    }
+
+    fun clearAssistantChat() {
+        assistantFlow.update { com.example.ui.coach.AssistantUiState(sheetOpen = it.sheetOpen) }
+    }
+
+    fun setAssistantSheet(open: Boolean) {
+        assistantFlow.update { it.copy(sheetOpen = open) }
+    }
+
+    private fun levelArg(args: org.json.JSONObject): com.example.model.EngineerLevel? =
+        runCatching { com.example.model.EngineerLevel.valueOf(args.optString("level").uppercase()) }.getOrNull()
+
+    private fun levelToDifficulty(level: com.example.model.EngineerLevel?): QuizDifficulty = when (level) {
+        null -> selectedDifficultyFlow.value
+        com.example.model.EngineerLevel.JUNIOR -> QuizDifficulty.L1_NOC
+        com.example.model.EngineerLevel.MIDDLE -> QuizDifficulty.L2_MIDDLE
+        else -> QuizDifficulty.L3_SENIOR
+    }
+
+    /** Executes one assistant tool call after the user tapped its button. */
+    fun runAssistantAction(messageId: Long, actionIndex: Int) {
+        val msg = assistantFlow.value.messages.firstOrNull { it.id == messageId } ?: return
+        val action = msg.actions.getOrNull(actionIndex) ?: return
+        if (actionIndex in msg.appliedActions) return
+        val args = action.args
+        val state = uiState.value
+        val outcome: String? = runCatching {
+            when (action.tool) {
+                "open_topic" -> {
+                    val id = args.optString("topic_id")
+                    if (state.topicMastery.none { it.topic.id == id }) error("Тема $id не найдена")
+                    openTopicPage(id); null
+                }
+                "start_practice" -> {
+                    val mode = runCatching { GameMode.valueOf(args.optString("mode", "TRACK_DRILL")) }
+                        .getOrDefault(GameMode.TRACK_DRILL)
+                    startSession(
+                        mode = mode,
+                        focusTopicId = args.optString("topic_id").takeIf { it.isNotBlank() },
+                        difficultyOverride = levelArg(args)?.let { levelToDifficulty(it) } ?: QuizDifficulty.ADAPTIVE
+                    ); null
+                }
+                "start_ai_quiz" -> {
+                    startAiQuiz(args.optString("focus", "адаптивно"), levelToDifficulty(levelArg(args))); null
+                }
+                "start_live_incident" -> {
+                    startLiveSimulation(levelToDifficulty(levelArg(args)), args.optString("focus", "адаптивно")); null
+                }
+                "start_topology_mission" -> {
+                    startAiTopologyChallenge(
+                        args.optString("requirements"),
+                        levelToDifficulty(levelArg(args)),
+                        args.optBoolean("from_scratch", true)
+                    ); null
+                }
+                "start_level_exam" -> {
+                    startLevelExam(levelArg(args) ?: coachState.value.examAvailable ?: error("Нет доступного экзамена")); null
+                }
+                "open_lab" -> {
+                    when (args.optString("lab").uppercase()) {
+                        "STUDIO" -> openTopologyStudio()
+                        "WIRE_LAB" -> openPacketLab()
+                        "ANATOMY" -> openDeviceAnatomy()
+                        "QUESTION_BANK" -> openQuizManager()
+                        "HORIZON" -> openHorizon()
+                        "CIDR" -> _navEvents.tryEmit(NavRequest.Tab("lab/cidr"))
+                        else -> _navEvents.tryEmit(NavRequest.Tab("lab/live"))
+                    }; null
+                }
+                "create_lesson" -> { createLessonFromAssistant(args); "Урок сохранён в справочник темы" }
+                "create_question" -> { createQuestionFromAssistant(args); "Задача добавлена в банк" }
+                "create_topic" -> {
+                    saveTopic(
+                        id = "",
+                        categoryId = args.optString("category_id").ifBlank { state.categories.firstOrNull()?.id ?: "ROUTING_L3" },
+                        tier = args.optInt("tier", 2),
+                        titleRu = args.optString("title"),
+                        shortLabel = args.optString("short_label"),
+                        descriptionRu = args.optString("description")
+                    ); "Тема добавлена в учебный план"
+                }
+                "set_weekly_goal" -> {
+                    val goal = args.optInt("tasks", 40)
+                    setWeeklyGoal(goal); "Недельная цель: $goal задач"
+                }
+                else -> error("Неизвестный инструмент ${action.tool}")
+            }
+        }.fold(onSuccess = { it }, onFailure = { "Не удалось выполнить: ${it.message}" })
+
+        val navigates = !action.changesContent
+        assistantFlow.update { st ->
+            st.copy(
+                sheetOpen = st.sheetOpen && !navigates,
+                messages = st.messages.map {
+                    if (it.id == messageId) it.copy(appliedActions = it.appliedActions + actionIndex) else it
+                } + listOfNotNull(outcome?.let { com.example.ui.coach.ChatMessage(++chatIds, false, "✓ $it") })
+            )
+        }
+    }
+
+    private fun jsonStrings(arr: org.json.JSONArray?): List<String> =
+        if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+
+    private fun createLessonFromAssistant(args: org.json.JSONObject) {
+        val topic = uiState.value.topicMastery.firstOrNull { it.topic.id == args.optString("topic_id") }?.topic
+            ?: error("Тема не найдена")
+        val title = args.optString("title").ifBlank { error("Пустой заголовок") }
+        saveManualArticle(
+            ManualArticle(
+                id = "art_ai_${java.util.UUID.randomUUID().toString().take(8)}",
+                domain = topic.domain,
+                categoryId = topic.categoryId,
+                topicId = topic.id,
+                section = ManualSection.THEORY_NETWORK,
+                title = title,
+                summary = args.optString("summary"),
+                cliSnippet = args.optString("cli"),
+                keyPoints = jsonStrings(args.optJSONArray("key_points")),
+                sources = jsonStrings(args.optJSONArray("sources")),
+                isCustom = true,
+                sourceLabel = "AI Ассистент"
+            )
+        )
+    }
+
+    private fun createQuestionFromAssistant(args: org.json.JSONObject) {
+        val topic = uiState.value.topicMastery.firstOrNull { it.topic.id == args.optString("topic_id") }?.topic
+            ?: error("Тема не найдена")
+        val type = runCatching { ChallengeType.valueOf(args.optString("type")) }.getOrDefault(ChallengeType.EXACT_INPUT)
+        val id = "q_ai_${java.util.UUID.randomUUID().toString().take(8)}"
+        var options = emptyList<String>()
+        var order = emptyList<Int>()
+        var pairs = emptyList<Pair<String, String>>()
+        when (type) {
+            ChallengeType.ORDERED_SEQUENCE -> {
+                val correct = jsonStrings(args.optJSONArray("options"))
+                if (correct.size < 3) error("Нужно минимум 3 шага")
+                val shuffled = correct.indices.shuffled()
+                options = shuffled.map { correct[it] }
+                order = correct.indices.map { shuffled.indexOf(it) }
+            }
+            ChallengeType.MATCH_PAIRS -> {
+                val arr = args.optJSONArray("pairs") ?: error("Нет пар")
+                pairs = (0 until arr.length()).mapNotNull { i ->
+                    arr.optJSONArray(i)?.let { p -> p.optString(0) to p.optString(1) }
+                }.filter { it.first.isNotBlank() && it.second.isNotBlank() }
+                if (pairs.size < 2) error("Нужно минимум 2 пары")
+            }
+            else -> if (jsonStrings(args.optJSONArray("expected_answers")).isEmpty()) error("Нет эталонного ответа")
+        }
+        saveEditedQuestion(
+            ChallengeQuestion(
+                id = id,
+                domain = topic.domain,
+                categoryId = topic.categoryId,
+                topicId = topic.id,
+                modeTag = GameMode.TRACK_DRILL,
+                difficulty = args.optInt("difficulty", 2).coerceIn(1, 3),
+                challengeType = type,
+                title = args.optString("title").ifBlank { error("Пустой заголовок") },
+                scenario = args.optString("scenario"),
+                cliOutput = args.optString("cli_output").takeIf { it.isNotBlank() },
+                options = options,
+                expectedAnswers = jsonStrings(args.optJSONArray("expected_answers")),
+                inputHint = args.optString("input_hint"),
+                correctOrderIndices = order,
+                matchPairs = pairs,
+                postMortem = args.optString("post_mortem").ifBlank { "Разбор не указан" },
+                standardRef = args.optString("standard_ref").ifBlank { "AI" },
+                isCustom = true,
+                sourceLabel = "AI Ассистент"
+            )
+        )
+    }
+
+    // ---------------- AI for Wire Lab protocols and anatomy scenarios ----------------
+
+    fun generateProtocolWithAi(instruction: String, existing: ProtocolBlueprint?) {
+        val config = uiState.value.aiConfig
+        if (!config.isConfigured) {
+            labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Нужен API-ключ (Лаборатория → Сеть AI)", isError = true)
+            return
+        }
+        val template = existing ?: uiState.value.protocols.firstOrNull() ?: return
+        labAiFlow.value = com.example.ui.coach.LabAiUiState(isRunning = true)
+        viewModelScope.launch {
+            val raw = engines.ai.llm.transformContentJson(
+                config = config,
+                kindDescriptionRu = "протокол для Wire Lab: строки битовой структуры заголовка (rows/fields с byteStart/byteEnd), пример байт sampleBytes и учебные задания challenges",
+                templateJson = com.example.engine.anatomy.ProtocolLabCodec.toJson(template),
+                instruction = instruction,
+                editExisting = existing != null,
+                extraRules = "byteStart/byteEnd должны попадать в sampleBytes; kind заданий — из тех же значений, что в образце."
+            )
+            val parsed = raw.mapCatching { json ->
+                com.example.engine.anatomy.ProtocolLabCodec.parseJson(
+                    json,
+                    fallbackDomain = template.domain,
+                    fallbackId = existing?.id,
+                    sourceLabel = "AI"
+                ).getOrThrow()
+            }
+            parsed.onSuccess { proto ->
+                repository.saveProtocolBlueprint(proto)
+                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Протокол «${proto.name}» сохранён")
+                packetLabFlow.value = proto.id
+            }.onFailure {
+                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Ошибка ИИ: ${it.message}", isError = true)
+            }
+        }
+    }
+
+    fun generateAnatomyScenarioWithAi(
+        archType: DeviceArchitectureType,
+        instruction: String,
+        existing: PacketTraversalScenario?
+    ) {
+        val config = uiState.value.aiConfig
+        if (!config.isConfigured) {
+            labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Нужен API-ключ (Лаборатория → Сеть AI)", isError = true)
+            return
+        }
+        val arch = uiState.value.anatomyArchitectures.firstOrNull { it.type == archType } ?: return
+        val template = existing ?: arch.scenarios.firstOrNull() ?: return
+        labAiFlow.value = com.example.ui.coach.LabAiUiState(isRunning = true)
+        viewModelScope.launch {
+            val raw = engines.ai.llm.transformContentJson(
+                config = config,
+                kindDescriptionRu = "сценарий прохождения пакета через внутренние блоки устройства (${archType.name}) с шагами, таблицами железа и проверочным вопросом",
+                templateJson = com.example.engine.anatomy.AnatomyJsonCodec.scenarioToJson(archType, template),
+                instruction = instruction,
+                editExisting = existing != null,
+                extraRules = "componentId и checkTargetComponentId бери только из каталога:\n" +
+                    com.example.engine.anatomy.AnatomyJsonCodec.buildPromptComponentCatalog(engines.anatomy)
+            )
+            val parsed = raw.mapCatching { json ->
+                com.example.engine.anatomy.AnatomyJsonCodec.parseScenarioJson(
+                    json, fallbackType = archType, engine = engines.anatomy, sourceLabel = "AI"
+                ).getOrThrow()
+            }
+            parsed.onSuccess { (type, scenario) ->
+                val finalScenario = if (existing == null) scenario.copy(
+                    id = scenario.id.takeIf { it.isNotBlank() && arch.scenarios.none { s -> s.id == it } }
+                        ?: "sc_ai_${java.util.UUID.randomUUID().toString().take(8)}"
+                ) else scenario.copy(id = existing.id)
+                repository.saveAnatomyScenario(type, finalScenario)
+                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Сценарий «${finalScenario.titleRu}» сохранён")
+            }.onFailure {
+                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Ошибка ИИ: ${it.message}", isError = true)
+            }
+        }
+    }
+
+    fun clearLabAiStatus() { labAiFlow.value = com.example.ui.coach.LabAiUiState() }
+
+    // ---------------- Architecture review ----------------
+
+    fun reviewStudioTopology(requirements: String) {
+        val config = uiState.value.aiConfig
+        if (!config.isConfigured) {
+            designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(error = "Нужен API-ключ (Лаборатория → Сеть AI)")
+            return
+        }
+        val graph = uiState.value.studioTopology
+        designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(isRunning = true)
+        viewModelScope.launch {
+            engines.ai.llm.reviewTopologyDesign(
+                config,
+                engines.topology.exportJson(graph),
+                requirements,
+                coachState.value.skillLevel.titleRu
+            ).onSuccess {
+                designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(review = it)
+            }.onFailure {
+                designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(error = "Ошибка ИИ: ${it.message}")
+            }
+        }
+    }
+
+    fun clearDesignReview() { designReviewFlow.value = com.example.ui.coach.DesignReviewUiState() }
+
+    // ---------------- Content history ----------------
+
+    fun openRevisions(kind: com.example.data.local.ContentKind, itemId: String, title: String) {
+        viewModelScope.launch {
+            val list = repository.getRevisions(kind, itemId).map {
+                com.example.ui.coach.RevisionUi(it.id, it.title, it.origin, it.createdAtMillis, it.snapshotJson.isBlank())
+            }
+            revisionsFlow.value = title to list
+        }
+    }
+
+    fun restoreRevision(revisionId: Long) {
+        viewModelScope.launch {
+            repository.restoreRevision(revisionId)
+            revisionsFlow.value = null
+        }
+    }
+
+    fun closeRevisions() { revisionsFlow.value = null }
+}
+
+/** Navigation requests the ViewModel cannot perform itself. */
+sealed interface NavRequest {
+    data class Tab(val route: String) : NavRequest
 }

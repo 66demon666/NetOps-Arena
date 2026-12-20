@@ -50,6 +50,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -105,9 +109,12 @@ fun DeviceAnatomyScreen(
     onRestoreBuiltInScenario: (String) -> Unit = {},
     onRestoreAllScenarios: () -> Unit = {},
     onAwardCheckXp: (scenarioTitle: String, xpEarned: Int, isCorrect: Boolean) -> Unit,
-    onExit: () -> Unit
+    onExit: () -> Unit,
+    onGenerateWithAi: (DeviceArchitectureType, String, PacketTraversalScenario?) -> Unit = { _, _, _ -> },
+    onShowHistory: (PacketTraversalScenario) -> Unit = {}
 ) {
     BackHandler { onExit() }
+    var aiMode by remember { mutableStateOf<Int?>(null) } // 0 = new, 1 = improve current
 
     var selectedType by remember(initialDeviceType) { mutableStateOf(initialDeviceType) }
     val architecture = remember(selectedType, architectures, anatomyEngine) {
@@ -236,6 +243,19 @@ fun DeviceAnatomyScreen(
                             modifier = Modifier.testTag("anatomy_add_scenario_btn")
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = "Добавить сценарий")
+                        }
+                        var aiMenu by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { aiMenu = true }, modifier = Modifier.testTag("anatomy_ai_menu")) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = "ИИ и история")
+                            }
+                            DropdownMenu(expanded = aiMenu, onDismissRequest = { aiMenu = false }) {
+                                DropdownMenuItem(text = { Text("Новый сценарий с ИИ") }, onClick = { aiMenu = false; aiMode = 0 })
+                                if (scenario != null) {
+                                    DropdownMenuItem(text = { Text("Улучшить текущий с ИИ") }, onClick = { aiMenu = false; aiMode = 1 })
+                                    DropdownMenuItem(text = { Text("История и откат") }, onClick = { aiMenu = false; onShowHistory(scenario) })
+                                }
+                            }
                         }
                     }
                 }
@@ -767,6 +787,18 @@ fun DeviceAnatomyScreen(
 
             item(key = "anatomy_spacer", contentType = "spacer") { Spacer(Modifier.height(14.dp)) }
         }
+    }
+
+    aiMode?.let { mode ->
+        com.example.ui.components.AiInstructionDialog(
+            title = if (mode == 0) "Новый сценарий с ИИ" else "Улучшить «${scenario?.titleRu}» с ИИ",
+            placeholder = "Напр.: пакет с TTL=1 уходит на CPU через CoPP",
+            onDismiss = { aiMode = null },
+            onSubmit = { text ->
+                onGenerateWithAi(selectedType, text, if (mode == 1) scenario else null)
+                aiMode = null
+            }
+        )
     }
 
     if (showScenarioEditor) {

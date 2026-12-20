@@ -84,3 +84,53 @@ data class TopicProgressRecord(
     val lastResultCorrect: Boolean,
     val nextReviewAtMillis: Long
 )
+
+/** Career ladder used across the app instead of bare L1–L3 labels. */
+enum class EngineerLevel(
+    val titleRu: String,
+    val shortRu: String,
+    val descriptionRu: String,
+    /** Skill rating from which the level is reached (see AdaptiveSkill). */
+    val minRating: Double,
+    /** Question difficulty (1..3) that dominates this level's challenges. */
+    val taskDifficulty: Int
+) {
+    JUNIOR(
+        "Junior", "J",
+        "Базовые протоколы, адресация, типовые сбои доступа и уверенный CLI",
+        0.0, 1
+    ),
+    MIDDLE(
+        "Middle", "M",
+        "Диагностика по логам и дампам, настройка топологий по ТЗ, BGP/OSPF, VPN",
+        1150.0, 2
+    ),
+    SENIOR(
+        "Senior", "S",
+        "Многошаговые инциденты, отказоустойчивость, EVPN/VXLAN, производительность железа",
+        1300.0, 3
+    ),
+    ARCHITECT(
+        "Architect", "A",
+        "Проектирование сетей с нуля, обоснование компромиссов и ревью чужих схем",
+        1450.0, 3
+    );
+
+    val next: EngineerLevel? get() = entries.getOrNull(ordinal + 1)
+
+    companion object {
+        fun fromRating(rating: Double): EngineerLevel =
+            entries.last { rating >= it.minRating }
+    }
+}
+
+/** Per-topic adaptive skill as shown in the UI. */
+@Immutable
+data class TopicSkill(
+    val topicId: String,
+    val rating: Double,
+    val answered: Int,
+    val correct: Int
+) {
+    val level: EngineerLevel get() = EngineerLevel.fromRating(rating)
+}

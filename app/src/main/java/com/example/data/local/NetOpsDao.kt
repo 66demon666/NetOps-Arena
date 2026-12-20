@@ -149,5 +149,42 @@ interface NetOpsDao {
 
     @Query("DELETE FROM saved_topologies WHERE id = :id")
     suspend fun deleteSavedTopology(id: String)
-}
 
+    // ==================== ADAPTIVE SKILL ====================
+    @Query("SELECT * FROM topic_skill")
+    fun observeTopicSkills(): Flow<List<TopicSkillEntity>>
+
+    @Query("SELECT * FROM topic_skill WHERE topicId = :topicId")
+    suspend fun getTopicSkillOnce(topicId: String): TopicSkillEntity?
+
+    @Query("SELECT * FROM topic_skill")
+    suspend fun getTopicSkillsOnce(): List<TopicSkillEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTopicSkill(skill: TopicSkillEntity)
+
+    @Query("DELETE FROM topic_skill")
+    suspend fun clearTopicSkills()
+
+    // ==================== CONTENT REVISIONS ====================
+    @Insert
+    suspend fun insertRevision(revision: ContentRevisionEntity)
+
+    @Query("SELECT * FROM content_revisions WHERE kind = :kind AND itemId = :itemId ORDER BY createdAtMillis DESC, id DESC")
+    suspend fun getRevisions(kind: String, itemId: String): List<ContentRevisionEntity>
+
+    @Query("SELECT * FROM content_revisions WHERE id = :id")
+    suspend fun getRevision(id: Long): ContentRevisionEntity?
+
+    @Query("SELECT COUNT(*) FROM content_revisions")
+    fun observeRevisionCount(): Flow<Int>
+
+    @Query("SELECT * FROM session_history WHERE playedAtMillis >= :fromMillis")
+    suspend fun getSessionsSince(fromMillis: Long): List<SessionHistoryEntity>
+
+    @Query("SELECT * FROM session_history WHERE playedAtMillis >= :fromMillis")
+    fun observeSessionsSince(fromMillis: Long): Flow<List<SessionHistoryEntity>>
+
+    @Query("SELECT * FROM saved_topologies")
+    suspend fun getSavedTopologiesOnce(): List<SavedTopologyEntity>
+}

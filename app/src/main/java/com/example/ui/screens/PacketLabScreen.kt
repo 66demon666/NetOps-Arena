@@ -56,6 +56,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.AutoAwesome
 import com.example.ui.components.ScreenTopBar
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -114,8 +116,12 @@ fun PacketLabScreen(
     onRestoreBuiltInProtocol: (String) -> Unit = {},
     onRestoreAllProtocols: () -> Unit = {},
     onCompleteLabRound: (protocolName: String, correctCount: Int, totalCount: Int, xpEarned: Int) -> Unit,
-    onExit: () -> Unit
+    onExit: () -> Unit,
+    onGenerateWithAi: (instruction: String, existing: ProtocolBlueprint?) -> Unit = { _, _ -> },
+    onShowHistory: (ProtocolBlueprint) -> Unit = {}
 ) {
+    var aiDialogFor by remember { mutableStateOf<ProtocolBlueprint?>(null) }
+    var aiDialogNew by remember { mutableStateOf(false) }
     BackHandler { onExit() }
 
     val allProtocols = protocols
@@ -184,6 +190,23 @@ fun PacketLabScreen(
                             Icon(Icons.Rounded.MoreVert, contentDescription = "Действия с протоколом")
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Улучшить с ИИ") },
+                                leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+                                onClick = { menuOpen = false; aiDialogFor = protocol },
+                                modifier = Modifier.testTag("packet_ai_improve")
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Новый протокол с ИИ") },
+                                leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                                onClick = { menuOpen = false; aiDialogNew = true },
+                                modifier = Modifier.testTag("packet_ai_new")
+                            )
+                            DropdownMenuItem(
+                                text = { Text("История и откат") },
+                                leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null) },
+                                onClick = { menuOpen = false; onShowHistory(protocol) }
+                            )
                             DropdownMenuItem(
                                 text = { Text("Редактировать") },
                                 leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
@@ -804,6 +827,21 @@ fun PacketLabScreen(
                 }
             }
         }
+    }
+
+    if (aiDialogFor != null || aiDialogNew) {
+        val target = aiDialogFor
+        com.example.ui.components.AiInstructionDialog(
+            title = if (target != null) "Улучшить «${target.name}» с ИИ" else "Новый протокол с ИИ",
+            placeholder = if (target != null) "Напр.: добавь задания на флаги и пример с фрагментацией"
+            else "Напр.: заголовок VXLAN с задачами на VNI и UDP-порт",
+            onDismiss = { aiDialogFor = null; aiDialogNew = false },
+            onSubmit = { text ->
+                onGenerateWithAi(text, target)
+                aiDialogFor = null
+                aiDialogNew = false
+            }
+        )
     }
 
     if (showProtocolEditor) {

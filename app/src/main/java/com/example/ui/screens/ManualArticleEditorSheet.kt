@@ -75,19 +75,23 @@ fun ManualArticleEditorSheet(
     ) -> Unit,
     onClearAiDraft: () -> Unit,
     onClearAiError: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** Pre-filled binding for a new article created from a topic page. */
+    presetTopicId: String? = null,
+    presetDomain: NetworkDomain? = null,
+    presetCategoryId: String? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val initialKey = editingArticle?.id ?: "new_${defaultSection.name}"
+    val initialKey = editingArticle?.id ?: "new_${defaultSection.name}_${presetTopicId.orEmpty()}"
 
     var section by remember(initialKey) {
         mutableStateOf(editingArticle?.section ?: defaultSection)
     }
     var domain by remember(initialKey) {
-        mutableStateOf(editingArticle?.domain ?: NetworkDomain.MODERN_PROTOCOLS)
+        mutableStateOf(editingArticle?.domain ?: presetDomain ?: NetworkDomain.MODERN_PROTOCOLS)
     }
     var categoryId by remember(initialKey) {
-        mutableStateOf(editingArticle?.categoryId ?: domain.name)
+        mutableStateOf(editingArticle?.categoryId ?: presetCategoryId ?: domain.name)
     }
     var title by remember(initialKey) { mutableStateOf(editingArticle?.title.orEmpty()) }
     var summary by remember(initialKey) { mutableStateOf(editingArticle?.summary.orEmpty()) }
@@ -98,7 +102,7 @@ fun ManualArticleEditorSheet(
     var sourcesText by remember(initialKey) {
         mutableStateOf(editingArticle?.sources?.joinToString("\n").orEmpty())
     }
-    var topicId by remember(initialKey) { mutableStateOf(editingArticle?.topicId.orEmpty()) }
+    var topicId by remember(initialKey) { mutableStateOf(editingArticle?.topicId ?: presetTopicId.orEmpty()) }
     var anatomyScenarioId by remember(initialKey) {
         mutableStateOf(editingArticle?.anatomyScenarioId)
     }

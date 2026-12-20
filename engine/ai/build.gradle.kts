@@ -28,4 +28,6 @@ dependencies {
   implementation(libs.okhttp)
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
+  // Real org.json for JVM unit tests (the Android stub throws "not mocked").
+  testImplementation("org.json:json:20240303")
 }

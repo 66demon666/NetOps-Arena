@@ -93,11 +93,11 @@ class ScreenTourTest {
 
     @Test
     fun tabs() {
-        shot("01_arena")
-        tab("tracks"); shot("02_tracks")
-        tab("live_sim"); shot("03_live_sim")
-        tab("manual"); shot("04_manual")
-        tab("arena")
+        shot("01_today")
+        tab("learn"); shot("02_learn")
+        tab("lab"); shot("03_lab")
+        tab("assistant"); shot("04_assistant")
+        tab("today")
         rule.mainClock.autoAdvance = true
         rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
             .performScrollToNode(androidx.compose.ui.test.hasTestTag("open_ai_topology_banner"))
@@ -110,9 +110,18 @@ class ScreenTourTest {
     }
 
     @Test
+    fun topicAndHorizon() {
+        val topicId = vm.uiState.value.topicMastery.firstOrNull { it.topic.id == "top_ospf_core" }?.topic?.id
+        assumeTrue(topicId != null)
+        rule.runOnIdle { vm.openTopicPage(topicId!!) }; shot("30_topic")
+        rule.runOnIdle { vm.closeTopicPage(); vm.openHorizon() }; shot("31_horizon")
+        rule.runOnIdle { vm.closeHorizon() }
+    }
+
+    @Test
     fun lightTheme() {
         rule.runOnIdle { vm.toggleTheme() }
-        shot("06_arena_light")
+        shot("06_today_light")
         rule.runOnIdle { vm.startSession(GameMode.PROTOCOL_BLITZ) }
         shot("07_session_light")
     }

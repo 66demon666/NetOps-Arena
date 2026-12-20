@@ -13,7 +13,11 @@ data class EngineerProfileEntity(
     val totalSolved: Int = 0,
     val totalCorrect: Int = 0,
     val bestCombo: Int = 0,
-    val dailyCompletedEpochDay: Long = 0L
+    val dailyCompletedEpochDay: Long = 0L,
+    /** Highest EngineerLevel.ordinal confirmed by passing a level exam (0 = Junior). */
+    val certifiedLevel: Int = 0,
+    /** Weekly goal in answered tasks. */
+    val weeklyGoal: Int = 40
 )
 
 @Entity(tableName = "question_progress")
@@ -132,3 +136,25 @@ data class SavedTopologyEntity(
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
 
+
+/** Adaptive skill rating (Elo-like) per curriculum topic. */
+@Entity(tableName = "topic_skill")
+data class TopicSkillEntity(
+    @PrimaryKey val topicId: String,
+    val rating: Double = 1000.0,
+    val answered: Int = 0,
+    val correct: Int = 0,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+/** Snapshot of a content item taken before it was changed: powers history and rollback. */
+@Entity(tableName = "content_revisions")
+data class ContentRevisionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val kind: String,
+    val itemId: String,
+    val title: String,
+    val snapshotJson: String,
+    val origin: String,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)

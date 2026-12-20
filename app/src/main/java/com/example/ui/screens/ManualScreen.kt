@@ -112,10 +112,12 @@ fun ManualScreen(
     onClearArticleEditorAiDraft: () -> Unit = {},
     onClearArticleEditorAiError: () -> Unit = {},
     onConsumeFocusedTopic: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showHeader: Boolean = true,
+    initialTab: Int = 0
 ) {
     // Tabs: 0 = Теория, 1 = Гайды, 2 = CIDR, 3 = Заметки
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableIntStateOf(initialTab) }
     var theorySubFilter by remember { mutableStateOf<ManualSection?>(null) }
     var highlightedArticleId by remember { mutableStateOf<String?>(null) }
 
@@ -184,7 +186,7 @@ fun ManualScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            TabRootHeader(
+            if (showHeader) TabRootHeader(
                 eyebrow = "Теория • RFC • CIDR • заметки",
                 title = "Справочник",
                 actions = {

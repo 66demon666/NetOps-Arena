@@ -1,0 +1,350 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.example.model.EngineerLevel
+import com.example.model.ManualArticle
+import com.example.model.ManualSection
+import com.example.model.TopicMasteryState
+import com.example.ui.coach.CoachState
+import com.example.ui.components.CliTerminalBox
+import com.example.ui.components.InfoNote
+import com.example.ui.components.ListDivider
+import com.example.ui.components.ListGroup
+import com.example.ui.components.ListRow
+import com.example.ui.components.MonoBadge
+import com.example.ui.components.PlainCard
+import com.example.ui.components.ScreenTopBar
+import com.example.ui.components.SectionTitle
+
+/**
+ * Topic page: lesson(s) first, then practice at the right level, then AI mentoring — and every piece
+ * can be edited by hand, generated/improved by AI, or rolled back through history.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TopicScreen(
+    topic: TopicMasteryState,
+    articles: List<ManualArticle>,
+    coach: CoachState,
+    aiConfigured: Boolean,
+    onBack: () -> Unit,
+    onPractice: (EngineerLevel?) -> Unit,
+    onAiQuiz: () -> Unit,
+    onLiveIncident: () -> Unit,
+    onOpenPacketLab: (String) -> Unit,
+    onAsk: (String) -> Unit,
+    onEditArticle: (ManualArticle?) -> Unit,
+    onArticleHistory: (ManualArticle) -> Unit,
+    onEditTopic: () -> Unit,
+    onTopicHistory: () -> Unit
+) {
+    BackHandler { onBack() }
+    val t = topic.topic
+    val skill = coach.skills[t.id]
+    var menuOpen by remember { mutableStateOf(false) }
+    val theory = articles.filter { it.section != ManualSection.GUIDE }
+    val guides = articles.filter { it.section == ManualSection.GUIDE }
+
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+        ) {
+            ScreenTopBar(
+                title = t.titleRu,
+                subtitle = "${t.categoryTitle} • уровень ${t.tier}",
+                onBack = onBack,
+                backTag = "topic_back"
+            ) {
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("topic_menu")) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = "Действия с темой")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Изменить тему") },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                            onClick = { menuOpen = false; onEditTopic() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Улучшить описание с ИИ") },
+                            leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) },
+                            onClick = {
+                                menuOpen = false
+                                onAsk("Предложи улучшенное описание темы «${t.titleRu}» (topic_id=${t.id}) и 2 недостающие подтемы. Если уместно — создай тему через create_topic.")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("История изменений") },
+                            leadingIcon = { Icon(Icons.Rounded.History, null) },
+                            onClick = { menuOpen = false; onTopicHistory() }
+                        )
+                    }
+                }
+            }
+
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.testTag("topic_screen")
+            ) {
+                item(key = "about") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(t.descriptionRu, style = MaterialTheme.typography.bodyLarge)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            MonoBadge(text = skill?.level?.titleRu ?: "не начато")
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (skill != null && skill.answered > 0) "верно ${skill.correct} из ${skill.answered} • рейтинг ${skill.rating.toInt()}"
+                                else "Кейсов в банке: ${topic.totalQuestions}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (topic.totalQuestions > 0 && topic.attempts > 0) {
+                            LinearProgressIndicator(
+                                progress = { topic.masteredQuestions.toFloat() / topic.totalQuestions },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(99.dp)),
+                                strokeCap = StrokeCap.Round,
+                                gapSize = 0.dp,
+                                drawStopIndicator = {}
+                            )
+                        }
+                    }
+                }
+
+                item(key = "theory_title") {
+                    SectionTitle(
+                        title = "1. Теория",
+                        caption = if (theory.isEmpty()) "Урока пока нет — добавьте вручную или с ИИ" else "Прочитайте перед практикой",
+                        actionLabel = "+ Урок",
+                        actionTag = "topic_add_lesson",
+                        onAction = { onEditArticle(null) }
+                    )
+                }
+                if (theory.isEmpty()) {
+                    item(key = "theory_empty") {
+                        InfoNote(
+                            text = "Попросите ИИ написать урок: теория, ключевые факты, команды и источники.",
+                            icon = Icons.Rounded.AutoAwesome,
+                            onClick = {
+                                onAsk("Напиши подробный урок по теме «${t.titleRu}» (topic_id=${t.id}) и сохрани его через create_lesson. Учитывай мой уровень.")
+                            },
+                            trailing = { Text("Создать", color = MaterialTheme.colorScheme.primary) }
+                        )
+                    }
+                }
+                theory.forEach { art ->
+                    item(key = "art_${art.id}") {
+                        LessonCard(
+                            article = art,
+                            initiallyExpanded = theory.size == 1,
+                            onEdit = { onEditArticle(art) },
+                            onHistory = { onArticleHistory(art) },
+                            onImproveWithAi = {
+                                onAsk("Дополни урок «${art.title}» по теме ${t.id}: что важно знать на моём уровне и чего в нём не хватает? Если нужно — создай дополнительный урок через create_lesson.")
+                            }
+                        )
+                    }
+                }
+                if (guides.isNotEmpty()) {
+                    item(key = "guides") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Полевые гайды", style = MaterialTheme.typography.titleSmall)
+                            guides.forEach { g ->
+                                LessonCard(
+                                    article = g,
+                                    initiallyExpanded = false,
+                                    onEdit = { onEditArticle(g) },
+                                    onHistory = { onArticleHistory(g) },
+                                    onImproveWithAi = { onAsk("Разбери гайд «${g.title}»: типичные ошибки и как их диагностировать.") }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "practice") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionTitle(title = "2. Практика", caption = "AUTO держит ~70% успеха; можно выбрать уровень вручную")
+                        Button(
+                            onClick = { onPractice(null) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("topic_practice_auto"),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Задачи под мой уровень")
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            EngineerLevel.entries.filter { it != EngineerLevel.ARCHITECT }.forEach { lv ->
+                                AssistChip(onClick = { onPractice(lv) }, label = { Text(lv.titleRu) })
+                            }
+                        }
+                        ListGroup {
+                            ListRow(
+                                "Квиз от ИИ по теме", subtitle = if (aiConfigured) "Новые задачи каждый раз" else "Нужен API-ключ",
+                                icon = Icons.Rounded.Quiz, tag = "topic_ai_quiz", onClick = onAiQuiz
+                            )
+                            ListDivider()
+                            ListRow(
+                                "Живой инцидент", subtitle = "Сеть ломается — чините через CLI",
+                                icon = Icons.Rounded.Terminal, accent = MaterialTheme.colorScheme.tertiary,
+                                tag = "topic_live", onClick = onLiveIncident
+                            )
+                            t.linkedProtocolId?.let { proto ->
+                                ListDivider()
+                                ListRow(
+                                    "Wire Lab", subtitle = "Разбор заголовков протокола по битам",
+                                    icon = Icons.Rounded.Memory, accent = MaterialTheme.colorScheme.secondary,
+                                    onClick = { onOpenPacketLab(proto) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "mentor") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionTitle(title = "3. Разобрать с наставником")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                "Объясни проще, с аналогией" to "Объясни тему «${t.titleRu}» простыми словами с аналогией, затем коротко по-инженерному.",
+                                "Вопросы как на собеседовании" to "Задай мне 3 вопроса по теме «${t.titleRu}» уровня ${skill?.level?.titleRu ?: "Junior"}, по одному, и оценивай ответы.",
+                                "Типичные ошибки в проде" to "Какие типичные ошибки и инциденты бывают в теме «${t.titleRu}» и как их диагностировать?",
+                                "Сделай задачи сложнее" to "Создай 2 задачи по теме ${t.id} на уровень выше моего через create_question.",
+                                "Что изучить рядом" to "Какие смежные темы и области стоит изучить после «${t.titleRu}», чтобы расширить кругозор?"
+                            ).forEach { (label, prompt) ->
+                                AssistChip(
+                                    onClick = { onAsk(prompt) },
+                                    label = { Text(label) },
+                                    leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp)) }
+                                )
+                            }
+                        }
+                    }
+                }
+                item(key = "spacer") { Spacer(Modifier.height(16.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LessonCard(
+    article: ManualArticle,
+    initiallyExpanded: Boolean,
+    onEdit: () -> Unit,
+    onHistory: () -> Unit,
+    onImproveWithAi: () -> Unit
+) {
+    var expanded by remember(article.id) { mutableStateOf(initiallyExpanded) }
+    var menu by remember { mutableStateOf(false) }
+    PlainCard(onClick = { expanded = !expanded }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(article.title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (article.isCustom) "Своё • ${article.sourceLabel}" else if (article.isOverridden) "Изменено" else "Встроенное",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "Действия с уроком") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Изменить вручную / с ИИ") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { menu = false; onEdit() })
+                    DropdownMenuItem(text = { Text("Дополнить с наставником") }, leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) }, onClick = { menu = false; onImproveWithAi() })
+                    DropdownMenuItem(text = { Text("История и откат") }, leadingIcon = { Icon(Icons.Rounded.History, null) }, onClick = { menu = false; onHistory() })
+                }
+            }
+            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+        }
+        if (!expanded) {
+            Text(article.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(article.summary, style = MaterialTheme.typography.bodyLarge)
+                if (article.keyPoints.isNotEmpty()) {
+                    Text("Главное", style = MaterialTheme.typography.titleSmall)
+                    article.keyPoints.forEach { kp ->
+                        Row {
+                            Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(16.dp))
+                            Text(kp, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                if (article.cliSnippet.isNotBlank()) CliTerminalBox(code = article.cliSnippet)
+                if (article.sources.isNotEmpty()) {
+                    Text("Источники", style = MaterialTheme.typography.titleSmall)
+                    article.sources.forEach {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}

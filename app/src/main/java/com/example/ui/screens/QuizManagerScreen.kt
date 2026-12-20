@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Button
@@ -86,7 +87,8 @@ fun QuizManagerScreen(
     onClose: () -> Unit,
     onSaveAiCachePrefs: (AiCachePrefs) -> Unit = {},
     onClearAiCache: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onShowHistory: (ChallengeQuestion) -> Unit = {}
 ) {
     BackHandler { onClose() }
 
@@ -319,7 +321,8 @@ fun QuizManagerScreen(
                             showEditor = true
                         },
                         onDeleteOrHide = { onDeleteOrHideQuestion(question.id) },
-                        onRestore = { onRestoreBuiltInQuestion(question.id) }
+                        onRestore = { onRestoreBuiltInQuestion(question.id) },
+                        onHistory = { onShowHistory(question) }
                     )
                 }
                 item(key = "qm_bottom_spacer") { Spacer(Modifier.height(16.dp)) }
@@ -364,7 +367,8 @@ private fun QuizQuestionManagerRow(
     isHiddenBuiltIn: Boolean,
     onEdit: () -> Unit,
     onDeleteOrHide: () -> Unit,
-    onRestore: () -> Unit
+    onRestore: () -> Unit,
+    onHistory: () -> Unit = {}
 ) {
     Surface(
         onClick = if (isHiddenBuiltIn) onRestore else onEdit,
@@ -455,6 +459,18 @@ private fun QuizQuestionManagerRow(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
+                        }
+                        IconButton(
+                            onClick = onHistory,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("quiz_manager_history_${question.id}")
+                        ) {
+                            Icon(
+                                Icons.Rounded.History,
+                                contentDescription = "История и откат",
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                         IconButton(
                             onClick = onEdit,

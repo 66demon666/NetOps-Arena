@@ -27,6 +27,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
+/** Result of an AI architecture review of a topology. */
+data class DesignReview(
+    val score: Int,
+    val verdict: String,
+    val criteria: List<Criterion>,
+    val risks: List<String>,
+    val improvements: List<String>
+) {
+    data class Criterion(val name: String, val score: Int, val comment: String)
+}
+
 data class SimTurnMessage(
     val role: String, // "user" or "model"
     val rawText: String
@@ -66,6 +77,82 @@ class LiveNetworkSimulatorClient(
         /** Content generation benefits from more varied sampling than the deterministic simulator. */
         const val CREATIVE_TEMPERATURE = 0.9
     }
+
+    /** Generic JSON-mode completion used by the assistant agent and content tools. */
+    suspend fun completeJson(
+        config: AiConfig,
+        systemPrompt: String,
+        messages: List<SimTurnMessage>,
+        temperature: Double = DEFAULT_TEMPERATURE
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (!config.isConfigured) {
+            return@withContext Result.failure(IllegalArgumentException("Настройте API-ключ и модель во вкладке «Лаборатория → Сеть AI»."))
+        }
+        callLlm(config, systemPrompt, messages, temperature).map { extractJsonObject(it) }
+    }
+
+    /**
+     * Creates or rewrites any JSON-serialised content item (Wire Lab protocol, anatomy scenario, …):
+     * the model gets the item's schema by example and must return an object of exactly that shape.
+     */
+    suspend fun transformContentJson(
+        config: AiConfig,
+        kindDescriptionRu: String,
+        templateJson: String,
+        instruction: String,
+        editExisting: Boolean,
+        extraRules: String = ""
+    ): Result<String> {
+        val system = """
+            Ты — автор учебного контента для тренажёра сетевых инженеров NetOps Arena.
+            Тип объекта: $kindDescriptionRu.
+            Отвечай ОДНИМ JSON-объектом той же структуры, что и образец: те же ключи и типы значений.
+            Пиши по-русски, технически точно (реальные RFC, форматы заголовков, команды вендоров).
+            $extraRules
+        """.trimIndent()
+        val user = buildString {
+            appendLine(if (editExisting) "Текущий объект (доработай его по заданию, сохрани id):" else "Образец структуры (создай НОВЫЙ объект с новым id и новым содержанием):")
+            appendLine(templateJson)
+            appendLine()
+            append("Задание: ").append(instruction.ifBlank { if (editExisting) "улучши и дополни" else "придумай полезный объект" })
+        }
+        return completeJson(config, system, listOf(SimTurnMessage("user", user)), CREATIVE_TEMPERATURE)
+    }
+
+    /** Architect-level review: rubric-based critique of a player's topology against requirements. */
+    suspend fun reviewTopologyDesign(
+        config: AiConfig,
+        graphJson: String,
+        requirements: String,
+        levelTitle: String
+    ): Result<DesignReview> {
+        val system = """
+            Ты — ведущий сетевой архитектор и проводишь ревью схемы кандидата уровня $levelTitle.
+            Оцени по рубрике (каждый критерий 0–5): отказоустойчивость, масштабируемость, безопасность,
+            простота эксплуатации, соответствие требованиям. Будь конкретен: ссылайся на узлы и линки схемы.
+            Ответ строго JSON:
+            {"score": 0-100, "verdict": "1-2 предложения", "criteria": [{"name": "...", "score": 0-5, "comment": "..."}],
+             "risks": ["..."], "improvements": ["..."]}
+        """.trimIndent()
+        val user = "Требования: ${requirements.ifBlank { "не заданы — оцени общую инженерную адекватность" }}\n\nСхема (JSON):\n$graphJson"
+        return completeJson(config, system, listOf(SimTurnMessage("user", user))).mapCatching { raw ->
+            val o = JSONObject(raw)
+            DesignReview(
+                score = o.optInt("score").coerceIn(0, 100),
+                verdict = o.optString("verdict"),
+                criteria = (0 until (o.optJSONArray("criteria")?.length() ?: 0)).mapNotNull { i ->
+                    o.optJSONArray("criteria")?.optJSONObject(i)?.let {
+                        DesignReview.Criterion(it.optString("name"), it.optInt("score").coerceIn(0, 5), it.optString("comment"))
+                    }
+                },
+                risks = o.optJSONArray("risks").toStringList(),
+                improvements = o.optJSONArray("improvements").toStringList()
+            )
+        }
+    }
+
+    private fun JSONArray?.toStringList(): List<String> =
+        if (this == null) emptyList() else (0 until length()).mapNotNull { optString(it).takeIf { s -> s.isNotBlank() } }
 
     suspend fun testConnection(config: AiConfig): Result<String> = withContext(Dispatchers.IO) {
         if (!config.isConfigured) {

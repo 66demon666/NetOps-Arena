@@ -23,6 +23,9 @@ import com.example.model.TopologyGraph
  * curriculum pack synthesis/parsing, switch process anatomy generation, and AI topology tasks.
  */
 interface AiEngineContract {
+    /** Low-level LLM client for generic tools (assistant agent, JSON content transforms, design review). */
+    val llm: LiveNetworkSimulatorClient
+
     suspend fun testConnection(config: AiConfig): Result<String>
 
     suspend fun startIncidentSimulation(
@@ -126,6 +129,8 @@ class ModularAiEngine(
     topologyEngine: TopologyEngineContract = ModularTopologyEngine(),
     private val client: LiveNetworkSimulatorClient = LiveNetworkSimulatorClient(topologyEngine)
 ) : AiEngineContract {
+
+    override val llm: LiveNetworkSimulatorClient get() = client
 
     override suspend fun testConnection(config: AiConfig): Result<String> =
         client.testConnection(config)

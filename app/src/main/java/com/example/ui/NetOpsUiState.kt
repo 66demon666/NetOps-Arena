@@ -93,7 +93,10 @@ data class ActiveSessionState(
     val startedAtMillis: Long = System.currentTimeMillis(),
     val isFinished: Boolean = false,
     val earnedXp: Int = 0,
-    val elapsedSec: Int = 0
+    val elapsedSec: Int = 0,
+    /** Set when the session is a level exam; result decides certification. */
+    val examLevel: com.example.model.EngineerLevel? = null,
+    val examPassed: Boolean? = null
 ) {
     val currentQuestion: ChallengeQuestion?
         get() = questions.getOrNull(currentIndex)

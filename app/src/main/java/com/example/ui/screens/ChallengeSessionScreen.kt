@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -139,7 +140,9 @@ fun ChallengeSessionScreen(
     persistedQuestionIds: Set<String> = emptySet(),
     onCacheQuestionToBank: (ChallengeQuestion) -> Unit = {},
     onAddTopologyNode: (label: String, type: TopologyNodeType) -> Unit = { _, _ -> },
-    onDeleteTopologyNode: (nodeId: String) -> Unit = {}
+    onDeleteTopologyNode: (nodeId: String) -> Unit = {},
+    /** Opens the AI mentor over the session with a prompt about the current case. */
+    onAskAssistant: ((String) -> Unit)? = null
 ) {
     BackHandler { onExit() }
 
@@ -341,7 +344,19 @@ fun ChallengeSessionScreen(
                 onSubmitFaultHop = onSubmitFaultHop,
                 onResetTopologyGraph = onResetTopologyGraph,
                 onSubmitTopologySolution = onSubmitTopologySolution,
-                onNextQuestion = onNextQuestion
+                onNextQuestion = onNextQuestion,
+                onExplain = onAskAssistant?.let { ask ->
+                    {
+                        val answer = when (question.challengeType) {
+                            ChallengeType.EXACT_INPUT -> "мой ответ: «${session.exactInputText}»"
+                            else -> "я ответил ${if (session.lastAnswerCorrect) "верно" else "неверно"}"
+                        }
+                        ask(
+                            "Разбери кейс «${question.title}» (тема ${question.topicId}). Условие: ${question.scenario.take(600)}. " +
+                                "$answer. Эталонный разбор: ${question.postMortem.take(600)}. Объясни, в чём суть и как не ошибиться в следующий раз; при необходимости предложи похожую задачу."
+                        )
+                    }
+                }
             )
         }
     }
@@ -466,10 +481,24 @@ private fun SessionActionBar(
     onSubmitFaultHop: () -> Unit,
     onResetTopologyGraph: () -> Unit,
     onSubmitTopologySolution: () -> Unit,
-    onNextQuestion: () -> Unit
+    onNextQuestion: () -> Unit,
+    onExplain: (() -> Unit)? = null
 ) {
     StickyActionBar(applyNavigationBarInsets = false) {
         if (session.isRevealed) {
+            if (onExplain != null) {
+                OutlinedButton(
+                    onClick = onExplain,
+                    modifier = Modifier
+                        .height(52.dp)
+                        .testTag("session_explain_ai"),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Разбор ИИ")
+                }
+            }
             val isLast = session.currentIndex == session.questions.lastIndex
             PrimaryActionButton(
                 text = if (isLast) "Завершить смену" else "Следующий кейс",
@@ -1338,6 +1367,17 @@ private fun SessionSummaryContent(
             color = if (session.correctCount == 0) CrimsonError else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
+
+        session.examPassed?.let { passed ->
+            Spacer(Modifier.height(16.dp))
+            com.example.ui.components.InfoNote(
+                text = if (passed) "Экзамен сдан! Уровень ${session.examLevel?.titleRu} подтверждён."
+                else "Экзамен не сдан: нужно ≥75% верных. Подтяните слабые темы и попробуйте снова.",
+                icon = Icons.Rounded.EmojiEvents,
+                accent = if (passed) EmeraldSecondary else AmberTertiary,
+                modifier = Modifier.testTag("exam_result")
+            )
+        }
 
         Spacer(Modifier.height(24.dp))
 

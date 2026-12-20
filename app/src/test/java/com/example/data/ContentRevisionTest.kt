@@ -1,0 +1,73 @@
+package com.example.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.ContentKind
+import com.example.data.local.NetOpsDatabase
+import com.example.engine.NetOpsEngines
+import com.example.model.ManualArticle
+import com.example.model.ManualSection
+import com.example.model.NetworkDomain
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ContentRevisionTest {
+
+    private lateinit var db: NetOpsDatabase
+    private lateinit var repo: NetOpsRepository
+
+    @Before
+    fun setUp() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(ctx, NetOpsDatabase::class.java).allowMainThreadQueries().build()
+        repo = NetOpsRepository(db.netOpsDao(), NetOpsEngines())
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    private fun article(title: String) = ManualArticle(
+        id = "art_test", domain = NetworkDomain.ROUTING_L3, topicId = "top_ospf_core",
+        section = ManualSection.THEORY_NETWORK, title = title, summary = "s", cliSnippet = "",
+        keyPoints = listOf("k"), isCustom = true, sourceLabel = "Manual"
+    )
+
+    @Test
+    fun everySaveIsSnapshottedAndCanBeRolledBack() = runBlocking {
+        repo.saveManualArticle(article("v1"))
+        repo.saveManualArticle(article("v2"))
+
+        val revs = repo.getRevisions(ContentKind.ARTICLE, "art_test")
+        assertEquals(2, revs.size)
+        assertEquals("v1", revs.first().title) // newest snapshot = state before the 2nd save
+        assertTrue(revs.last().snapshotJson.isBlank()) // before the 1st save the item did not exist
+
+        repo.restoreRevision(revs.first().id)
+        val current = db.netOpsDao().getCustomArticlesOnce().single { it.id == "art_test" }
+        assertEquals("v1", current.title)
+
+        // Rolling back to the "original" removes the custom item again.
+        repo.restoreRevision(repo.getRevisions(ContentKind.ARTICLE, "art_test").first { it.snapshotJson.isBlank() }.id)
+        assertTrue(db.netOpsDao().getCustomArticlesOnce().none { it.id == "art_test" })
+    }
+
+    @Test
+    fun answersMoveTopicSkill() = runBlocking {
+        val q = com.example.data.content.ChallengeBank.allQuestions.first { it.difficulty == 2 }
+        repo.recordAnswer(q, true)
+        repo.recordAnswer(q, true)
+        val skill = db.netOpsDao().getTopicSkillOnce(q.topicId)!!
+        assertEquals(2, skill.answered)
+        assertTrue(skill.rating > 1000.0)
+    }
+}
