@@ -89,7 +89,8 @@ internal class LlmHttp(
         val sharedClient: OkHttpClient by lazy {
             OkHttpClient.Builder()
                 .connectTimeout(25, TimeUnit.SECONDS)
-                .readTimeout(60, TimeUnit.SECONDS)
+                // Thinking models (Gemini 3+/4, o-series) can take minutes before the first byte.
+                .readTimeout(240, TimeUnit.SECONDS)
                 .writeTimeout(25, TimeUnit.SECONDS)
                 .build()
         }
