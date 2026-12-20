@@ -61,22 +61,22 @@ enum class QuizDifficulty(
     ADAPTIVE(
         titleRu = "Адаптивный",
         badge = "AUTO",
-        descriptionRu = "Подбирает сложность и темы под ваш текущий уровень и слабые места"
+        descriptionRu = "Задачи и ИИ-контент под ваш измеренный уровень по каждой теме; правила подсказок — как у этого уровня"
     ),
     L1_NOC(
         titleRu = "Junior",
         badge = "Junior",
-        descriptionRu = "Базовые принципы, порты, адресация, типовые сбои доступа"
+        descriptionRu = "Задачи 1 уровня, подсказки формата видны, в инцидентах одна явная неисправность и готовые команды"
     ),
     L2_MIDDLE(
         titleRu = "Middle",
         badge = "Middle",
-        descriptionRu = "Диагностика BGP/OSPF, LACP, NAT, VXLAN, WireGuard и MTU"
+        descriptionRu = "Задачи 1–3 с упором на 2, подсказка по кнопке, причина + отвлекающий симптом, XP ×1.15"
     ),
     L3_SENIOR(
         titleRu = "Senior+",
         badge = "Senior",
-        descriptionRu = "Хардкор: точный CLI-ввод, сопоставление пар, порядок пакетов и топологии"
+        descriptionRu = "Только задачи 2–3, без подсказок и готовых команд, каскадные сбои и ложные следы, XP ×1.35"
     )
 }
 

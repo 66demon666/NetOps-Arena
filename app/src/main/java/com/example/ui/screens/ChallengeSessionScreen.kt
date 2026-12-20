@@ -119,6 +119,8 @@ import com.example.ui.components.gutter
 fun ChallengeSessionScreen(
     session: ActiveSessionState,
     bookmarkedIds: Set<String>,
+    /** Level policy for format hints (Junior: shown, Middle: on request, Senior+: none). */
+    hintMode: com.example.model.HintMode = com.example.model.HintMode.SHOWN,
     quizEngine: QuizEngineContract = remember { ModularQuizEngine(ModularSubnetEngine()) },
     onUpdateExactInput: (String) -> Unit,
     onSubmitExactInput: () -> Unit,
@@ -258,6 +260,7 @@ fun ChallengeSessionScreen(
                                 ExactInputAnswerSection(
                                     value = session.exactInputText,
                                     hint = question.inputHint,
+                                    hintMode = hintMode,
                                     expectedAnswers = question.expectedAnswers,
                                     isRevealed = session.isRevealed,
                                     isCorrect = session.lastAnswerCorrect,
@@ -1120,12 +1123,19 @@ private fun NumberDot(text: String, filled: Boolean, color: Color) {
 private fun ExactInputAnswerSection(
     value: String,
     hint: String,
+    hintMode: com.example.model.HintMode,
     expectedAnswers: List<String>,
     isRevealed: Boolean,
     isCorrect: Boolean,
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit
 ) {
+    var hintOpened by remember(hint) { mutableStateOf(false) }
+    val visibleHint = when (hintMode) {
+        com.example.model.HintMode.SHOWN -> hint
+        com.example.model.HintMode.ON_REQUEST -> if (hintOpened) hint else ""
+        com.example.model.HintMode.NONE -> ""
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
             value = value,
@@ -1135,7 +1145,7 @@ private fun ExactInputAnswerSection(
             label = { Text(stringResource(R.string.challenge_session_vash_otvet)) },
             placeholder = {
                 Text(
-                    text = hint.ifBlank { stringResource(R.string.challenge_session_cli_ip_cidr_chislo) },
+                    text = visibleHint.ifBlank { stringResource(R.string.challenge_session_cli_ip_cidr_chislo) },
                     fontFamily = JetBrainsMonoFontFamily
                 )
             },
@@ -1147,6 +1157,24 @@ private fun ExactInputAnswerSection(
                 .fillMaxWidth()
                 .testTag("exact_answer_input")
         )
+
+        if (!isRevealed && hint.isNotBlank()) {
+            when (hintMode) {
+                com.example.model.HintMode.ON_REQUEST -> if (!hintOpened) {
+                    TextButton(onClick = { hintOpened = true }, modifier = Modifier.testTag("exact_hint_button")) {
+                        Text(stringResource(R.string.challenge_session_hint_request))
+                    }
+                } else {
+                    Text(stringResource(R.string.challenge_session_hint_shown, hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                com.example.model.HintMode.NONE -> Text(
+                    stringResource(R.string.challenge_session_hint_none),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                com.example.model.HintMode.SHOWN -> Unit
+            }
+        }
 
         if (isRevealed) {
             val expected = expectedAnswers.firstOrNull().orEmpty()

@@ -41,6 +41,7 @@ import com.example.model.ManualArticle
 import com.example.model.ManualSection
 import com.example.model.NetworkDomain
 import com.example.model.ProtocolBlueprint
+import com.example.model.LevelPolicy
 import com.example.model.QuizDifficulty
 import com.example.model.TopicMasteryState
 import com.example.model.TopicNode
@@ -585,11 +586,16 @@ class NetOpsRepository(
         val mergedTopics = mergeTopics(snapshot.customTopics, categories)
         val allQuestions = mergeQuestions(snapshot.customQs, categories)
 
-        // Offline variety: fresh tasks generated from built-in course facts join the pool.
+        // Offline variety: fresh tasks generated from built-in course facts join the pool,
+        // drawn only from course sections up to the level being played.
+        val factLevel = if (difficulty == QuizDifficulty.ADAPTIVE) {
+            val ratings = snapshot.skills.map { it.rating }
+            if (ratings.isEmpty()) 1 else LevelPolicy.of(EngineerLevel.fromRating(ratings.average())).factMaxLevel
+        } else LevelPolicy.forDifficulty(difficulty).factMaxLevel
         val factTasks = when {
-            focusTopicId != null -> com.example.data.content.course.FactTaskGenerator.forTopic(focusTopicId, count = 6)
+            focusTopicId != null -> com.example.data.content.course.FactTaskGenerator.forTopic(focusTopicId, count = 6, maxLevel = factLevel)
             mode == GameMode.TRACK_DRILL || mode == GameMode.DAILY_INCIDENT -> mergedTopics.flatMap {
-                com.example.data.content.course.FactTaskGenerator.forTopic(it.id, count = 1)
+                com.example.data.content.course.FactTaskGenerator.forTopic(it.id, count = 1, maxLevel = factLevel)
             }
             else -> emptyList()
         }

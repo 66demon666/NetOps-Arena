@@ -271,6 +271,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
             activeLiveSim != null -> {
                 LiveNetworkSessionOverlay(
                     sim = activeLiveSim,
+                    showSuggestedCommands = com.example.model.LevelPolicy.forDifficulty(activeLiveSim.difficulty, coach.skillLevel).suggestedCommands,
                     onSendCommand = { cmd -> viewModel.sendLiveSimCommand(cmd) },
                     onRequestPostMortem = {
                         viewModel.sendLiveSimCommand("", requestFinalPostMortem = true)
@@ -290,6 +291,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 ChallengeSessionScreen(
                     session = activeSession,
                     bookmarkedIds = uiState.bookmarkedQuestionIds,
+                    hintMode = com.example.model.LevelPolicy.forDifficulty(activeSession.difficulty, coach.skillLevel).hints,
                     quizEngine = viewModel.engines.quiz,
                     onUpdateExactInput = viewModel::updateExactInput,
                     onSubmitExactInput = viewModel::submitExactInput,

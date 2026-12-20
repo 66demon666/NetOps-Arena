@@ -585,6 +585,8 @@ fun LiveSimLobbyScreen(
 @Composable
 fun LiveNetworkSessionOverlay(
     sim: LiveSimSessionState,
+    /** Senior and above investigate without ready-made next commands. */
+    showSuggestedCommands: Boolean = true,
     onSendCommand: (String) -> Unit,
     onRequestPostMortem: () -> Unit,
     onUpdateTopology: (TopologyGraph) -> Unit,
@@ -897,7 +899,7 @@ fun LiveNetworkSessionOverlay(
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        if (sim.suggestedCommands.isNotEmpty() && !sim.isLoading) {
+                        if (showSuggestedCommands && sim.suggestedCommands.isNotEmpty() && !sim.isLoading) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

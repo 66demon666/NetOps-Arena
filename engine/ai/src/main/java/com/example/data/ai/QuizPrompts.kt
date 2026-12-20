@@ -80,6 +80,7 @@ object QuizPrompts {
         }
         appendLine("Отправная тема: \"$focusLabel\".")
         appendLine("Ориентир по сложности: ${difficulty.titleRu} (${difficulty.descriptionRu}).")
+        levelRubric(difficulty)?.let { appendLine("Правила уровня (обязательны для каждой задачи; поле difficulty ставь ${levelNumber(difficulty)}):\n$it") }
         appendLine("Контекст игрока (подстройся под пробелы, но не будь буквален): $playerContextSummary.")
         if (!angle.isNullOrBlank()) {
             appendLine("Для разнообразия можешь отталкиваться от жанра: «$angle». Это только идея; выбери то, что лучше раскроет тему.")
@@ -121,4 +122,14 @@ object QuizPrompts {
         3. Условия должны быть выполнимы: проверь, что решение существует.
         4. Текст для читателя — на русском, имена устройств и параметры — на английском.
     """.trimIndent()
+
+    /** Concrete rules of a fixed level for AI tasks and incidents (null for ADAPTIVE). */
+    fun levelRubric(difficulty: QuizDifficulty): String? =
+        if (difficulty == QuizDifficulty.ADAPTIVE) null else com.example.model.LevelPolicy.forDifficulty(difficulty).taskRubricRu
+
+    private fun levelNumber(difficulty: QuizDifficulty): Int = when (difficulty) {
+        QuizDifficulty.L1_NOC -> 1
+        QuizDifficulty.L2_MIDDLE -> 2
+        else -> 3
+    }
 }

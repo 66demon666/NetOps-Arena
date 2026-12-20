@@ -63,4 +63,27 @@ class QuizEngineUnitTest {
         )
         assertEquals("q1", selected.first().id)
     }
+
+    @Test
+    fun `fixed level is a hard window with fallback`() {
+        val t = TopicNode("t", NetworkDomain.ROUTING_L3, tier = 1, titleRu = "T", shortLabel = "T", descriptionRu = "")
+        val base = ChallengeQuestion(
+            id = "x", domain = NetworkDomain.ROUTING_L3, topicId = "t",
+            modeTag = GameMode.INCIDENT_LAB, difficulty = 1, challengeType = ChallengeType.EXACT_INPUT,
+            title = "Q", scenario = "S", expectedAnswers = listOf("a"), postMortem = "PM", standardRef = "RFC"
+        )
+        val pool = (1..3).flatMap { d -> (1..4).map { i -> base.copy(id = "q${d}_$i", difficulty = d) } }
+        fun pick(d: QuizDifficulty, count: Int) = engine.selectPrioritizedQuestions(
+            mode = GameMode.TRACK_DRILL, allQuestions = pool, mergedTopics = listOf(t),
+            progressById = emptyMap(), profileXp = 0, difficulty = d, count = count, nowMillis = 1L
+        )
+        assertTrue(pick(QuizDifficulty.L1_NOC, 4).all { it.difficulty == 1 })
+        assertTrue(pick(QuizDifficulty.L3_SENIOR, 6).all { it.difficulty >= 2 })
+        // Not enough Junior tasks: falls back to 1..2, never 3.
+        assertTrue(pick(QuizDifficulty.L1_NOC, 6).all { it.difficulty <= 2 })
+        assertTrue(
+            engine.calculateSessionXp(GameMode.TRACK_DRILL, 3, 0, QuizDifficulty.L3_SENIOR) >
+                engine.calculateSessionXp(GameMode.TRACK_DRILL, 3, 0, QuizDifficulty.L1_NOC)
+        )
+    }
 }
