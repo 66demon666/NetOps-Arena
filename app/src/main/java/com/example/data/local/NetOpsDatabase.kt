@@ -20,9 +20,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CustomLabItemEntity::class,
         SavedTopologyEntity::class,
         TopicSkillEntity::class,
-        ContentRevisionEntity::class
+        ContentRevisionEntity::class,
+        LessonProgressEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = true
 )
 abstract class NetOpsDatabase : RoomDatabase() {
@@ -231,6 +232,25 @@ abstract class NetOpsDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE custom_questions ADD COLUMN lessonStepKey TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS lesson_progress (
+                        stepKey TEXT NOT NULL PRIMARY KEY,
+                        topicId TEXT NOT NULL,
+                        isRead INTEGER NOT NULL,
+                        isPassed INTEGER NOT NULL,
+                        bestCorrect INTEGER NOT NULL,
+                        bestTotal INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): NetOpsDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -249,7 +269,8 @@ abstract class NetOpsDatabase : RoomDatabase() {
                         MIGRATION_8_9,
                         MIGRATION_9_10,
                         MIGRATION_10_11,
-                        MIGRATION_11_12
+                        MIGRATION_11_12,
+                        MIGRATION_12_13
                     )
                     .build()
                     .also { INSTANCE = it }

@@ -41,6 +41,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -92,7 +96,9 @@ fun TopicScreen(
     onTopicHistory: () -> Unit,
     topicTaskCount: Int = topic.totalQuestions,
     onGenerateTasks: (withLesson: Boolean, startAfter: Boolean) -> Unit = { _, _ -> },
-    onDeepenLesson: (ManualArticle) -> Unit = {}
+    onDeepenLesson: (ManualArticle) -> Unit = {},
+    course: com.example.ui.coach.TopicCourse = com.example.ui.coach.TopicCourse(topic.topic.id, emptyList()),
+    onOpenStep: (com.example.ui.coach.CourseStep) -> Unit = {}
 ) {
     val gen = coach.topicGen.takeIf { it.topicId == topic.topic.id }
     BackHandler { onBack() }
@@ -187,10 +193,16 @@ fun TopicScreen(
                         )
                     }
                 }
+                if (course.steps.isNotEmpty()) {
+                    item(key = "course") {
+                        CourseBlock(course = course, onOpenStep = onOpenStep)
+                    }
+                }
                 item(key = "theory_title") {
                     SectionTitle(
-                        title = "1. Теория",
-                        caption = if (theory.isEmpty()) "Урока пока нет — добавьте вручную или с ИИ" else "Прочитайте перед практикой",
+                        title = if (course.steps.isEmpty()) "1. Теория" else "Уроки целиком",
+                        caption = if (theory.isEmpty()) "Урока пока нет — добавьте вручную или с ИИ"
+                        else "Справочный вид, редактирование и углубление уроков",
                         actionLabel = "+ Урок",
                         actionTag = "topic_add_lesson",
                         onAction = { onEditArticle(null) }
@@ -212,7 +224,7 @@ fun TopicScreen(
                     item(key = "art_${art.id}") {
                         LessonCard(
                             article = art,
-                            initiallyExpanded = theory.size == 1,
+                            initiallyExpanded = false,
                             onEdit = { onEditArticle(art) },
                             onHistory = { onArticleHistory(art) },
                             onImproveWithAi = {
@@ -243,7 +255,7 @@ fun TopicScreen(
                 item(key = "practice") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionTitle(
-                            title = "2. Практика по теме",
+                            title = "Свободная практика",
                             caption = if (topicTaskCount > 0) "В теме $topicTaskCount задач • AUTO держит ~70% успеха"
                             else "По теме пока нет задач"
                         )
@@ -310,7 +322,7 @@ fun TopicScreen(
 
                 item(key = "mentor") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionTitle(title = "3. Разобрать с наставником")
+                        SectionTitle(title = "Разобрать с наставником")
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(
                                 "Объясни проще, с аналогией" to "Объясни тему «${t.titleRu}» простыми словами с аналогией, затем коротко по-инженерному.",
@@ -438,6 +450,190 @@ private fun LessonCard(
                         Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Мало? Углубить урок с ИИ")
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun CourseBlock(
+    course: com.example.ui.coach.TopicCourse,
+    onOpenStep: (com.example.ui.coach.CourseStep) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("topic_course")) {
+        SectionTitle(
+            title = "Курс темы",
+            caption = if (course.isComplete) "Тема пройдена полностью — можно повторять любые шаги"
+            else "Шаг за шагом: короткая теория → проверка → следующий шаг"
+        )
+        LinearProgressIndicator(
+            progress = { course.progress },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(99.dp)),
+            strokeCap = StrokeCap.Round,
+            gapSize = 0.dp,
+            drawStopIndicator = {}
+        )
+        Text(
+            "Пройдено ${course.passedCount} из ${course.steps.size}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        course.current?.let { cur ->
+            Button(
+                onClick = { onOpenStep(cur) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("course_continue"),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(Icons.Rounded.PlayArrow, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (course.passedCount == 0) "Начать: ${cur.title}" else "Продолжить: ${cur.title}", maxLines = 1)
+            }
+        }
+        ListGroup {
+            course.steps.forEachIndexed { i, step ->
+                if (i > 0) ListDivider(inset = 60.dp)
+                val accent = when {
+                    step.isPassed -> MaterialTheme.colorScheme.secondary
+                    step.isUnlocked -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                ListRow(
+                    title = "${i + 1}. ${step.title}",
+                    subtitle = when {
+                        !step.isUnlocked -> "Откроется после предыдущего шага"
+                        step.isFinal -> "Смешанные задачи • порог 75%" + (step.bestScore?.let { " • лучший результат $it" } ?: "")
+                        step.isIntro -> "~${step.readMinutes} мин чтения"
+                        else -> "~${step.readMinutes} мин • проверка" + (step.bestScore?.let { " • $it" } ?: "")
+                    },
+                    icon = when {
+                        step.isPassed -> Icons.Rounded.CheckCircle
+                        !step.isUnlocked -> Icons.Rounded.Lock
+                        step.isFinal -> Icons.Rounded.WorkspacePremium
+                        else -> Icons.AutoMirrored.Rounded.MenuBook
+                    },
+                    accent = accent,
+                    enabled = step.isUnlocked,
+                    tag = "course_step_$i",
+                    onClick = if (step.isUnlocked) ({ onOpenStep(step) }) else null
+                )
+            }
+        }
+    }
+}
+
+/** Reader for one course step: focused theory, then "check understanding" in thumb reach. */
+@Composable
+fun CourseStepScreen(
+    topicTitle: String,
+    course: com.example.ui.coach.TopicCourse,
+    step: com.example.ui.coach.CourseStep,
+    aiConfigured: Boolean,
+    onBack: () -> Unit,
+    onOpenStep: (com.example.ui.coach.CourseStep) -> Unit,
+    onCheck: () -> Unit,
+    onAsk: (String) -> Unit
+) {
+    BackHandler { onBack() }
+    val next = course.steps.getOrNull(step.index + 1)
+    val prev = course.steps.getOrNull(step.index - 1)
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize()) {
+            ScreenTopBar(
+                title = step.title,
+                subtitle = "Шаг ${step.index + 1} из ${course.steps.size} • $topicTitle",
+                onBack = onBack,
+                backTag = "step_back"
+            ) {
+                IconButton(onClick = { onAsk("Объясни подробнее шаг «${step.title}» темы «$topicTitle», с примером. Затем задай мне один контрольный вопрос.") }) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = "Спросить ИИ про этот шаг")
+                }
+            }
+            LinearProgressIndicator(
+                progress = { (step.index + 1f) / course.steps.size },
+                modifier = Modifier.fillMaxWidth(),
+                gapSize = 0.dp,
+                drawStopIndicator = {}
+            )
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("step_reader"),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
+            ) {
+                item {
+                    if (step.isFinal) {
+                        Text(step.body, style = MaterialTheme.typography.bodyLarge)
+                    } else {
+                        com.example.ui.components.MarkdownLiteText(step.body)
+                    }
+                }
+                if (step.isPassed && !step.isIntro) {
+                    item {
+                        Spacer(Modifier.height(16.dp))
+                        InfoNote(
+                            text = "Шаг пройден" + (step.bestScore?.let { " • лучший результат $it" } ?: "") + ". Можно перепроверить себя.",
+                            icon = Icons.Rounded.CheckCircle,
+                            accent = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                }
+            }
+            com.example.ui.components.StickyActionBar {
+                if (prev != null) {
+                    IconButton(onClick = { onOpenStep(prev) }, modifier = Modifier.testTag("step_prev")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Предыдущий шаг")
+                    }
+                }
+                when {
+                    step.isIntro -> Button(
+                        onClick = { next?.let(onOpenStep) ?: onBack() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .testTag("step_next"),
+                        shape = RoundedCornerShape(16.dp)
+                    ) { Text(if (next != null) "Дальше: ${next.title}" else "Готово", maxLines = 1) }
+                    step.isPassed && next != null && next.isUnlocked -> {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onCheck,
+                            modifier = Modifier.height(52.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) { Text("Ещё раз") }
+                        Button(
+                            onClick = { onOpenStep(next) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp)
+                                .testTag("step_next"),
+                            shape = RoundedCornerShape(16.dp)
+                        ) { Text("Следующий шаг", maxLines = 1) }
+                    }
+                    else -> Button(
+                        onClick = onCheck,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .testTag("step_check"),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text(
+                            when {
+                                step.isFinal -> "Начать итоговый контроль"
+                                step.ownTaskCount > 0 -> "Проверить понимание"
+                                aiConfigured -> "Проверить понимание (ИИ составит задачи)"
+                                else -> "Проверить по задачам темы"
+                            },
+                            maxLines = 1
+                        )
                     }
                 }
             }

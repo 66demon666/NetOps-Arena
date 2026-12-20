@@ -56,6 +56,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.OutlinedButton
@@ -113,7 +117,9 @@ fun LiveSimLobbyScreen(
     onStartAiTopologyChallenge: (requirementsPrompt: String, difficulty: QuizDifficulty, buildFromScratch: Boolean) -> Unit = { _, _, _ -> },
     onSaveAiCachePrefs: (AiCachePrefs) -> Unit = {},
     onClearAiCache: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    modelList: com.example.ui.coach.ModelListUi = com.example.ui.coach.ModelListUi(),
+    onLoadModels: (AiConfig) -> Unit = {}
 ) {
     val savedConfig = uiState.aiConfig
     var provider by remember(savedConfig.provider) { mutableStateOf(savedConfig.provider) }
@@ -259,13 +265,70 @@ fun LiveSimLobbyScreen(
                                     .testTag("ai_api_key_input")
                             )
 
-                            OutlinedTextField(
-                                value = modelName,
-                                onValueChange = { modelName = it },
-                                label = { Text("Модель") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            var modelMenu by remember { mutableStateOf(false) }
+                            Box {
+                                OutlinedTextField(
+                                    value = modelName,
+                                    onValueChange = { modelName = it; if (modelList.models.isNotEmpty()) modelMenu = true },
+                                    label = { Text("Модель") },
+                                    singleLine = true,
+                                    trailingIcon = {
+                                        if (modelList.isLoading) {
+                                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                        } else {
+                                            IconButton(
+                                                onClick = {
+                                                    if (modelList.models.isNotEmpty() && modelList.forKey == apiKey.trim()) modelMenu = true
+                                                    else onLoadModels(draftConfig)
+                                                },
+                                                enabled = apiKey.isNotBlank(),
+                                                modifier = Modifier.testTag("ai_load_models")
+                                            ) {
+                                                Icon(Icons.Rounded.ArrowDropDown, contentDescription = "Загрузить список моделей")
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("ai_model_input")
+                                )
+                                DropdownMenu(
+                                    expanded = modelMenu && modelList.models.isNotEmpty(),
+                                    onDismissRequest = { modelMenu = false },
+                                    modifier = Modifier.heightIn(max = 360.dp)
+                                ) {
+                                    val filtered = modelList.models.filter {
+                                        modelName.isBlank() || it.contains(modelName.trim(), ignoreCase = true) ||
+                                            modelList.models.contains(modelName.trim())
+                                    }
+                                    filtered.forEach { m ->
+                                        DropdownMenuItem(
+                                            text = { Text(m, maxLines = 1) },
+                                            onClick = { modelName = m; modelMenu = false }
+                                        )
+                                    }
+                                }
+                            }
+                            LaunchedEffect(modelList.models, modelList.forKey) {
+                                if (modelList.models.isNotEmpty() && modelList.forKey == apiKey.trim()) modelMenu = true
+                            }
+                            when {
+                                modelList.error != null -> Text(
+                                    modelList.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                modelList.models.isNotEmpty() -> Text(
+                                    "Доступно моделей: ${modelList.models.size}. Нажмите ▾, чтобы выбрать.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                else -> Text(
+                                    "Введите ключ и нажмите ▾ — приложение запросит список доступных моделей.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
 
                             OutlinedTextField(
                                 value = baseUrl,

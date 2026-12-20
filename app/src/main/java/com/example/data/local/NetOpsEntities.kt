@@ -101,7 +101,9 @@ data class CustomQuestionEntity(
     val postMortem: String,
     val standardRef: String,
     val sourceLabel: String = "AI",
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    /** Course step this task checks ("" = general topic task). */
+    val lessonStepKey: String = ""
 )
 
 @Entity(tableName = "custom_articles")
@@ -163,4 +165,16 @@ data class ContentRevisionEntity(
     val snapshotJson: String,
     val origin: String,
     val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+/** Progress through a topic course: one row per step ("articleId#index") and one per final check ("topicId#final"). */
+@Entity(tableName = "lesson_progress")
+data class LessonProgressEntity(
+    @PrimaryKey val stepKey: String,
+    val topicId: String,
+    val isRead: Boolean = false,
+    val isPassed: Boolean = false,
+    val bestCorrect: Int = 0,
+    val bestTotal: Int = 0,
+    val updatedAtMillis: Long = System.currentTimeMillis()
 )

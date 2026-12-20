@@ -78,6 +78,50 @@ class LiveNetworkSimulatorClient(
         const val CREATIVE_TEMPERATURE = 0.9
     }
 
+    /**
+     * Lists models available for the key: Gemini `GET /v1beta/models` (only those supporting
+     * generateContent), OpenAI-compatible `GET {base}/models`.
+     */
+    suspend fun listModels(config: AiConfig): Result<List<String>> = withContext(Dispatchers.IO) {
+        if (config.apiKey.isBlank()) return@withContext Result.failure(IllegalArgumentException("Сначала введите API-ключ"))
+        runCatching {
+            when (config.provider) {
+                AiProvider.GEMINI -> {
+                    val base = config.baseUrl.trimEnd('/')
+                    val models = mutableListOf<String>()
+                    var pageToken: String? = null
+                    do {
+                        val url = "$base/v1beta/models?pageSize=200" + (pageToken?.let { "&pageToken=$it" } ?: "")
+                        val reply = http.execute(
+                            Request.Builder().url(url).addHeader("x-goog-api-key", config.apiKey.trim()).get().build()
+                        )
+                        if (!reply.isSuccessful) error("Gemini HTTP ${reply.code}: ${extractApiError(reply.body)}")
+                        val root = JSONObject(reply.body)
+                        val arr = root.optJSONArray("models") ?: JSONArray()
+                        for (i in 0 until arr.length()) {
+                            val m = arr.optJSONObject(i) ?: continue
+                            val methods = m.optJSONArray("supportedGenerationMethods")
+                            val canGenerate = methods == null || (0 until methods.length()).any { methods.optString(it) == "generateContent" }
+                            if (canGenerate) models += m.optString("name").removePrefix("models/")
+                        }
+                        pageToken = root.optString("nextPageToken").takeIf { it.isNotBlank() }
+                    } while (pageToken != null && models.size < 1000)
+                    models
+                }
+                AiProvider.OPENAI_COMPATIBLE -> {
+                    val rawBase = config.baseUrl.trim().trimEnd('/').removeSuffix("/chat/completions")
+                    val reply = http.execute(
+                        Request.Builder().url("$rawBase/models")
+                            .addHeader("Authorization", "Bearer ${config.apiKey.trim()}").get().build()
+                    )
+                    if (!reply.isSuccessful) error("API HTTP ${reply.code}: ${extractApiError(reply.body)}")
+                    val arr = JSONObject(reply.body).optJSONArray("data") ?: JSONArray()
+                    (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("id")?.takeIf { id -> id.isNotBlank() } }
+                }
+            }.filter { it.isNotBlank() }.distinct().sortedWith(compareBy({ !it.contains("pro") && !it.contains("flash") && !it.contains("gpt") }, { it }))
+        }
+    }
+
     /** Generic JSON-mode completion used by the assistant agent and content tools. */
     suspend fun completeJson(
         config: AiConfig,

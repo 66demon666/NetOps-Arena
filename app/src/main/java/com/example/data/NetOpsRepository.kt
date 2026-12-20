@@ -321,7 +321,8 @@ class NetOpsRepository(
             standardRef = q.standardRef,
             isCustom = baseOverride == null,
             isOverridden = baseOverride != null,
-            sourceLabel = q.sourceLabel
+            sourceLabel = q.sourceLabel,
+            lessonStepKey = q.lessonStepKey
         )
     }
 
@@ -385,7 +386,8 @@ class NetOpsRepository(
             postMortem = question.postMortem,
             standardRef = question.standardRef,
             sourceLabel = sourceLabelOverride ?: question.sourceLabel,
-            isDeleted = isDeleted
+            isDeleted = isDeleted,
+            lessonStepKey = question.lessonStepKey
         )
     }
 
@@ -1209,6 +1211,37 @@ class NetOpsRepository(
         }
     }
 
+    // ==================== TOPIC COURSE (step-by-step) ====================
+
+    val lessonProgressFlow: Flow<List<com.example.data.local.LessonProgressEntity>> = dao.observeLessonProgress()
+
+    suspend fun markStepRead(stepKey: String, topicId: String) = withContext(Dispatchers.IO) {
+        val cur = dao.getLessonProgress(stepKey) ?: com.example.data.local.LessonProgressEntity(stepKey, topicId)
+        if (!cur.isRead) dao.upsertLessonProgress(cur.copy(isRead = true, updatedAtMillis = System.currentTimeMillis()))
+    }
+
+    /** Stores a step check result; a step stays passed once passed, best score is kept. */
+    suspend fun recordStepCheck(stepKey: String, topicId: String, correct: Int, total: Int, passed: Boolean) =
+        withContext(Dispatchers.IO) {
+            val cur = dao.getLessonProgress(stepKey) ?: com.example.data.local.LessonProgressEntity(stepKey, topicId)
+            val better = total > 0 && correct.toDouble() / total >= (if (cur.bestTotal > 0) cur.bestCorrect.toDouble() / cur.bestTotal else -1.0)
+            dao.upsertLessonProgress(
+                cur.copy(
+                    isRead = true,
+                    isPassed = cur.isPassed || passed,
+                    bestCorrect = if (better) correct else cur.bestCorrect,
+                    bestTotal = if (better) total else cur.bestTotal,
+                    updatedAtMillis = System.currentTimeMillis()
+                )
+            )
+        }
+
+    /** Tasks bound to one course step (built-in fallback is decided by the caller). */
+    suspend fun questionsForStep(stepKey: String): List<ChallengeQuestion> = withContext(Dispatchers.IO) {
+        val cats = mergeCategories(dao.getCustomCategoriesOnce())
+        mergeQuestions(dao.getCustomQuestionsOnce(), cats).filter { it.lessonStepKey == stepKey }
+    }
+
     suspend fun setSpecialization(spec: com.example.model.Specialization) = withContext(Dispatchers.IO) {
         val current = dao.getProfileOnce() ?: EngineerProfileEntity()
         dao.upsertProfile(current.copy(specialization = spec.name))
@@ -1431,6 +1464,7 @@ class NetOpsRepository(
         dao.clearQuestionProgress()
         dao.clearSessionHistory()
         dao.clearTopicSkills()
+        dao.clearLessonProgress()
         dao.upsertProfile(EngineerProfileEntity(id = 1, callsign = "NetOps-01"))
     }
 

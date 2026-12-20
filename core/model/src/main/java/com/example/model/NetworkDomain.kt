@@ -211,7 +211,9 @@ data class ChallengeQuestion(
     val standardRef: String,
     val isCustom: Boolean = false,
     val isOverridden: Boolean = false,
-    val sourceLabel: String = "Built-in"
+    val sourceLabel: String = "Built-in",
+    /** Non-empty when the task checks one step of a topic course ("articleId#sectionIndex"). */
+    val lessonStepKey: String = ""
 )
 
 @Immutable

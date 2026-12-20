@@ -96,7 +96,11 @@ data class ActiveSessionState(
     val elapsedSec: Int = 0,
     /** Set when the session is a level exam; result decides certification. */
     val examLevel: com.example.model.EngineerLevel? = null,
-    val examPassed: Boolean? = null
+    val examPassed: Boolean? = null,
+    /** Set when the session checks a course step ("articleId#i" or "topicId#final"). */
+    val courseStepKey: String? = null,
+    val courseTopicId: String? = null,
+    val coursePassed: Boolean? = null
 ) {
     val currentQuestion: ChallengeQuestion?
         get() = questions.getOrNull(currentIndex)

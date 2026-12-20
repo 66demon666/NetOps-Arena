@@ -1368,6 +1368,20 @@ private fun SessionSummaryContent(
             textAlign = TextAlign.Center
         )
 
+        session.coursePassed?.let { passed ->
+            Spacer(Modifier.height(16.dp))
+            com.example.ui.components.InfoNote(
+                text = when {
+                    passed && session.courseStepKey?.endsWith("#final") == true -> "Итоговый контроль сдан — тема пройдена!"
+                    passed -> "Шаг пройден — следующий шаг курса открыт."
+                    session.courseStepKey?.endsWith("#final") == true -> "Нужно ≥75%. Повторите шаги, где были ошибки, и попробуйте снова."
+                    else -> "Нужно ≥2/3 верных. Перечитайте шаг и проверьте себя ещё раз."
+                },
+                icon = Icons.Rounded.EmojiEvents,
+                accent = if (passed) EmeraldSecondary else AmberTertiary,
+                modifier = Modifier.testTag("course_result")
+            )
+        }
         session.examPassed?.let { passed ->
             Spacer(Modifier.height(16.dp))
             com.example.ui.components.InfoNote(

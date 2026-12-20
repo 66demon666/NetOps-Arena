@@ -100,6 +100,7 @@ import com.example.ui.screens.ManualArticleEditorSheet
 import com.example.ui.screens.RevisionsSheet
 import com.example.ui.screens.TodayScreen
 import com.example.ui.screens.TopicScreen
+import com.example.ui.screens.CourseStepScreen
 import com.example.ui.screens.CurriculumManagerScreen
 import com.example.ui.screens.TrackStudioSheet
 
@@ -441,6 +442,30 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
     var showArticleEditor by remember { mutableStateOf(false) }
     var showTopicEditor by remember { mutableStateOf(false) }
     LaunchedEffect(topicId) { viewModel.setScreenContext("Тема: ${topic.topic.titleRu} (topic_id=$topicId)") }
+    val progress by viewModel.lessonProgress.collectAsStateWithLifecycle()
+    val openStepKey by viewModel.openStepKey.collectAsStateWithLifecycle()
+    val course = remember(articles, progress, uiState.allEditableQuestions, topicId) {
+        com.example.ui.coach.CourseBuilder.build(
+            topicId = topicId,
+            articles = articles,
+            progress = progress,
+            ownTaskCounts = uiState.allEditableQuestions.filter { it.lessonStepKey.isNotBlank() }.groupingBy { it.lessonStepKey }.eachCount()
+        )
+    }
+    val openStep = course.steps.firstOrNull { it.key == openStepKey }
+    if (openStep != null) {
+        CourseStepScreen(
+            topicTitle = topic.topic.titleRu,
+            course = course,
+            step = openStep,
+            aiConfigured = uiState.aiConfig.isConfigured,
+            onBack = viewModel::closeCourseStep,
+            onOpenStep = { viewModel.openCourseStep(topicId, it.key) },
+            onCheck = { viewModel.startCourseCheck(topicId, openStep) },
+            onAsk = { viewModel.askAssistant(it, openSheet = true) }
+        )
+        return
+    }
 
     TopicScreen(
         topic = topic,
@@ -461,7 +486,9 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
         onGenerateTasks = { withLesson, start ->
             viewModel.generateTopicTasks(topicId, count = 4, withLesson = withLesson, startAfter = start)
         },
-        onDeepenLesson = { art -> viewModel.deepenLesson(art) }
+        onDeepenLesson = { art -> viewModel.deepenLesson(art) },
+        course = course,
+        onOpenStep = { step -> viewModel.openCourseStep(topicId, step.key) }
     )
     if (showArticleEditor) {
         ManualArticleEditorSheet(
@@ -720,7 +747,9 @@ private fun NetOpsMainShell(
                                     onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
                                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                                     onClearAiCache = viewModel::clearAiCachedQuestions,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    modelList = viewModel.modelList.collectAsStateWithLifecycle().value,
+                                    onLoadModels = viewModel::loadAiModels
                                 )
                             }
                         }

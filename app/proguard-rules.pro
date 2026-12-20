@@ -24,3 +24,7 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.conscrypt.**
 -dontwarn org.openjsse.**
+
+# The project is open source: R8 only shrinks unused code, it does not rename (obfuscate) classes,
+# so stack traces and decompiled builds stay readable.
+-dontobfuscate

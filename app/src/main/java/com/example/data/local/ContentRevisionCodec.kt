@@ -27,6 +27,7 @@ object ContentRevisionCodec {
         .put("inputHint", e.inputHint).put("correctOrderCsv", e.correctOrderCsv)
         .put("topologyJson", e.topologyJson).put("postMortem", e.postMortem)
         .put("standardRef", e.standardRef).put("sourceLabel", e.sourceLabel).put("isDeleted", e.isDeleted)
+        .put("lessonStepKey", e.lessonStepKey)
         .toString()
 
     fun decodeQuestion(s: String): CustomQuestionEntity = JSONObject(s).run {
@@ -40,7 +41,7 @@ object ContentRevisionCodec {
             inputHint = optString("inputHint"), correctOrderCsv = optString("correctOrderCsv"),
             topologyJson = optString("topologyJson"), postMortem = getString("postMortem"),
             standardRef = getString("standardRef"), sourceLabel = optString("sourceLabel", "AI"),
-            isDeleted = optBoolean("isDeleted")
+            isDeleted = optBoolean("isDeleted"), lessonStepKey = optString("lessonStepKey")
         )
     }
 

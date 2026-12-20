@@ -1235,12 +1235,14 @@ class NetOpsViewModel(
                     difficulty = current.difficulty
                 )
                 val examPassed = finishExamIfAny(current)
+                val coursePassed = finishCourseStepIfAny(current)
                 activeSessionFlow.update {
                     it?.copy(
                         isFinished = true,
                         earnedXp = xp,
                         elapsedSec = elapsed,
-                        examPassed = examPassed
+                        examPassed = examPassed,
+                        coursePassed = coursePassed
                     )
                 }
                 sessionFinishing = false
@@ -2652,6 +2654,133 @@ class NetOpsViewModel(
     }
 
     fun clearTopicGenStatus() { topicGenFlow.value = com.example.ui.coach.TopicGenUiState() }
+
+    // ---------------- Topic course: step-by-step theory with checks ----------------
+
+    val lessonProgress: StateFlow<Map<String, com.example.ui.coach.CourseBuilder.Progress>> =
+        repository.lessonProgressFlow
+            .map { rows -> rows.associate { it.stepKey to com.example.ui.coach.CourseBuilder.Progress(it.isRead, it.isPassed, it.bestCorrect, it.bestTotal) } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    private val _openStepKey = MutableStateFlow<String?>(null)
+    val openStepKey: StateFlow<String?> = _openStepKey
+
+    fun openCourseStep(topicId: String, stepKey: String) {
+        _openStepKey.value = stepKey
+        viewModelScope.launch { repository.markStepRead(stepKey, topicId) }
+    }
+
+    fun closeCourseStep() { _openStepKey.value = null }
+
+    /**
+     * Starts the check of one step: its own tasks, or (with AI) 3 fresh tasks written from the step text
+     * and saved for next time, or (offline) 3 topic tasks. The final check uses 6 topic tasks.
+     */
+    fun startCourseCheck(topicId: String, step: com.example.ui.coach.CourseStep) {
+        val state = uiState.value
+        val topic = state.topicMastery.firstOrNull { it.topic.id == topicId }?.topic ?: return
+        viewModelScope.launch {
+            val questions: List<ChallengeQuestion> = if (step.isFinal) {
+                repository.buildQuestionSet(GameMode.TRACK_DRILL, focusTopicId = topicId, difficulty = QuizDifficulty.ADAPTIVE, count = 6)
+            } else {
+                val own = repository.questionsForStep(step.key)
+                when {
+                    own.isNotEmpty() -> own.shuffled().take(4)
+                    state.aiConfig.isConfigured -> generateStepTasks(topic, step) ?: return@launch
+                    else -> repository.buildQuestionSet(GameMode.TRACK_DRILL, focusTopicId = topicId, difficulty = QuizDifficulty.ADAPTIVE, count = 3)
+                }
+            }
+            if (questions.isEmpty()) {
+                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = "Для проверки нет задач: добавьте их в банк или настройте ИИ", isError = true)
+                return@launch
+            }
+            val firstTopo = questions.first().topologyGraph?.let { engines.topology.autoLayout(it) }
+            activeSessionFlow.value = ActiveSessionState(
+                mode = GameMode.TRACK_DRILL,
+                difficulty = QuizDifficulty.ADAPTIVE,
+                domainLabel = if (step.isFinal) "Итоговый контроль: ${topic.titleRu}" else "Проверка шага: ${step.title}",
+                focusTopicId = topicId,
+                questions = questions,
+                activeTopologyGraph = firstTopo,
+                selectedTopologyNodeId = firstTopo?.nodes?.firstOrNull()?.id,
+                startedAtMillis = System.currentTimeMillis(),
+                courseStepKey = step.key,
+                courseTopicId = topicId
+            )
+            _openStepKey.value = null
+        }
+    }
+
+    private suspend fun generateStepTasks(
+        topic: com.example.model.TopicNode,
+        step: com.example.ui.coach.CourseStep
+    ): List<ChallengeQuestion>? {
+        val config = uiState.value.aiConfig
+        topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topic.id, isRunning = true, message = "ИИ готовит проверку шага «${step.title}»…")
+        val focus = "Тема «${topic.titleRu}». Проверь понимание ОДНОГО шага урока «${step.title}». " +
+            "Задачи строго по этому тексту, без материала из других шагов: ${step.body.take(2500)}"
+        val level = coachState.value.skills[topic.id]?.level ?: coachState.value.skillLevel
+        return engines.ai.generateAiQuizSession(
+            config = config,
+            difficulty = level.toQuizDifficulty(),
+            focusLabel = focus,
+            playerContextSummary = buildPlayerProgressSummary(uiState.value),
+            count = 3
+        ).fold(
+            onSuccess = { generated ->
+                val bound = generated.map { q ->
+                    q.copy(
+                        id = "q_step_${java.util.UUID.randomUUID().toString().take(8)}",
+                        topicId = topic.id,
+                        categoryId = topic.categoryId,
+                        domain = topic.domain,
+                        isCustom = true,
+                        sourceLabel = "AI • проверка шага",
+                        lessonStepKey = step.key
+                    )
+                }
+                bound.forEach { repository.saveEditedQuestion(it) }
+                topicGenFlow.value = com.example.ui.coach.TopicGenUiState()
+                bound
+            },
+            onFailure = {
+                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topic.id, message = "Проверка не создана: ${it.message}", isError = true)
+                null
+            }
+        )
+    }
+
+    private suspend fun finishCourseStepIfAny(session: ActiveSessionState): Boolean? {
+        val key = session.courseStepKey ?: return null
+        val topicId = session.courseTopicId ?: return null
+        val total = session.questions.size.coerceAtLeast(1)
+        val threshold = if (key.endsWith("#final")) com.example.ui.coach.CourseBuilder.FINAL_PASS_RATIO
+        else com.example.ui.coach.CourseBuilder.STEP_PASS_RATIO
+        val passed = session.correctCount.toDouble() / total >= threshold - 1e-9
+        repository.recordStepCheck(key, topicId, session.correctCount, session.questions.size, passed)
+        return passed
+    }
+
+    private val _modelList = MutableStateFlow(com.example.ui.coach.ModelListUi())
+    val modelList: StateFlow<com.example.ui.coach.ModelListUi> = _modelList
+
+    /** Queries the provider for the models this key can use (settings screen picker). */
+    fun loadAiModels(config: com.example.data.ai.AiConfig) {
+        _modelList.value = com.example.ui.coach.ModelListUi(isLoading = true, forKey = config.apiKey.trim())
+        viewModelScope.launch {
+            engines.ai.llm.listModels(config)
+                .onSuccess { list ->
+                    _modelList.value = com.example.ui.coach.ModelListUi(
+                        models = list,
+                        error = if (list.isEmpty()) "Провайдер не вернул ни одной модели" else null,
+                        forKey = config.apiKey.trim()
+                    )
+                }
+                .onFailure {
+                    _modelList.value = com.example.ui.coach.ModelListUi(error = "Не удалось получить список: ${it.message}", forKey = config.apiKey.trim())
+                }
+        }
+    }
 
     private val lessonWriter by lazy { com.example.data.ai.LessonWriter(engines.ai.llm) }
 

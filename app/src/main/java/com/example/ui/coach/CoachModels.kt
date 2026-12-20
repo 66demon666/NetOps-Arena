@@ -69,6 +69,16 @@ data class TopicGenUiState(
     val isError: Boolean = false
 )
 
+/** Result of "list available models" for the AI settings screen. */
+@Immutable
+data class ModelListUi(
+    val isLoading: Boolean = false,
+    val models: List<String> = emptyList(),
+    val error: String? = null,
+    /** API key the list was fetched for (the list is stale once the key changes). */
+    val forKey: String = ""
+)
+
 @Immutable
 data class RevisionUi(
     val id: Long,

@@ -122,7 +122,15 @@ class NetOpsDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migrate12To13_addsStepKeyAndCourseProgress() {
+        helper.createDatabase(DB13, 12).close()
+        val migrated = helper.runMigrationsAndValidate(DB13, 13, true, NetOpsDatabase.MIGRATION_12_13)
+        migrated.query("SELECT COUNT(*) FROM lesson_progress").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
+
     private companion object {
+        const val DB13 = "migration-test-13.db"
         const val DB12 = "migration-test-12.db"
         const val DB11 = "migration-test-11.db"
         const val DB10 = "migration-test-10.db"

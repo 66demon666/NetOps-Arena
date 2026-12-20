@@ -137,6 +137,9 @@ class ScreenTourTest {
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
         shot("30b_topic_lesson")
+        rule.runOnIdle { vm.openCourseStep(topicId!!, "art_tour_deep#0") }
+        shot("30c_course_step")
+        rule.runOnIdle { vm.closeCourseStep() }
         rule.runOnIdle { vm.closeTopicPage(); vm.openHorizon() }; shot("31_horizon")
         rule.runOnIdle { vm.closeHorizon(); vm.setSpecialization(com.example.model.Specialization.SECURITY); vm.openCurriculumManager() }
         shot("32_curriculum")
