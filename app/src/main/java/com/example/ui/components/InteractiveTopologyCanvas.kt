@@ -222,7 +222,7 @@ fun InteractiveTopologyCanvas(
         inlineHeight = canvasHeight,
         virtualMinWidth = 340.dp,
         virtualMinHeight = canvasHeight,
-        defaultFullscreenLandscape = true,
+        defaultFullscreenLandscape = false,
         headerBadge = if (effectiveLoopWarning) {
             {
                 Surface(

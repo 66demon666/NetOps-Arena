@@ -12,6 +12,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -116,6 +117,11 @@ fun DeviceAnatomyCanvas(
 
     val byId = remember(architecture) { architecture.components.associateBy { it.id } }
 
+    // Portrait phones get a transposed diagram: the ASIC pipeline flows top → bottom and the
+    // control plane becomes the left column, so nothing has to be scrolled sideways.
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    val portrait = maxWidth < 600.dp
+    val frameHeight = if (portrait) maxOf(height, 640.dp) else height
     VisualizationCanvasFrame(
         title = headerTitle ?: architecture.titleRu,
         subtitle = if (isQuizTargetMode) {
@@ -124,11 +130,11 @@ fun DeviceAnatomyCanvas(
             "${architecture.throughputSpecRu} • Тапните на блок для телеметрии"
         },
         kind = VisualizationKind.DEVICE_ANATOMY,
-        modifier = modifier.testTag("device_anatomy_canvas"),
-        inlineHeight = height,
-        virtualMinWidth = 720.dp,
-        virtualMinHeight = height,
-        defaultFullscreenLandscape = true,
+        modifier = Modifier.testTag("device_anatomy_canvas"),
+        inlineHeight = frameHeight,
+        virtualMinWidth = if (portrait) 0.dp else 720.dp,
+        virtualMinHeight = frameHeight,
+        defaultFullscreenLandscape = false,
         toolbarContent = toolbarControls,
         footerContent = footerDetail,
         testTagPrefix = "anatomy"
@@ -136,6 +142,10 @@ fun DeviceAnatomyCanvas(
         val density = LocalDensity.current
         val widthPx = with(density) { viewportW.toPx() }.coerceAtLeast(1f)
         val heightPx = with(density) { viewportH.toPx() }.coerceAtLeast(1f)
+        val transposed = viewportH > viewportW
+        // Maps normalized architecture coordinates to the (possibly transposed) canvas.
+        fun nx(x: Float, y: Float) = if (transposed) y else x
+        fun ny(x: Float, y: Float) = if (transposed) x else y
         val gridStepPx = with(density) { 32.dp.toPx() }
         val gridLines = remember(widthPx, heightPx, gridStepPx) {
             buildList {
@@ -178,18 +188,34 @@ fun DeviceAnatomyCanvas(
                     )
                 }
 
-                // Control Plane (top 42%) vs Data/IO Plane (bottom 58%)
-                val splitY = h * 0.42f
+                // Control Plane (first 42%) vs Data/IO Plane (remaining 58%); split is vertical when transposed.
+                val controlTopLeft: Offset
+                val controlSize: Size
+                val dataTopLeft: Offset
+                val dataSize: Size
+                if (transposed) {
+                    val splitX = w * 0.42f
+                    controlTopLeft = Offset(pad12Px, pad12Px)
+                    controlSize = Size(splitX - pad18Px, h - pad24Px)
+                    dataTopLeft = Offset(splitX + pad6Px, pad12Px)
+                    dataSize = Size(w - splitX - pad18Px, h - pad24Px)
+                } else {
+                    val splitY = h * 0.42f
+                    controlTopLeft = Offset(pad12Px, pad12Px)
+                    controlSize = Size(w - pad24Px, splitY - pad18Px)
+                    dataTopLeft = Offset(pad12Px, splitY + pad6Px)
+                    dataSize = Size(w - pad24Px, h - splitY - pad18Px)
+                }
                 drawRoundRect(
                     color = AmberTertiary.copy(alpha = 0.08f),
-                    topLeft = Offset(pad12Px, pad12Px),
-                    size = Size(w - pad24Px, splitY - pad18Px),
+                    topLeft = controlTopLeft,
+                    size = controlSize,
                     cornerRadius = cornerRadius14
                 )
                 drawRoundRect(
                     color = AmberTertiary.copy(alpha = 0.30f),
-                    topLeft = Offset(pad12Px, pad12Px),
-                    size = Size(w - pad24Px, splitY - pad18Px),
+                    topLeft = controlTopLeft,
+                    size = controlSize,
                     cornerRadius = cornerRadius14,
                     style = Stroke(
                         width = planeStrokeWidth,
@@ -199,14 +225,14 @@ fun DeviceAnatomyCanvas(
 
                 drawRoundRect(
                     color = CyanPrimary.copy(alpha = 0.07f),
-                    topLeft = Offset(pad12Px, splitY + pad6Px),
-                    size = Size(w - pad24Px, h - splitY - pad18Px),
+                    topLeft = dataTopLeft,
+                    size = dataSize,
                     cornerRadius = cornerRadius14
                 )
                 drawRoundRect(
                     color = CyanPrimary.copy(alpha = 0.25f),
-                    topLeft = Offset(pad12Px, splitY + pad6Px),
-                    size = Size(w - pad24Px, h - splitY - pad18Px),
+                    topLeft = dataTopLeft,
+                    size = dataSize,
                     cornerRadius = cornerRadius14,
                     style = Stroke(width = planeStrokeWidth)
                 )
@@ -214,8 +240,8 @@ fun DeviceAnatomyCanvas(
                 architecture.buses.forEach { bus ->
                     val a = byId[bus.fromId] ?: return@forEach
                     val b = byId[bus.toId] ?: return@forEach
-                    val start = Offset(a.x * w, a.y * h)
-                    val end = Offset(b.x * w, b.y * h)
+                    val start = Offset(nx(a.x, a.y) * w, ny(a.x, a.y) * h)
+                    val end = Offset(nx(b.x, b.y) * w, ny(b.x, b.y) * h)
                     val isTraversed = (bus.fromId to bus.toId) in summary.traversedBusKeys
 
                     if (isTraversed) {
@@ -242,7 +268,10 @@ fun DeviceAnatomyCanvas(
                     }
                 }
 
-                val pktCenter = Offset(animatedPacketX * w, animatedPacketY * h)
+                val pktCenter = Offset(
+                    nx(animatedPacketX, animatedPacketY) * w,
+                    ny(animatedPacketX, animatedPacketY) * h
+                )
                 drawCircle(
                     color = packetColor.copy(alpha = 0.28f * pulseAlpha + 0.1f),
                     radius = pktHaloRadius,
@@ -266,8 +295,8 @@ fun DeviceAnatomyCanvas(
                 val a = byId[bus.fromId] ?: return@forEach
                 val b = byId[bus.toId] ?: return@forEach
                 val isTraversed = (bus.fromId to bus.toId) in summary.traversedBusKeys
-                val midX = ((a.x + b.x) / 2f * widthPx).roundToInt() - 22
-                val midY = ((a.y + b.y) / 2f * heightPx).roundToInt() - 10
+                val midX = ((nx(a.x, a.y) + nx(b.x, b.y)) / 2f * widthPx).roundToInt() - 22
+                val midY = ((ny(a.x, a.y) + ny(b.x, b.y)) / 2f * heightPx).roundToInt() - 10
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = Color(0xDD0B1526),
@@ -289,7 +318,7 @@ fun DeviceAnatomyCanvas(
 
             // Zone Headers
             Text(
-                text = "CONTROL PLANE • CPU & NOS (Медленный путь управления)",
+                text = if (transposed) "CONTROL PLANE" else "CONTROL PLANE • CPU & NOS (Медленный путь управления)",
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -299,18 +328,21 @@ fun DeviceAnatomyCanvas(
                     .padding(start = 22.dp, top = 16.dp)
             )
             Text(
-                text = "DATA PLANE & I/O FABRIC • ASIC LINE-RATE PIPELINE",
+                text = if (transposed) "DATA PLANE • ASIC" else "DATA PLANE & I/O FABRIC • ASIC LINE-RATE PIPELINE",
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 color = CyanPrimary.copy(alpha = 0.9f),
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 22.dp, top = viewportH * 0.42f + 12.dp)
+                    .padding(
+                        start = if (transposed) viewportW * 0.42f + 16.dp else 22.dp,
+                        top = if (transposed) 16.dp else viewportH * 0.42f + 12.dp
+                    )
             )
 
             // Hardware Blocks
-            val chipWidth = 114.dp
+            val chipWidth = if (transposed) 104.dp else 114.dp
             val chipHeight = 76.dp
             val chipWidthPx = with(density) { chipWidth.toPx() }
             val chipHeightPx = with(density) { chipHeight.toPx() }
@@ -339,10 +371,10 @@ fun DeviceAnatomyCanvas(
                     else -> Color(0xFF0D192B)
                 }
 
-                val offsetX = (comp.x * widthPx - chipWidthPx / 2f)
+                val offsetX = (nx(comp.x, comp.y) * widthPx - chipWidthPx / 2f)
                     .roundToInt()
                     .coerceIn(8, (widthPx - chipWidthPx - 8).roundToInt().coerceAtLeast(8))
-                val offsetY = (comp.y * heightPx - chipHeightPx / 2f)
+                val offsetY = (ny(comp.x, comp.y) * heightPx - chipHeightPx / 2f)
                     .roundToInt()
                     .coerceIn(8, (heightPx - chipHeightPx - 8).roundToInt().coerceAtLeast(8))
 
@@ -422,7 +454,7 @@ fun DeviceAnatomyCanvas(
                 color = packetColor.copy(alpha = 0.24f),
                 border = BorderStroke(1.dp, packetColor),
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
+                    .align(if (transposed) Alignment.BottomStart else Alignment.TopEnd)
                     .padding(16.dp)
             ) {
                 Text(
@@ -435,5 +467,6 @@ fun DeviceAnatomyCanvas(
                 )
             }
         }
+    }
     }
 }

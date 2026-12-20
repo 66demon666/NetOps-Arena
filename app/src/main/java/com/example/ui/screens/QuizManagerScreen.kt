@@ -144,8 +144,8 @@ fun QuizManagerScreen(
                 .padding(innerPadding)
         ) {
             BlueprintScreenHeader(
-                eyebrow = "QUESTION BANK • AI CACHE (${uiState.aiCachedQuestionsCount})",
-                title = "Банк задач и квизов",
+                eyebrow = "AI-кеш: ${uiState.aiCachedQuestionsCount}",
+                title = "Банк задач",
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 leadingAction = {
                     IconButton(

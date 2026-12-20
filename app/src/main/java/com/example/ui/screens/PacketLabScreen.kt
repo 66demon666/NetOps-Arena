@@ -53,6 +53,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.MoreVert
+import com.example.ui.components.ScreenTopBar
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -156,68 +160,15 @@ fun PacketLabScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Top Header Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            // Top bar: title + add; secondary protocol actions live in the overflow menu.
+            var menuOpen by remember { mutableStateOf(false) }
+            ScreenTopBar(
+                title = "Wire Lab",
+                subtitle = if (protocol != null) "${protocol.layerBadge} • ${protocol.rfcRef}" else "Нет активных протоколов",
+                onBack = onExit,
+                backTag = "packet_lab_back",
+                applyStatusBarInsets = false
             ) {
-                IconButton(
-                    onClick = onExit,
-                    modifier = Modifier.testTag("packet_lab_back")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Назад"
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Анатомия пакетов • Wire Lab",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = if (protocol != null) "${protocol.layerBadge} • ${protocol.rfcRef}" else "Нет активных протоколов",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CyanPrimary
-                    )
-                }
-
-                if (protocol != null) {
-                    IconButton(
-                        onClick = {
-                            editingProtocol = protocol
-                            showProtocolEditor = true
-                        },
-                        modifier = Modifier.testTag("packet_edit_protocol_btn")
-                    ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = "Редактировать протокол")
-                    }
-                    if (protocol.isOverridden) {
-                        IconButton(
-                            onClick = { onRestoreBuiltInProtocol(protocol.id) },
-                            modifier = Modifier.testTag("packet_reset_override_btn")
-                        ) {
-                            Icon(Icons.Rounded.Restore, contentDescription = "Сбросить правки протокола")
-                        }
-                    }
-                    IconButton(
-                        onClick = {
-                            onDeleteOrHideProtocol(protocol.id)
-                            isGameMode = false
-                        },
-                        modifier = Modifier.testTag("packet_delete_protocol_btn")
-                    ) {
-                        Icon(
-                            imageVector = if (protocol.isCustom) Icons.Rounded.DeleteOutline else Icons.Rounded.VisibilityOff,
-                            contentDescription = if (protocol.isCustom) "Удалить протокол" else "Скрыть протокол",
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
                 IconButton(
                     onClick = {
                         editingProtocol = null
@@ -226,6 +177,57 @@ fun PacketLabScreen(
                     modifier = Modifier.testTag("packet_add_protocol_btn")
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Добавить протокол")
+                }
+                if (protocol != null) {
+                    Box {
+                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("packet_more_menu")) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "Действия с протоколом")
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Редактировать") },
+                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    editingProtocol = protocol
+                                    showProtocolEditor = true
+                                },
+                                modifier = Modifier.testTag("packet_edit_protocol_btn")
+                            )
+                            if (protocol.isOverridden) {
+                                DropdownMenuItem(
+                                    text = { Text("Сбросить правки") },
+                                    leadingIcon = { Icon(Icons.Rounded.Restore, contentDescription = null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onRestoreBuiltInProtocol(protocol.id)
+                                    },
+                                    modifier = Modifier.testTag("packet_reset_override_btn")
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (protocol.isCustom) "Удалить протокол" else "Скрыть протокол",
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        if (protocol.isCustom) Icons.Rounded.DeleteOutline else Icons.Rounded.VisibilityOff,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    onDeleteOrHideProtocol(protocol.id)
+                                    isGameMode = false
+                                },
+                                modifier = Modifier.testTag("packet_delete_protocol_btn")
+                            )
+                        }
+                    }
                 }
             }
 
@@ -907,7 +909,7 @@ private fun RfcBitGrid(
         virtualMinHeight = estimatedHeight,
         allowZoomControls = true,
         darkCanvasBackdrop = false,
-        defaultFullscreenLandscape = true,
+        defaultFullscreenLandscape = false,
         testTagPrefix = "packet_grid"
     ) { _, _, _, _ ->
         Column(

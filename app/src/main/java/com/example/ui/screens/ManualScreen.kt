@@ -39,6 +39,11 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material.icons.rounded.DeveloperBoard
+import androidx.compose.material.icons.rounded.Memory
+import com.example.ui.components.TabRootHeader
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -78,6 +83,7 @@ import com.example.ui.components.ManualAnatomyEmbedSection
 import com.example.ui.theme.CyanPrimary
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ManualScreen(
     uiState: NetOpsUiState,
@@ -178,58 +184,40 @@ fun ManualScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            BlueprintScreenHeader(
-                eyebrow = "THEORY • RFC REFERENCE • CIDR • NOTES",
-                title = "Справочник NOC",
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                trailingActions = {
-                    FilterChip(
-                        selected = false,
+            TabRootHeader(
+                eyebrow = "Теория • RFC • CIDR • заметки",
+                title = "Справочник",
+                actions = {
+                    IconButton(
                         onClick = { onOpenDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) },
-                        label = { Text("ASIC/CPU") },
                         modifier = Modifier.testTag("manual_open_anatomy")
-                    )
-                    FilterChip(
-                        selected = false,
-                        onClick = { onOpenPacketLab("proto_ipv4") },
-                        label = { Text("Wire Lab") }
-                    )
+                    ) {
+                        Icon(Icons.Rounded.DeveloperBoard, contentDescription = "Анатомия ASIC/CPU")
+                    }
+                    IconButton(onClick = { onOpenPacketLab("proto_ipv4") }) {
+                        Icon(Icons.Rounded.Memory, contentDescription = "Wire Lab")
+                    }
                 }
             )
 
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
+            val manualTabs = listOf(
+                "Теория" to "manual_tab_theory",
+                "Гайды" to "manual_tab_guides",
+                "CIDR" to "manual_tab_cidr",
+                "Заметки" to "manual_tab_notes"
+            )
+            PrimaryTabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = MaterialTheme.colorScheme.background
             ) {
-                SegmentedButton(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    shape = SegmentedButtonDefaults.itemShape(0, 4),
-                    label = { Text("Теория", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("manual_tab_theory")
-                )
-                SegmentedButton(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    shape = SegmentedButtonDefaults.itemShape(1, 4),
-                    label = { Text("Гайды", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("manual_tab_guides")
-                )
-                SegmentedButton(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    shape = SegmentedButtonDefaults.itemShape(2, 4),
-                    label = { Text("CIDR", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("manual_tab_cidr")
-                )
-                SegmentedButton(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
-                    shape = SegmentedButtonDefaults.itemShape(3, 4),
-                    label = { Text("Заметки", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("manual_tab_notes")
-                )
+                manualTabs.forEachIndexed { idx, (label, tag) ->
+                    Tab(
+                        selected = selectedTab == idx,
+                        onClick = { selectedTab = idx },
+                        text = { Text(label, maxLines = 1) },
+                        modifier = Modifier.testTag(tag)
+                    )
+                }
             }
 
             when (selectedTab) {
@@ -331,7 +319,7 @@ private fun CidrCalculatorTab(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(18.dp),
+        contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item(key = "cidr_input_card", contentType = "card") {
@@ -569,7 +557,7 @@ private fun ArticlesBrowserTab(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(18.dp),
+        contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "search_header", contentType = "search") {
@@ -997,7 +985,7 @@ private fun EngineerNotesTab(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(18.dp),
+        contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         items(notes, key = { it.id }, contentType = { "note" }) { note ->

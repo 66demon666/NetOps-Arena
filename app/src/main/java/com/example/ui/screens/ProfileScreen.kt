@@ -109,8 +109,8 @@ fun ProfileScreen(
         ) {
             if (onClose != null) {
                 BlueprintScreenHeader(
-                    eyebrow = "ENGINEER TELEMETRY • COMPETENCY MATRIX",
-                    title = "Профиль инженера",
+                    eyebrow = "Телеметрия и компетенции",
+                    title = "Профиль",
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                     leadingAction = {
                         IconButton(

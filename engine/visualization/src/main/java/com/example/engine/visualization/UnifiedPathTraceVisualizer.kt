@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -72,10 +73,24 @@ fun UnifiedPathTraceVisualizer(
 ) {
     if (hops.isEmpty()) return
 
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    // Portrait phones: hops are stacked top → bottom in a gentle zig-zag, so the whole path
+    // is visible without sideways scrolling. Wide layouts keep the horizontal S-curve.
+    val portrait = maxWidth < 600.dp
     val engine = remember { ModularVisualizationEngine() }
-    val layoutNodes = remember(hops) { engine.computePathTraceLayout(hops) }
-    val minHeight: Dp = if (hops.size > 4) 270.dp else 210.dp
-    val minWidth: Dp = if (hops.size >= 4) 480.dp else 360.dp
+    val layoutNodes = remember(hops, portrait) {
+        val base = engine.computePathTraceLayout(hops)
+        if (!portrait || hops.size < 2) base else base.mapIndexed { idx, node ->
+            node.copy(
+                nx = if (idx % 2 == 0) 0.30f else 0.70f,
+                ny = (idx + 0.5f) / hops.size,
+                row = 0
+            )
+        }
+    }
+    val minHeight: Dp = if (portrait) (hops.size * 76 + 24).dp.coerceAtLeast(160.dp)
+    else if (hops.size > 4) 270.dp else 210.dp
+    val minWidth: Dp = if (portrait) 0.dp else if (hops.size >= 4) 480.dp else 360.dp
 
     val infiniteTransition = rememberInfiniteTransition(label = "pathTracePulse")
     val flowPhase by infiniteTransition.animateFloat(
@@ -99,13 +114,14 @@ fun UnifiedPathTraceVisualizer(
 
     VisualizationCanvasFrame(
         title = title,
-        subtitle = "Узлов в пути: ${hops.size} • Наведите или раскройте во весь экран",
+        subtitle = "Узлов в пути: ${hops.size}",
         kind = VisualizationKind.PATH_TRACE,
-        modifier = modifier,
+        modifier = Modifier,
         inlineHeight = minHeight,
         virtualMinWidth = minWidth,
         virtualMinHeight = minHeight,
-        defaultFullscreenLandscape = true,
+        defaultFullscreenLandscape = false,
+        allowZoomControls = !portrait,
         testTagPrefix = "path_trace"
     ) { viewportW, viewportH, _, _ ->
         val density = LocalDensity.current
@@ -260,5 +276,6 @@ fun UnifiedPathTraceVisualizer(
                 }
             }
         }
+    }
     }
 }

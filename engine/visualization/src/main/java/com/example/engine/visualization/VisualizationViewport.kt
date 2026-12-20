@@ -7,6 +7,7 @@ import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -32,11 +32,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FitScreen
-import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.ScreenRotation
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -93,8 +91,11 @@ fun Modifier.multiTouchPinchZoom(onZoomFactor: (Float) -> Unit): Modifier = poin
 
 /**
  * Unified visualization frame used across all NetOps visual inserts (topology, path trace,
- * switch/router anatomy, competency radar, packet grid). Provides consistent zoom/fit toolbar,
- * pinch-to-zoom viewport, and one-tap Fullscreen modal with landscape/portrait screen rotation.
+ * switch/router anatomy, competency radar, packet grid).
+ *
+ * v2 layout (portrait first): a slim header (title, badge, fullscreen button), optional tool strip,
+ * then the canvas with a floating zoom pill in its corner so the controls cost no vertical space.
+ * Fullscreen opens in the current orientation; rotation is only changed when the user asks.
  */
 @Composable
 fun VisualizationCanvasFrame(
@@ -107,7 +108,7 @@ fun VisualizationCanvasFrame(
     virtualMinHeight: Dp = 0.dp,
     allowZoomControls: Boolean = true,
     darkCanvasBackdrop: Boolean = true,
-    defaultFullscreenLandscape: Boolean = kind != VisualizationKind.COMPETENCY_RADAR,
+    defaultFullscreenLandscape: Boolean = false,
     headerBadge: (@Composable () -> Unit)? = null,
     toolbarContent: (@Composable () -> Unit)? = null,
     footerContent: (@Composable () -> Unit)? = null,
@@ -118,82 +119,60 @@ fun VisualizationCanvasFrame(
     var viewport by remember(title, kind) { mutableStateOf(engine.resetViewport()) }
     var showFullscreen by rememberSaveable(title, kind) { mutableStateOf(false) }
 
-    val containerBg = if (darkCanvasBackdrop) Color(0xFF070C15) else MaterialTheme.colorScheme.surfaceContainer
+    val containerBg = if (darkCanvasBackdrop) VisualizationBackdrop else MaterialTheme.colorScheme.surfaceContainer
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
                     Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Spacer(Modifier.width(8.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (headerBadge != null) {
-                        headerBadge()
-                    }
-                    FilledTonalIconButton(
-                        onClick = { showFullscreen = true },
-                        modifier = Modifier
-                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_fullscreen_open")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Fullscreen,
-                            contentDescription = "Открыть во весь экран",
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
                 }
             }
-
-            if (toolbarContent != null) {
-                Spacer(Modifier.height(6.dp))
-                toolbarContent()
+            if (headerBadge != null) {
+                Spacer(Modifier.width(6.dp))
+                headerBadge()
             }
-
-            if (allowZoomControls) {
-                Spacer(Modifier.height(6.dp))
-                ZoomToolbarRow(
-                    scale = viewport.scale,
-                    onZoomOut = { viewport = engine.stepZoom(viewport, -0.25f) },
-                    onZoomIn = { viewport = engine.stepZoom(viewport, +0.25f) },
-                    onReset = { viewport = engine.resetViewport() },
-                    testTagPrefix = testTagPrefix
+            IconButton(
+                onClick = { showFullscreen = true },
+                modifier = Modifier.testTag("${testTagPrefix}_fullscreen_open")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.OpenInFull,
+                    contentDescription = "Открыть во весь экран",
+                    modifier = Modifier.size(20.dp)
                 )
             }
+        }
 
-            Spacer(Modifier.height(8.dp))
+        if (toolbarContent != null) {
+            Spacer(Modifier.height(6.dp))
+            toolbarContent()
+        }
 
+        Spacer(Modifier.height(8.dp))
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(inlineHeight)
+        ) {
             ZoomableCanvasViewport(
                 scale = viewport.scale,
                 height = inlineHeight,
@@ -208,11 +187,23 @@ fun VisualizationCanvasFrame(
             ) { vw, vh ->
                 canvasContent(vw, vh, viewport.scale, false)
             }
-
-            if (footerContent != null) {
-                Spacer(Modifier.height(8.dp))
-                footerContent()
+            if (allowZoomControls) {
+                ZoomToolbarRow(
+                    scale = viewport.scale,
+                    onZoomOut = { viewport = engine.stepZoom(viewport, -0.25f) },
+                    onZoomIn = { viewport = engine.stepZoom(viewport, +0.25f) },
+                    onReset = { viewport = engine.resetViewport() },
+                    testTagPrefix = testTagPrefix,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                )
             }
+        }
+
+        if (footerContent != null) {
+            Spacer(Modifier.height(8.dp))
+            footerContent()
         }
     }
 
@@ -221,6 +212,7 @@ fun VisualizationCanvasFrame(
             title = title,
             subtitle = subtitle ?: kind.labelRu,
             initialLandscape = defaultFullscreenLandscape,
+            virtualMinWidth = virtualMinWidth,
             toolbarContent = toolbarContent,
             footerContent = footerContent,
             testTagPrefix = testTagPrefix,
@@ -231,6 +223,10 @@ fun VisualizationCanvasFrame(
     }
 }
 
+/** Dark diagram backdrop shared by all visualizations (readable in both app themes). */
+val VisualizationBackdrop = Color(0xFF080B10)
+
+/** Floating zoom pill: −, percentage (tap = fit), +. Sized for thumbs, compact enough to overlay a canvas. */
 @Composable
 fun ZoomToolbarRow(
     scale: Float,
@@ -240,60 +236,39 @@ fun ZoomToolbarRow(
     testTagPrefix: String,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(999.dp),
+        color = Color(0xE6151A22),
+        contentColor = Color(0xFFE9EDF3),
+        border = BorderStroke(1.dp, Color(0x332E3847))
     ) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onZoomOut,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .testTag("${testTagPrefix}_zoom_out")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Remove,
-                        contentDescription = "Уменьшить масштаб",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Text(
-                    text = "${(scale * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 6.dp)
-                )
-                IconButton(
-                    onClick = onZoomIn,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .testTag("${testTagPrefix}_zoom_in")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Увеличить масштаб",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onReset,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .testTag("${testTagPrefix}_zoom_fit")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FitScreen,
-                        contentDescription = "Сбросить масштаб",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onZoomOut,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("${testTagPrefix}_zoom_out")
+            ) {
+                Icon(Icons.Rounded.Remove, contentDescription = "Уменьшить масштаб", modifier = Modifier.size(18.dp))
+            }
+            Text(
+                text = "${(scale * 100).toInt()}%",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onReset)
+                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                    .testTag("${testTagPrefix}_zoom_fit")
+            )
+            IconButton(
+                onClick = onZoomIn,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("${testTagPrefix}_zoom_in")
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "Увеличить масштаб", modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -312,7 +287,7 @@ fun ZoomableCanvasViewport(
 ) {
     BoxWithConstraints(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(backgroundColor)
             .multiTouchPinchZoom(onPinchZoom)
     ) {
@@ -341,14 +316,14 @@ fun ZoomableCanvasViewport(
 }
 
 /**
- * Fullscreen visualization modal with explicit screen orientation rotation toggle
- * (Landscape <-> Portrait) that safely restores system orientation on exit.
+ * Fullscreen visualization: keeps the current orientation by default (portrait friendly);
+ * the rotate button explicitly switches landscape/portrait and the original setting is restored on exit.
  */
 @Composable
 fun FullscreenVisualizationModal(
     title: String,
     subtitle: String? = null,
-    initialLandscape: Boolean = true,
+    initialLandscape: Boolean = false,
     virtualMinWidth: Dp = 0.dp,
     virtualMinHeight: Dp = 0.dp,
     darkCanvasBackdrop: Boolean = true,
@@ -360,13 +335,15 @@ fun FullscreenVisualizationModal(
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findVisualizationActivity() }
-    var isLandscape by rememberSaveable { mutableStateOf(initialLandscape) }
+    // null = leave the system orientation alone; true/false = user explicitly rotated.
+    var forcedLandscape by rememberSaveable { mutableStateOf<Boolean?>(if (initialLandscape) true else null) }
 
     val engine = remember { ModularVisualizationEngine() }
     var viewport by remember { mutableStateOf(engine.resetViewport()) }
 
-    LaunchedEffect(isLandscape, activity) {
-        activity?.requestedOrientation = if (isLandscape) {
+    LaunchedEffect(forcedLandscape, activity) {
+        val forced = forcedLandscape ?: return@LaunchedEffect
+        activity?.requestedOrientation = if (forced) {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
@@ -374,8 +351,9 @@ fun FullscreenVisualizationModal(
     }
 
     DisposableEffect(activity) {
+        val original = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         onDispose {
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            activity?.requestedOrientation = original
         }
     }
 
@@ -389,23 +367,27 @@ fun FullscreenVisualizationModal(
         BackHandler { onDismiss() }
 
         Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+            modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Fullscreen Header with Rotate Screen & Close buttons
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 4.dp, end = 4.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("${testTagPrefix}_fullscreen_close")
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Закрыть полноэкранный режим")
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = title,
@@ -417,71 +399,64 @@ fun FullscreenVisualizationModal(
                         if (!subtitle.isNullOrBlank()) {
                             Text(
                                 text = subtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
+                    IconButton(
+                        onClick = {
+                            val isLandscapeNow = context.resources.configuration.orientation ==
+                                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                            forcedLandscape = !(forcedLandscape ?: isLandscapeNow)
+                        },
+                        modifier = Modifier.testTag("${testTagPrefix}_fullscreen_rotate")
+                    ) {
+                        Icon(Icons.Rounded.ScreenRotation, contentDescription = "Повернуть экран")
+                    }
+                }
 
+                if (toolbarContent != null) {
+                    Box(Modifier.padding(horizontal = 12.dp)) { toolbarContent() }
+                }
+
+                val backdrop = if (darkCanvasBackdrop) VisualizationBackdrop else MaterialTheme.colorScheme.surfaceContainer
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp)
+                ) {
+                    ZoomableCanvasViewport(
+                        scale = viewport.scale,
+                        height = null,
+                        virtualMinWidth = virtualMinWidth,
+                        virtualMinHeight = virtualMinHeight,
+                        backgroundColor = backdrop,
+                        onPinchZoom = { factor -> viewport = engine.zoomBy(viewport, factor) },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("${testTagPrefix}_fullscreen_canvas")
+                    ) { vw, vh ->
+                        canvasContent(viewport.scale, vw, vh)
+                    }
                     ZoomToolbarRow(
                         scale = viewport.scale,
                         onZoomOut = { viewport = engine.stepZoom(viewport, -0.25f) },
                         onZoomIn = { viewport = engine.stepZoom(viewport, +0.25f) },
                         onReset = { viewport = engine.resetViewport() },
                         testTagPrefix = "${testTagPrefix}_fs",
-                        modifier = Modifier.width(176.dp)
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(10.dp)
                     )
-
-                    FilledTonalIconButton(
-                        onClick = { isLandscape = !isLandscape },
-                        modifier = Modifier
-                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_fullscreen_rotate")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ScreenRotation,
-                            contentDescription = if (isLandscape) "Повернуть в портрет" else "Повернуть в альбом"
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_fullscreen_close")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Закрыть полноэкранный режим"
-                        )
-                    }
-                }
-
-                if (toolbarContent != null) {
-                    toolbarContent()
-                }
-
-                val backdrop = if (darkCanvasBackdrop) Color(0xFF070C15) else MaterialTheme.colorScheme.surfaceContainer
-
-                ZoomableCanvasViewport(
-                    scale = viewport.scale,
-                    height = null,
-                    virtualMinWidth = virtualMinWidth,
-                    virtualMinHeight = virtualMinHeight,
-                    backgroundColor = backdrop,
-                    onPinchZoom = { factor -> viewport = engine.zoomBy(viewport, factor) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag("${testTagPrefix}_fullscreen_canvas")
-                ) { vw, vh ->
-                    canvasContent(viewport.scale, vw, vh)
                 }
 
                 if (footerContent != null) {
-                    footerContent()
+                    Box(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) { footerContent() }
                 }
             }
         }

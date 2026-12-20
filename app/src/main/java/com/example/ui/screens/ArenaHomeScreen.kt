@@ -74,6 +74,20 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.graphics.StrokeCap
+import com.example.ui.components.DifficultySelector
+import com.example.ui.components.InfoNote
+import com.example.ui.components.ListDivider
+import com.example.ui.components.ListGroup
+import com.example.ui.components.ListRow
+import com.example.ui.components.LauncherSheet
+import com.example.ui.components.MetricCell
+import com.example.ui.components.MonoBadge
+import com.example.ui.components.SectionTitle
+import com.example.ui.components.TabRootHeader
+import com.example.ui.components.gutter
 import com.example.R
 import com.example.data.ai.AiCacheMode
 import com.example.data.ai.AiCachePrefs
@@ -116,45 +130,20 @@ fun ArenaHomeScreen(
     var showAiTopologyDialog by remember { mutableStateOf(false) }
     var showAiCacheDialog by remember { mutableStateOf(false) }
 
+    val primaryTone = MaterialTheme.colorScheme.primary
+    val secondaryTone = MaterialTheme.colorScheme.secondary
+    val tertiaryTone = MaterialTheme.colorScheme.tertiary
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Blueprint NOC Header + Profile Pill + Theme Toggle
         item(key = "arena_header", contentType = "header") {
-            BlueprintScreenHeader(
-                eyebrow = "NOC CONSOLE • L${rank.level} ${rank.titleRu}",
+            TabRootHeader(
+                eyebrow = "Уровень ${rank.level} • ${rank.titleRu}",
                 title = "NetOps Arena",
-                trailingActions = {
-                    Surface(
-                        onClick = onOpenProfile,
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.testTag("open_profile_pill")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Person,
-                                contentDescription = "Профиль инженера",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "${uiState.profile.xp} XP • ${uiState.profile.streakDays}д",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-
+                actions = {
                     IconButton(
                         onClick = onToggleTheme,
                         modifier = Modifier.testTag("toggle_theme_button")
@@ -164,120 +153,147 @@ fun ArenaHomeScreen(
                             contentDescription = "Переключить тему"
                         )
                     }
+                    IconButton(onClick = onOpenProfile) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(primaryTone.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.Person,
+                                contentDescription = "Профиль инженера",
+                                tint = primaryTone,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
             )
         }
 
-        // Hero Daily Duty & Readiness Telemetry Card
-        item(key = "arena_daily_hero", contentType = "hero") {
-            Card(
+        // Progress strip: rank progress + key counters, tap opens the profile.
+        item(key = "arena_progress", contentType = "progress") {
+            val xp = uiState.profile.xp
+            val span = (rank.nextLevelXp - rank.minXp).coerceAtLeast(1)
+            val progress = ((xp - rank.minXp).toFloat() / span).coerceIn(0f, 1f)
+            Surface(
+                onClick = onOpenProfile,
                 modifier = Modifier
+                    .gutter()
                     .fillMaxWidth()
-                    .testTag("daily_incident_card"),
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                    .testTag("open_profile_pill"),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_noc_hero),
-                        contentDescription = "Дежурный инцидент",
-                        contentScale = ContentScale.Crop,
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        MetricCell(value = "$xp", label = "XP", accent = primaryTone, modifier = Modifier.weight(1f))
+                        MetricCell(
+                            value = "${uiState.profile.streakDays}",
+                            label = "дней подряд",
+                            accent = tertiaryTone,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MetricCell(
+                            value = "${uiState.competencyProfile.overallIndex}",
+                            label = "индекс /100",
+                            accent = secondaryTone,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    LinearProgressIndicator(
+                        progress = { progress },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(178.dp)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(99.dp)),
+                        color = primaryTone,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        strokeCap = StrokeCap.Round,
+                        gapSize = 0.dp,
+                        drawStopIndicator = {}
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "До следующего ранга: ${(rank.nextLevelXp - xp).coerceAtLeast(0)} XP",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // Hero: daily incident.
+        item(key = "arena_daily_hero", contentType = "hero") {
+            Surface(
+                modifier = Modifier
+                    .gutter()
+                    .fillMaxWidth()
+                    .testTag("daily_incident_card"),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainer
+            ) {
+                Box {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_noc_hero),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .matchParentSize()
                     )
                     Box(
                         modifier = Modifier
                             .matchParentSize()
                             .background(
                                 Brush.verticalGradient(
-                                    colors = listOf(Color(0x54070C14), Color(0xF2080E18))
+                                    colors = listOf(Color(0x66070A0F), Color(0xF2070A0F))
                                 )
                             )
                     )
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val badgeAccent = if (uiState.dailyCompletedToday) EmeraldSecondary else CyanPrimary
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = Color(0xCC0D1624),
-                                border = BorderStroke(1.dp, badgeAccent.copy(alpha = 0.72f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = if (uiState.dailyCompletedToday) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = badgeAccent,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(
-                                        text = if (uiState.dailyCompletedToday) "СМЕНА ЗАКРЫТА" else "ДЕЖУРСТВО • x2 XP",
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = Color(0xB30D1624),
-                                border = BorderStroke(1.dp, Color(0x4094A3B8))
-                            ) {
-                                Text(
-                                    text = "ИНДЕКС ${uiState.competencyProfile.overallIndex}/100",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFE2E8F0),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Дежурный инцидент дня",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "Сильных тем: ${uiState.strongTopicsCount} • К проработке: ${uiState.weakTopicsCount}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFCBD5E1)
-                            )
-                        }
-
+                        val badgeAccent = if (uiState.dailyCompletedToday) EmeraldSecondary else CyanPrimary
+                        MonoBadge(
+                            text = if (uiState.dailyCompletedToday) "СМЕНА ЗАКРЫТА" else "ДЕЖУРСТВО • x2 XP",
+                            accent = badgeAccent
+                        )
+                        Spacer(Modifier.height(36.dp))
+                        Text(
+                            text = "Дежурный инцидент дня",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "5 актуальных кейсов • сильных тем: ${uiState.strongTopicsCount}, к проработке: ${uiState.weakTopicsCount}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFCBD5E1)
+                        )
+                        Spacer(Modifier.height(4.dp))
                         Button(
                             onClick = { onStartMode(GameMode.DAILY_INCIDENT) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .height(52.dp)
                                 .testTag("start_daily_button"),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                containerColor = CyanPrimary,
+                                contentColor = Color(0xFF00121C)
                             )
                         ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = if (uiState.dailyCompletedToday) "Повторить дежурство" else "Принять смену",
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.titleSmall
                             )
                         }
                     }
@@ -285,361 +301,160 @@ fun ArenaHomeScreen(
             }
         }
 
-        // AI Synthesis & Local Cache Deck
-        item(key = "arena_ai_deck", contentType = "ai_deck") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                BlueprintSectionHeader(
-                    indexTag = "AI-01",
-                    title = "Нейросетевые задачи и локальный кеш",
-                    trailingBadge = if (uiState.aiConfig.isConfigured) uiState.aiConfig.displayModelLabel else "API не задан"
+        if (uiState.dueReviewCount > 0) {
+            item(key = "arena_review", contentType = "note") {
+                InfoNote(
+                    text = "Повтор SM-2: ${uiState.dueReviewCount} кейсов ждут проверки",
+                    icon = Icons.Rounded.Refresh,
+                    accent = tertiaryTone,
+                    onClick = { onStartMode(GameMode.TRACK_DRILL) },
+                    trailing = { Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = tertiaryTone) },
+                    modifier = Modifier
+                        .gutter()
+                        .testTag("smart_review_banner")
                 )
+            }
+        }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    BlueprintModuleTile(
-                        title = "Квиз с ИИ",
-                        subtitle = "CLI, пары 1-к-1, порядок",
-                        badge = "x1.5 XP",
-                        icon = Icons.Rounded.Quiz,
-                        accent = MaterialTheme.colorScheme.secondary,
+        item(key = "arena_difficulty", contentType = "difficulty") {
+            Column(modifier = Modifier.gutter()) {
+                SectionTitle(title = "Сложность", caption = "Применяется ко всем режимам и генерации ИИ")
+                Spacer(Modifier.height(8.dp))
+                DifficultySelector(
+                    selected = uiState.selectedDifficulty,
+                    onSelect = onSelectDifficulty,
+                    tagPrefix = "arena_diff"
+                )
+            }
+        }
+
+        item(key = "arena_practice", contentType = "group") {
+            Column(modifier = Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle(title = "Практика", caption = "Без вариантов ответа: ввод, пары, порядок, схемы")
+                ListGroup {
+                    ListRow(
+                        title = "Топологии 2D", subtitle = "Построение схемы и конфиги узлов",
+                        icon = Icons.Rounded.Hub, accent = primaryTone, badge = "x1.65",
+                        tag = "start_topology_lab", onClick = { onStartMode(GameMode.TOPOLOGY_LAB) }
+                    )
+                    ListDivider()
+                    ListRow(
+                        title = "Инциденты", subtitle = "CLI-ввод, дампы и логи",
+                        icon = Icons.Rounded.Terminal, accent = primaryTone, badge = "x1.4",
+                        tag = "start_incident_lab", onClick = { onStartMode(GameMode.INCIDENT_LAB) }
+                    )
+                    ListDivider()
+                    ListRow(
+                        title = "Трассировка", subtitle = "Найти хоп, где ломается путь",
+                        icon = Icons.Rounded.AltRoute, accent = secondaryTone, badge = "x1.35",
+                        tag = "start_packet_path", onClick = { onStartMode(GameMode.PACKET_PATH) }
+                    )
+                    ListDivider()
+                    ListRow(
+                        title = "CIDR блиц", subtitle = "VLSM, маски и пары",
+                        icon = Icons.Rounded.Calculate, accent = tertiaryTone, badge = "x1.3",
+                        tag = "start_subnet_blitz", onClick = { onStartMode(GameMode.SUBNET_BLITZ) }
+                    )
+                    ListDivider()
+                    ListRow(
+                        title = "RFC стек", subtitle = "Протоколы, порты, заголовки",
+                        icon = Icons.Rounded.AutoAwesome, accent = primaryTone, badge = "x1.15",
+                        tag = "start_protocol_blitz", onClick = { onStartMode(GameMode.PROTOCOL_BLITZ) }
+                    )
+                    ListDivider()
+                    ListRow(
+                        title = "Hardcore Lab", subtitle = "Senior-кейсы: CLI, пары, порядок",
+                        icon = Icons.Rounded.Bolt, accent = tertiaryTone, badge = "x1.8",
+                        tag = "start_hardcore_lab", onClick = { onStartMode(GameMode.HARDCORE_LAB) }
+                    )
+                }
+            }
+        }
+
+        item(key = "arena_ai", contentType = "group") {
+            Column(modifier = Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle(
+                    title = "С нейросетью",
+                    caption = if (uiState.aiConfig.isConfigured) "Модель: ${uiState.aiConfig.displayModelLabel}"
+                    else "API не задан — настройте во вкладке «Сеть AI»"
+                )
+                ListGroup {
+                    ListRow(
+                        title = "Квиз с ИИ", subtitle = "Уникальные CLI-задачи, пары, порядок",
+                        icon = Icons.Rounded.Quiz, accent = secondaryTone, badge = "x1.5",
                         tag = "open_ai_quiz_banner",
                         onClick = {
                             onClearAiQuizError()
                             showAiQuizDialog = true
-                        },
-                        modifier = Modifier.weight(1f)
+                        }
                     )
-                    BlueprintModuleTile(
-                        title = "Топология по ТЗ",
-                        subtitle = "Построение сети с ИИ",
-                        badge = "2D SPEC",
-                        icon = Icons.Rounded.Hub,
-                        accent = MaterialTheme.colorScheme.primary,
+                    ListDivider()
+                    ListRow(
+                        title = "Топология по ТЗ", subtitle = "ИИ ставит задачу, движок графов проверяет",
+                        icon = Icons.Rounded.Hub, accent = primaryTone,
                         tag = "open_ai_topology_banner",
                         onClick = {
                             onClearTopologyMissionError()
                             showAiTopologyDialog = true
-                        },
-                        modifier = Modifier.weight(1f)
+                        }
                     )
-                }
-
-                // Cache Status & Question Bank Quick Strip
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                    ListDivider()
+                    ListRow(
+                        title = "Живая сеть", subtitle = "Инцидент в реальном времени с CLI",
+                        icon = Icons.Rounded.AutoAwesome, accent = tertiaryTone,
+                        tag = "open_live_sim_banner", onClick = onOpenLiveSimTab
+                    )
+                    ListDivider()
                     val cacheModeShort = when (uiState.aiCachePrefs.cacheMode) {
-                        AiCacheMode.ALL_GENERATED -> "Автокеш"
-                        AiCacheMode.ONLY_SOLVED -> "Решённые"
-                        AiCacheMode.MANUAL_ONLY -> "Вручную"
+                        AiCacheMode.ALL_GENERATED -> "автокеш"
+                        AiCacheMode.ONLY_SOLVED -> "только решённые"
+                        AiCacheMode.MANUAL_ONLY -> "вручную"
                     }
-                    Surface(
-                        onClick = { showAiCacheDialog = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("ai_cache_quick_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Storage,
-                                contentDescription = "Настройки AI-кеша",
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "AI-кеш: $cacheModeShort",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "В базе: ${uiState.aiCachedQuestionsCount}",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        onClick = onOpenQuizManager,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("arena_open_quiz_manager"),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.EditNote,
-                                contentDescription = "Редактор банка задач",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Банк задач",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = "Кейсов: ${uiState.allEditableQuestions.size}",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
+                    ListRow(
+                        title = "AI-кеш", subtitle = "Режим: $cacheModeShort • в базе ${uiState.aiCachedQuestionsCount}",
+                        icon = Icons.Rounded.Storage, accent = secondaryTone,
+                        tag = "ai_cache_quick_button", onClick = { showAiCacheDialog = true }
+                    )
+                    ListDivider()
+                    ListRow(
+                        title = "Банк задач", subtitle = "Кейсов: ${uiState.allEditableQuestions.size} • редактор и ИИ-правки",
+                        icon = Icons.Rounded.EditNote, accent = primaryTone,
+                        tag = "arena_open_quiz_manager", onClick = onOpenQuizManager
+                    )
                 }
             }
         }
 
-        // Difficulty Control + Smart Review Prompt
-        item(key = "arena_difficulty", contentType = "difficulty") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    QuizDifficulty.entries.forEachIndexed { idx, diff ->
-                        SegmentedButton(
-                            selected = uiState.selectedDifficulty == diff,
-                            onClick = { onSelectDifficulty(diff) },
-                            shape = SegmentedButtonDefaults.itemShape(idx, QuizDifficulty.entries.size),
-                            label = {
-                                Text(
-                                    text = diff.badge,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1
-                                )
-                            },
-                            modifier = Modifier.testTag("arena_diff_${diff.name}")
-                        )
-                    }
-                }
-
-                if (uiState.dueReviewCount > 0) {
-                    Surface(
-                        onClick = { onStartMode(GameMode.TRACK_DRILL) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("smart_review_banner"),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Rounded.Refresh,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = "Интервальный повтор SM-2: ${uiState.dueReviewCount} кейсов ждут проверки",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Icon(
-                                Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
+        item(key = "arena_labs", contentType = "group") {
+            Column(modifier = Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle(title = "Стенды и визуализация")
+                ListGroup {
+                    ListRow(
+                        title = "Студия топологий", subtitle = "Конструктор сетей и задач по ТЗ",
+                        icon = Icons.Rounded.Schema, accent = primaryTone,
+                        tag = "open_topology_studio", onClick = onOpenTopologyStudio
+                    )
+                    ListDivider()
+                    ListRow(
+                        title = "Анатомия L2/L3", subtitle = "Путь пакета через ASIC, CAM, FIB, CPU",
+                        icon = Icons.Rounded.DeveloperBoard, accent = secondaryTone,
+                        tag = "open_device_anatomy", onClick = onOpenDeviceAnatomy
+                    )
+                    ListDivider()
+                    ListRow(
+                        title = "Wire Lab", subtitle = "Байты, поля и HEX заголовков",
+                        icon = Icons.Rounded.Memory, accent = secondaryTone,
+                        tag = "open_packet_lab", onClick = { onOpenPacketLab("proto_ipv4") }
+                    )
+                    ListDivider()
+                    ListRow(
+                        title = "Теория сетей и устройств", subtitle = "L1–L7, ASIC, CPU, NGFW",
+                        icon = Icons.Rounded.MenuBook, accent = tertiaryTone,
+                        tag = "open_theory_tile", onClick = onOpenTheory
+                    )
                 }
             }
         }
-
-        // Categorized Blueprint Practice & Engineering Labs Grid
-        item(key = "arena_modes_grid", contentType = "grid") {
-            val primaryTone = MaterialTheme.colorScheme.primary
-            val secondaryTone = MaterialTheme.colorScheme.secondary
-            val tertiaryTone = MaterialTheme.colorScheme.tertiary
-
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                BlueprintSectionHeader(
-                    indexTag = "LAB-02",
-                    title = "Практика и сетевые задачи",
-                    trailingBadge = "БЕЗ ВАРИАНТОВ ОТВЕТА"
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    BlueprintModuleTile(
-                        title = "Топологии 2D",
-                        subtitle = "Построение и конфиги",
-                        badge = "x1.65",
-                        icon = Icons.Rounded.Hub,
-                        accent = primaryTone,
-                        tag = "start_topology_lab",
-                        onClick = { onStartMode(GameMode.TOPOLOGY_LAB) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    BlueprintModuleTile(
-                        title = "Hardcore Lab",
-                        subtitle = "CLI, пары, порядок",
-                        badge = "x1.8",
-                        icon = Icons.Rounded.Bolt,
-                        accent = tertiaryTone,
-                        tag = "start_hardcore_lab",
-                        onClick = { onStartMode(GameMode.HARDCORE_LAB) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    BlueprintModuleTile(
-                        title = "Инциденты",
-                        subtitle = "CLI-ввод и дампы",
-                        badge = "x1.4",
-                        icon = Icons.Rounded.Terminal,
-                        accent = primaryTone,
-                        tag = "start_incident_lab",
-                        onClick = { onStartMode(GameMode.INCIDENT_LAB) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    BlueprintModuleTile(
-                        title = "Трассировка",
-                        subtitle = "Локализация сбоя",
-                        badge = "x1.35",
-                        icon = Icons.Rounded.AltRoute,
-                        accent = secondaryTone,
-                        tag = "start_packet_path",
-                        onClick = { onStartMode(GameMode.PACKET_PATH) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    BlueprintModuleTile(
-                        title = "CIDR Блиц",
-                        subtitle = "VLSM и пары масок",
-                        badge = "x1.3",
-                        icon = Icons.Rounded.Calculate,
-                        accent = tertiaryTone,
-                        tag = "start_subnet_blitz",
-                        onClick = { onStartMode(GameMode.SUBNET_BLITZ) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    BlueprintModuleTile(
-                        title = "RFC Стек",
-                        subtitle = "Пары и протоколы",
-                        badge = "x1.15",
-                        icon = Icons.Rounded.AutoAwesome,
-                        accent = primaryTone,
-                        tag = "start_protocol_blitz",
-                        onClick = { onStartMode(GameMode.PROTOCOL_BLITZ) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Spacer(Modifier.height(4.dp))
-
-                BlueprintSectionHeader(
-                    indexTag = "SYS-03",
-                    title = "Инженерные стенды и визуализация",
-                    trailingBadge = "2D / ASIC / HEX"
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    BlueprintModuleTile(
-                        title = "Студия 2D",
-                        subtitle = "Конструктор сетей и ТЗ",
-                        badge = "GRAPH",
-                        icon = Icons.Rounded.Schema,
-                        accent = primaryTone,
-                        tag = "open_topology_studio",
-                        onClick = onOpenTopologyStudio,
-                        modifier = Modifier.weight(1f)
-                    )
-                    BlueprintModuleTile(
-                        title = "Анатомия L2/L3",
-                        subtitle = "ASIC, CAM, FIB, CPU",
-                        badge = "FLOW",
-                        icon = Icons.Rounded.DeveloperBoard,
-                        accent = secondaryTone,
-                        tag = "open_device_anatomy",
-                        onClick = onOpenDeviceAnatomy,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    BlueprintModuleTile(
-                        title = "Wire Lab",
-                        subtitle = "Байты и HEX заголовки",
-                        badge = "RFC",
-                        icon = Icons.Rounded.Memory,
-                        accent = secondaryTone,
-                        tag = "open_packet_lab",
-                        onClick = { onOpenPacketLab("proto_ipv4") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    BlueprintModuleTile(
-                        title = "Живая сеть AI",
-                        subtitle = if (uiState.aiConfig.isConfigured) uiState.aiConfig.displayModelLabel else "Облачный стенд",
-                        badge = "CLI+AI",
-                        icon = Icons.Rounded.AutoAwesome,
-                        accent = tertiaryTone,
-                        tag = "open_live_sim_banner",
-                        onClick = onOpenLiveSimTab,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                BlueprintModuleTile(
-                    title = "Теория сетей и устройств",
-                    subtitle = "L1–L7 протоколы, ASIC, CPU, NGFW + ИИ-генератор",
-                    badge = "THEORY",
-                    icon = Icons.Rounded.MenuBook,
-                    accent = secondaryTone,
-                    tag = "open_theory_tile",
-                    onClick = onOpenTheory,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        item(key = "arena_bottom_spacer", contentType = "spacer") { Spacer(Modifier.height(10.dp)) }
     }
 
     if (showAiQuizDialog) {
@@ -706,7 +521,7 @@ private fun AiQuizLauncherDialog(
     var selectedPreset by remember { mutableStateOf(presets.first()) }
     var customFocus by remember { mutableStateOf("") }
 
-    AlertDialog(
+    LauncherSheet(
         onDismissRequest = { if (!uiState.isGeneratingAiQuiz) onDismiss() },
         title = { Text("Квиз с нейросетью") },
         text = {

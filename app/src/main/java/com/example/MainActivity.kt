@@ -104,179 +104,184 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             )
-            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            NetOpsApp(viewModel)
+        }
+    }
+}
 
-            NetOpsArenaTheme(
-                darkTheme = uiState.isDarkTheme,
-                dynamicColor = uiState.useDynamicColor
-            ) {
-                val activeSession = uiState.activeSession
-                val activeLiveSim = uiState.liveSimSession
-                val activePacketLab = uiState.packetLabProtocolId
-                val activeAnatomyType = uiState.deviceAnatomyType
+@Composable
+fun NetOpsApp(viewModel: NetOpsViewModel) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-                when {
-                    uiState.isProfileOpen -> {
-                        ProfileScreen(
-                            uiState = uiState,
-                            onUpdateCallsign = viewModel::updateCallsign,
-                            onToggleTheme = viewModel::toggleTheme,
-                            onToggleDynamicColor = viewModel::toggleDynamicColor,
-                            onResetProgress = viewModel::resetProgress,
-                            onOpenRecommendedTopic = { topicId ->
-                                viewModel.closeProfile()
-                                viewModel.startSession(GameMode.TRACK_DRILL, focusTopicId = topicId)
-                            },
-                            onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
-                            onClearAiCache = viewModel::clearAiCachedQuestions,
-                            onClose = viewModel::closeProfile
+    NetOpsArenaTheme(
+        darkTheme = uiState.isDarkTheme,
+        dynamicColor = uiState.useDynamicColor
+    ) {
+        val activeSession = uiState.activeSession
+        val activeLiveSim = uiState.liveSimSession
+        val activePacketLab = uiState.packetLabProtocolId
+        val activeAnatomyType = uiState.deviceAnatomyType
+
+        when {
+            uiState.isProfileOpen -> {
+                ProfileScreen(
+                    uiState = uiState,
+                    onUpdateCallsign = viewModel::updateCallsign,
+                    onToggleTheme = viewModel::toggleTheme,
+                    onToggleDynamicColor = viewModel::toggleDynamicColor,
+                    onResetProgress = viewModel::resetProgress,
+                    onOpenRecommendedTopic = { topicId ->
+                        viewModel.closeProfile()
+                        viewModel.startSession(GameMode.TRACK_DRILL, focusTopicId = topicId)
+                    },
+                    onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
+                    onClearAiCache = viewModel::clearAiCachedQuestions,
+                    onClose = viewModel::closeProfile
+                )
+            }
+            uiState.isQuizManagerOpen -> {
+                QuizManagerScreen(
+                    uiState = uiState,
+                    topologyEngine = viewModel.engines.topology,
+                    onSaveQuestion = viewModel::saveEditedQuestion,
+                    onDeleteOrHideQuestion = viewModel::deleteOrHideQuestion,
+                    onRestoreBuiltInQuestion = viewModel::restoreBuiltInQuestion,
+                    onRestoreAllBuiltInQuestions = viewModel::restoreAllBuiltInQuestions,
+                    onGenerateOrEditWithAi = viewModel::generateOrEditQuestionWithAi,
+                    onClearAiDraft = viewModel::clearQuizEditorAiDraft,
+                    onClearAiError = viewModel::clearQuizEditorAiError,
+                    onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
+                    onClearAiCache = viewModel::clearAiCachedQuestions,
+                    onClose = viewModel::closeQuizManager
+                )
+            }
+            uiState.isTopologyStudioOpen -> {
+                TopologyStudioScreen(
+                    uiState = uiState,
+                    onUpdateGraph = viewModel::updateStudioTopology,
+                    onSelectNode = viewModel::selectStudioNode,
+                    onUpdateNodeConfig = viewModel::updateStudioNodeConfig,
+                    onGenerateWithAi = viewModel::generateStudioTopologyWithAi,
+                    onImportJson = viewModel::importStudioTopologyJson,
+                    onSaveTopology = viewModel::saveStudioTopology,
+                    onLoadSavedTopology = viewModel::loadSavedTopology,
+                    onDeleteSavedTopology = viewModel::deleteSavedTopology,
+                    onClearStatus = viewModel::clearStudioStatus,
+                    onExit = viewModel::closeTopologyStudio,
+                    onSelectDifficulty = viewModel::setDifficulty,
+                    onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
+                    onClearTopologyMissionError = viewModel::clearTopologyMissionError,
+                    onCreateTaskFromStudio = viewModel::createTopologyTaskFromStudio,
+                    onOpenApiSettings = viewModel::closeTopologyStudio
+                )
+            }
+            activePacketLab != null -> {
+                PacketLabScreen(
+                    initialProtocolId = activePacketLab,
+                    packetEngine = viewModel.engines.packet,
+                    protocols = uiState.protocols,
+                    hiddenBuiltInProtocolIds = uiState.hiddenBuiltInProtocolIds,
+                    onSaveProtocol = viewModel::saveProtocolBlueprint,
+                    onDeleteOrHideProtocol = viewModel::deleteOrHideProtocol,
+                    onRestoreBuiltInProtocol = viewModel::restoreBuiltInProtocol,
+                    onRestoreAllProtocols = viewModel::restoreAllBuiltInProtocols,
+                    onCompleteLabRound = { protoName, correctCount, totalCount, xpEarned ->
+                        viewModel.completePacketLabRound(
+                            protocolName = protoName,
+                            correctCount = correctCount,
+                            totalCount = totalCount,
+                            xpEarned = xpEarned
                         )
-                    }
-                    uiState.isQuizManagerOpen -> {
-                        QuizManagerScreen(
-                            uiState = uiState,
-                            topologyEngine = viewModel.engines.topology,
-                            onSaveQuestion = viewModel::saveEditedQuestion,
-                            onDeleteOrHideQuestion = viewModel::deleteOrHideQuestion,
-                            onRestoreBuiltInQuestion = viewModel::restoreBuiltInQuestion,
-                            onRestoreAllBuiltInQuestions = viewModel::restoreAllBuiltInQuestions,
-                            onGenerateOrEditWithAi = viewModel::generateOrEditQuestionWithAi,
-                            onClearAiDraft = viewModel::clearQuizEditorAiDraft,
-                            onClearAiError = viewModel::clearQuizEditorAiError,
-                            onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
-                            onClearAiCache = viewModel::clearAiCachedQuestions,
-                            onClose = viewModel::closeQuizManager
+                    },
+                    onExit = viewModel::closePacketLab
+                )
+            }
+            activeAnatomyType != null -> {
+                DeviceAnatomyScreen(
+                    initialDeviceType = activeAnatomyType,
+                    anatomyEngine = viewModel.engines.anatomy,
+                    architectures = uiState.anatomyArchitectures,
+                    hiddenBuiltInScenarioIds = uiState.hiddenBuiltInAnatomyScenarioIds,
+                    onSaveScenario = viewModel::saveAnatomyScenario,
+                    onDeleteOrHideScenario = viewModel::deleteOrHideAnatomyScenario,
+                    onRestoreBuiltInScenario = viewModel::restoreBuiltInAnatomyScenario,
+                    onRestoreAllScenarios = viewModel::restoreAllBuiltInAnatomyScenarios,
+                    onAwardCheckXp = viewModel::completeDeviceAnatomyCheck,
+                    onExit = viewModel::closeDeviceAnatomy
+                )
+            }
+            activeLiveSim != null -> {
+                LiveNetworkSessionOverlay(
+                    sim = activeLiveSim,
+                    onSendCommand = { cmd -> viewModel.sendLiveSimCommand(cmd) },
+                    onRequestPostMortem = {
+                        viewModel.sendLiveSimCommand("", requestFinalPostMortem = true)
+                    },
+                    onUpdateTopology = viewModel::updateLiveSimTopology,
+                    onUpdateNodeConfig = viewModel::updateLiveSimNodeConfig,
+                    onRestart = {
+                        viewModel.startLiveSimulation(
+                            difficulty = activeLiveSim.difficulty,
+                            focusLabel = activeLiveSim.focusLabel
                         )
-                    }
-                    uiState.isTopologyStudioOpen -> {
-                        TopologyStudioScreen(
-                            uiState = uiState,
-                            onUpdateGraph = viewModel::updateStudioTopology,
-                            onSelectNode = viewModel::selectStudioNode,
-                            onUpdateNodeConfig = viewModel::updateStudioNodeConfig,
-                            onGenerateWithAi = viewModel::generateStudioTopologyWithAi,
-                            onImportJson = viewModel::importStudioTopologyJson,
-                            onSaveTopology = viewModel::saveStudioTopology,
-                            onLoadSavedTopology = viewModel::loadSavedTopology,
-                            onDeleteSavedTopology = viewModel::deleteSavedTopology,
-                            onClearStatus = viewModel::clearStudioStatus,
-                            onExit = viewModel::closeTopologyStudio,
-                            onSelectDifficulty = viewModel::setDifficulty,
-                            onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
-                            onClearTopologyMissionError = viewModel::clearTopologyMissionError,
-                            onCreateTaskFromStudio = viewModel::createTopologyTaskFromStudio,
-                            onOpenApiSettings = viewModel::closeTopologyStudio
-                        )
-                    }
-                    activePacketLab != null -> {
-                        PacketLabScreen(
-                            initialProtocolId = activePacketLab,
-                            packetEngine = viewModel.engines.packet,
-                            protocols = uiState.protocols,
-                            hiddenBuiltInProtocolIds = uiState.hiddenBuiltInProtocolIds,
-                            onSaveProtocol = viewModel::saveProtocolBlueprint,
-                            onDeleteOrHideProtocol = viewModel::deleteOrHideProtocol,
-                            onRestoreBuiltInProtocol = viewModel::restoreBuiltInProtocol,
-                            onRestoreAllProtocols = viewModel::restoreAllBuiltInProtocols,
-                            onCompleteLabRound = { protoName, correctCount, totalCount, xpEarned ->
-                                viewModel.completePacketLabRound(
-                                    protocolName = protoName,
-                                    correctCount = correctCount,
-                                    totalCount = totalCount,
-                                    xpEarned = xpEarned
-                                )
-                            },
-                            onExit = viewModel::closePacketLab
-                        )
-                    }
-                    activeAnatomyType != null -> {
-                        DeviceAnatomyScreen(
-                            initialDeviceType = activeAnatomyType,
-                            anatomyEngine = viewModel.engines.anatomy,
-                            architectures = uiState.anatomyArchitectures,
-                            hiddenBuiltInScenarioIds = uiState.hiddenBuiltInAnatomyScenarioIds,
-                            onSaveScenario = viewModel::saveAnatomyScenario,
-                            onDeleteOrHideScenario = viewModel::deleteOrHideAnatomyScenario,
-                            onRestoreBuiltInScenario = viewModel::restoreBuiltInAnatomyScenario,
-                            onRestoreAllScenarios = viewModel::restoreAllBuiltInAnatomyScenarios,
-                            onAwardCheckXp = viewModel::completeDeviceAnatomyCheck,
-                            onExit = viewModel::closeDeviceAnatomy
-                        )
-                    }
-                    activeLiveSim != null -> {
-                        LiveNetworkSessionOverlay(
-                            sim = activeLiveSim,
-                            onSendCommand = { cmd -> viewModel.sendLiveSimCommand(cmd) },
-                            onRequestPostMortem = {
-                                viewModel.sendLiveSimCommand("", requestFinalPostMortem = true)
-                            },
-                            onUpdateTopology = viewModel::updateLiveSimTopology,
-                            onUpdateNodeConfig = viewModel::updateLiveSimNodeConfig,
-                            onRestart = {
-                                viewModel.startLiveSimulation(
-                                    difficulty = activeLiveSim.difficulty,
-                                    focusLabel = activeLiveSim.focusLabel
-                                )
-                            },
-                            onExit = viewModel::closeLiveSim
-                        )
-                    }
-                    activeSession != null -> {
-                        ChallengeSessionScreen(
-                            session = activeSession,
-                            bookmarkedIds = uiState.bookmarkedQuestionIds,
-                            quizEngine = viewModel.engines.quiz,
-                            onUpdateExactInput = viewModel::updateExactInput,
-                            onSubmitExactInput = viewModel::submitExactInput,
-                            onToggleSequenceOption = viewModel::toggleSequenceOption,
-                            onResetSequence = viewModel::resetSequence,
-                            onSubmitSequence = viewModel::submitSequence,
-                            onSelectMatchLeft = viewModel::selectMatchLeft,
-                            onAssignMatchRight = viewModel::assignMatchRight,
-                            onClearMatchPairs = viewModel::clearMatchPairs,
-                            onSubmitMatchPairs = viewModel::submitMatchPairs,
-                            onSelectFaultHop = viewModel::selectFaultHop,
-                            onSubmitFaultHop = viewModel::submitFaultHop,
-                            onSelectTopologyNode = viewModel::selectQuestionTopologyNode,
-                            onUpdateTopologyNodeConfig = viewModel::updateQuestionNodeConfig,
-                            onMoveTopologyNode = viewModel::moveQuestionTopologyNode,
-                            onAddTopologyLink = viewModel::addQuestionTopologyLink,
-                            onToggleTopologyLink = viewModel::toggleQuestionTopologyLink,
-                            onDeleteTopologyLink = viewModel::deleteQuestionTopologyLink,
-                            onResetTopologyGraph = viewModel::resetQuestionTopologyGraph,
-                            onSubmitTopologySolution = viewModel::submitTopologySolution,
-                            onNextQuestion = viewModel::nextQuestion,
-                            onToggleBookmark = viewModel::toggleBookmark,
-                            onReplay = {
-                                if (activeSession.mode == GameMode.AI_QUIZ) {
-                                    viewModel.startAiQuiz(
-                                        focusLabel = activeSession.domainLabel.removePrefix("AI Квиз • ").trim(),
-                                        difficulty = activeSession.difficulty
-                                    )
-                                } else {
-                                    viewModel.startSession(
-                                        mode = activeSession.mode,
-                                        focusDomain = activeSession.focusDomain,
-                                        focusCategoryId = activeSession.focusCategoryId,
-                                        focusTopicId = activeSession.focusTopicId,
-                                        difficultyOverride = activeSession.difficulty
-                                    )
-                                }
-                            },
-                            onExit = viewModel::closeSession,
-                            persistedQuestionIds = uiState.persistedQuestionIds,
-                            onCacheQuestionToBank = viewModel::cacheQuestionToBank,
-                            onAddTopologyNode = viewModel::addQuestionTopologyNode,
-                            onDeleteTopologyNode = viewModel::deleteQuestionTopologyNode
-                        )
-                    }
-                    else -> {
-                        NetOpsMainShell(
-                            uiState = uiState,
-                            viewModel = viewModel
-                        )
-                    }
-                }
+                    },
+                    onExit = viewModel::closeLiveSim
+                )
+            }
+            activeSession != null -> {
+                ChallengeSessionScreen(
+                    session = activeSession,
+                    bookmarkedIds = uiState.bookmarkedQuestionIds,
+                    quizEngine = viewModel.engines.quiz,
+                    onUpdateExactInput = viewModel::updateExactInput,
+                    onSubmitExactInput = viewModel::submitExactInput,
+                    onToggleSequenceOption = viewModel::toggleSequenceOption,
+                    onResetSequence = viewModel::resetSequence,
+                    onSubmitSequence = viewModel::submitSequence,
+                    onSelectMatchLeft = viewModel::selectMatchLeft,
+                    onAssignMatchRight = viewModel::assignMatchRight,
+                    onClearMatchPairs = viewModel::clearMatchPairs,
+                    onSubmitMatchPairs = viewModel::submitMatchPairs,
+                    onSelectFaultHop = viewModel::selectFaultHop,
+                    onSubmitFaultHop = viewModel::submitFaultHop,
+                    onSelectTopologyNode = viewModel::selectQuestionTopologyNode,
+                    onUpdateTopologyNodeConfig = viewModel::updateQuestionNodeConfig,
+                    onMoveTopologyNode = viewModel::moveQuestionTopologyNode,
+                    onAddTopologyLink = viewModel::addQuestionTopologyLink,
+                    onToggleTopologyLink = viewModel::toggleQuestionTopologyLink,
+                    onDeleteTopologyLink = viewModel::deleteQuestionTopologyLink,
+                    onResetTopologyGraph = viewModel::resetQuestionTopologyGraph,
+                    onSubmitTopologySolution = viewModel::submitTopologySolution,
+                    onNextQuestion = viewModel::nextQuestion,
+                    onToggleBookmark = viewModel::toggleBookmark,
+                    onReplay = {
+                        if (activeSession.mode == GameMode.AI_QUIZ) {
+                            viewModel.startAiQuiz(
+                                focusLabel = activeSession.domainLabel.removePrefix("AI Квиз • ").trim(),
+                                difficulty = activeSession.difficulty
+                            )
+                        } else {
+                            viewModel.startSession(
+                                mode = activeSession.mode,
+                                focusDomain = activeSession.focusDomain,
+                                focusCategoryId = activeSession.focusCategoryId,
+                                focusTopicId = activeSession.focusTopicId,
+                                difficultyOverride = activeSession.difficulty
+                            )
+                        }
+                    },
+                    onExit = viewModel::closeSession,
+                    persistedQuestionIds = uiState.persistedQuestionIds,
+                    onCacheQuestionToBank = viewModel::cacheQuestionToBank,
+                    onAddTopologyNode = viewModel::addQuestionTopologyNode,
+                    onDeleteTopologyNode = viewModel::deleteQuestionTopologyNode
+                )
+            }
+            else -> {
+                NetOpsMainShell(
+                    uiState = uiState,
+                    viewModel = viewModel
+                )
             }
         }
     }
@@ -313,7 +318,7 @@ private fun NetOpsMainShell(
                     Column {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             tonalElevation = 0.dp
                         ) {
                             TopDestination.entries.forEach { dest ->
@@ -330,6 +335,8 @@ private fun NetOpsMainShell(
                                     label = {
                                         Text(
                                             text = dest.label,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -337,7 +344,7 @@ private fun NetOpsMainShell(
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = MaterialTheme.colorScheme.primary,
                                         selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     ),
@@ -374,7 +381,7 @@ private fun NetOpsMainShell(
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = MaterialTheme.colorScheme.primary,
                                     selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 ),
@@ -394,7 +401,7 @@ private fun NetOpsMainShell(
                         startDestination = TopDestination.ARENA.route,
                         modifier = Modifier
                             .fillMaxSize()
-                            .widthIn(max = 760.dp)
+                            .widthIn(max = 840.dp)
                     ) {
                         composable(TopDestination.ARENA.route) {
                             ArenaHomeScreen(

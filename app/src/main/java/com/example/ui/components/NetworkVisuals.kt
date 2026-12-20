@@ -96,9 +96,11 @@ fun CliTerminalBox(
                 fontFamily = JetBrainsMonoFontFamily,
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFFBAE6FD),
+                // Wrapped instead of horizontally scrolled: on a portrait phone the whole
+                // output is readable without sideways panning.
+                softWrap = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(14.dp)
             )
         }

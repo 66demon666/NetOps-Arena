@@ -163,7 +163,7 @@ data class NetOpsUiState(
     val calcPrefixInput: Int = 26,
     val calcResult: SubnetCalculation = SubnetEngine.calculate("10.24.18.67", 26),
     val isDarkTheme: Boolean = true,
-    val useDynamicColor: Boolean = true,
+    val useDynamicColor: Boolean = false,
     val isTopologyStudioOpen: Boolean = false,
     val studioTopology: TopologyGraph = defaultStudioTopology(),
     val studioSelectedNodeId: String? = null,

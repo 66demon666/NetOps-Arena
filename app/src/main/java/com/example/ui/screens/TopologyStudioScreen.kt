@@ -706,7 +706,7 @@ private fun BoxHeaderWrapper(
     onSave: () -> Unit
 ) {
     BlueprintScreenHeader(
-        eyebrow = "2D GRAPH ENGINE • PLAYER + AI",
+        eyebrow = "Конструктор + ИИ",
         title = "Студия топологий",
         modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
         leadingAction = {

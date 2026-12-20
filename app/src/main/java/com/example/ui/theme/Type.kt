@@ -28,73 +28,39 @@ val JetBrainsMonoFontFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Bold)
 )
 
+private fun grotesk(weight: FontWeight, size: Int, line: Int, tracking: Double = 0.0) = TextStyle(
+    fontFamily = SpaceGroteskFontFamily, fontWeight = weight,
+    fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.sp
+)
+
+private fun sans(weight: FontWeight, size: Int, line: Int, tracking: Double = 0.0) = TextStyle(
+    fontFamily = PlusJakartaSansFontFamily, fontWeight = weight,
+    fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.sp
+)
+
+private fun mono(weight: FontWeight, size: Int, line: Int) = TextStyle(
+    fontFamily = JetBrainsMonoFontFamily, fontWeight = weight,
+    fontSize = size.sp, lineHeight = line.sp
+)
+
+/**
+ * Phone-first type scale: headings are compact so long Russian titles fit a 360–412dp column,
+ * body copy is 15sp for comfortable reading on a vertical screen.
+ */
 val NetOpsTypography = Typography(
-    displaySmall = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        letterSpacing = (-0.5).sp
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.25).sp
-    ),
-    headlineSmall = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp
-    ),
-    titleLarge = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp
-    ),
-    titleMedium = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
-    ),
-    bodySmall = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
-    ),
-    labelLarge = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
-    ),
-    labelMedium = TextStyle(
-        fontFamily = JetBrainsMonoFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = JetBrainsMonoFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp
-    )
+    displayLarge = grotesk(FontWeight.Bold, 40, 46, -0.8),
+    displayMedium = grotesk(FontWeight.Bold, 34, 40, -0.6),
+    displaySmall = grotesk(FontWeight.Bold, 30, 36, -0.5),
+    headlineLarge = grotesk(FontWeight.Bold, 28, 34, -0.4),
+    headlineMedium = grotesk(FontWeight.Bold, 24, 30, -0.3),
+    headlineSmall = grotesk(FontWeight.SemiBold, 21, 27, -0.2),
+    titleLarge = grotesk(FontWeight.SemiBold, 19, 25),
+    titleMedium = sans(FontWeight.SemiBold, 16, 22),
+    titleSmall = sans(FontWeight.SemiBold, 14, 20),
+    bodyLarge = sans(FontWeight.Normal, 16, 24),
+    bodyMedium = sans(FontWeight.Normal, 14, 21),
+    bodySmall = sans(FontWeight.Normal, 12, 17),
+    labelLarge = sans(FontWeight.SemiBold, 14, 20, 0.1),
+    labelMedium = mono(FontWeight.Medium, 12, 16),
+    labelSmall = mono(FontWeight.Medium, 11, 14)
 )

@@ -74,7 +74,7 @@ data class AiConfig(
 @Immutable
 data class UiAppearancePrefs(
     val isDarkTheme: Boolean = true,
-    val useDynamicColor: Boolean = true
+    val useDynamicColor: Boolean = false
 )
 
 class AiConfigStore(
@@ -110,7 +110,7 @@ class AiConfigStore(
     val appearanceFlow: Flow<UiAppearancePrefs> = context.aiDataStore.data.map { prefs ->
         UiAppearancePrefs(
             isDarkTheme = prefs[Keys.DARK_THEME] ?: true,
-            useDynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true
+            useDynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false
         )
     }
 
