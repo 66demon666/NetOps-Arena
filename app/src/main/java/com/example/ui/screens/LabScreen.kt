@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -78,22 +82,22 @@ fun LabScreen(
     ) {
         item {
             TabRootHeader(
-                eyebrow = "Стенды • визуализации • ИИ",
-                title = "Лаборатория",
-                subtitle = "Интерактивные инструменты. Всё содержимое можно править вручную или с ИИ."
+                eyebrow = stringResource(R.string.lab_stendy_vizualizacii_ii),
+                title = stringResource(R.string.main_activity_laboratoriya),
+                subtitle = stringResource(R.string.lab_interaktivnye_instrumenty_vse_soderzhimoe)
             )
         }
         item {
             Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle("Живая сеть и топологии")
+                SectionTitle(stringResource(R.string.lab_zhivaya_set_i_topologii))
                 ListGroup {
                     ListRow(
-                        "Живая сеть", subtitle = if (uiState.aiConfig.isConfigured) "Инцидент в реальном времени • ${uiState.aiConfig.displayModelLabel}" else "Нужен API-ключ — настройка внутри",
+                        stringResource(R.string.lab_zhivaya_set), subtitle = if (uiState.aiConfig.isConfigured) stringResource(R.string.lab_incident_v_realnom_vremeni, uiState.aiConfig.displayModelLabel) else stringResource(R.string.lab_nuzhen_api_klyuch_nastroyka),
                         icon = Icons.Rounded.AutoAwesome, accent = tertiary, tag = "lab_live", onClick = onOpenLive
                     )
                     ListDivider()
                     ListRow(
-                        "Студия топологий", subtitle = "Редактор схем, генерация по ТЗ и ИИ-ревью архитектуры",
+                        stringResource(R.string.lab_studiya_topologiy), subtitle = stringResource(R.string.lab_redaktor_shem_generaciya_po),
                         icon = Icons.Rounded.Schema, accent = primary, tag = "open_topology_studio", onClick = onOpenStudio
                     )
                 }
@@ -101,20 +105,20 @@ fun LabScreen(
         }
         item {
             Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle("Внутри устройств и пакетов")
+                SectionTitle(stringResource(R.string.lab_vnutri_ustroystv_i_paketov))
                 ListGroup {
                     ListRow(
-                        "Wire Lab", subtitle = "Заголовки протоколов по битам • протоколов: ${uiState.protocols.size}",
+                        "Wire Lab", subtitle = stringResource(R.string.lab_zagolovki_protokolov_po_bitam, uiState.protocols.size),
                         icon = Icons.Rounded.Memory, accent = secondary, tag = "open_packet_lab", onClick = onOpenWireLab
                     )
                     ListDivider()
                     ListRow(
-                        "Анатомия устройств", subtitle = "Путь пакета через ASIC, CAM, FIB, CPU",
+                        stringResource(R.string.lab_anatomiya_ustroystv), subtitle = stringResource(R.string.lab_put_paketa_cherez_asic),
                         icon = Icons.Rounded.DeveloperBoard, accent = secondary, tag = "open_device_anatomy", onClick = onOpenAnatomy
                     )
                     ListDivider()
                     ListRow(
-                        "CIDR-калькулятор", subtitle = "Подсети, маски, диапазоны",
+                        stringResource(R.string.main_activity_cidr_kalkulyator), subtitle = stringResource(R.string.lab_podseti_maski_diapazony),
                         icon = Icons.Rounded.Calculate, accent = tertiary, tag = "lab_cidr", onClick = onOpenCidr
                     )
                 }
@@ -122,25 +126,25 @@ fun LabScreen(
         }
         item {
             Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle("Контент и данные")
+                SectionTitle(stringResource(R.string.lab_kontent_i_dannye))
                 ListGroup {
                     ListRow(
-                        "Банк задач", subtitle = "Кейсов: ${uiState.allEditableQuestions.size} • правка вручную и с ИИ",
+                        stringResource(R.string.lab_bank_zadach), subtitle = stringResource(R.string.lab_keysov_pravka_vruchnuyu_i, uiState.allEditableQuestions.size),
                         icon = Icons.Rounded.EditNote, accent = primary, tag = "arena_open_quiz_manager", onClick = onOpenQuestionBank
                     )
                     ListDivider()
                     ListRow(
-                        "Заметки инженера", subtitle = "Команды и сниппеты: ${uiState.notes.size}",
+                        stringResource(R.string.main_activity_zametki_inzhenera), subtitle = stringResource(R.string.lab_komandy_i_snippety, uiState.notes.size),
                         icon = Icons.Rounded.StickyNote2, accent = secondary, onClick = onOpenNotes
                     )
                     ListDivider()
                     ListRow(
-                        "AI-кеш", subtitle = "Сохранено задач от ИИ: ${uiState.aiCachedQuestionsCount}",
+                        stringResource(R.string.lab_ai_kesh), subtitle = stringResource(R.string.lab_sohraneno_zadach_ot_ii, uiState.aiCachedQuestionsCount),
                         icon = Icons.Rounded.Storage, accent = secondary, tag = "ai_cache_quick_button", onClick = onOpenAiCache
                     )
                     ListDivider()
                     ListRow(
-                        "Настройки ИИ", subtitle = if (uiState.aiConfig.isConfigured) "Подключено: ${uiState.aiConfig.displayModelLabel}" else "API-ключ не задан",
+                        stringResource(R.string.lab_nastroyki_ii), subtitle = if (uiState.aiConfig.isConfigured) stringResource(R.string.lab_podklyucheno, uiState.aiConfig.displayModelLabel) else stringResource(R.string.lab_api_klyuch_ne_zadan),
                         icon = Icons.Rounded.Key, accent = tertiary, tag = "lab_ai_settings", onClick = onOpenLive
                     )
                 }
@@ -163,8 +167,8 @@ fun LearnScreen(
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     Column(modifier.fillMaxSize()) {
         TabRootHeader(
-            eyebrow = "Трек: $specializationTitle",
-            title = "Обучение",
+            eyebrow = stringResource(R.string.lab_trek, specializationTitle),
+            title = stringResource(R.string.main_activity_obuchenie),
             actions = {
                 androidx.compose.material3.FilledTonalButton(
                     onClick = onManagePlan,
@@ -173,13 +177,13 @@ fun LearnScreen(
                         .testTag("learn_manage_plan")
                 ) {
                     androidx.compose.material3.Icon(Icons.Rounded.Tune, null, Modifier.padding(end = 6.dp))
-                    Text("План")
+                    Text(stringResource(R.string.lab_plan))
                 }
             }
         )
         PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Учебный план") }, modifier = Modifier.testTag("learn_tab_plan"))
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Справочник") }, modifier = Modifier.testTag("learn_tab_manual"))
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.curriculum_manager_uchebnyy_plan)) }, modifier = Modifier.testTag("learn_tab_plan"))
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.lab_spravochnik)) }, modifier = Modifier.testTag("learn_tab_manual"))
         }
         Column(Modifier.weight(1f)) {
             if (tab == 0) tracks() else manual()
@@ -202,16 +206,16 @@ fun RevisionsSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("История: $title", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.lab_istoriya, title), style = MaterialTheme.typography.titleLarge)
             if (revisions.isEmpty()) {
                 Text(
-                    "Изменений пока не было. Каждое сохранение (вручную или ИИ) попадает сюда, и его можно откатить.",
+                    stringResource(R.string.lab_izmeneniy_poka_ne_bylo),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 Text(
-                    "Версии до изменения. Восстановление само сохраняет текущую версию, так что откат тоже можно отменить.",
+                    stringResource(R.string.lab_versii_do_izmeneniya_vosstanovlenie),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -225,11 +229,11 @@ fun RevisionsSheet(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    if (rev.isOriginal) "Исходная версия (до первой правки)" else rev.title,
+                                    if (rev.isOriginal) stringResource(R.string.lab_ishodnaya_versiya_do_pervoy) else rev.title,
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    "${fmt.format(Date(rev.createdAtMillis))} • перед изменением: ${rev.origin}",
+                                    stringResource(R.string.lab_pered_izmeneniem, fmt.format(Date(rev.createdAtMillis)), rev.origin),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -238,7 +242,7 @@ fun RevisionsSheet(
                             TextButton(onClick = { onRestore(rev.id) }) {
                                 androidx.compose.material3.Icon(Icons.Rounded.Restore, null)
                                 Spacer(Modifier.width(4.dp))
-                                Text("Вернуть")
+                                Text(stringResource(R.string.curriculum_manager_vernut))
                             }
                         }
                     }

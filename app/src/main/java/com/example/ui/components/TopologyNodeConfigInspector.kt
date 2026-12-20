@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -102,11 +106,11 @@ fun TopologyNodeConfigInspector(
         append(activeNode.label)
         append(" • ")
         append(if (adminUp) "UP" else "DOWN")
-        if (nodeReqs.isNotEmpty()) append(" • ТЗ(${nodeReqs.size})")
+        if (nodeReqs.isNotEmpty()) append(stringResource(R.string.topology_node_config_inspector_tz, nodeReqs.size))
     }
 
     BlueprintCollapsibleCard(
-        title = "Параметры устройства",
+        title = stringResource(R.string.topology_node_config_inspector_parametry_ustroystva),
         subtitle = "${activeNode.type.titleRu} • ${managementIp.ifBlank { "IP не задан" }}",
         badgeText = statusBadge,
         icon = Icons.Rounded.Tune,
@@ -153,7 +157,7 @@ fun TopologyNodeConfigInspector(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "Требования задачи для ${activeNode.label}:",
+                            text = stringResource(R.string.topology_node_config_inspector_trebovaniya_zadachi_dlya, activeNode.label),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = AmberTertiary
@@ -183,12 +187,12 @@ fun TopologyNodeConfigInspector(
                 ) {
                     Column {
                         Text(
-                            text = "Состояние интерфейса (Admin UP)",
+                            text = stringResource(R.string.topology_node_config_inspector_sostoyanie_interfeysa_admin_up),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = if (adminUp) "Порты и форвардинг активны" else "Shutdown — трафик через узел заблокирован",
+                            text = if (adminUp) stringResource(R.string.topology_node_config_inspector_porty_i_forvarding_aktivny) else stringResource(R.string.topology_node_config_inspector_shutdown_trafik_cherez_uzel),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (adminUp) EmeraldSecondary else CrimsonError
                         )
@@ -262,10 +266,10 @@ fun TopologyNodeConfigInspector(
                 ospfText.takeIf { it.isNotBlank() }?.let { "OSPF $it" },
                 bgpText.takeIf { it.isNotBlank() }?.let { "AS$it" },
                 fwPolicy.takeIf { it.isNotBlank() }
-            ).joinToString(" · ").ifBlank { "Не заданы" }
+            ).joinToString(" · ").ifBlank { stringResource(R.string.topology_node_config_inspector_ne_zadany) }
 
             BlueprintCollapsibleSection(
-                title = "L2 / L3 Протоколы и ACL",
+                title = stringResource(R.string.topology_node_config_inspector_l2_l3_protokoly_i),
                 badgeText = protoBadge,
                 initiallyExpanded = nodeReqs.any {
                     it.fieldKey in setOf("vlanId", "stpPriority", "ospfArea", "bgpAsn", "firewallPolicy")
@@ -390,8 +394,8 @@ fun TopologyNodeConfigInspector(
             // Task-Specific / Custom Settings (collapsible)
             if (customMap.isNotEmpty() || editable) {
                 BlueprintCollapsibleSection(
-                    title = "Доп. параметры задачи",
-                    badgeText = if (customMap.isEmpty()) "0" else "${customMap.size} шт.",
+                    title = stringResource(R.string.topology_node_config_inspector_dop_parametry_zadachi),
+                    badgeText = if (customMap.isEmpty()) "0" else stringResource(R.string.topology_node_config_inspector_sht, customMap.size),
                     icon = Icons.Rounded.SettingsApplications,
                     initiallyExpanded = customMap.isNotEmpty(),
                     testTag = "node_cfg_custom_section"
@@ -426,7 +430,7 @@ fun TopologyNodeConfigInspector(
                                         onSaveConfig(activeNode.id, buildConfig(nextCustom = next))
                                     }
                                 ) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Удалить $key", tint = CrimsonError)
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.topology_node_config_inspector_udalit, key), tint = CrimsonError)
                                 }
                             }
                         }
@@ -442,7 +446,7 @@ fun TopologyNodeConfigInspector(
                                 value = newCustomKey,
                                 onValueChange = { newCustomKey = it },
                                 singleLine = true,
-                                label = { Text("Ключ (напр. vni)") },
+                                label = { Text(stringResource(R.string.topology_node_config_inspector_klyuch_napr_vni)) },
                                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
                                 modifier = Modifier.weight(1f)
                             )
@@ -450,7 +454,7 @@ fun TopologyNodeConfigInspector(
                                 value = newCustomVal,
                                 onValueChange = { newCustomVal = it },
                                 singleLine = true,
-                                label = { Text("Значение") },
+                                label = { Text(stringResource(R.string.topology_node_config_inspector_znachenie)) },
                                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
                                 modifier = Modifier.weight(1f)
                             )
@@ -465,7 +469,7 @@ fun TopologyNodeConfigInspector(
                                     onSaveConfig(activeNode.id, buildConfig(nextCustom = next))
                                 }
                             ) {
-                                Icon(Icons.Rounded.Add, contentDescription = "Добавить параметр", tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.topology_node_config_inspector_dobavit_parametr), tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -487,7 +491,7 @@ fun TopologyNodeConfigInspector(
                 ) {
                     Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Применить настройки к ${activeNode.label}", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.topology_node_config_inspector_primenit_nastroyki_k, activeNode.label), fontWeight = FontWeight.Bold)
                 }
             }
         }

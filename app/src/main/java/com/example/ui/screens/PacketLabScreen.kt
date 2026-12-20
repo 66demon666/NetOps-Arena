@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.text.AppText
+
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -170,7 +176,7 @@ fun PacketLabScreen(
             var menuOpen by remember { mutableStateOf(false) }
             ScreenTopBar(
                 title = "Wire Lab",
-                subtitle = if (protocol != null) "${protocol.layerBadge} • ${protocol.rfcRef}" else "Нет активных протоколов",
+                subtitle = if (protocol != null) "${protocol.layerBadge} • ${protocol.rfcRef}" else stringResource(R.string.packet_lab_net_aktivnyh_protokolov),
                 onBack = onExit,
                 backTag = "packet_lab_back",
                 applyStatusBarInsets = false
@@ -182,33 +188,33 @@ fun PacketLabScreen(
                     },
                     modifier = Modifier.testTag("packet_add_protocol_btn")
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Добавить протокол")
+                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.packet_lab_dobavit_protokol))
                 }
                 if (protocol != null) {
                     Box {
                         IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("packet_more_menu")) {
-                            Icon(Icons.Rounded.MoreVert, contentDescription = "Действия с протоколом")
+                            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.packet_lab_deystviya_s_protokolom))
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text("Улучшить с ИИ") },
+                                text = { Text(stringResource(R.string.packet_lab_uluchshit_s_ii)) },
                                 leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
                                 onClick = { menuOpen = false; aiDialogFor = protocol },
                                 modifier = Modifier.testTag("packet_ai_improve")
                             )
                             DropdownMenuItem(
-                                text = { Text("Новый протокол с ИИ") },
+                                text = { Text(stringResource(R.string.packet_lab_novyy_protokol_s_ii)) },
                                 leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                                 onClick = { menuOpen = false; aiDialogNew = true },
                                 modifier = Modifier.testTag("packet_ai_new")
                             )
                             DropdownMenuItem(
-                                text = { Text("История и откат") },
+                                text = { Text(stringResource(R.string.device_anatomy_istoriya_i_otkat)) },
                                 leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null) },
                                 onClick = { menuOpen = false; onShowHistory(protocol) }
                             )
                             DropdownMenuItem(
-                                text = { Text("Редактировать") },
+                                text = { Text(stringResource(R.string.manual_redaktirovat)) },
                                 leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                                 onClick = {
                                     menuOpen = false
@@ -219,7 +225,7 @@ fun PacketLabScreen(
                             )
                             if (protocol.isOverridden) {
                                 DropdownMenuItem(
-                                    text = { Text("Сбросить правки") },
+                                    text = { Text(stringResource(R.string.device_anatomy_sbrosit_pravki)) },
                                     leadingIcon = { Icon(Icons.Rounded.Restore, contentDescription = null) },
                                     onClick = {
                                         menuOpen = false
@@ -231,7 +237,7 @@ fun PacketLabScreen(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        if (protocol.isCustom) "Удалить протокол" else "Скрыть протокол",
+                                        if (protocol.isCustom) stringResource(R.string.packet_lab_udalit_protokol) else stringResource(R.string.packet_lab_skryt_protokol),
                                         color = MaterialTheme.colorScheme.error
                                     )
                                 },
@@ -271,7 +277,7 @@ fun PacketLabScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Скрыто эталонных протоколов: ${hiddenBuiltInProtocolIds.size}",
+                            text = stringResource(R.string.packet_lab_skryto_etalonnyh_protokolov, hiddenBuiltInProtocolIds.size),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.weight(1f)
@@ -282,7 +288,7 @@ fun PacketLabScreen(
                         ) {
                             Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Вернуть")
+                            Text(stringResource(R.string.curriculum_manager_vernut))
                         }
                     }
                 }
@@ -306,7 +312,7 @@ fun PacketLabScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                text = "Протоколы Wire Lab скрыты или база пуста",
+                                text = stringResource(R.string.packet_lab_protokoly_wire_lab_skryty),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
@@ -320,11 +326,11 @@ fun PacketLabScreen(
                                 ) {
                                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Добавить")
+                                    Text(stringResource(R.string.packet_lab_dobavit))
                                 }
                                 if (hiddenBuiltInProtocolIds.isNotEmpty()) {
                                     OutlinedButton(onClick = onRestoreAllProtocols) {
-                                        Text("Вернуть все")
+                                        Text(stringResource(R.string.device_anatomy_vernut_vse))
                                     }
                                 }
                             }
@@ -373,7 +379,7 @@ fun PacketLabScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                     modifier = Modifier.testTag("packet_mode_inspector")
                 ) {
-                    Text("Инспектор RFC & Hex")
+                    Text(stringResource(R.string.packet_lab_inspektor_rfc_amp_hex))
                 }
                 SegmentedButton(
                     selected = isGameMode,
@@ -385,7 +391,7 @@ fun PacketLabScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                     modifier = Modifier.testTag("packet_mode_game")
                 ) {
-                    Text("Разбор (${protocol.challenges.size})")
+                    Text(stringResource(R.string.packet_lab_razbor, protocol.challenges.size))
                 }
             }
 
@@ -411,7 +417,7 @@ fun PacketLabScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (roundCorrectCount > 0) Icons.Rounded.EmojiEvents else Icons.Rounded.WarningAmber,
-                                contentDescription = "Разбор завершён",
+                                contentDescription = stringResource(R.string.packet_lab_razbor_zavershen),
                                 tint = summaryAccent,
                                 modifier = Modifier.size(44.dp)
                             )
@@ -419,16 +425,16 @@ fun PacketLabScreen(
                     }
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        text = if (roundCorrectCount > 0) "Протокол разобран!" else "Задача не решена",
+                        text = if (roundCorrectCount > 0) stringResource(R.string.packet_lab_protokol_razobran) else stringResource(R.string.challenge_session_zadacha_ne_reshena),
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = if (roundCorrectCount > 0) {
-                            "${protocol.name}: $roundCorrectCount из $total точно • +$xp XP"
+                            stringResource(R.string.packet_lab_iz_tochno_xp, protocol.name, roundCorrectCount, total, xp)
                         } else {
-                            "${protocol.name}: 0 из $total • +0 XP (баллы не начислены)"
+                            stringResource(R.string.packet_lab_0_iz_0_xp, protocol.name, total)
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (roundCorrectCount > 0) CyanPrimary else CrimsonError,
@@ -446,7 +452,7 @@ fun PacketLabScreen(
                             .fillMaxWidth()
                             .height(48.dp)
                     ) {
-                        Text("Пройти разбор снова")
+                        Text(stringResource(R.string.packet_lab_proyti_razbor_snova))
                     }
                     Spacer(Modifier.height(10.dp))
                     OutlinedButton(
@@ -455,7 +461,7 @@ fun PacketLabScreen(
                             .fillMaxWidth()
                             .height(48.dp)
                     ) {
-                        Text("Вернуться в инспектор RFC")
+                        Text(stringResource(R.string.packet_lab_vernutsya_v_inspektor_rfc))
                     }
                 }
                 return@Column
@@ -482,7 +488,7 @@ fun PacketLabScreen(
                     item(key = "explore_hexdump", contentType = "hexdump") {
                         BlueprintCollapsibleCard(
                             title = "${protocol.name} • Live Frame Hex",
-                            subtitle = if (selectedField != null) "Выделено поле: ${selectedField.shortLabel}" else "Дамп байтов кадра",
+                            subtitle = if (selectedField != null) stringResource(R.string.packet_lab_vydeleno_pole, selectedField.shortLabel) else stringResource(R.string.packet_lab_damp_baytov_kadra),
                             badgeText = "${protocol.sampleBytes.size} B",
                             icon = Icons.Rounded.Memory,
                             accent = CyanPrimary,
@@ -532,15 +538,15 @@ fun PacketLabScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Задача ${challengeIndex + 1} из $total",
+                                text = stringResource(R.string.packet_lab_zadacha_iz, challengeIndex + 1, total),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = when (activeChallenge.kind) {
-                                    PacketChallengeKind.TAP_FIELD -> "ТАП ПО СЕТКЕ RFC"
-                                    PacketChallengeKind.DECODE_HEX -> "ДЕКОДИРОВАНИЕ HEX"
-                                    PacketChallengeKind.FLIP_BITS -> "РЕГИСТР БИТОВ (0/1)"
+                                    PacketChallengeKind.TAP_FIELD -> stringResource(R.string.packet_lab_tap_po_setke_rfc)
+                                    PacketChallengeKind.DECODE_HEX -> stringResource(R.string.packet_lab_dekodirovanie_hex)
+                                    PacketChallengeKind.FLIP_BITS -> stringResource(R.string.packet_lab_registr_bitov_0_1)
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AmberTertiary
@@ -578,7 +584,7 @@ fun PacketLabScreen(
                     ) {
                         item(key = "game_hexdump", contentType = "hexdump") {
                             BlueprintCollapsibleCard(
-                                title = "Захваченный фрагмент (tcpdump -xx)",
+                                title = stringResource(R.string.packet_lab_zahvachennyy_fragment_tcpdump_xx),
                                 badgeText = "${protocol.sampleBytes.size} B",
                                 icon = Icons.Rounded.Memory,
                                 accent = CyanPrimary,
@@ -588,7 +594,7 @@ fun PacketLabScreen(
                                 HexDumpInspectorBox(
                                     bytes = protocol.sampleBytes,
                                     highlightRange = activeChallenge.highlightBytes,
-                                    headerTitle = "Захваченный фрагмент (tcpdump -xx)"
+                                    headerTitle = stringResource(R.string.packet_lab_zahvachennyy_fragment_tcpdump_xx)
                                 )
                             }
                         }
@@ -613,9 +619,9 @@ fun PacketLabScreen(
                                 item(key = "game_tap_actions", contentType = "actions") {
                                     val chosenName = selectedTapFieldId
                                         ?.let { protocol.findField(it)?.name }
-                                        ?: "Нажмите на нужный блок в схеме выше"
+                                        ?: stringResource(R.string.packet_lab_nazhmite_na_nuzhnyy_blok)
                                     Text(
-                                        text = "Выбрано: $chosenName",
+                                        text = stringResource(R.string.packet_lab_vybrano, chosenName),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -638,7 +644,7 @@ fun PacketLabScreen(
                                             contentColor = MaterialTheme.colorScheme.onPrimary
                                         )
                                     ) {
-                                        Text("Проверить поле", fontWeight = FontWeight.Bold)
+                                        Text(stringResource(R.string.packet_lab_proverit_pole), fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -651,7 +657,7 @@ fun PacketLabScreen(
                                     onValueChange = { if (!isRevealed) hexAnswerText = it },
                                     enabled = !isRevealed,
                                     singleLine = true,
-                                    label = { Text("Декодированное значение") },
+                                    label = { Text(stringResource(R.string.packet_lab_dekodirovannoe_znachenie)) },
                                     placeholder = {
                                         Text(
                                             text = activeChallenge.inputHint,
@@ -692,13 +698,13 @@ fun PacketLabScreen(
                                             contentColor = MaterialTheme.colorScheme.onPrimary
                                         )
                                     ) {
-                                        Text("Проверить значение", fontWeight = FontWeight.Bold)
+                                        Text(stringResource(R.string.packet_lab_proverit_znachenie), fontWeight = FontWeight.Bold)
                                     }
                                 } else {
                                     Spacer(Modifier.height(10.dp))
                                     val expected = activeChallenge.expectedAnswers.firstOrNull().orEmpty()
                                     Text(
-                                        text = if (lastCorrect) "Верно: $expected" else "Ожидалось: $expected",
+                                        text = if (lastCorrect) stringResource(R.string.challenge_session_verno, expected) else stringResource(R.string.challenge_session_ozhidalos, expected),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontFamily = JetBrainsMonoFontFamily,
                                         color = if (lastCorrect) EmeraldSecondary else CrimsonError
@@ -738,7 +744,7 @@ fun PacketLabScreen(
                                             contentColor = MaterialTheme.colorScheme.onPrimary
                                         )
                                     ) {
-                                        Text("Проверить регистр (${packetEngine.formatBitMaskHex(bitMaskState)})", fontWeight = FontWeight.Bold)
+                                        Text(stringResource(R.string.packet_lab_proverit_registr, packetEngine.formatBitMaskHex(bitMaskState)), fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -768,7 +774,7 @@ fun PacketLabScreen(
                                         )
                                         Spacer(Modifier.width(8.dp))
                                         Text(
-                                            text = if (lastCorrect) "Точно по RFC!" else "Разбор структуры пакета:",
+                                            text = if (lastCorrect) stringResource(R.string.packet_lab_tochno_po_rfc) else stringResource(R.string.packet_lab_razbor_struktury_paketa),
                                             style = MaterialTheme.typography.titleMedium,
                                             color = accent
                                         )
@@ -818,7 +824,7 @@ fun PacketLabScreen(
                         )
                     ) {
                         Text(
-                            text = if (isLast) "Завершить и забрать XP" else "Следующее задание",
+                            text = if (isLast) stringResource(R.string.packet_lab_zavershit_i_zabrat_xp) else stringResource(R.string.packet_lab_sleduyuschee_zadanie),
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(Modifier.width(6.dp))
@@ -832,9 +838,9 @@ fun PacketLabScreen(
     if (aiDialogFor != null || aiDialogNew) {
         val target = aiDialogFor
         com.example.ui.components.AiInstructionDialog(
-            title = if (target != null) "Улучшить «${target.name}» с ИИ" else "Новый протокол с ИИ",
-            placeholder = if (target != null) "Напр.: добавь задания на флаги и пример с фрагментацией"
-            else "Напр.: заголовок VXLAN с задачами на VNI и UDP-порт",
+            title = if (target != null) stringResource(R.string.device_anatomy_uluchshit_s_ii, target.name) else stringResource(R.string.packet_lab_novyy_protokol_s_ii),
+            placeholder = if (target != null) stringResource(R.string.packet_lab_napr_dobav_zadaniya_na)
+            else stringResource(R.string.packet_lab_napr_zagolovok_vxlan_s),
             onDismiss = { aiDialogFor = null; aiDialogNew = false },
             onSubmit = { text ->
                 onGenerateWithAi(text, target)
@@ -939,7 +945,7 @@ private fun RfcBitGrid(
 ) {
     val estimatedHeight = (protocol.rows.size.coerceAtLeast(1) * 78 + 36).dp
     VisualizationCanvasFrame(
-        title = "RFC Битовая структура заголовка",
+        title = stringResource(R.string.packet_lab_rfc_bitovaya_struktura_zagolovka),
         subtitle = "${protocol.layerBadge} • 0 .. 15 .. 31 bits",
         kind = VisualizationKind.PACKET_RFC_GRID,
         inlineHeight = estimatedHeight,
@@ -1028,7 +1034,7 @@ private fun FieldDeepDiveContent(field: HeaderField) {
             color = Color(0xFF0A1220)
         ) {
             Text(
-                text = "В текущем кадре: ${field.sampleDecodedValue}",
+                text = stringResource(R.string.packet_lab_v_tekuschem_kadre, field.sampleDecodedValue),
                 fontFamily = JetBrainsMonoFontFamily,
                 style = MaterialTheme.typography.bodySmall,
                 color = EmeraldSecondary,
@@ -1060,7 +1066,7 @@ private fun FieldDeepDiveContent(field: HeaderField) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Продакшн-ловушка: ${field.failurePitfallRu}",
+                    text = stringResource(R.string.packet_lab_prodakshn_lovushka, field.failurePitfallRu),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -1188,7 +1194,7 @@ private fun BitSwitchboard(
 
             if (targetMask != null) {
                 Text(
-                    text = "Эталон: 0x%02X (%s)".format(
+                    text = stringResource(R.string.packet_lab_etalon_0x_02x_s).format(
                         targetMask,
                         targetMask.toString(2).padStart(8, '0')
                     ),
@@ -1215,7 +1221,7 @@ private fun ProtocolEditorDialog(
             layerBadge = "L4 • Transport",
             rfcRef = "RFC 768",
             domain = NetworkDomain.MODERN_PROTOCOLS,
-            summaryRu = "Лёгкий транспортный заголовок без установления соединения.",
+            summaryRu = AppText.get(R.string.packet_lab_legkiy_transportnyy_zagolovok_bez),
             sampleBytes = listOf("04", "D2", "01", "BB", "00", "20", "A1", "B2"),
             rows = listOf(
                 HeaderRow(
@@ -1229,8 +1235,8 @@ private fun ProtocolEditorDialog(
                             bitWidthWeight = 16f,
                             byteIndices = 0..1,
                             sampleDecodedValue = "1234",
-                            descriptionRu = "Порт отправителя на клиенте.",
-                            failurePitfallRu = "При NAT порт может перезаписываться.",
+                            descriptionRu = AppText.get(R.string.packet_lab_port_otpravitelya_na_kliente),
+                            failurePitfallRu = AppText.get(R.string.packet_lab_pri_nat_port_mozhet),
                             wiresharkFilter = "udp.srcport",
                             accentTag = "cyan"
                         ),
@@ -1242,8 +1248,8 @@ private fun ProtocolEditorDialog(
                             bitWidthWeight = 16f,
                             byteIndices = 2..3,
                             sampleDecodedValue = "443 (QUIC)",
-                            descriptionRu = "Целевой порт сервиса (напр. 443 для QUIC или 53 для DNS).",
-                            failurePitfallRu = "Межсетевые экраны часто блокируют UDP/443, вызывая fallback на TCP.",
+                            descriptionRu = AppText.get(R.string.packet_lab_celevoy_port_servisa_napr),
+                            failurePitfallRu = AppText.get(R.string.packet_lab_mezhsetevye_ekrany_chasto_blokiruyut),
                             wiresharkFilter = "udp.dstport",
                             accentTag = "emerald"
                         )
@@ -1254,10 +1260,10 @@ private fun ProtocolEditorDialog(
                 PacketDissectChallenge(
                     id = "udp_c_1",
                     kind = PacketChallengeKind.TAP_FIELD,
-                    title = "Поиск порта назначения",
-                    promptRu = "Нажмите на поле, определяющее целевой сервис (QUIC/DNS).",
+                    title = AppText.get(R.string.packet_lab_poisk_porta_naznacheniya),
+                    promptRu = AppText.get(R.string.packet_lab_nazhmite_na_pole_opredelyayuschee),
                     targetFieldId = "dst_port",
-                    postMortemRu = "Destination Port занимает биты 16..31 первого 32-битного слова."
+                    postMortemRu = AppText.get(R.string.packet_lab_destination_port_zanimaet_bity)
                 )
             ),
             isCustom = true,
@@ -1276,7 +1282,7 @@ private fun ProtocolEditorDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (existing == null) "Новый протокол Wire Lab" else "Редактировать ${existing.name}",
+                text = if (existing == null) stringResource(R.string.packet_lab_novyy_protokol_wire_lab) else stringResource(R.string.packet_lab_redaktirovat, existing.name),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1289,7 +1295,7 @@ private fun ProtocolEditorDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Название протокола") },
+                    label = { Text(stringResource(R.string.packet_lab_nazvanie_protokola)) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1299,7 +1305,7 @@ private fun ProtocolEditorDialog(
                     OutlinedTextField(
                         value = layerBadge,
                         onValueChange = { layerBadge = it },
-                        label = { Text("Уровень") },
+                        label = { Text(stringResource(R.string.packet_lab_uroven)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -1314,13 +1320,13 @@ private fun ProtocolEditorDialog(
                 OutlinedTextField(
                     value = summaryRu,
                     onValueChange = { summaryRu = it },
-                    label = { Text("Описание") },
+                    label = { Text(stringResource(R.string.packet_lab_opisanie)) },
                     minLines = 2,
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    text = "JSON байтов, битовых строк и заданий разбора:",
+                    text = stringResource(R.string.packet_lab_json_baytov_bitovyh_strok),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -1346,7 +1352,7 @@ private fun ProtocolEditorDialog(
                     ) {
                         Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Сбросить к встроенному эталону")
+                        Text(stringResource(R.string.packet_lab_sbrosit_k_vstroennomu_etalonu))
                     }
                 }
 
@@ -1381,16 +1387,16 @@ private fun ProtocolEditorDialog(
                             )
                         )
                     }.onFailure { err ->
-                        errorMsg = err.message ?: "Не удалось разобрать JSON протокола"
+                        errorMsg = err.message ?: AppText.get(R.string.packet_lab_ne_udalos_razobrat_json)
                     }
                 },
                 modifier = Modifier.testTag("packet_editor_save_btn")
             ) {
-                Text("Сохранить")
+                Text(stringResource(R.string.device_anatomy_sohranit))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.manual_anatomy_embed_section_otmena)) }
         }
     )
 }

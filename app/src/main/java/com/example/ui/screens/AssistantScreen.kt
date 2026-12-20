@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.text.AppText
+
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,12 +67,12 @@ import com.example.ui.components.TabRootHeader
 
 /** Conversation starters tuned to the app: theory, challenges, content creation, breadth. */
 val DefaultAssistantStarters = listOf(
-    "Какой у меня план на сегодня и почему?",
-    "Объясни мою самую слабую тему простыми словами",
-    "Устрой мне собеседование уровня Middle",
-    "Создай 3 задачи по BGP под мой уровень",
-    "Что почитать за пределами сетей, чтобы расти до архитектора?",
-    "Сгенерируй живой инцидент посложнее"
+    AppText.get(R.string.assistant_kakoy_u_menya_plan),
+    AppText.get(R.string.assistant_obyasni_moyu_samuyu_slabuyu),
+    AppText.get(R.string.assistant_ustroy_mne_sobesedovanie_urovnya),
+    AppText.get(R.string.assistant_sozday_3_zadachi_po),
+    AppText.get(R.string.assistant_chto_pochitat_za_predelami),
+    AppText.get(R.string.assistant_sgeneriruy_zhivoy_incident_poslozhnee)
 )
 
 @Composable
@@ -81,13 +87,13 @@ fun AssistantScreen(
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         TabRootHeader(
-            eyebrow = "ИИ-наставник",
-            title = "Ассистент",
-            subtitle = "Объясняет, ставит задачи под ваш уровень, создаёт уроки и задачи, запускает тренировки.",
+            eyebrow = stringResource(R.string.assistant_ii_nastavnik),
+            title = stringResource(R.string.main_activity_assistent),
+            subtitle = stringResource(R.string.assistant_obyasnyaet_stavit_zadachi_pod),
             actions = {
                 if (state.messages.isNotEmpty()) {
                     IconButton(onClick = onClear, modifier = Modifier.testTag("assistant_clear")) {
-                        Icon(Icons.Rounded.DeleteSweep, contentDescription = "Очистить чат")
+                        Icon(Icons.Rounded.DeleteSweep, contentDescription = stringResource(R.string.assistant_ochistit_chat))
                     }
                 }
             }
@@ -128,7 +134,7 @@ fun AssistantSheet(
             ) {
                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.size(8.dp))
-                Text("ИИ-наставник", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.assistant_ii_nastavnik), style = MaterialTheme.typography.titleLarge)
             }
             AssistantChat(
                 state = state,
@@ -176,14 +182,14 @@ fun AssistantChat(
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (!aiConfigured) {
                             InfoNote(
-                                text = "Добавьте API-ключ Gemini или OpenAI-совместимого сервиса, чтобы ассистент заработал.",
+                                text = stringResource(R.string.assistant_dobavte_api_klyuch_gemini),
                                 accent = MaterialTheme.colorScheme.tertiary,
                                 onClick = onOpenAiSettings,
-                                trailing = { Text("Настроить", color = MaterialTheme.colorScheme.tertiary) }
+                                trailing = { Text(stringResource(R.string.assistant_nastroit), color = MaterialTheme.colorScheme.tertiary) }
                             )
                         }
                         Text(
-                            "С чего начать:",
+                            stringResource(R.string.assistant_s_chego_nachat),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -206,7 +212,7 @@ fun AssistantChat(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.size(10.dp))
-                        Text("Думаю…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.assistant_dumayu), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -221,7 +227,7 @@ fun AssistantChat(
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    placeholder = { Text("Спросите или попросите что-то сделать…") },
+                    placeholder = { Text(stringResource(R.string.assistant_sprosite_ili_poprosite_chto)) },
                     maxLines = 4,
                     shape = RoundedCornerShape(20.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -240,7 +246,7 @@ fun AssistantChat(
                         .size(48.dp)
                         .testTag("assistant_send")
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Отправить")
+                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = stringResource(R.string.assistant_otpravit))
                 }
             }
         }
@@ -298,7 +304,7 @@ private fun ChatBubble(msg: ChatMessage, onRunAction: (Int) -> Unit) {
                     )
                     Spacer(Modifier.size(6.dp))
                     Text(
-                        text = if (action.changesContent && !applied) "${action.label} • сохранить" else action.label,
+                        text = if (action.changesContent && !applied) stringResource(R.string.assistant_sohranit, action.label) else action.label,
                         maxLines = 2
                     )
                 }

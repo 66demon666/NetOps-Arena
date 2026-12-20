@@ -1,5 +1,9 @@
 package com.example.ui.coach
 
+import com.example.R
+
+import com.example.ui.text.AppText
+
 import androidx.compose.runtime.Immutable
 import com.example.model.ManualArticle
 import com.example.model.ManualSection
@@ -71,7 +75,7 @@ object CourseBuilder {
                 raw += CourseStep(
                     key = stepKey(art.id, -1),
                     index = 0,
-                    title = "Введение: ${art.title}",
+                    title = AppText.get(R.string.topic_course_vvedenie, art.title),
                     body = art.summary,
                     articleId = art.id,
                     isIntro = true
@@ -91,8 +95,8 @@ object CourseBuilder {
         raw += CourseStep(
             key = finalKey(topicId),
             index = 0,
-            title = "Итоговый контроль по теме",
-            body = "Смешанные задачи по всей теме. Порог — 75% верных ответов.",
+            title = AppText.get(R.string.topic_course_itogovyy_kontrol_po_teme),
+            body = AppText.get(R.string.topic_course_smeshannye_zadachi_po_vsey),
             articleId = null,
             isFinal = true
         )
@@ -122,12 +126,12 @@ object CourseBuilder {
         appendLine(art.summary)
         if (art.keyPoints.isNotEmpty()) {
             appendLine()
-            appendLine("### Главное")
+            appendLine(AppText.get(R.string.topic_course_glavnoe))
             art.keyPoints.forEach { appendLine("- $it") }
         }
         if (art.cliSnippet.isNotBlank()) {
             appendLine()
-            appendLine("### Диагностика")
+            appendLine(AppText.get(R.string.topic_course_diagnostika))
             appendLine("```")
             appendLine(art.cliSnippet)
             appendLine("```")
@@ -136,11 +140,11 @@ object CourseBuilder {
 
     private fun summaryTail(art: ManualArticle): String = buildString {
         if (art.keyPoints.isNotEmpty()) {
-            append("\n\n### Итоги урока\n")
+            append(AppText.get(R.string.topic_course_n_n_itogi_uroka))
             art.keyPoints.forEach { append("- ").append(it).append('\n') }
         }
         if (art.cliSnippet.isNotBlank()) {
-            append("\n### Шпаргалка команд\n```\n").append(art.cliSnippet).append("\n```\n")
+            append(AppText.get(R.string.topic_course_n_shpargalka_komand_n)).append(art.cliSnippet).append("\n```\n")
         }
     }
 }

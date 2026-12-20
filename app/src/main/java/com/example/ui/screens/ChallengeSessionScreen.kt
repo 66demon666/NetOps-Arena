@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.text.AppText
+
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -264,7 +270,7 @@ fun ChallengeSessionScreen(
                         ChallengeType.ORDERED_SEQUENCE -> {
                             item(key = "sequence_hint", contentType = "hint") {
                                 Text(
-                                    text = if (session.isRevealed) "Разбор порядка" else "Нажимайте шаги в правильном порядке. Повторное нажатие снимает выбор.",
+                                    text = if (session.isRevealed) stringResource(R.string.challenge_session_razbor_poryadka) else stringResource(R.string.challenge_session_nazhimayte_shagi_v_pravilnom),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -310,10 +316,10 @@ fun ChallengeSessionScreen(
                                     text = when {
                                         session.isRevealed -> {
                                             val realHop = question.topologyHops.getOrNull(question.faultHopIndex)?.label ?: ""
-                                            "Точка отказа: $realHop"
+                                            stringResource(R.string.challenge_session_tochka_otkaza, realHop)
                                         }
-                                        selectedHop != null -> "Выбран узел: ${selectedHop.label} (${selectedHop.role})"
-                                        else -> "Изучите телеметрию и нажмите на сбойный узел прямо на схеме"
+                                        selectedHop != null -> stringResource(R.string.challenge_session_vybran_uzel, selectedHop.label, selectedHop.role)
+                                        else -> stringResource(R.string.challenge_session_izuchite_telemetriyu_i_nazhmite)
                                     },
                                     icon = Icons.Rounded.TouchApp
                                 )
@@ -348,12 +354,12 @@ fun ChallengeSessionScreen(
                 onExplain = onAskAssistant?.let { ask ->
                     {
                         val answer = when (question.challengeType) {
-                            ChallengeType.EXACT_INPUT -> "мой ответ: «${session.exactInputText}»"
+                            ChallengeType.EXACT_INPUT -> AppText.get(R.string.challenge_session_moy_otvet, session.exactInputText)
                             else -> "я ответил ${if (session.lastAnswerCorrect) "верно" else "неверно"}"
                         }
                         ask(
-                            "Разбери кейс «${question.title}» (тема ${question.topicId}). Условие: ${question.scenario.take(600)}. " +
-                                "$answer. Эталонный разбор: ${question.postMortem.take(600)}. Объясни, в чём суть и как не ошибиться в следующий раз; при необходимости предложи похожую задачу."
+                            AppText.get(R.string.challenge_session_razberi_keys_tema_uslovie, question.title, question.topicId, question.scenario.take(600)) +
+                                AppText.get(R.string.challenge_session_etalonnyy_razbor_obyasni_v, answer, question.postMortem.take(600))
                         )
                     }
                 }
@@ -386,7 +392,7 @@ private fun SessionHud(
                 onClick = onExit,
                 modifier = Modifier.testTag("session_close_button")
             ) {
-                Icon(Icons.Rounded.Close, contentDescription = "Выйти из сессии")
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.challenge_session_vyyti_iz_sessii))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -397,7 +403,7 @@ private fun SessionHud(
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Кейс ${session.currentIndex + 1} из ${session.questions.size} • верно ${session.correctCount}",
+                    text = stringResource(R.string.challenge_session_keys_iz_verno, session.currentIndex + 1, session.questions.size, session.correctCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -414,7 +420,7 @@ private fun SessionHud(
                 ) {
                     Icon(
                         imageVector = if (isCached) Icons.Rounded.CheckCircle else Icons.Rounded.Storage,
-                        contentDescription = if (isCached) "Задача в базе" else "Сохранить задачу в базу",
+                        contentDescription = if (isCached) stringResource(R.string.challenge_session_zadacha_v_baze) else stringResource(R.string.challenge_session_sohranit_zadachu_v_bazu),
                         tint = if (isCached) EmeraldSecondary else MaterialTheme.colorScheme.primary
                     )
                 }
@@ -426,7 +432,7 @@ private fun SessionHud(
                 ) {
                     Icon(
                         imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                        contentDescription = "В закладки",
+                        contentDescription = stringResource(R.string.challenge_session_v_zakladki),
                         tint = if (isBookmarked) AmberTertiary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -496,12 +502,12 @@ private fun SessionActionBar(
                 ) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Разбор ИИ")
+                    Text(stringResource(R.string.challenge_session_razbor_ii))
                 }
             }
             val isLast = session.currentIndex == session.questions.lastIndex
             PrimaryActionButton(
-                text = if (isLast) "Завершить смену" else "Следующий кейс",
+                text = if (isLast) stringResource(R.string.challenge_session_zavershit_smenu) else stringResource(R.string.challenge_session_sleduyuschiy_keys),
                 tag = "next_question_button",
                 trailingIcon = true,
                 onClick = onNextQuestion
@@ -510,7 +516,7 @@ private fun SessionActionBar(
         }
         when (question.challengeType) {
             ChallengeType.EXACT_INPUT -> PrimaryActionButton(
-                text = "Проверить ввод",
+                text = stringResource(R.string.challenge_session_proverit_vvod),
                 tag = "submit_exact_button",
                 enabled = session.exactInputText.isNotBlank(),
                 onClick = onSubmitExactInput
@@ -520,9 +526,9 @@ private fun SessionActionBar(
                     onClick = onResetSequence,
                     enabled = session.orderedSelection.isNotEmpty(),
                     modifier = Modifier.testTag("reset_sequence_button")
-                ) { Icon(Icons.Rounded.Refresh, contentDescription = "Сбросить порядок") }
+                ) { Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.challenge_session_sbrosit_poryadok)) }
                 PrimaryActionButton(
-                    text = "Проверить порядок ${session.orderedSelection.size}/${question.options.size}",
+                    text = stringResource(R.string.challenge_session_proverit_poryadok, session.orderedSelection.size, question.options.size),
                     tag = "submit_sequence_button",
                     enabled = session.orderedSelection.size == question.options.size,
                     onClick = onSubmitSequence
@@ -533,16 +539,16 @@ private fun SessionActionBar(
                     onClick = onClearMatchPairs,
                     enabled = session.matchPairsSelection.isNotEmpty(),
                     modifier = Modifier.testTag("reset_match_pairs_button")
-                ) { Icon(Icons.Rounded.Refresh, contentDescription = "Сбросить пары") }
+                ) { Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.challenge_session_sbrosit_pary)) }
                 PrimaryActionButton(
-                    text = "Проверить пары ${session.matchPairsSelection.size}/${question.matchPairs.size}",
+                    text = stringResource(R.string.challenge_session_proverit_pary, session.matchPairsSelection.size, question.matchPairs.size),
                     tag = "submit_match_pairs_button",
                     enabled = session.matchPairsSelection.size == question.matchPairs.size && question.matchPairs.isNotEmpty(),
                     onClick = onSubmitMatchPairs
                 )
             }
             ChallengeType.TOPOLOGY_FAULT_TAP -> PrimaryActionButton(
-                text = "Подтвердить сбойный узел",
+                text = stringResource(R.string.challenge_session_podtverdit_sboynyy_uzel),
                 tag = "submit_fault_hop_button",
                 enabled = session.selectedFaultHopIndex != null,
                 onClick = onSubmitFaultHop
@@ -551,9 +557,9 @@ private fun SessionActionBar(
                 IconButton(
                     onClick = onResetTopologyGraph,
                     modifier = Modifier.testTag("session_topo_reset_button")
-                ) { Icon(Icons.Rounded.Refresh, contentDescription = "Сбросить схему") }
+                ) { Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.challenge_session_sbrosit_shemu)) }
                 PrimaryActionButton(
-                    text = "Проверить решение",
+                    text = stringResource(R.string.challenge_session_proverit_reshenie),
                     tag = "submit_topology_button",
                     enabled = session.activeTopologyGraph != null,
                     onClick = onSubmitTopologySolution
@@ -638,20 +644,20 @@ private fun TopologyBuildWorkspaceContent(
             Tab(
                 selected = tab == 0,
                 onClick = { tab = 0 },
-                text = { Text(if (session.isRevealed) "Итог" else "Задание") },
+                text = { Text(if (session.isRevealed) stringResource(R.string.challenge_session_itog) else stringResource(R.string.challenge_session_zadanie)) },
                 modifier = Modifier.testTag("session_topo_tab_brief")
             )
             Tab(
                 selected = tab == 1,
                 onClick = { tab = 1 },
-                text = { Text("Схема") },
+                text = { Text(stringResource(R.string.challenge_session_shema)) },
                 modifier = Modifier.testTag("session_topo_tab_canvas")
             )
             if (hasInspector) {
                 Tab(
                     selected = tab == 2,
                     onClick = { tab = 2 },
-                    text = { Text("Узлы") },
+                    text = { Text(stringResource(R.string.challenge_session_uzly)) },
                     modifier = Modifier.testTag("session_topo_tab_nodes")
                 )
             }
@@ -706,7 +712,7 @@ private fun TopologyBuildWorkspaceContent(
                                     Icon(Icons.Rounded.Checklist, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     Spacer(Modifier.width(10.dp))
                                     Text(
-                                        "Требования ТЗ",
+                                        stringResource(R.string.challenge_session_trebovaniya_tz),
                                         style = MaterialTheme.typography.titleSmall,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -737,7 +743,7 @@ private fun TopologyBuildWorkspaceContent(
                             OutlinedButton(onClick = { showHint = !showHint }) {
                                 Icon(Icons.Rounded.Lightbulb, contentDescription = null, modifier = Modifier.size(16.dp), tint = AmberTertiary)
                                 Spacer(Modifier.width(6.dp))
-                                Text(if (showHint) "Скрыть подсказку" else "Показать подсказку")
+                                Text(if (showHint) stringResource(R.string.challenge_session_skryt_podskazku) else stringResource(R.string.challenge_session_pokazat_podskazku))
                             }
                             AnimatedVisibility(visible = showHint) {
                                 Text(
@@ -759,7 +765,7 @@ private fun TopologyBuildWorkspaceContent(
                         ) {
                             Icon(Icons.Rounded.Hub, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Открыть схему (${workGraph.nodes.size} узлов)")
+                            Text(stringResource(R.string.challenge_session_otkryt_shemu_uzlov, workGraph.nodes.size))
                         }
                     }
                 }
@@ -781,7 +787,7 @@ private fun TopologyBuildWorkspaceContent(
                 ) {
                     if (workGraph == null || objective == null) {
                         Text(
-                            "Схема недоступна для этого кейса",
+                            stringResource(R.string.challenge_session_shema_nedostupna_dlya_etogo),
                             modifier = Modifier.gutter(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -809,7 +815,7 @@ private fun TopologyBuildWorkspaceContent(
                             OutlinedTextField(
                                 value = paletteLabel,
                                 onValueChange = { paletteLabel = it },
-                                placeholder = { Text("Имя узла, напр. FW-DMZ-1") },
+                                placeholder = { Text(stringResource(R.string.challenge_session_imya_uzla_napr_fw)) },
                                 singleLine = true,
                                 modifier = Modifier
                                     .weight(1f)
@@ -827,7 +833,7 @@ private fun TopologyBuildWorkspaceContent(
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Узел")
+                                Text(stringResource(R.string.challenge_session_uzel))
                             }
                         }
                     }
@@ -895,7 +901,7 @@ private fun TopologyEvaluationCard(eval: com.example.model.TopologyEvaluation) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = if (eval.passed) "Проверка графа и настроек пройдена" else "Нарушены требования топологии",
+                text = if (eval.passed) stringResource(R.string.challenge_session_proverka_grafa_i_nastroek) else stringResource(R.string.challenge_session_narusheny_trebovaniya_topologii),
                 style = MaterialTheme.typography.titleSmall,
                 color = accent
             )
@@ -913,11 +919,11 @@ private fun TopologyEvaluationCard(eval: com.example.model.TopologyEvaluation) {
 @Composable
 private fun QuestionHeaderBadges(question: ChallengeQuestion) {
     val formatLabel = when (question.challengeType) {
-        ChallengeType.EXACT_INPUT -> "Ручной ввод"
-        ChallengeType.ORDERED_SEQUENCE -> "Порядок шагов"
-        ChallengeType.MATCH_PAIRS -> "Пары 1-к-1"
-        ChallengeType.TOPOLOGY_FAULT_TAP -> "Найдите сбой на схеме"
-        ChallengeType.TOPOLOGY_BUILD -> if (question.topologyObjective?.allowAddNode == true) "Построение сети по ТЗ" else "Настройка топологии"
+        ChallengeType.EXACT_INPUT -> stringResource(R.string.challenge_session_ruchnoy_vvod)
+        ChallengeType.ORDERED_SEQUENCE -> stringResource(R.string.challenge_session_poryadok_shagov)
+        ChallengeType.MATCH_PAIRS -> stringResource(R.string.challenge_session_pary_1_k_1)
+        ChallengeType.TOPOLOGY_FAULT_TAP -> stringResource(R.string.challenge_session_naydite_sboy_na_sheme)
+        ChallengeType.TOPOLOGY_BUILD -> if (question.topologyObjective?.allowAddNode == true) stringResource(R.string.challenge_session_postroenie_seti_po_tz) else stringResource(R.string.challenge_session_nastroyka_topologii)
     }
     val diffLabel = when (question.difficulty) {
         1 -> "L1"
@@ -962,7 +968,7 @@ private fun MatchPairsBoard(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!isRevealed) {
             Text(
-                text = "Выберите термин — ниже появятся значения. Значение, уже занятое другим термином, переназначится.",
+                text = stringResource(R.string.challenge_session_vyberite_termin_nizhe_poyavyatsya),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1029,7 +1035,7 @@ private fun MatchPairsBoard(
                                 }
                             } else if (!isRevealed && !isActive) {
                                 Text(
-                                    text = "Нажмите, чтобы выбрать значение",
+                                    text = stringResource(R.string.challenge_session_nazhmite_chtoby_vybrat_znachenie),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(start = 40.dp)
@@ -1037,7 +1043,7 @@ private fun MatchPairsBoard(
                             }
                             if (isRevealed && !isMatchedCorrect) {
                                 Text(
-                                    text = "Верно: $expectedRight",
+                                    text = stringResource(R.string.challenge_session_verno, expectedRight),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = AmberTertiary,
                                     modifier = Modifier.padding(start = 40.dp)
@@ -1126,10 +1132,10 @@ private fun ExactInputAnswerSection(
             onValueChange = onValueChange,
             enabled = !isRevealed,
             singleLine = true,
-            label = { Text("Ваш ответ") },
+            label = { Text(stringResource(R.string.challenge_session_vash_otvet)) },
             placeholder = {
                 Text(
-                    text = hint.ifBlank { "CLI / IP / CIDR / число" },
+                    text = hint.ifBlank { stringResource(R.string.challenge_session_cli_ip_cidr_chislo) },
                     fontFamily = JetBrainsMonoFontFamily
                 )
             },
@@ -1153,7 +1159,7 @@ private fun ExactInputAnswerSection(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = if (isCorrect) "Верно" else "Ожидалось: $expected",
+                        text = if (isCorrect) stringResource(R.string.challenge_session_verno_2) else stringResource(R.string.challenge_session_ozhidalos, expected),
                         style = MaterialTheme.typography.titleSmall,
                         fontFamily = JetBrainsMonoFontFamily,
                         color = accent
@@ -1161,7 +1167,7 @@ private fun ExactInputAnswerSection(
                     if (!isCorrect && value.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Ваш ввод: ${value.trim()}",
+                            text = stringResource(R.string.challenge_session_vash_vvod, value.trim()),
                             style = MaterialTheme.typography.bodySmall,
                             fontFamily = JetBrainsMonoFontFamily,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1205,7 +1211,7 @@ private fun PostMortemRevealCard(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (wasRight) "Верная диагностика! Post-Mortem:" else "Разбор инцидента (Post-Mortem):",
+                        text = if (wasRight) stringResource(R.string.challenge_session_vernaya_diagnostika_post_mortem) else stringResource(R.string.challenge_session_razbor_incidenta_post_mortem),
                         style = MaterialTheme.typography.titleMedium,
                         color = if (wasRight) EmeraldSecondary else AmberTertiary
                     )
@@ -1294,7 +1300,7 @@ private fun SequenceStepCard(
                 if (isRevealed && expectedOrder != null) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Верный шаг: #$expectedOrder",
+                        text = stringResource(R.string.challenge_session_vernyy_shag, expectedOrder),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = if (isRightPosition) EmeraldSecondary else AmberTertiary
@@ -1336,7 +1342,7 @@ private fun SessionSummaryContent(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Rounded.EmojiEvents,
-                    contentDescription = "Итог раунда",
+                    contentDescription = stringResource(R.string.challenge_session_itog_raunda),
                     tint = accent,
                     modifier = Modifier.size(48.dp)
                 )
@@ -1346,11 +1352,11 @@ private fun SessionSummaryContent(
         Spacer(Modifier.height(20.dp))
         Text(
             text = when {
-                session.correctCount == 0 -> "Задача не решена"
+                session.correctCount == 0 -> stringResource(R.string.challenge_session_zadacha_ne_reshena)
                 percent == 100 -> "Zero Packet Loss!"
-                percent >= 75 -> "Отличная смена!"
-                percent >= 50 -> "Инцидент локализован"
-                else -> "Частичное решение"
+                percent >= 75 -> stringResource(R.string.challenge_session_otlichnaya_smena)
+                percent >= 50 -> stringResource(R.string.challenge_session_incident_lokalizovan)
+                else -> stringResource(R.string.challenge_session_chastichnoe_reshenie)
             },
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
@@ -1359,9 +1365,9 @@ private fun SessionSummaryContent(
         Spacer(Modifier.height(6.dp))
         Text(
             text = if (session.correctCount == 0) {
-                "${session.mode.titleRu} • 0 из $total верно (баллы не начислены)"
+                stringResource(R.string.challenge_session_0_iz_verno_bally, session.mode.titleRu, total)
             } else {
-                "${session.mode.titleRu} • ${session.correctCount} из $total верно ($percent%)"
+                stringResource(R.string.challenge_session_iz_verno, session.mode.titleRu, session.correctCount, total, percent)
             },
             style = MaterialTheme.typography.bodyLarge,
             color = if (session.correctCount == 0) CrimsonError else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1372,10 +1378,10 @@ private fun SessionSummaryContent(
             Spacer(Modifier.height(16.dp))
             com.example.ui.components.InfoNote(
                 text = when {
-                    passed && session.courseStepKey?.endsWith("#final") == true -> "Итоговый контроль сдан — тема пройдена!"
-                    passed -> "Шаг пройден — следующий шаг курса открыт."
-                    session.courseStepKey?.endsWith("#final") == true -> "Нужно ≥75%. Повторите шаги, где были ошибки, и попробуйте снова."
-                    else -> "Нужно ≥2/3 верных. Перечитайте шаг и проверьте себя ещё раз."
+                    passed && session.courseStepKey?.endsWith("#final") == true -> stringResource(R.string.challenge_session_itogovyy_kontrol_sdan_tema)
+                    passed -> stringResource(R.string.challenge_session_shag_proyden_sleduyuschiy_shag)
+                    session.courseStepKey?.endsWith("#final") == true -> stringResource(R.string.challenge_session_nuzhno_75_povtorite_shagi)
+                    else -> stringResource(R.string.challenge_session_nuzhno_2_3_vernyh)
                 },
                 icon = Icons.Rounded.EmojiEvents,
                 accent = if (passed) EmeraldSecondary else AmberTertiary,
@@ -1385,8 +1391,8 @@ private fun SessionSummaryContent(
         session.examPassed?.let { passed ->
             Spacer(Modifier.height(16.dp))
             com.example.ui.components.InfoNote(
-                text = if (passed) "Экзамен сдан! Уровень ${session.examLevel?.titleRu} подтверждён."
-                else "Экзамен не сдан: нужно ≥75% верных. Подтяните слабые темы и попробуйте снова.",
+                text = if (passed) AppText.get(R.string.challenge_session_ekzamen_sdan_uroven_podtverzhden, session.examLevel?.titleRu)
+                else stringResource(R.string.challenge_session_ekzamen_ne_sdan_nuzhno),
                 icon = Icons.Rounded.EmojiEvents,
                 accent = if (passed) EmeraldSecondary else AmberTertiary,
                 modifier = Modifier.testTag("exam_result")
@@ -1400,20 +1406,20 @@ private fun SessionSummaryContent(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             SummaryMetricCard(
-                label = "Получено XP",
+                label = stringResource(R.string.challenge_session_polucheno_xp),
                 value = if (session.earnedXp > 0) "+${session.earnedXp}" else "0",
                 accent = if (session.earnedXp > 0) CyanPrimary else CrimsonError,
                 modifier = Modifier.weight(1f)
             )
             SummaryMetricCard(
-                label = "Макс. комбо",
+                label = stringResource(R.string.challenge_session_maks_kombo),
                 value = "x${session.maxCombo}",
                 accent = AmberTertiary,
                 modifier = Modifier.weight(1f)
             )
             SummaryMetricCard(
-                label = "Время",
-                value = "${session.elapsedSec}с",
+                label = stringResource(R.string.challenge_session_vremya),
+                value = stringResource(R.string.challenge_session_s, session.elapsedSec),
                 accent = EmeraldSecondary,
                 modifier = Modifier.weight(1f)
             )
@@ -1437,9 +1443,9 @@ private fun SessionSummaryContent(
             Spacer(Modifier.width(8.dp))
             Text(
                 text = when (session.mode) {
-                    GameMode.SUBNET_BLITZ -> "Новая генерация задач"
-                    GameMode.AI_QUIZ -> "Новый AI-квиз"
-                    else -> "Сыграть ещё раунд"
+                    GameMode.SUBNET_BLITZ -> stringResource(R.string.challenge_session_novaya_generaciya_zadach)
+                    GameMode.AI_QUIZ -> stringResource(R.string.challenge_session_novyy_ai_kviz)
+                    else -> stringResource(R.string.challenge_session_sygrat_esche_raund)
                 },
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold
@@ -1456,7 +1462,7 @@ private fun SessionSummaryContent(
                 .testTag("summary_exit_button"),
             shape = RoundedCornerShape(14.dp)
         ) {
-            Text("Вернуться в NOC", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.challenge_session_vernutsya_v_noc), style = MaterialTheme.typography.labelLarge)
         }
     }
 }

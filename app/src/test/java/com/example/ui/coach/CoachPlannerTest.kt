@@ -11,7 +11,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34])
 class CoachPlannerTest {
+
+    @org.junit.Before
+    fun initText() {
+        com.example.ui.text.AppText.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+    }
 
     private fun topic(id: String, domain: NetworkDomain, health: TopicHealth = TopicHealth.UNEXPLORED, attempts: Int = 0) =
         TopicMasteryState(

@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -162,7 +166,7 @@ fun ManualScreen(
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.testTag("add_manual_article_fab")
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Добавить тему или гайд")
+                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.manual_dobavit_temu_ili_gayd))
                     }
                 }
                 3 -> {
@@ -175,7 +179,7 @@ fun ManualScreen(
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.testTag("add_note_fab")
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Добавить заметку")
+                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.manual_dobavit_zametku))
                     }
                 }
             }
@@ -187,14 +191,14 @@ fun ManualScreen(
                 .padding(innerPadding)
         ) {
             if (showHeader) TabRootHeader(
-                eyebrow = "Теория • RFC • CIDR • заметки",
-                title = "Справочник",
+                eyebrow = stringResource(R.string.manual_teoriya_rfc_cidr_zametki),
+                title = stringResource(R.string.lab_spravochnik),
                 actions = {
                     IconButton(
                         onClick = { onOpenDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) },
                         modifier = Modifier.testTag("manual_open_anatomy")
                     ) {
-                        Icon(Icons.Rounded.DeveloperBoard, contentDescription = "Анатомия ASIC/CPU")
+                        Icon(Icons.Rounded.DeveloperBoard, contentDescription = stringResource(R.string.manual_anatomiya_asic_cpu))
                     }
                     IconButton(onClick = { onOpenPacketLab("proto_ipv4") }) {
                         Icon(Icons.Rounded.Memory, contentDescription = "Wire Lab")
@@ -203,10 +207,10 @@ fun ManualScreen(
             )
 
             val manualTabs = listOf(
-                "Теория" to "manual_tab_theory",
-                "Гайды" to "manual_tab_guides",
+                stringResource(R.string.manual_teoriya) to "manual_tab_theory",
+                stringResource(R.string.manual_gaydy) to "manual_tab_guides",
                 "CIDR" to "manual_tab_cidr",
-                "Заметки" to "manual_tab_notes"
+                stringResource(R.string.manual_zametki) to "manual_tab_notes"
             )
             PrimaryTabRow(
                 selectedTabIndex = selectedTab,
@@ -334,7 +338,7 @@ private fun CidrCalculatorTab(
                     OutlinedTextField(
                         value = uiState.calcIpInput,
                         onValueChange = onIpChange,
-                        label = { Text("IPv4 адрес") },
+                        label = { Text(stringResource(R.string.manual_ipv4_adres)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -347,7 +351,7 @@ private fun CidrCalculatorTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Префикс маски",
+                            text = stringResource(R.string.manual_prefiks_maski),
                             style = MaterialTheme.typography.titleMedium
                         )
                         Surface(
@@ -396,7 +400,7 @@ private fun CidrCalculatorTab(
                     color = MaterialTheme.colorScheme.errorContainer
                 ) {
                     Text(
-                        text = "Введите корректный IPv4-адрес, например 10.24.18.67",
+                        text = stringResource(R.string.manual_vvedite_korrektnyy_ipv4_adres),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(14.dp)
@@ -430,16 +434,16 @@ private fun CidrCalculatorTab(
                         CalcRow("Subnet Mask", calc.subnetMask)
                         CalcRow("Wildcard Mask", calc.wildcardMask)
                         CalcRow("Broadcast", calc.broadcastAddress)
-                        CalcRow("Первый хост", calc.firstHost)
-                        CalcRow("Последний хост", calc.lastHost)
-                        CalcRow("Доступно хостов", calc.usableHosts.toString())
+                        CalcRow(stringResource(R.string.manual_pervyy_host), calc.firstHost)
+                        CalcRow(stringResource(R.string.manual_posledniy_host), calc.lastHost)
+                        CalcRow(stringResource(R.string.manual_dostupno_hostov), calc.usableHosts.toString())
                     }
                 }
             }
 
             item(key = "cidr_binary_card", contentType = "terminal") {
                 BlueprintCollapsibleCard(
-                    title = "Бинарное представление IP",
+                    title = stringResource(R.string.manual_binarnoe_predstavlenie_ip),
                     badgeText = "32-BIT",
                     initiallyExpanded = false,
                     testTag = "cidr_binary_collapsible"
@@ -451,7 +455,7 @@ private fun CidrCalculatorTab(
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
-                                text = "БИНАРНОЕ ПРЕДСТАВЛЕНИЕ IP",
+                                text = stringResource(R.string.manual_binarnoe_predstavlenie_ip_2),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = CyanPrimary
                             )
@@ -569,8 +573,8 @@ private fun ArticlesBrowserTab(
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 placeholder = {
                     Text(
-                        if (isTheoryMode) "Поиск по теории L1–L7, ASIC, FIB, BGP..."
-                        else "Поиск по гайдам, CLI и RFC (напр. BGP, 4271, VXLAN)..."
+                        if (isTheoryMode) stringResource(R.string.manual_poisk_po_teorii_l1)
+                        else stringResource(R.string.manual_poisk_po_gaydam_cli)
                     )
                 },
                 singleLine = true,
@@ -590,19 +594,19 @@ private fun ArticlesBrowserTab(
                     FilterChip(
                         selected = theorySubFilter == null,
                         onClick = { onTheorySubFilterChange(null) },
-                        label = { Text("Все (${uiState.manualArticles.count { it.section != ManualSection.GUIDE }})") },
+                        label = { Text(stringResource(R.string.manual_vse, uiState.manualArticles.count { it.section != ManualSection.GUIDE })) },
                         modifier = Modifier.testTag("theory_filter_all")
                     )
                     FilterChip(
                         selected = theorySubFilter == ManualSection.THEORY_NETWORK,
                         onClick = { onTheorySubFilterChange(ManualSection.THEORY_NETWORK) },
-                        label = { Text("Сети L1–L7") },
+                        label = { Text(stringResource(R.string.manual_seti_l1_l7)) },
                         modifier = Modifier.testTag("theory_filter_network")
                     )
                     FilterChip(
                         selected = theorySubFilter == ManualSection.THEORY_DEVICE,
                         onClick = { onTheorySubFilterChange(ManualSection.THEORY_DEVICE) },
-                        label = { Text("Устройства и ASIC") },
+                        label = { Text(stringResource(R.string.manual_ustroystva_i_asic)) },
                         modifier = Modifier.testTag("theory_filter_device")
                     )
                 }
@@ -618,7 +622,7 @@ private fun ArticlesBrowserTab(
                 FilterChip(
                     selected = selectedCategoryId == null,
                     onClick = { selectedCategoryId = null },
-                    label = { Text("Домены: Все (${baseSectionArticles.size})") }
+                    label = { Text(stringResource(R.string.manual_domeny_vse, baseSectionArticles.size)) }
                 )
                 uiState.categories.forEach { cat ->
                     FilterChip(
@@ -647,7 +651,7 @@ private fun ArticlesBrowserTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Скрыто стандартных статей: ${uiState.hiddenBuiltInArticleIds.size}",
+                            text = stringResource(R.string.manual_skryto_standartnyh_statey, uiState.hiddenBuiltInArticleIds.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
@@ -658,7 +662,7 @@ private fun ArticlesBrowserTab(
                         ) {
                             Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Вернуть все")
+                            Text(stringResource(R.string.device_anatomy_vernut_vse))
                         }
                     }
                 }
@@ -668,7 +672,7 @@ private fun ArticlesBrowserTab(
         if (!isTheoryMode && bookmarkedQuestions.isNotEmpty() && query.isBlank() && selectedCategoryId == null) {
             item(key = "bookmarked_collapsible", contentType = "bookmark") {
                 BlueprintCollapsibleCard(
-                    title = "Сохранённые разборы задач",
+                    title = stringResource(R.string.manual_sohranennye_razbory_zadach),
                     badgeText = "${bookmarkedQuestions.size}",
                     icon = Icons.Rounded.Bookmark,
                     accent = MaterialTheme.colorScheme.tertiary,
@@ -790,7 +794,7 @@ private fun ManualArticleCard(
                                 color = MaterialTheme.colorScheme.tertiaryContainer
                             ) {
                                 Text(
-                                    text = if (article.isOverridden) "Изм." else article.sourceLabel,
+                                    text = if (article.isOverridden) stringResource(R.string.manual_izm) else article.sourceLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -803,7 +807,7 @@ private fun ManualArticleCard(
                                 color = MaterialTheme.colorScheme.secondaryContainer
                             ) {
                                 Text(
-                                    text = "ASIC схема",
+                                    text = stringResource(R.string.manual_asic_shema),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -816,7 +820,7 @@ private fun ManualArticleCard(
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh
                             ) {
                                 Text(
-                                    text = "${article.sources.size} источн.",
+                                    text = stringResource(R.string.manual_istochn, article.sources.size),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -833,7 +837,7 @@ private fun ManualArticleCard(
                 }
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = if (expanded) "Свернуть" else "Развернуть"
+                    contentDescription = if (expanded) stringResource(R.string.net_ops_design_system_svernut) else stringResource(R.string.net_ops_design_system_razvernut)
                 )
             }
 
@@ -894,7 +898,7 @@ private fun ManualArticleCard(
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = "Первоисточники и стандарты",
+                                        text = stringResource(R.string.manual_pervoistochniki_i_standarty),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.secondary
@@ -926,7 +930,7 @@ private fun ManualArticleCard(
                         ) {
                             Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Редактировать")
+                            Text(stringResource(R.string.manual_redaktirovat))
                         }
                         OutlinedButton(
                             onClick = onDeleteOrHideArticle,
@@ -936,13 +940,13 @@ private fun ManualArticleCard(
                         ) {
                             Icon(
                                 Icons.Rounded.DeleteOutline,
-                                contentDescription = if (article.isCustom) "Удалить" else "Скрыть",
+                                contentDescription = if (article.isCustom) stringResource(R.string.interactive_topology_canvas_udalit) else stringResource(R.string.manual_article_editor_skryt),
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = if (article.isCustom) "Удалить" else "Скрыть",
+                                text = if (article.isCustom) stringResource(R.string.interactive_topology_canvas_udalit) else stringResource(R.string.manual_article_editor_skryt),
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
@@ -975,12 +979,12 @@ private fun EngineerNotesTab(
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "Личных заметок пока нет",
+                    text = stringResource(R.string.manual_lichnyh_zametok_poka_net),
                     style = MaterialTheme.typography.titleLarge
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Нажмите +, чтобы сохранить полезную CLI-команду, BGP-шаблон или заметку после инцидента.",
+                    text = stringResource(R.string.manual_nazhmite_chtoby_sohranit_poleznuyu),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1024,7 +1028,7 @@ private fun EngineerNotesTab(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Edit,
-                                    contentDescription = "Редактировать заметку"
+                                    contentDescription = stringResource(R.string.manual_redaktirovat_zametku)
                                 )
                             }
                             IconButton(
@@ -1033,7 +1037,7 @@ private fun EngineerNotesTab(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Delete,
-                                    contentDescription = "Удалить заметку",
+                                    contentDescription = stringResource(R.string.manual_udalit_zametku),
                                     tint = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -1065,20 +1069,20 @@ private fun NoteEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (editingNote == null) "Новая заметка инженера" else "Редактирование заметки") },
+        title = { Text(if (editingNote == null) stringResource(R.string.manual_novaya_zametka_inzhenera) else stringResource(R.string.manual_redaktirovanie_zametki)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Название (напр. Проверка BGP)") },
+                    label = { Text(stringResource(R.string.manual_nazvanie_napr_proverka_bgp)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = command,
                     onValueChange = { command = it },
-                    label = { Text("Команда или заметка") },
+                    label = { Text(stringResource(R.string.manual_komanda_ili_zametka)) },
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1101,12 +1105,12 @@ private fun NoteEditorDialog(
                 onClick = { onSave(title, command, domain) },
                 enabled = title.isNotBlank() && command.isNotBlank()
             ) {
-                Text("Сохранить")
+                Text(stringResource(R.string.device_anatomy_sohranit))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Отмена")
+                Text(stringResource(R.string.manual_anatomy_embed_section_otmena))
             }
         }
     )

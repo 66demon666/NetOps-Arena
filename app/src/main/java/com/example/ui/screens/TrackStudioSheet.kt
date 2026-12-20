@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.text.AppText
+
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -143,16 +149,16 @@ fun TrackStudioSheet(
         ) {
             Text(
                 text = when {
-                    editingTopic != null -> "Редактирование темы"
-                    editingCategory != null -> "Редактирование категории"
-                    else -> "Конструктор тем и AI-импорт"
+                    editingTopic != null -> stringResource(R.string.track_studio_redaktirovanie_temy)
+                    editingCategory != null -> stringResource(R.string.track_studio_redaktirovanie_kategorii)
+                    else -> stringResource(R.string.track_studio_konstruktor_tem_i_ai)
                 },
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                val tabs = listOf("Нейросеть AI", "Вручную", "JSON Импорт")
+                val tabs = listOf(stringResource(R.string.track_studio_neyroset_ai), stringResource(R.string.track_studio_vruchnuyu), stringResource(R.string.track_studio_json_import))
                 tabs.forEachIndexed { idx, label ->
                     SegmentedButton(
                         selected = selectedTab == idx,
@@ -169,7 +175,7 @@ fun TrackStudioSheet(
             }
 
             uiState.curriculumStatus?.let { msg ->
-                val isErr = msg.startsWith("Ошибка") || msg.startsWith("Не удалось") || msg.startsWith("В ")
+                val isErr = msg.startsWith(stringResource(R.string.topology_studio_oshibka)) || msg.startsWith(stringResource(R.string.track_studio_ne_udalos)) || msg.startsWith(stringResource(R.string.track_studio_v))
                 val accent = if (isErr) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -190,7 +196,7 @@ fun TrackStudioSheet(
                 0 -> {
                     // ==================== AI GENERATOR ====================
                     Text(
-                        text = "Укажите технологию или протокол — AI создаст тему, раздел для «Справки» со списком первоисточников и 4 сложных кейса (без вариантов ответа).",
+                        text = stringResource(R.string.track_studio_ukazhite_tehnologiyu_ili_protokol),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -203,7 +209,7 @@ fun TrackStudioSheet(
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Text(
-                                text = "Сначала настройте API-ключ нейросети во вкладке «Сеть AI», либо используйте «JSON Импорт».",
+                                text = stringResource(R.string.track_studio_snachala_nastroyte_api_klyuch),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.padding(12.dp)
@@ -214,8 +220,8 @@ fun TrackStudioSheet(
                     OutlinedTextField(
                         value = aiTopicPrompt,
                         onValueChange = { aiTopicPrompt = it },
-                        label = { Text("Тема / протокол (напр. BGP Flowspec, MPLS LDP, XDP)") },
-                        placeholder = { Text("Например: MPLS LDP и метки PHP / SR-MPLS") },
+                        label = { Text(stringResource(R.string.track_studio_tema_protokol_napr_bgp)) },
+                        placeholder = { Text(stringResource(R.string.track_studio_naprimer_mpls_ldp_i)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -223,7 +229,7 @@ fun TrackStudioSheet(
                     )
 
                     Text(
-                        text = "Целевая категория:",
+                        text = stringResource(R.string.track_studio_celevaya_kategoriya),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -236,7 +242,7 @@ fun TrackStudioSheet(
                         FilterChip(
                             selected = aiCreateNewCat,
                             onClick = { aiCreateNewCat = !aiCreateNewCat },
-                            label = { Text("+ Новая категория от AI") }
+                            label = { Text(stringResource(R.string.track_studio_novaya_kategoriya_ot_ai)) }
                         )
                         uiState.categories.forEach { cat ->
                             FilterChip(
@@ -255,7 +261,7 @@ fun TrackStudioSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Уровень (Tier):", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.track_studio_uroven_tier), style = MaterialTheme.typography.labelMedium)
                         (1..3).forEach { t ->
                             FilterChip(
                                 selected = aiTier == t,
@@ -267,7 +273,7 @@ fun TrackStudioSheet(
 
                     Button(
                         onClick = {
-                            val selectedCatTitle = uiState.categories.firstOrNull { it.id == aiCategoryId }?.titleRu ?: "Сети"
+                            val selectedCatTitle = uiState.categories.firstOrNull { it.id == aiCategoryId }?.titleRu ?: AppText.get(R.string.track_studio_seti)
                             onGenerateWithAi(aiTopicPrompt, aiCategoryId, selectedCatTitle, aiCreateNewCat, aiTier)
                         },
                         enabled = !uiState.isGeneratingCurriculum && aiTopicPrompt.isNotBlank() && uiState.aiConfig.isConfigured,
@@ -284,11 +290,11 @@ fun TrackStudioSheet(
                         if (uiState.isGeneratingCurriculum) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("Генерация курса...")
+                            Text(stringResource(R.string.track_studio_generaciya_kursa))
                         } else {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Создать тему, Справку и кейсы", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.track_studio_sozdat_temu_spravku_i), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -299,12 +305,12 @@ fun TrackStudioSheet(
                         FilterChip(
                             selected = manualSubMode == 0,
                             onClick = { manualSubMode = 0 },
-                            label = { Text("Тема") }
+                            label = { Text(stringResource(R.string.track_studio_tema)) }
                         )
                         FilterChip(
                             selected = manualSubMode == 1,
                             onClick = { manualSubMode = 1 },
-                            label = { Text("Категория") }
+                            label = { Text(stringResource(R.string.track_studio_kategoriya)) }
                         )
                     }
 
@@ -312,7 +318,7 @@ fun TrackStudioSheet(
                         OutlinedTextField(
                             value = topicTitle,
                             onValueChange = { topicTitle = it },
-                            label = { Text("Название темы") },
+                            label = { Text(stringResource(R.string.track_studio_nazvanie_temy)) },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -321,19 +327,19 @@ fun TrackStudioSheet(
                         OutlinedTextField(
                             value = topicShort,
                             onValueChange = { topicShort = it },
-                            label = { Text("Короткая метка (напр. BGP/EVPN)") },
+                            label = { Text(stringResource(R.string.track_studio_korotkaya_metka_napr_bgp)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = topicDesc,
                             onValueChange = { topicDesc = it },
-                            label = { Text("Подробное описание темы") },
+                            label = { Text(stringResource(R.string.track_studio_podrobnoe_opisanie_temy)) },
                             minLines = 2,
                             maxLines = 4,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Text("Категория:", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.quiz_question_editor_kategoriya), style = MaterialTheme.typography.labelMedium)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -361,7 +367,7 @@ fun TrackStudioSheet(
                                 )
                             }
                         }
-                        Text("Привязка к разбору пакета (необязательно):", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.track_studio_privyazka_k_razboru_paketa), style = MaterialTheme.typography.labelSmall)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -371,7 +377,7 @@ fun TrackStudioSheet(
                             FilterChip(
                                 selected = topicLinkedProto == null,
                                 onClick = { topicLinkedProto = null },
-                                label = { Text("Без пакета") }
+                                label = { Text(stringResource(R.string.track_studio_bez_paketa)) }
                             )
                             ProtocolHeaderBank.protocols.forEach { proto ->
                                 FilterChip(
@@ -385,7 +391,7 @@ fun TrackStudioSheet(
                         OutlinedTextField(
                             value = topicSourcesRaw,
                             onValueChange = { topicSourcesRaw = it },
-                            label = { Text("Первоисточники для Справки (по строке)") },
+                            label = { Text(stringResource(R.string.track_studio_pervoistochniki_dlya_spravki_po)) },
                             placeholder = { Text("RFC 5036 — LDP Specification\nCisco IOS MPLS Guide") },
                             minLines = 2,
                             maxLines = 4,
@@ -406,7 +412,7 @@ fun TrackStudioSheet(
                                 ) {
                                     Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
                                     Spacer(Modifier.width(4.dp))
-                                    Text(if (editingTopic.isCustom) "Удалить" else "Скрыть")
+                                    Text(if (editingTopic.isCustom) stringResource(R.string.interactive_topology_canvas_udalit) else stringResource(R.string.manual_article_editor_skryt))
                                 }
                             }
                             Button(
@@ -431,14 +437,14 @@ fun TrackStudioSheet(
                             ) {
                                 Icon(Icons.Rounded.Save, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
-                                Text("Сохранить тему")
+                                Text(stringResource(R.string.track_studio_sohranit_temu))
                             }
                         }
                     } else {
                         OutlinedTextField(
                             value = catTitle,
                             onValueChange = { catTitle = it },
-                            label = { Text("Название категории") },
+                            label = { Text(stringResource(R.string.track_studio_nazvanie_kategorii)) },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -447,14 +453,14 @@ fun TrackStudioSheet(
                         OutlinedTextField(
                             value = catShort,
                             onValueChange = { catShort = it },
-                            label = { Text("Короткий код (напр. Optical/L1)") },
+                            label = { Text(stringResource(R.string.track_studio_korotkiy_kod_napr_optical)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = catSub,
                             onValueChange = { catSub = it },
-                            label = { Text("Подзаголовок / ключевые протоколы") },
+                            label = { Text(stringResource(R.string.track_studio_podzagolovok_klyuchevye_protokoly)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -472,7 +478,7 @@ fun TrackStudioSheet(
                                 ) {
                                     Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
                                     Spacer(Modifier.width(4.dp))
-                                    Text(if (editingCategory.isCustom) "Удалить" else "Скрыть")
+                                    Text(if (editingCategory.isCustom) stringResource(R.string.interactive_topology_canvas_udalit) else stringResource(R.string.manual_article_editor_skryt))
                                 }
                             }
                             Button(
@@ -488,7 +494,7 @@ fun TrackStudioSheet(
                             ) {
                                 Icon(Icons.Rounded.Save, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
-                                Text("Сохранить категорию")
+                                Text(stringResource(R.string.track_studio_sohranit_kategoriyu))
                             }
                         }
                     }
@@ -497,7 +503,7 @@ fun TrackStudioSheet(
                 2 -> {
                     // ==================== EXTERNAL JSON IMPORT ====================
                     Text(
-                        text = "Скопируйте промпт-шаблон для любой внешней нейросети (ChatGPT, Claude, DeepSeek) и вставьте готовый JSON сюда.",
+                        text = stringResource(R.string.track_studio_skopiruyte_prompt_shablon_dlya),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -515,13 +521,13 @@ fun TrackStudioSheet(
                     ) {
                         Icon(Icons.Rounded.ContentCopy, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (copiedNotice) "Шаблон-промпт скопирован!" else "Скопировать промпт и JSON-схему")
+                        Text(if (copiedNotice) stringResource(R.string.track_studio_shablon_prompt_skopirovan) else stringResource(R.string.track_studio_skopirovat_prompt_i_json))
                     }
 
                     OutlinedTextField(
                         value = jsonInput,
                         onValueChange = { jsonInput = it },
-                        label = { Text("JSON с категорией, темой и кейсами") },
+                        label = { Text(stringResource(R.string.track_studio_json_s_kategoriey_temoy)) },
                         placeholder = { Text("{ \"topic\": { ... }, \"questions\": [ ... ] }") },
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
                         minLines = 5,
@@ -545,7 +551,7 @@ fun TrackStudioSheet(
                     ) {
                         Icon(Icons.Rounded.UploadFile, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Импортировать в карту тем", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.track_studio_importirovat_v_kartu_tem), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -558,7 +564,7 @@ fun TrackStudioSheet(
                     onClearStatus()
                     onDismiss()
                 }) {
-                    Text("Закрыть")
+                    Text(stringResource(R.string.track_studio_zakryt))
                 }
             }
             Spacer(Modifier.height(8.dp))

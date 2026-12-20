@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.text.AppText
+
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -120,8 +126,8 @@ fun QuizQuestionEditorSheet(
             val existing = initialQuestion?.matchPairs.orEmpty()
             if (existing.isNotEmpty()) addAll(existing)
             else {
-                add("Термин / Порт A" to "Значение / RFC A")
-                add("Термин / Порт B" to "Значение / RFC B")
+                add(AppText.get(R.string.quiz_question_editor_termin_port_a) to AppText.get(R.string.quiz_question_editor_znachenie_rfc_a))
+                add(AppText.get(R.string.quiz_question_editor_termin_port_b) to AppText.get(R.string.quiz_question_editor_znachenie_rfc_b))
             }
         }
     }
@@ -135,9 +141,9 @@ fun QuizQuestionEditorSheet(
             } else if (opts.size >= 3) {
                 addAll(opts)
             } else {
-                add("Этап 1")
-                add("Этап 2")
-                add("Этап 3")
+                add(AppText.get(R.string.quiz_question_editor_etap_1))
+                add(AppText.get(R.string.quiz_question_editor_etap_2))
+                add(AppText.get(R.string.quiz_question_editor_etap_3))
             }
         }
     }
@@ -225,7 +231,7 @@ fun QuizQuestionEditorSheet(
         val cleanTitle = title.trim()
         val cleanScenario = scenario.trim()
         if (cleanTitle.isEmpty() || cleanScenario.isEmpty()) {
-            validationMessage = "Укажите название и текст сценария задачи."
+            validationMessage = AppText.get(R.string.quiz_question_editor_ukazhite_nazvanie_i_tekst)
             return null
         }
 
@@ -240,7 +246,7 @@ fun QuizQuestionEditorSheet(
         when (challengeType) {
             ChallengeType.EXACT_INPUT -> {
                 if (finalExpected.isEmpty()) {
-                    validationMessage = "Добавьте хотя бы один ожидаемый ответ для CLI-ввода."
+                    validationMessage = AppText.get(R.string.quiz_question_editor_dobavte_hotya_by_odin)
                     return null
                 }
                 val leak = finalExpected.firstOrNull { ans ->
@@ -248,48 +254,48 @@ fun QuizQuestionEditorSheet(
                     norm.length >= 3 && (inputHint.lowercase().contains(norm) || cleanScenario.lowercase().contains("($norm)"))
                 }
                 if (leak != null) {
-                    validationMessage = "Подсказка или сценарий не должны содержать готовый ответ «$leak»."
+                    validationMessage = AppText.get(R.string.quiz_question_editor_podskazka_ili_scenariy_ne, leak)
                     return null
                 }
             }
             ChallengeType.MATCH_PAIRS -> {
                 if (matchPairs.count { it.first.isNotBlank() && it.second.isNotBlank() } < 2) {
-                    validationMessage = "Заполните минимум 2 непустые пары сопоставления."
+                    validationMessage = AppText.get(R.string.quiz_question_editor_zapolnite_minimum_2_nepustye)
                     return null
                 }
             }
             ChallengeType.ORDERED_SEQUENCE -> {
                 if (sequenceSteps.count { it.isNotBlank() } < 3) {
-                    validationMessage = "Добавьте минимум 3 непустых этапа последовательности."
+                    validationMessage = AppText.get(R.string.quiz_question_editor_dobavte_minimum_3_nepustyh)
                     return null
                 }
             }
             ChallengeType.TOPOLOGY_FAULT_TAP -> {
                 if (faultHops.size < 2 || faultHopIdx !in faultHops.indices) {
-                    validationMessage = "Укажите минимум 2 узла трассировки и выберите сбойный хоп."
+                    validationMessage = AppText.get(R.string.quiz_question_editor_ukazhite_minimum_2_uzla)
                     return null
                 }
             }
             ChallengeType.TOPOLOGY_BUILD -> {
                 val parsedG = topologyEngine.fromJson(topoGraphJson, cleanTitle).getOrElse {
-                    validationMessage = "Некорректный JSON графа: ${it.message}"
+                    validationMessage = AppText.get(R.string.quiz_question_editor_nekorrektnyy_json_grafa, it.message)
                     return null
                 }
                 val parsedObj = runCatching {
                     topologyEngine.parseObjectiveObject(JSONObject(topoObjectiveJson))
                 }.getOrNull()
                 if (parsedObj == null) {
-                    validationMessage = "Некорректный JSON правил проверки (topologyObjective)."
+                    validationMessage = AppText.get(R.string.quiz_question_editor_nekorrektnyy_json_pravil_proverki)
                     return null
                 }
                 val minNodesRequired = if (parsedObj.allowAddNode) 2 else 3
                 if (parsedG.nodes.size < minNodesRequired) {
-                    validationMessage = "В топологии должно быть минимум $minNodesRequired узла."
+                    validationMessage = AppText.get(R.string.quiz_question_editor_v_topologii_dolzhno_byt, minNodesRequired)
                     return null
                 }
                 val initialEval = topologyEngine.evaluateObjective(parsedG, parsedObj)
                 if (initialEval.passed) {
-                    validationMessage = "Стартовый граф уже решён — инцидент должен требовать действий игрока."
+                    validationMessage = AppText.get(R.string.quiz_question_editor_startovyy_graf_uzhe_reshen)
                     return null
                 }
             }
@@ -331,7 +337,7 @@ fun QuizQuestionEditorSheet(
             faultHopIndex = if (challengeType == ChallengeType.TOPOLOGY_FAULT_TAP) faultHopIdx else -1,
             topologyGraph = builtGraph,
             topologyObjective = builtObj,
-            postMortem = postMortem.trim().ifBlank { "РазберитеRFC/CLI критерии и проверьте конфигурацию на стенде." },
+            postMortem = postMortem.trim().ifBlank { AppText.get(R.string.quiz_question_editor_razberiterfc_cli_kriterii_i) },
             standardRef = standardRef.trim().ifBlank { "NetOps Engineering Standard" },
             isCustom = initialQuestion?.isCustom ?: true,
             isOverridden = initialQuestion != null && !initialQuestion.isCustom,
@@ -353,7 +359,7 @@ fun QuizQuestionEditorSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = if (initialQuestion == null) "Новая задача (без выбора)" else "Редактирование задачи",
+                text = if (initialQuestion == null) stringResource(R.string.quiz_question_editor_novaya_zadacha_bez_vybora) else stringResource(R.string.quiz_question_editor_redaktirovanie_zadachi),
                 style = MaterialTheme.typography.headlineSmall
             )
 
@@ -377,7 +383,7 @@ fun QuizQuestionEditorSheet(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "AI Редактор квиза",
+                            text = stringResource(R.string.quiz_question_editor_ai_redaktor_kviza),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -385,16 +391,16 @@ fun QuizQuestionEditorSheet(
                     OutlinedTextField(
                         value = aiInstruction,
                         onValueChange = { aiInstruction = it },
-                        label = { Text("Инструкция для нейросети") },
+                        label = { Text(stringResource(R.string.quiz_question_editor_instrukciya_dlya_neyroseti)) },
                         placeholder = {
                             Text(
                                 when {
                                     challengeType == ChallengeType.TOPOLOGY_BUILD ->
-                                        "Напр.: Построить с нуля DMZ-периметр с фильтрацией через Firewall и OSPF Area 0"
+                                        stringResource(R.string.quiz_question_editor_napr_postroit_s_nulya)
                                     initialQuestion == null ->
-                                        "Напр.: Задача L3 на анализ tcpdump QUIC 0-RTT"
+                                        stringResource(R.string.quiz_question_editor_napr_zadacha_l3_na)
                                     else ->
-                                        "Напр.: Усложни сценарий, убери подсказки и добавь вывод BGP CLI"
+                                        stringResource(R.string.quiz_question_editor_napr_uslozhni_scenariy_uberi)
                                 }
                             )
                         },
@@ -425,23 +431,23 @@ fun QuizQuestionEditorSheet(
                         if (uiState.isAiEditingQuestion) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("AI готовит черновик...")
+                            Text(stringResource(R.string.quiz_question_editor_ai_gotovit_chernovik))
                         } else {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (initialQuestion == null) "Сгенерировать через AI" else "Переработать через AI")
+                            Text(if (initialQuestion == null) stringResource(R.string.quiz_question_editor_sgenerirovat_cherez_ai) else stringResource(R.string.quiz_question_editor_pererabotat_cherez_ai))
                         }
                     }
                     if (!uiState.aiConfig.isConfigured) {
                         Text(
-                            text = "Настройте API-ключ во вкладке «Сеть AI», чтобы создавать и редактировать квизы с помощью нейросети.",
+                            text = stringResource(R.string.quiz_question_editor_nastroyte_api_klyuch_vo),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.tertiary
                         )
                     }
                     if (aiAppliedNotice) {
                         Text(
-                            text = "Черновик AI загружен в поля ниже — проверьте и нажмите «Сохранить».",
+                            text = stringResource(R.string.quiz_question_editor_chernovik_ai_zagruzhen_v),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -457,7 +463,7 @@ fun QuizQuestionEditorSheet(
             }
 
             // Type & Difficulty
-            Text("Механика проверки (без вариантов выбора):", style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.quiz_question_editor_mehanika_proverki_bez_variantov), style = MaterialTheme.typography.labelMedium)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -478,7 +484,7 @@ fun QuizQuestionEditorSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Сложность:", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.quiz_question_editor_slozhnost), style = MaterialTheme.typography.labelMedium)
                 (1..3).forEach { lvl ->
                     FilterChip(
                         selected = difficulty == lvl,
@@ -489,7 +495,7 @@ fun QuizQuestionEditorSheet(
             }
 
             // Category & Topic
-            Text("Категория:", style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.quiz_question_editor_kategoriya), style = MaterialTheme.typography.labelMedium)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -509,7 +515,7 @@ fun QuizQuestionEditorSheet(
                 }
             }
 
-            Text("Тема:", style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.quiz_question_editor_tema), style = MaterialTheme.typography.labelMedium)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -528,7 +534,7 @@ fun QuizQuestionEditorSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("Заголовок задачи") },
+                label = { Text(stringResource(R.string.quiz_question_editor_zagolovok_zadachi)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -537,7 +543,7 @@ fun QuizQuestionEditorSheet(
             OutlinedTextField(
                 value = scenario,
                 onValueChange = { scenario = it },
-                label = { Text("Инженерный сценарий (без утечки ответа)") },
+                label = { Text(stringResource(R.string.quiz_question_editor_inzhenernyy_scenariy_bez_utechki)) },
                 minLines = 3,
                 maxLines = 6,
                 modifier = Modifier
@@ -547,7 +553,7 @@ fun QuizQuestionEditorSheet(
             OutlinedTextField(
                 value = cliOutput,
                 onValueChange = { cliOutput = it },
-                label = { Text("Вывод CLI / дамп (необязательно)") },
+                label = { Text(stringResource(R.string.quiz_question_editor_vyvod_cli_damp_neobyazatelno)) },
                 minLines = 2,
                 maxLines = 6,
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
@@ -560,7 +566,7 @@ fun QuizQuestionEditorSheet(
                     OutlinedTextField(
                         value = expectedAnswersRaw,
                         onValueChange = { expectedAnswersRaw = it },
-                        label = { Text("Допустимые точные ответы (по строке или через ;)") },
+                        label = { Text(stringResource(R.string.quiz_question_editor_dopustimye_tochnye_otvety_po)) },
                         placeholder = { Text("10.24.18.64/26\nshow bgp summary") },
                         minLines = 2,
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
@@ -571,8 +577,8 @@ fun QuizQuestionEditorSheet(
                     OutlinedTextField(
                         value = inputHint,
                         onValueChange = { inputHint = it },
-                        label = { Text("Подсказка формата (без самого ответа)") },
-                        placeholder = { Text("Формат: IPv4/префикс или команда CLI") },
+                        label = { Text(stringResource(R.string.quiz_question_editor_podskazka_formata_bez_samogo)) },
+                        placeholder = { Text(stringResource(R.string.quiz_question_editor_format_ipv4_prefiks_ili)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -584,11 +590,11 @@ fun QuizQuestionEditorSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Пары сопоставления 1-к-1 (${matchPairs.size}):", style = MaterialTheme.typography.labelMedium)
-                        TextButton(onClick = { matchPairs.add("Ключ ${matchPairs.size + 1}" to "Значение ${matchPairs.size + 1}") }) {
+                        Text(stringResource(R.string.quiz_question_editor_pary_sopostavleniya_1_k, matchPairs.size), style = MaterialTheme.typography.labelMedium)
+                        TextButton(onClick = { matchPairs.add(AppText.get(R.string.quiz_question_editor_klyuch, matchPairs.size + 1) to AppText.get(R.string.quiz_question_editor_znachenie, matchPairs.size + 1)) }) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Пара")
+                            Text(stringResource(R.string.quiz_question_editor_para))
                         }
                     }
                     matchPairs.forEachIndexed { idx, pair ->
@@ -600,20 +606,20 @@ fun QuizQuestionEditorSheet(
                             OutlinedTextField(
                                 value = pair.first,
                                 onValueChange = { matchPairs[idx] = it to pair.second },
-                                label = { Text("Лево ${idx + 1}") },
+                                label = { Text(stringResource(R.string.quiz_question_editor_levo, idx + 1)) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
                                 value = pair.second,
                                 onValueChange = { matchPairs[idx] = pair.first to it },
-                                label = { Text("Право ${idx + 1}") },
+                                label = { Text(stringResource(R.string.quiz_question_editor_pravo, idx + 1)) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             if (matchPairs.size > 2) {
                                 IconButton(onClick = { matchPairs.removeAt(idx) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Удалить пару", tint = MaterialTheme.colorScheme.error)
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.quiz_question_editor_udalit_paru), tint = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -626,11 +632,11 @@ fun QuizQuestionEditorSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Этапы в правильном порядке (${sequenceSteps.size}):", style = MaterialTheme.typography.labelMedium)
-                        TextButton(onClick = { sequenceSteps.add("Этап ${sequenceSteps.size + 1}") }) {
+                        Text(stringResource(R.string.quiz_question_editor_etapy_v_pravilnom_poryadke, sequenceSteps.size), style = MaterialTheme.typography.labelMedium)
+                        TextButton(onClick = { sequenceSteps.add(AppText.get(R.string.quiz_question_editor_etap, sequenceSteps.size + 1)) }) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Шаг")
+                            Text(stringResource(R.string.quiz_question_editor_shag))
                         }
                     }
                     sequenceSteps.forEachIndexed { idx, stepText ->
@@ -642,13 +648,13 @@ fun QuizQuestionEditorSheet(
                             OutlinedTextField(
                                 value = stepText,
                                 onValueChange = { sequenceSteps[idx] = it },
-                                label = { Text("Шаг #${idx + 1}") },
+                                label = { Text(stringResource(R.string.quiz_question_editor_shag_2, idx + 1)) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             if (sequenceSteps.size > 3) {
                                 IconButton(onClick = { sequenceSteps.removeAt(idx) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Удалить шаг", tint = MaterialTheme.colorScheme.error)
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.quiz_question_editor_udalit_shag), tint = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -661,11 +667,11 @@ fun QuizQuestionEditorSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Узлы пути трассировки (выберите сбойный):", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.quiz_question_editor_uzly_puti_trassirovki_vyberite), style = MaterialTheme.typography.labelMedium)
                         TextButton(onClick = { faultHops.add(TopologyHop("Node-${faultHops.size + 1}", "Hop", HopStatus.OK)) }) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Хоп")
+                            Text(stringResource(R.string.quiz_question_editor_hop))
                         }
                     }
                     faultHops.forEachIndexed { idx, hop ->
@@ -677,19 +683,19 @@ fun QuizQuestionEditorSheet(
                             FilterChip(
                                 selected = faultHopIdx == idx,
                                 onClick = { faultHopIdx = idx },
-                                label = { Text(if (faultHopIdx == idx) "Сбой" else "#${idx + 1}") }
+                                label = { Text(if (faultHopIdx == idx) stringResource(R.string.quiz_question_editor_sboy) else "#${idx + 1}") }
                             )
                             OutlinedTextField(
                                 value = hop.label,
                                 onValueChange = { faultHops[idx] = hop.copy(label = it) },
-                                label = { Text("Узел") },
+                                label = { Text(stringResource(R.string.challenge_session_uzel)) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
                                 value = hop.role,
                                 onValueChange = { faultHops[idx] = hop.copy(role = it) },
-                                label = { Text("Роль") },
+                                label = { Text(stringResource(R.string.quiz_question_editor_rol)) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
@@ -698,7 +704,7 @@ fun QuizQuestionEditorSheet(
                                     faultHops.removeAt(idx)
                                     if (faultHopIdx >= faultHops.size) faultHopIdx = faultHops.lastIndex
                                 }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Удалить узел", tint = MaterialTheme.colorScheme.error)
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.quiz_question_editor_udalit_uzel), tint = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -725,7 +731,7 @@ fun QuizQuestionEditorSheet(
                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Text(
-                                    text = "Предпросмотр требований ТЗ (${livePreviewLines.size}):",
+                                    text = stringResource(R.string.quiz_question_editor_predprosmotr_trebovaniy_tz, livePreviewLines.size),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.secondary
@@ -739,7 +745,7 @@ fun QuizQuestionEditorSheet(
                     OutlinedTextField(
                         value = topoGraphJson,
                         onValueChange = { topoGraphJson = it },
-                        label = { Text("JSON топологии (nodes, links, device configs)") },
+                        label = { Text(stringResource(R.string.quiz_question_editor_json_topologii_nodes_links)) },
                         minLines = 4,
                         maxLines = 8,
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
@@ -748,7 +754,7 @@ fun QuizQuestionEditorSheet(
                     OutlinedTextField(
                         value = topoObjectiveJson,
                         onValueChange = { topoObjectiveJson = it },
-                        label = { Text("JSON критериев оценки (TopologyObjective)") },
+                        label = { Text(stringResource(R.string.quiz_question_editor_json_kriteriev_ocenki_topologyobjective)) },
                         minLines = 3,
                         maxLines = 6,
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
@@ -760,14 +766,14 @@ fun QuizQuestionEditorSheet(
             OutlinedTextField(
                 value = standardRef,
                 onValueChange = { standardRef = it },
-                label = { Text("Стандарт / RFC") },
+                label = { Text(stringResource(R.string.quiz_question_editor_standart_rfc)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = postMortem,
                 onValueChange = { postMortem = it },
-                label = { Text("Разбор после ответа (Post-Mortem)") },
+                label = { Text(stringResource(R.string.quiz_question_editor_razbor_posle_otveta_post)) },
                 minLines = 2,
                 maxLines = 4,
                 modifier = Modifier.fillMaxWidth()
@@ -795,7 +801,7 @@ fun QuizQuestionEditorSheet(
                     onClick = onDismiss,
                     modifier = Modifier.height(48.dp)
                 ) {
-                    Text("Отмена")
+                    Text(stringResource(R.string.manual_anatomy_embed_section_otmena))
                 }
                 Button(
                     onClick = {
@@ -815,7 +821,7 @@ fun QuizQuestionEditorSheet(
                 ) {
                     Icon(Icons.Rounded.Save, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Сохранить задачу", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.quiz_question_editor_sohranit_zadachu), fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -825,8 +831,8 @@ fun QuizQuestionEditorSheet(
 
 private fun starterEditorTopology(): TopologyGraph = TopologyGraph(
     id = "custom_topo_task",
-    title = "Отказоустойчивый канал филиала",
-    description = "Восстановите связь R1-Edge -> App-SRV",
+    title = AppText.get(R.string.quiz_question_editor_otkazoustoychivyy_kanal_filiala),
+    description = AppText.get(R.string.quiz_question_editor_vosstanovite_svyaz_r1_edge),
     nodes = listOf(
         TopologyNodeSpec("r1", "R1-Edge", "OSPF Area 0", TopologyNodeType.ROUTER, 0.18f, 0.50f, HopStatus.OK, config = TopologyDeviceConfig(ospfArea = 0)),
         TopologyNodeSpec("sw1", "Core-SW", "L2/L3", TopologyNodeType.SWITCH, 0.50f, 0.50f, HopStatus.OK, config = TopologyDeviceConfig(vlanId = 100)),

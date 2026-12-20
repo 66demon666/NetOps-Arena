@@ -9,7 +9,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34])
 class CourseBuilderTest {
+
+    @org.junit.Before
+    fun initText() {
+        com.example.ui.text.AppText.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+    }
 
     private val deep = ManualArticle(
         id = "a", domain = NetworkDomain.ROUTING_L3, topicId = "t", section = ManualSection.THEORY_NETWORK,

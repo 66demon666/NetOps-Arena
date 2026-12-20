@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import com.example.ui.text.AppText
+
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -259,12 +265,12 @@ fun AiCacheSettingsCard(
                     Spacer(Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = "Кеширование задач ИИ в базу",
+                            text = stringResource(R.string.net_ops_design_system_keshirovanie_zadach_ii_v),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Локальный банк для SM-2 повторений и офлайн-тренировок",
+                            text = stringResource(R.string.net_ops_design_system_lokalnyy_bank_dlya_sm),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -275,7 +281,7 @@ fun AiCacheSettingsCard(
                     color = MaterialTheme.colorScheme.secondaryContainer
                 ) {
                     Text(
-                        text = "В базе: $cachedCount",
+                        text = stringResource(R.string.net_ops_design_system_v_baze, cachedCount),
                         fontFamily = JetBrainsMonoFontFamily,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
@@ -314,7 +320,7 @@ fun AiCacheSettingsDialog(
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("Кеширование квизов и топологий ИИ")
+                Text(stringResource(R.string.net_ops_design_system_keshirovanie_kvizov_i_topologiy))
             }
         },
         text = {
@@ -323,7 +329,7 @@ fun AiCacheSettingsDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Настройте, как задачи, созданные нейросетью в квизах и генераторе топологий, сохраняются в собственную базу приложения.",
+                    text = stringResource(R.string.net_ops_design_system_nastroyte_kak_zadachi_sozdannye),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -340,7 +346,7 @@ fun AiCacheSettingsDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("ai_cache_dialog_close")
             ) {
-                Text("Готово")
+                Text(stringResource(R.string.net_ops_design_system_gotovo))
             }
         }
     )
@@ -388,25 +394,25 @@ private fun AiCacheSettingsFields(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
         CacheToggleRow(
-            title = "Кешировать AI-квизы (CLI, пары, порядок)",
+            title = stringResource(R.string.net_ops_design_system_keshirovat_ai_kvizy_cli),
             checked = prefs.cacheAiQuizzes,
             tag = "ai_cache_toggle_quizzes",
             onCheckedChange = { onUpdatePrefs(prefs.copy(cacheAiQuizzes = it)) }
         )
         CacheToggleRow(
-            title = "Кешировать задачи ИИ на построение топологий",
+            title = stringResource(R.string.net_ops_design_system_keshirovat_zadachi_ii_na),
             checked = prefs.cacheAiTopologyTasks,
             tag = "ai_cache_toggle_topologies",
             onCheckedChange = { onUpdatePrefs(prefs.copy(cacheAiTopologyTasks = it)) }
         )
         CacheToggleRow(
-            title = "Автопривязка к теме карты компетенций",
+            title = stringResource(R.string.net_ops_design_system_avtoprivyazka_k_teme_karty),
             checked = prefs.autoBindTopic,
             tag = "ai_cache_toggle_autobind",
             onCheckedChange = { onUpdatePrefs(prefs.copy(autoBindTopic = it)) }
         )
         CacheToggleRow(
-            title = "Исключать дубликаты по заголовку",
+            title = stringResource(R.string.net_ops_design_system_isklyuchat_dublikaty_po_zagolovku),
             checked = prefs.deduplicateByTitle,
             tag = "ai_cache_toggle_dedup",
             onCheckedChange = { onUpdatePrefs(prefs.copy(deduplicateByTitle = it)) }
@@ -428,7 +434,7 @@ private fun AiCacheSettingsFields(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Очистить AI-кеш ($cachedCount)",
+                    text = stringResource(R.string.net_ops_design_system_ochistit_ai_kesh, cachedCount),
                     color = MaterialTheme.colorScheme.error
                 )
             }
@@ -476,10 +482,10 @@ fun TopologyMissionLauncherDialog(
 ) {
     val presets = remember {
         listOf(
-            "Построить DMZ-периметр: трафик клиента до веб-сервера обязан проходить через межсетевой экран, петли запрещены",
-            "Отказоустойчивая магистраль N+1 (2 независимых пути) между филиалом и ядром ЦОД с OSPF Area 0",
-            "Кампусная сеть L2 без петель коммутации (STP/RSTP, единый VLAN 100 на коммутаторах)",
-            "Ядро ЦОД Spine-Leaf с поддержкой Jumbo MTU 9000 и резервированием линков"
+            AppText.get(R.string.net_ops_design_system_postroit_dmz_perimetr_trafik),
+            AppText.get(R.string.net_ops_design_system_otkazoustoychivaya_magistral_n_1),
+            AppText.get(R.string.net_ops_design_system_kampusnaya_set_l2_bez),
+            AppText.get(R.string.net_ops_design_system_yadro_cod_spine_leaf)
         )
     }
     var selectedPresetIdx by remember { mutableStateOf(0) }
@@ -497,7 +503,7 @@ fun TopologyMissionLauncherDialog(
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("Задача на топологию по ТЗ")
+                Text(stringResource(R.string.net_ops_design_system_zadacha_na_topologiyu_po))
             }
         },
         text = {
@@ -506,7 +512,7 @@ fun TopologyMissionLauncherDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Нейросеть синтезирует проверяемую архитектурную задачу: вы размещаете узлы, прокладываете каналы и настраиваете протоколы, а движок графов валидирует каждое требование ТЗ.",
+                    text = stringResource(R.string.net_ops_design_system_neyroset_sinteziruet_proveryaemuyu_arhitekturnuyu),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -525,7 +531,7 @@ fun TopologyMissionLauncherDialog(
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Открыть встроенный банк топологий")
+                        Text(stringResource(R.string.net_ops_design_system_otkryt_vstroennyy_bank_topologiy))
                     }
                 }
 
@@ -540,7 +546,7 @@ fun TopologyMissionLauncherDialog(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "Для синтеза новых топологических задач по вашему ТЗ укажите API-ключ во вкладке «Сеть AI».",
+                                text = stringResource(R.string.net_ops_design_system_dlya_sinteza_novyh_topologicheskih),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.tertiary
                             )
@@ -548,7 +554,7 @@ fun TopologyMissionLauncherDialog(
                                 onClick = onOpenApiSettings,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Настроить API нейросети")
+                                Text(stringResource(R.string.net_ops_design_system_nastroit_api_neyroseti))
                             }
                         }
                     }
@@ -558,14 +564,14 @@ fun TopologyMissionLauncherDialog(
                             selected = buildFromScratch,
                             onClick = { buildFromScratch = true },
                             shape = SegmentedButtonDefaults.itemShape(0, 2),
-                            label = { Text("С нуля (+ узлы)", style = MaterialTheme.typography.labelSmall) },
+                            label = { Text(stringResource(R.string.net_ops_design_system_s_nulya_uzly), style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.testTag("topo_mode_greenfield")
                         )
                         SegmentedButton(
                             selected = !buildFromScratch,
                             onClick = { buildFromScratch = false },
                             shape = SegmentedButtonDefaults.itemShape(1, 2),
-                            label = { Text("Доработка схемы", style = MaterialTheme.typography.labelSmall) },
+                            label = { Text(stringResource(R.string.net_ops_design_system_dorabotka_shemy), style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.testTag("topo_mode_brownfield")
                         )
                     }
@@ -586,7 +592,7 @@ fun TopologyMissionLauncherDialog(
                     }
 
                     Text(
-                        text = "Шаблоны технического задания:",
+                        text = stringResource(R.string.net_ops_design_system_shablony_tehnicheskogo_zadaniya),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -595,7 +601,7 @@ fun TopologyMissionLauncherDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf("DMZ + Firewall", "Магистраль N+1 OSPF", "L2 Кампус без петель", "Spine-Leaf MTU 9000")
+                        listOf("DMZ + Firewall", stringResource(R.string.net_ops_design_system_magistral_n_1_ospf), stringResource(R.string.net_ops_design_system_l2_kampus_bez_petel), "Spine-Leaf MTU 9000")
                             .forEachIndexed { idx, shortLabel ->
                                 FilterChip(
                                     selected = customSpec.isBlank() && selectedPresetIdx == idx,
@@ -611,8 +617,8 @@ fun TopologyMissionLauncherDialog(
                     OutlinedTextField(
                         value = customSpec,
                         onValueChange = { customSpec = it },
-                        label = { Text("Своё ТЗ на построение сети") },
-                        placeholder = { Text("Напр.: Построить сеть с 2 роутерами BGP AS 65001 и межсетевым экраном") },
+                        label = { Text(stringResource(R.string.net_ops_design_system_svoe_tz_na_postroenie)) },
+                        placeholder = { Text(stringResource(R.string.net_ops_design_system_napr_postroit_set_s)) },
                         minLines = 2,
                         maxLines = 4,
                         modifier = Modifier
@@ -642,11 +648,11 @@ fun TopologyMissionLauncherDialog(
                 if (uiState.isGeneratingTopologyMission) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(6.dp))
-                    Text("Синтез ТЗ...")
+                    Text(stringResource(R.string.net_ops_design_system_sintez_tz))
                 } else {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Создать задачу")
+                    Text(stringResource(R.string.net_ops_design_system_sozdat_zadachu))
                 }
             }
         },
@@ -655,7 +661,7 @@ fun TopologyMissionLauncherDialog(
                 onClick = onDismiss,
                 enabled = !uiState.isGeneratingTopologyMission
             ) {
-                Text("Отмена")
+                Text(stringResource(R.string.manual_anatomy_embed_section_otmena))
             }
         }
     )
@@ -757,7 +763,7 @@ fun BlueprintCollapsibleCard(
                     }
                     Icon(
                         imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = if (expanded) "Свернуть" else "Развернуть",
+                        contentDescription = if (expanded) stringResource(R.string.net_ops_design_system_svernut) else stringResource(R.string.net_ops_design_system_razvernut),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(22.dp)
                     )
@@ -846,7 +852,7 @@ fun BlueprintCollapsibleSection(
                     }
                     Icon(
                         imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = if (expanded) "Свернуть" else "Развернуть",
+                        contentDescription = if (expanded) stringResource(R.string.net_ops_design_system_svernut) else stringResource(R.string.net_ops_design_system_razvernut),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )

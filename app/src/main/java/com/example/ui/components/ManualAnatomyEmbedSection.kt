@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -107,7 +111,7 @@ fun ManualAnatomyEmbedSection(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     Text(
-                        text = "AI строит пошаговую схему ASIC / Control Plane для этого раздела...",
+                        text = stringResource(R.string.manual_anatomy_embed_section_ai_stroit_poshagovuyu_shemu),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -132,7 +136,7 @@ fun ManualAnatomyEmbedSection(
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = onClearError) { Text("ОК") }
+                    TextButton(onClick = onClearError) { Text(stringResource(R.string.manual_anatomy_embed_section_ok)) }
                 }
             }
         }
@@ -187,7 +191,7 @@ fun ManualAnatomyEmbedSection(
                                 selectedCompId = scenario.steps.getOrNull(stepIdx)?.componentId
                             },
                             enabled = stepIdx > 0,
-                            label = { Icon(Icons.Rounded.SkipPrevious, contentDescription = "Предыдущий шаг", modifier = Modifier.size(16.dp)) },
+                            label = { Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.manual_anatomy_embed_section_predyduschiy_shag), modifier = Modifier.size(16.dp)) },
                             modifier = Modifier.testTag("manual_anatomy_prev_${article.id}")
                         )
                         FilterChip(
@@ -213,7 +217,7 @@ fun ManualAnatomyEmbedSection(
                                 selectedCompId = scenario.steps.getOrNull(stepIdx)?.componentId
                             },
                             enabled = stepIdx < scenario.steps.lastIndex,
-                            label = { Icon(Icons.Rounded.SkipNext, contentDescription = "Следующий шаг", modifier = Modifier.size(16.dp)) },
+                            label = { Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.manual_anatomy_embed_section_sleduyuschiy_shag), modifier = Modifier.size(16.dp)) },
                             modifier = Modifier.testTag("manual_anatomy_next_${article.id}")
                         )
                         Surface(
@@ -247,7 +251,7 @@ fun ManualAnatomyEmbedSection(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = "Шаг ${stepIdx + 1}: ${summary.currentStep.actionTitleRu}",
+                                    text = stringResource(R.string.manual_anatomy_embed_section_shag, stepIdx + 1, summary.currentStep.actionTitleRu),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -343,14 +347,14 @@ fun ManualAnatomyEmbedSection(
                                     selected = showTables,
                                     onClick = { showTables = !showTables },
                                     leadingIcon = { Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                    label = { Text(if (showTables) "Скрыть CAM/FIB" else "Таблицы CAM/FIB") }
+                                    label = { Text(if (showTables) stringResource(R.string.manual_anatomy_embed_section_skryt_cam_fib) else stringResource(R.string.manual_anatomy_embed_section_tablicy_cam_fib)) }
                                 )
                             }
                             FilterChip(
                                 selected = false,
                                 onClick = { showAiDialog = true },
                                 leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("Перерисовать (AI)") },
+                                label = { Text(stringResource(R.string.manual_anatomy_embed_section_pererisovat_ai)) },
                                 modifier = Modifier.testTag("manual_anatomy_regen_ai_${article.id}")
                             )
                             FilterChip(
@@ -364,7 +368,7 @@ fun ManualAnatomyEmbedSection(
                                     selected = false,
                                     onClick = onClearCustomAnatomy,
                                     leadingIcon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                    label = { Text("Сбросить AI") }
+                                    label = { Text(stringResource(R.string.manual_anatomy_embed_section_sbrosit_ai)) }
                                 )
                             }
                         }
@@ -387,12 +391,12 @@ fun ManualAnatomyEmbedSection(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Анатомия ASIC / CPU",
+                            text = stringResource(R.string.manual_anatomy_embed_section_anatomiya_asic_cpu),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Сгенерируйте интерактивную схему прохождения пакетов в коммутаторе/роутере для этой статьи.",
+                            text = stringResource(R.string.manual_anatomy_embed_section_sgeneriruyte_interaktivnuyu_shemu_prohozhdeniya),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -406,7 +410,7 @@ fun ManualAnatomyEmbedSection(
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Схема AI")
+                        Text(stringResource(R.string.manual_anatomy_embed_section_shema_ai))
                     }
                 }
             }
@@ -438,22 +442,22 @@ private fun GenerateAnatomyAiDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Схема процессов в железе (AI)") },
+        title = { Text(stringResource(R.string.manual_anatomy_embed_section_shema_processov_v_zheleze)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "AI создаст пошаговую визуализацию ASIC / Control Plane для «$articleTitle» прямо в Справке.",
+                    text = stringResource(R.string.manual_anatomy_embed_section_ai_sozdast_poshagovuyu_vizualizaciyu, articleTitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (!isAiConfigured) {
                     Text(
-                        text = "Внимание: сначала укажите API-ключ нейросети во вкладке «Сеть AI».",
+                        text = stringResource(R.string.manual_anatomy_embed_section_vnimanie_snachala_ukazhite_api),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.tertiary
                     )
                 }
-                Text("Выберите архитектуру устройства:", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.manual_anatomy_embed_section_vyberite_arhitekturu_ustroystva), style = MaterialTheme.typography.labelMedium)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -471,8 +475,8 @@ private fun GenerateAnatomyAiDialog(
                 OutlinedTextField(
                     value = customFocus,
                     onValueChange = { customFocus = it },
-                    label = { Text("Акцент (необязательно)") },
-                    placeholder = { Text("Напр.: CoPP punt, TCAM ACL drop или VXLAN encap") },
+                    label = { Text(stringResource(R.string.manual_anatomy_embed_section_akcent_neobyazatelno)) },
+                    placeholder = { Text(stringResource(R.string.manual_anatomy_embed_section_napr_copp_punt_tcam)) },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -483,11 +487,11 @@ private fun GenerateAnatomyAiDialog(
                 onClick = { onConfirm(selectedType, customFocus) },
                 enabled = isAiConfigured
             ) {
-                Text("Сгенерировать")
+                Text(stringResource(R.string.manual_anatomy_embed_section_sgenerirovat))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.manual_anatomy_embed_section_otmena)) }
         }
     )
 }

@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -114,7 +118,7 @@ fun ScreenTopBar(
                     onClick = onBack,
                     modifier = if (backTag != null) Modifier.testTag(backTag) else Modifier
                 ) {
-                    Icon(backIcon, contentDescription = "Назад")
+                    Icon(backIcon, contentDescription = stringResource(R.string.net_ops_kit_nazad))
                 }
                 Spacer(Modifier.width(2.dp))
             }
@@ -637,7 +641,7 @@ fun AiInstructionDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "ИИ вернёт объект того же формата. Результат сохранится, а прошлая версия попадёт в историю — её можно вернуть.",
+                    stringResource(R.string.net_ops_kit_ii_vernet_obekt_togo),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -656,8 +660,8 @@ fun AiInstructionDialog(
             androidx.compose.material3.Button(
                 onClick = { onSubmit(text) },
                 modifier = Modifier.testTag("ai_instruction_submit")
-            ) { Text("Сгенерировать") }
+            ) { Text(stringResource(R.string.manual_anatomy_embed_section_sgenerirovat)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.manual_anatomy_embed_section_otmena)) } }
     )
 }

@@ -1,5 +1,9 @@
 package com.example.ui
 
+import com.example.R
+
+import com.example.ui.text.AppText
+
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -122,7 +126,7 @@ class NetOpsViewModel(
                 if (cq.id in builtInIds) hiddenBuiltIns.add(cq.id)
             } else {
                 activeCustomCount++
-                if (cq.sourceLabel.startsWith("AI Кеш") || cq.id.startsWith("ai_cache_")) aiCachedCount++
+                if (cq.sourceLabel.startsWith(AppText.get(R.string.quiz_manager_ai_kesh)) || cq.id.startsWith("ai_cache_")) aiCachedCount++
             }
         }
 
@@ -456,7 +460,7 @@ class NetOpsViewModel(
             val label = uiState.value.topicMastery.firstOrNull { it.topic.id == focusTopicId }?.topic?.titleRu
                 ?: uiState.value.categories.firstOrNull { it.id == focusCategoryId }?.titleRu
                 ?: focusDomain?.titleRu
-                ?: "Адаптивно по слабым темам"
+                ?: AppText.get(R.string.ai_quiz_launcher_dialog_adaptivno_po_slabym_temam)
             startAiQuiz(focusLabel = label, difficulty = chosenDifficulty)
             return
         }
@@ -501,16 +505,16 @@ class NetOpsViewModel(
     }
 
     fun startAiQuiz(
-        focusLabel: String = "Адаптивно по слабым темам",
+        focusLabel: String = AppText.get(R.string.ai_quiz_launcher_dialog_adaptivno_po_slabym_temam),
         difficulty: QuizDifficulty = selectedDifficultyFlow.value
     ) {
         val stateSnap = uiState.value
         val config = stateSnap.aiConfig
         if (!config.isConfigured) {
-            aiQuizStatusFlow.value = false to "Сначала настройте API-ключ и модель во вкладке «Сеть AI»."
+            aiQuizStatusFlow.value = false to AppText.get(R.string.net_ops_view_model_snachala_nastroyte_api_klyuch)
             return
         }
-        val cleanFocus = focusLabel.trim().ifBlank { "Адаптивно по слабым темам" }
+        val cleanFocus = focusLabel.trim().ifBlank { AppText.get(R.string.ai_quiz_launcher_dialog_adaptivno_po_slabym_temam) }
         val playerContext = buildPlayerProgressSummary(stateSnap)
         val cachePrefs = stateSnap.aiCachePrefs
         aiQuizStatusFlow.value = true to null
@@ -537,7 +541,7 @@ class NetOpsViewModel(
                     activeSessionFlow.value = ActiveSessionState(
                         mode = GameMode.AI_QUIZ,
                         difficulty = difficulty,
-                        domainLabel = "AI Квиз • $cleanFocus",
+                        domainLabel = AppText.get(R.string.net_ops_view_model_ai_kviz, cleanFocus),
                         questions = effectiveQuestions,
                         activeTopologyGraph = firstTopo,
                         selectedTopologyNodeId = firstTopo?.nodes?.firstOrNull()?.id,
@@ -545,7 +549,7 @@ class NetOpsViewModel(
                     )
                 },
                 onFailure = { err ->
-                    aiQuizStatusFlow.value = false to (err.message ?: "Ошибка генерации AI-квиза")
+                    aiQuizStatusFlow.value = false to (err.message ?: AppText.get(R.string.net_ops_view_model_oshibka_generacii_ai_kviza))
                 }
             )
         }
@@ -563,11 +567,11 @@ class NetOpsViewModel(
         val stateSnap = uiState.value
         val config = stateSnap.aiConfig
         if (!config.isConfigured) {
-            topologyMissionStatusFlow.value = false to "Сначала настройте API-ключ и модель во вкладке «Сеть AI»."
+            topologyMissionStatusFlow.value = false to AppText.get(R.string.net_ops_view_model_snachala_nastroyte_api_klyuch)
             return
         }
         val cleanPrompt = requirementsPrompt.trim().ifBlank {
-            "Построить отказоустойчивую сеть филиал — ЦОД с фильтрацией на межсетевом экране"
+            AppText.get(R.string.net_ops_view_model_postroit_otkazoustoychivuyu_set_filial)
         }
         val cachePrefs = stateSnap.aiCachePrefs
         topologyMissionStatusFlow.value = true to null
@@ -598,7 +602,7 @@ class NetOpsViewModel(
                     activeSessionFlow.value = ActiveSessionState(
                         mode = GameMode.TOPOLOGY_LAB,
                         difficulty = difficulty,
-                        domainLabel = "AI Топология • ${effectiveQuestion.title.take(28)}",
+                        domainLabel = AppText.get(R.string.net_ops_view_model_ai_topologiya, effectiveQuestion.title.take(28)),
                         questions = listOf(effectiveQuestion),
                         activeTopologyGraph = initialGraph,
                         selectedTopologyNodeId = initialGraph?.nodes?.firstOrNull()?.id,
@@ -606,7 +610,7 @@ class NetOpsViewModel(
                     )
                 },
                 onFailure = { err ->
-                    topologyMissionStatusFlow.value = false to (err.message ?: "Ошибка генерации задачи на топологию")
+                    topologyMissionStatusFlow.value = false to (err.message ?: AppText.get(R.string.net_ops_view_model_oshibka_generacii_zadachi_na))
                 }
             )
         }
@@ -625,12 +629,12 @@ class NetOpsViewModel(
     ) {
         val graphSnap = engines.topology.autoLayout(studioStateFlow.value.graph)
         if (graphSnap.nodes.size < 2) {
-            studioStateFlow.update { it.copy(statusMessage = "Добавьте минимум 2 опорных узла для создания задачи") }
+            studioStateFlow.update { it.copy(statusMessage = AppText.get(R.string.net_ops_view_model_dobavte_minimum_2_opornyh)) }
             return
         }
-        val cleanTitle = title.trim().ifBlank { "Задача: ${graphSnap.title}" }
+        val cleanTitle = title.trim().ifBlank { AppText.get(R.string.net_ops_view_model_zadacha, graphSnap.title) }
         val cleanScenario = scenario.trim().ifBlank {
-            "Постройте и настройте топологию сети согласно спецификации требований."
+            AppText.get(R.string.net_ops_view_model_postroyte_i_nastroyte_topologiyu)
         }
         val stamp = java.util.UUID.randomUUID().toString().take(8)
         val newQuestion = ChallengeQuestion(
@@ -645,10 +649,10 @@ class NetOpsViewModel(
             scenario = cleanScenario,
             topologyGraph = graphSnap,
             topologyObjective = objective,
-            postMortem = "Пользовательская архитектурная задача из Конструктора топологий: все инварианты графа и параметров узлов проверены движком.",
+            postMortem = AppText.get(R.string.net_ops_view_model_polzovatelskaya_arhitekturnaya_zadacha_iz),
             standardRef = "Custom Topology Spec",
             isCustom = true,
-            sourceLabel = "Конструктор топологий"
+            sourceLabel = AppText.get(R.string.net_ops_view_model_konstruktor_topologiy)
         )
         viewModelScope.launch {
             repository.saveEditedQuestion(newQuestion)
@@ -665,7 +669,7 @@ class NetOpsViewModel(
                 )
             } else {
                 studioStateFlow.update {
-                    it.copy(statusMessage = "Задача «$cleanTitle» добавлена в банк квизов и задач")
+                    it.copy(statusMessage = AppText.get(R.string.net_ops_view_model_zadacha_dobavlena_v_bank, cleanTitle))
                 }
             }
         }
@@ -696,7 +700,7 @@ class NetOpsViewModel(
     ) {
         viewModelScope.launch {
             repository.awardLabXp(
-                modeTitle = "Анатомия устройств",
+                modeTitle = AppText.get(R.string.lab_anatomiya_ustroystv),
                 topicLabel = scenarioTitle,
                 xpEarned = if (isCorrect) xpEarned else 0,
                 correctCount = if (isCorrect) 1 else 0,
@@ -728,7 +732,7 @@ class NetOpsViewModel(
     ) {
         viewModelScope.launch {
             repository.awardLabXp(
-                modeTitle = "Анатомия пакетов",
+                modeTitle = AppText.get(R.string.net_ops_view_model_anatomiya_paketov),
                 topicLabel = protocolName,
                 xpEarned = xpEarned,
                 correctCount = correctCount,
@@ -760,25 +764,25 @@ class NetOpsViewModel(
                     id = resolvedId,
                     titleRu = cleanTitle,
                     shortCode = shortCode.trim().ifBlank { cleanTitle.take(8) },
-                    subtitleRu = subtitleRu.trim().ifBlank { "Пользовательская категория" },
+                    subtitleRu = subtitleRu.trim().ifBlank { AppText.get(R.string.net_ops_view_model_polzovatelskaya_kategoriya) },
                     sourceLabel = "Manual"
                 )
             )
-            curriculumStatusFlow.value = false to "Категория «$cleanTitle» сохранена"
+            curriculumStatusFlow.value = false to AppText.get(R.string.net_ops_view_model_kategoriya_sohranena, cleanTitle)
         }
     }
 
     fun deleteCustomCategory(categoryId: String) {
         viewModelScope.launch {
             repository.deleteCustomCategory(categoryId)
-            curriculumStatusFlow.value = false to "Категория скрыта / удалена"
+            curriculumStatusFlow.value = false to AppText.get(R.string.net_ops_view_model_kategoriya_skryta_udalena)
         }
     }
 
     fun restoreBuiltInCategory(categoryId: String) {
         viewModelScope.launch {
             repository.restoreBuiltInCategory(categoryId)
-            curriculumStatusFlow.value = false to "Стандартная категория восстановлена"
+            curriculumStatusFlow.value = false to AppText.get(R.string.net_ops_view_model_standartnaya_kategoriya_vosstanovlena)
         }
     }
 
@@ -798,7 +802,7 @@ class NetOpsViewModel(
         val resolvedId = id.trim().ifBlank {
             "top_manual_${engines.ai.slugify(cleanTitle)}_${java.util.UUID.randomUUID().toString().take(8)}"
         }
-        val cleanDesc = descriptionRu.trim().ifBlank { "Инженерная тема" }
+        val cleanDesc = descriptionRu.trim().ifBlank { AppText.get(R.string.net_ops_view_model_inzhenernaya_tema) }
         val sourcesList = sourcesRaw
             .split("\n", ";")
             .map { it.trim() }
@@ -833,35 +837,35 @@ class NetOpsViewModel(
                         topicId = resolvedId,
                         title = cleanTitle,
                         summary = cleanDesc,
-                        cliSnippet = "# Раздел справочника для «$cleanTitle»\n# Дополните примерами CLI и дампов при необходимости",
+                        cliSnippet = AppText.get(R.string.net_ops_view_model_razdel_spravochnika_dlya_n, cleanTitle),
                         keyPointsJson = JSONArray(listOf(cleanDesc)).toString(),
                         sourcesJson = JSONArray(effectiveSources).toString(),
                         sourceLabel = "Manual"
                     )
                 )
             }
-            curriculumStatusFlow.value = false to "Тема «$cleanTitle» и раздел Справки сохранены"
+            curriculumStatusFlow.value = false to AppText.get(R.string.net_ops_view_model_tema_i_razdel_spravki, cleanTitle)
         }
     }
 
     fun deleteCustomTopic(topicId: String) {
         viewModelScope.launch {
             repository.deleteCustomTopic(topicId)
-            curriculumStatusFlow.value = false to "Тема удалена / скрыта"
+            curriculumStatusFlow.value = false to AppText.get(R.string.net_ops_view_model_tema_udalena_skryta)
         }
     }
 
     fun restoreBuiltInTopic(topicId: String) {
         viewModelScope.launch {
             repository.restoreBuiltInTopic(topicId)
-            curriculumStatusFlow.value = false to "Стандартная тема восстановлена"
+            curriculumStatusFlow.value = false to AppText.get(R.string.net_ops_view_model_standartnaya_tema_vosstanovlena)
         }
     }
 
     fun restoreAllCurriculumBuiltIns() {
         viewModelScope.launch {
             repository.restoreAllCurriculumBuiltIns()
-            curriculumStatusFlow.value = false to "Стандартные категории и темы восстановлены"
+            curriculumStatusFlow.value = false to AppText.get(R.string.net_ops_view_model_standartnye_kategorii_i_temy)
         }
     }
 
@@ -874,11 +878,11 @@ class NetOpsViewModel(
     ) {
         val cleanTopic = topicPrompt.trim()
         if (cleanTopic.isEmpty()) {
-            curriculumStatusFlow.value = false to "Введите тему или протокол для генерации"
+            curriculumStatusFlow.value = false to AppText.get(R.string.net_ops_view_model_vvedite_temu_ili_protokol)
             return
         }
         val config = uiState.value.aiConfig
-        curriculumStatusFlow.value = true to "Генерируем тему, раздел Справки с первоисточниками и 4 кейса..."
+        curriculumStatusFlow.value = true to AppText.get(R.string.net_ops_view_model_generiruem_temu_razdel_spravki)
 
         viewModelScope.launch {
             val res = engines.ai.generateCurriculumPack(
@@ -893,7 +897,7 @@ class NetOpsViewModel(
                 onSuccess = { pack ->
                     repository.importCurriculumPack(pack)
                     curriculumStatusFlow.value = false to
-                        "Добавлено: «${pack.topic.titleRu}» (+${pack.questions.size} кейсов + раздел в Справке)"
+                        AppText.get(R.string.net_ops_view_model_dobavleno_keysov_razdel_v, pack.topic.titleRu, pack.questions.size)
                 },
                 onFailure = { err ->
                     curriculumStatusFlow.value = false to
@@ -908,7 +912,7 @@ class NetOpsViewModel(
         fallbackCategoryId: String
     ) {
         if (rawJson.isBlank()) {
-            curriculumStatusFlow.value = false to "Вставьте JSON-ответ от нейросети"
+            curriculumStatusFlow.value = false to AppText.get(R.string.net_ops_view_model_vstavte_json_otvet_ot)
             return
         }
         viewModelScope.launch {
@@ -923,10 +927,10 @@ class NetOpsViewModel(
                 onSuccess = { pack ->
                     repository.importCurriculumPack(pack)
                     curriculumStatusFlow.value = false to
-                        "Импортировано: «${pack.topic.titleRu}» (+${pack.questions.size} кейсов + Справка)"
+                        AppText.get(R.string.net_ops_view_model_importirovano_keysov_spravka, pack.topic.titleRu, pack.questions.size)
                 },
                 onFailure = { err ->
-                    curriculumStatusFlow.value = false to (err.message ?: "Некорректный JSON")
+                    curriculumStatusFlow.value = false to (err.message ?: AppText.get(R.string.net_ops_view_model_nekorrektnyy_json))
                 }
             )
         }
@@ -1267,7 +1271,7 @@ class NetOpsViewModel(
     fun testAiConnection(config: AiConfig) {
         viewModelScope.launch {
             aiConfigStore.saveConfig(config)
-            aiTestStatusFlow.value = true to "Проверяем подключение..."
+            aiTestStatusFlow.value = true to AppText.get(R.string.net_ops_view_model_proveryaem_podklyuchenie)
             val result = engines.ai.testConnection(config)
             aiTestStatusFlow.value = false to result.fold(
                 onSuccess = { msg -> "OK: $msg" },
@@ -1278,7 +1282,7 @@ class NetOpsViewModel(
 
     fun startLiveSimulation(
         difficulty: QuizDifficulty = selectedDifficultyFlow.value,
-        focusLabel: String = "Адаптивно по слабым местам"
+        focusLabel: String = AppText.get(R.string.live_sim_adaptivno_po_slabym_mestam)
     ) {
         val state = uiState.value
         val config = state.aiConfig
@@ -1287,7 +1291,7 @@ class NetOpsViewModel(
                 difficulty = difficulty,
                 focusLabel = focusLabel,
                 isLoading = false,
-                errorMessage = "Настройте API-ключ и модель во вкладке «Сеть AI» перед запуском симулятора."
+                errorMessage = AppText.get(R.string.net_ops_view_model_nastroyte_api_klyuch_i)
             )
             return
         }
@@ -1324,7 +1328,7 @@ class NetOpsViewModel(
                         suggestedCommands = payload.suggestedCommands,
                         logEntries = listOf(entry),
                         conversationHistory = listOf(
-                            SimTurnMessage("user", "Сгенерируй инцидент для фокуса: $focusLabel"),
+                            SimTurnMessage("user", AppText.get(R.string.net_ops_view_model_sgeneriruy_incident_dlya_fokusa, focusLabel)),
                             SimTurnMessage("model", payload.rawModelText)
                         ),
                         isLoading = false,
@@ -1336,7 +1340,7 @@ class NetOpsViewModel(
                     liveSimFlow.update {
                         it?.copy(
                             isLoading = false,
-                            errorMessage = err.message ?: "Ошибка запроса к нейросети"
+                            errorMessage = err.message ?: AppText.get(R.string.net_ops_view_model_oshibka_zaprosa_k_neyroseti)
                         )
                     }
                 }
@@ -1358,7 +1362,7 @@ class NetOpsViewModel(
 
         viewModelScope.launch {
             val actionText = if (requestFinalPostMortem) {
-                "Завершить тикет и выдать финальный разбор"
+                AppText.get(R.string.net_ops_view_model_zavershit_tiket_i_vydat)
             } else {
                 cleanCmd
             }
@@ -1432,7 +1436,7 @@ class NetOpsViewModel(
                     liveSimFlow.update {
                         it?.copy(
                             isLoading = false,
-                            errorMessage = err.message ?: "Ошибка выполнения команды в Живой сети"
+                            errorMessage = err.message ?: AppText.get(R.string.net_ops_view_model_oshibka_vypolneniya_komandy_v)
                         )
                     }
                 }
@@ -1497,7 +1501,7 @@ class NetOpsViewModel(
         val clean = prompt.trim()
         if (clean.isEmpty()) return
         val config = uiState.value.aiConfig
-        studioStateFlow.update { it.copy(isGenerating = true, statusMessage = "Модель строит 2D-топологию...") }
+        studioStateFlow.update { it.copy(isGenerating = true, statusMessage = AppText.get(R.string.net_ops_view_model_model_stroit_2d_topologiyu)) }
         viewModelScope.launch {
             val res = engines.ai.generateTopologyGraph(config, clean)
             res.fold(
@@ -1507,7 +1511,7 @@ class NetOpsViewModel(
                             graph = graph,
                             selectedNodeId = graph.nodes.firstOrNull()?.id,
                             isGenerating = false,
-                            statusMessage = "Топология «${graph.title}» нарисована (${graph.nodes.size} узлов)"
+                            statusMessage = AppText.get(R.string.net_ops_view_model_topologiya_narisovana_uzlov, graph.title, graph.nodes.size)
                         )
                     }
                 },
@@ -1526,7 +1530,7 @@ class NetOpsViewModel(
     fun importStudioTopologyJson(rawJson: String) {
         viewModelScope.launch {
             val res = withContext(Dispatchers.Default) {
-                engines.topology.fromJson(rawJson, fallbackTitle = "Импорт AI")
+                engines.topology.fromJson(rawJson, fallbackTitle = AppText.get(R.string.net_ops_view_model_import_ai))
             }
             res.fold(
                 onSuccess = { graph ->
@@ -1534,7 +1538,7 @@ class NetOpsViewModel(
                         it.copy(
                             graph = graph,
                             selectedNodeId = graph.nodes.firstOrNull()?.id,
-                            statusMessage = "Загружена схема «${graph.title}» (${graph.nodes.size} узлов, ${graph.links.size} линков)"
+                            statusMessage = AppText.get(R.string.net_ops_view_model_zagruzhena_shema_uzlov_linkov, graph.title, graph.nodes.size, graph.links.size)
                         )
                     }
                 },
@@ -1554,11 +1558,11 @@ class NetOpsViewModel(
             } else {
                 graph
             }
-            repository.saveTopology(withId, sourceLabel = "Игрок / Студия")
+            repository.saveTopology(withId, sourceLabel = AppText.get(R.string.net_ops_view_model_igrok_studiya))
             studioStateFlow.update {
                 it.copy(
                     graph = withId,
-                    statusMessage = "Топология «${withId.title}» сохранена в библиотеку"
+                    statusMessage = AppText.get(R.string.net_ops_view_model_topologiya_sohranena_v_biblioteku, withId.title)
                 )
             }
         }
@@ -1575,12 +1579,12 @@ class NetOpsViewModel(
                         it.copy(
                             graph = graph,
                             selectedNodeId = graph.nodes.firstOrNull()?.id,
-                            statusMessage = "Открыта сохранённая схема «${graph.title}»"
+                            statusMessage = AppText.get(R.string.net_ops_view_model_otkryta_sohranennaya_shema, graph.title)
                         )
                     }
                 },
                 onFailure = { err ->
-                    studioStateFlow.update { it.copy(statusMessage = "Ошибка: ${err.message}") }
+                    studioStateFlow.update { it.copy(statusMessage = AppText.get(R.string.net_ops_view_model_oshibka, err.message)) }
                 }
             )
         }
@@ -1589,7 +1593,7 @@ class NetOpsViewModel(
     fun deleteSavedTopology(id: String) {
         viewModelScope.launch {
             repository.deleteSavedTopology(id)
-            studioStateFlow.update { it.copy(statusMessage = "Топология удалена") }
+            studioStateFlow.update { it.copy(statusMessage = AppText.get(R.string.net_ops_view_model_topologiya_udalena)) }
         }
     }
 
@@ -1597,7 +1601,7 @@ class NetOpsViewModel(
         val spec = com.example.model.Specialization.fromName(state.profile.specialization)
         val base = buildPlayerProgressSummaryBase(state)
         return if (spec == com.example.model.Specialization.GENERALIST) base
-        else "$base Специализация: ${spec.titleRu} (${spec.descriptionRu}) — по умолчанию держись её областей."
+        else AppText.get(R.string.net_ops_view_model_specializaciya_po_umolchaniyu_derzhis, base, spec.titleRu, spec.descriptionRu)
     }
 
     private fun buildPlayerProgressSummaryBase(state: NetOpsUiState): String {
@@ -1608,7 +1612,7 @@ class NetOpsViewModel(
             .take(4)
             .joinToString { it.topic.shortLabel }
 
-        return "Ранг: ${state.rank.titleRu}, XP: ${state.profile.xp}; " +
+        return AppText.get(R.string.net_ops_view_model_rang_xp, state.rank.titleRu, state.profile.xp) +
             "Сильные темы: ${strong.ifBlank { "пока нет" }}; " +
             "Слабые/повтор: ${weak.ifBlank { "нет" }}; " +
             "Новые: ${unexplored.ifBlank { "нет" }}"
@@ -1688,7 +1692,7 @@ class NetOpsViewModel(
     ) {
         val config = uiState.value.aiConfig
         if (!config.isConfigured) {
-            articleAnatomyFlow.value = null to "Сначала настройте API-ключ и модель во вкладке «Сеть AI»."
+            articleAnatomyFlow.value = null to AppText.get(R.string.net_ops_view_model_snachala_nastroyte_api_klyuch)
             return
         }
         articleAnatomyFlow.value = article.id to null
@@ -1711,7 +1715,7 @@ class NetOpsViewModel(
                     articleAnatomyFlow.value = null to null
                 },
                 onFailure = { err ->
-                    articleAnatomyFlow.value = null to (err.message ?: "Не удалось сгенерировать схему ASIC/CPU")
+                    articleAnatomyFlow.value = null to (err.message ?: AppText.get(R.string.net_ops_view_model_ne_udalos_sgenerirovat_shemu))
                 }
             )
         }
@@ -1775,7 +1779,7 @@ class NetOpsViewModel(
         val config = uiState.value.aiConfig
         if (!config.isConfigured) {
             articleEditorFlow.update {
-                it.copy(isAiGenerating = false, aiError = "Настройте API-ключ и модель во вкладке «Сеть AI».")
+                it.copy(isAiGenerating = false, aiError = AppText.get(R.string.net_ops_view_model_nastroyte_api_klyuch_i_2))
             }
             return
         }
@@ -1813,7 +1817,7 @@ class NetOpsViewModel(
                 },
                 onFailure = { err ->
                     articleEditorFlow.update {
-                        it.copy(isAiGenerating = false, aiError = err.message ?: "Ошибка AI-генератора статей")
+                        it.copy(isAiGenerating = false, aiError = err.message ?: AppText.get(R.string.net_ops_view_model_oshibka_ai_generatora_statey))
                     }
                 }
             )
@@ -1925,7 +1929,7 @@ class NetOpsViewModel(
         val config = uiState.value.aiConfig
         if (!config.isConfigured) {
             quizEditorFlow.update {
-                it.copy(isAiGenerating = false, aiError = "Настройте API-ключ и модель во вкладке «Сеть AI».")
+                it.copy(isAiGenerating = false, aiError = AppText.get(R.string.net_ops_view_model_nastroyte_api_klyuch_i_2))
             }
             return
         }
@@ -1949,7 +1953,7 @@ class NetOpsViewModel(
                 },
                 onFailure = { err ->
                     quizEditorFlow.update {
-                        it.copy(isAiGenerating = false, aiError = err.message ?: "Ошибка AI-редактора квиза")
+                        it.copy(isAiGenerating = false, aiError = err.message ?: AppText.get(R.string.net_ops_view_model_oshibka_ai_redaktora_kviza))
                     }
                 }
             )
@@ -1975,7 +1979,7 @@ class NetOpsViewModel(
     private val designReviewFlow = MutableStateFlow(com.example.ui.coach.DesignReviewUiState())
     private val labAiFlow = MutableStateFlow(com.example.ui.coach.LabAiUiState())
     private val revisionsFlow = MutableStateFlow<Pair<String, List<com.example.ui.coach.RevisionUi>>?>(null)
-    private var screenContextLabel: String = "Сегодня"
+    private var screenContextLabel: String = AppText.get(R.string.main_activity_segodnya)
     private var chatIds = 0L
     private val assistantAgent by lazy { com.example.data.ai.AssistantAgent(engines.ai.llm) }
 
@@ -2116,7 +2120,7 @@ class NetOpsViewModel(
             activeSessionFlow.value = ActiveSessionState(
                 mode = if (isArchitect) GameMode.TOPOLOGY_LAB else GameMode.HARDCORE_LAB,
                 difficulty = diff,
-                domainLabel = "Экзамен: ${level.titleRu}",
+                domainLabel = AppText.get(R.string.net_ops_view_model_ekzamen, level.titleRu),
                 questions = questions,
                 activeTopologyGraph = firstTopo,
                 selectedTopologyNodeId = firstTopo?.nodes?.firstOrNull()?.id,
@@ -2169,7 +2173,7 @@ class NetOpsViewModel(
                     .put("health", t.health.name)
                     .put("answered", sk?.answered ?: 0)
                     .put("correct", sk?.correct ?: 0)
-                    .put("level", sk?.level?.titleRu ?: "нет данных")
+                    .put("level", sk?.level?.titleRu ?: AppText.get(R.string.net_ops_view_model_net_dannyh))
             )
         }
         root.put("topics", topics)
@@ -2195,7 +2199,7 @@ class NetOpsViewModel(
                 it.copy(
                     messages = it.messages + com.example.ui.coach.ChatMessage(
                         ++chatIds, false,
-                        "Чтобы я мог отвечать и действовать в приложении, добавьте API-ключ: Лаборатория → Сеть AI.",
+                        AppText.get(R.string.net_ops_view_model_chtoby_ya_mog_otvechat),
                         isError = true
                     )
                 )
@@ -2211,8 +2215,8 @@ class NetOpsViewModel(
             val result = assistantAgent.reply(config, history, context, screen)
             assistantFlow.update { st ->
                 val msg = result.fold(
-                    onSuccess = { com.example.ui.coach.ChatMessage(++chatIds, false, it.text.ifBlank { "Готово." }, it.actions) },
-                    onFailure = { com.example.ui.coach.ChatMessage(++chatIds, false, "Ошибка ИИ: ${it.message}", isError = true) }
+                    onSuccess = { com.example.ui.coach.ChatMessage(++chatIds, false, it.text.ifBlank { AppText.get(R.string.net_ops_view_model_gotovo) }, it.actions) },
+                    onFailure = { com.example.ui.coach.ChatMessage(++chatIds, false, AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message), isError = true) }
                 )
                 st.copy(messages = st.messages + msg, isThinking = false)
             }
@@ -2248,7 +2252,7 @@ class NetOpsViewModel(
             when (action.tool) {
                 "open_topic" -> {
                     val id = args.optString("topic_id")
-                    if (state.topicMastery.none { it.topic.id == id }) error("Тема $id не найдена")
+                    if (state.topicMastery.none { it.topic.id == id }) error(AppText.get(R.string.net_ops_view_model_tema_ne_naydena, id))
                     openTopicPage(id); null
                 }
                 "start_practice" -> {
@@ -2261,10 +2265,10 @@ class NetOpsViewModel(
                     ); null
                 }
                 "start_ai_quiz" -> {
-                    startAiQuiz(args.optString("focus", "адаптивно"), levelToDifficulty(levelArg(args))); null
+                    startAiQuiz(args.optString("focus", AppText.get(R.string.main_activity_adaptivno)), levelToDifficulty(levelArg(args))); null
                 }
                 "start_live_incident" -> {
-                    startLiveSimulation(levelToDifficulty(levelArg(args)), args.optString("focus", "адаптивно")); null
+                    startLiveSimulation(levelToDifficulty(levelArg(args)), args.optString("focus", AppText.get(R.string.main_activity_adaptivno))); null
                 }
                 "start_topology_mission" -> {
                     startAiTopologyChallenge(
@@ -2274,7 +2278,7 @@ class NetOpsViewModel(
                     ); null
                 }
                 "start_level_exam" -> {
-                    startLevelExam(levelArg(args) ?: coachState.value.examAvailable ?: error("Нет доступного экзамена")); null
+                    startLevelExam(levelArg(args) ?: coachState.value.examAvailable ?: error(AppText.get(R.string.net_ops_view_model_net_dostupnogo_ekzamena))); null
                 }
                 "open_lab" -> {
                     when (args.optString("lab").uppercase()) {
@@ -2289,19 +2293,19 @@ class NetOpsViewModel(
                 }
                 "create_lesson" -> {
                     createLessonFromAssistant(args)
-                    if (autoTasksWithLessons.value) "Урок сохранён, задачи по нему генерируются" else "Урок сохранён в справочник темы"
+                    if (autoTasksWithLessons.value) AppText.get(R.string.net_ops_view_model_urok_sohranen_zadachi_po) else AppText.get(R.string.net_ops_view_model_urok_sohranen_v_spravochnik)
                 }
                 "generate_topic_tasks" -> {
                     val id = args.optString("topic_id")
-                    if (state.topicMastery.none { it.topic.id == id }) error("Тема $id не найдена")
+                    if (state.topicMastery.none { it.topic.id == id }) error(AppText.get(R.string.net_ops_view_model_tema_ne_naydena, id))
                     generateTopicTasks(id, args.optInt("count", 4).coerceIn(1, 8), levelArg(args), startAfter = args.optBoolean("start", false))
-                    "Генерирую задачи по теме"
+                    AppText.get(R.string.net_ops_view_model_generiruyu_zadachi_po_teme)
                 }
                 "set_specialization" -> {
                     val spec = com.example.model.Specialization.fromName(args.optString("specialization").uppercase())
-                    setSpecialization(spec); "Специализация: ${spec.titleRu}"
+                    setSpecialization(spec); AppText.get(R.string.net_ops_view_model_specializaciya, spec.titleRu)
                 }
-                "create_question" -> { createQuestionFromAssistant(args); "Задача добавлена в банк" }
+                "create_question" -> { createQuestionFromAssistant(args); AppText.get(R.string.net_ops_view_model_zadacha_dobavlena_v_bank_2) }
                 "create_topic" -> {
                     saveTopic(
                         id = "",
@@ -2310,15 +2314,15 @@ class NetOpsViewModel(
                         titleRu = args.optString("title"),
                         shortLabel = args.optString("short_label"),
                         descriptionRu = args.optString("description")
-                    ); "Тема добавлена в учебный план"
+                    ); AppText.get(R.string.net_ops_view_model_tema_dobavlena_v_uchebnyy)
                 }
                 "set_weekly_goal" -> {
                     val goal = args.optInt("tasks", 40)
-                    setWeeklyGoal(goal); "Недельная цель: $goal задач"
+                    setWeeklyGoal(goal); AppText.get(R.string.net_ops_view_model_nedelnaya_cel_zadach, goal)
                 }
-                else -> error("Неизвестный инструмент ${action.tool}")
+                else -> error(AppText.get(R.string.net_ops_view_model_neizvestnyy_instrument, action.tool))
             }
-        }.fold(onSuccess = { it }, onFailure = { "Не удалось выполнить: ${it.message}" })
+        }.fold(onSuccess = { it }, onFailure = { AppText.get(R.string.net_ops_view_model_ne_udalos_vypolnit, it.message) })
 
         val navigates = !action.changesContent
         assistantFlow.update { st ->
@@ -2336,8 +2340,8 @@ class NetOpsViewModel(
 
     private fun createLessonFromAssistant(args: org.json.JSONObject) {
         val topic = uiState.value.topicMastery.firstOrNull { it.topic.id == args.optString("topic_id") }?.topic
-            ?: error("Тема не найдена")
-        val title = args.optString("title").ifBlank { error("Пустой заголовок") }
+            ?: error(AppText.get(R.string.net_ops_view_model_tema_ne_naydena_2))
+        val title = args.optString("title").ifBlank { error(AppText.get(R.string.net_ops_view_model_pustoy_zagolovok)) }
         saveManualArticle(
             ManualArticle(
                 id = "art_ai_${java.util.UUID.randomUUID().toString().take(8)}",
@@ -2351,7 +2355,7 @@ class NetOpsViewModel(
                 keyPoints = jsonStrings(args.optJSONArray("key_points")),
                 sources = jsonStrings(args.optJSONArray("sources")),
                 isCustom = true,
-                sourceLabel = "AI Ассистент",
+                sourceLabel = AppText.get(R.string.net_ops_view_model_ai_assistent),
                 sections = args.optJSONArray("sections")?.let { arr ->
                     (0 until arr.length()).mapNotNull { i ->
                         arr.optJSONObject(i)?.let { o ->
@@ -2365,7 +2369,7 @@ class NetOpsViewModel(
 
     private fun createQuestionFromAssistant(args: org.json.JSONObject) {
         val topic = uiState.value.topicMastery.firstOrNull { it.topic.id == args.optString("topic_id") }?.topic
-            ?: error("Тема не найдена")
+            ?: error(AppText.get(R.string.net_ops_view_model_tema_ne_naydena_2))
         val type = runCatching { ChallengeType.valueOf(args.optString("type")) }.getOrDefault(ChallengeType.EXACT_INPUT)
         val id = "q_ai_${java.util.UUID.randomUUID().toString().take(8)}"
         var options = emptyList<String>()
@@ -2374,19 +2378,19 @@ class NetOpsViewModel(
         when (type) {
             ChallengeType.ORDERED_SEQUENCE -> {
                 val correct = jsonStrings(args.optJSONArray("options"))
-                if (correct.size < 3) error("Нужно минимум 3 шага")
+                if (correct.size < 3) error(AppText.get(R.string.net_ops_view_model_nuzhno_minimum_3_shaga))
                 val shuffled = correct.indices.shuffled()
                 options = shuffled.map { correct[it] }
                 order = correct.indices.map { shuffled.indexOf(it) }
             }
             ChallengeType.MATCH_PAIRS -> {
-                val arr = args.optJSONArray("pairs") ?: error("Нет пар")
+                val arr = args.optJSONArray("pairs") ?: error(AppText.get(R.string.net_ops_view_model_net_par))
                 pairs = (0 until arr.length()).mapNotNull { i ->
                     arr.optJSONArray(i)?.let { p -> p.optString(0) to p.optString(1) }
                 }.filter { it.first.isNotBlank() && it.second.isNotBlank() }
-                if (pairs.size < 2) error("Нужно минимум 2 пары")
+                if (pairs.size < 2) error(AppText.get(R.string.net_ops_view_model_nuzhno_minimum_2_pary))
             }
-            else -> if (jsonStrings(args.optJSONArray("expected_answers")).isEmpty()) error("Нет эталонного ответа")
+            else -> if (jsonStrings(args.optJSONArray("expected_answers")).isEmpty()) error(AppText.get(R.string.net_ops_view_model_net_etalonnogo_otveta))
         }
         saveEditedQuestion(
             ChallengeQuestion(
@@ -2397,7 +2401,7 @@ class NetOpsViewModel(
                 modeTag = GameMode.TRACK_DRILL,
                 difficulty = args.optInt("difficulty", 2).coerceIn(1, 3),
                 challengeType = type,
-                title = args.optString("title").ifBlank { error("Пустой заголовок") },
+                title = args.optString("title").ifBlank { error(AppText.get(R.string.net_ops_view_model_pustoy_zagolovok)) },
                 scenario = args.optString("scenario"),
                 cliOutput = args.optString("cli_output").takeIf { it.isNotBlank() },
                 options = options,
@@ -2405,10 +2409,10 @@ class NetOpsViewModel(
                 inputHint = args.optString("input_hint"),
                 correctOrderIndices = order,
                 matchPairs = pairs,
-                postMortem = args.optString("post_mortem").ifBlank { "Разбор не указан" },
+                postMortem = args.optString("post_mortem").ifBlank { AppText.get(R.string.net_ops_view_model_razbor_ne_ukazan) },
                 standardRef = args.optString("standard_ref").ifBlank { "AI" },
                 isCustom = true,
-                sourceLabel = "AI Ассистент"
+                sourceLabel = AppText.get(R.string.net_ops_view_model_ai_assistent)
             )
         )
     }
@@ -2418,7 +2422,7 @@ class NetOpsViewModel(
     fun generateProtocolWithAi(instruction: String, existing: ProtocolBlueprint?) {
         val config = uiState.value.aiConfig
         if (!config.isConfigured) {
-            labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Нужен API-ключ (Лаборатория → Сеть AI)", isError = true)
+            labAiFlow.value = com.example.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya), isError = true)
             return
         }
         val template = existing ?: uiState.value.protocols.firstOrNull() ?: return
@@ -2426,11 +2430,11 @@ class NetOpsViewModel(
         viewModelScope.launch {
             val raw = engines.ai.llm.transformContentJson(
                 config = config,
-                kindDescriptionRu = "протокол для Wire Lab: строки битовой структуры заголовка (rows/fields с byteStart/byteEnd), пример байт sampleBytes и учебные задания challenges",
+                kindDescriptionRu = AppText.get(R.string.net_ops_view_model_protokol_dlya_wire_lab),
                 templateJson = com.example.engine.anatomy.ProtocolLabCodec.toJson(template),
                 instruction = instruction,
                 editExisting = existing != null,
-                extraRules = "byteStart/byteEnd должны попадать в sampleBytes; kind заданий — из тех же значений, что в образце."
+                extraRules = AppText.get(R.string.net_ops_view_model_bytestart_byteend_dolzhny_popadat)
             )
             val parsed = raw.mapCatching { json ->
                 com.example.engine.anatomy.ProtocolLabCodec.parseJson(
@@ -2442,10 +2446,10 @@ class NetOpsViewModel(
             }
             parsed.onSuccess { proto ->
                 repository.saveProtocolBlueprint(proto)
-                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Протокол «${proto.name}» сохранён")
+                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_protokol_sohranen, proto.name))
                 packetLabFlow.value = proto.id
             }.onFailure {
-                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Ошибка ИИ: ${it.message}", isError = true)
+                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message), isError = true)
             }
         }
     }
@@ -2457,7 +2461,7 @@ class NetOpsViewModel(
     ) {
         val config = uiState.value.aiConfig
         if (!config.isConfigured) {
-            labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Нужен API-ключ (Лаборатория → Сеть AI)", isError = true)
+            labAiFlow.value = com.example.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya), isError = true)
             return
         }
         val arch = uiState.value.anatomyArchitectures.firstOrNull { it.type == archType } ?: return
@@ -2466,11 +2470,11 @@ class NetOpsViewModel(
         viewModelScope.launch {
             val raw = engines.ai.llm.transformContentJson(
                 config = config,
-                kindDescriptionRu = "сценарий прохождения пакета через внутренние блоки устройства (${archType.name}) с шагами, таблицами железа и проверочным вопросом",
+                kindDescriptionRu = AppText.get(R.string.net_ops_view_model_scenariy_prohozhdeniya_paketa_cherez, archType.name),
                 templateJson = com.example.engine.anatomy.AnatomyJsonCodec.scenarioToJson(archType, template),
                 instruction = instruction,
                 editExisting = existing != null,
-                extraRules = "componentId и checkTargetComponentId бери только из каталога:\n" +
+                extraRules = AppText.get(R.string.net_ops_view_model_componentid_i_checktargetcomponentid_beri) +
                     com.example.engine.anatomy.AnatomyJsonCodec.buildPromptComponentCatalog(engines.anatomy)
             )
             val parsed = raw.mapCatching { json ->
@@ -2484,9 +2488,9 @@ class NetOpsViewModel(
                         ?: "sc_ai_${java.util.UUID.randomUUID().toString().take(8)}"
                 ) else scenario.copy(id = existing.id)
                 repository.saveAnatomyScenario(type, finalScenario)
-                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Сценарий «${finalScenario.titleRu}» сохранён")
+                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_scenariy_sohranen, finalScenario.titleRu))
             }.onFailure {
-                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Ошибка ИИ: ${it.message}", isError = true)
+                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message), isError = true)
             }
         }
     }
@@ -2498,7 +2502,7 @@ class NetOpsViewModel(
     fun reviewStudioTopology(requirements: String) {
         val config = uiState.value.aiConfig
         if (!config.isConfigured) {
-            designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(error = "Нужен API-ключ (Лаборатория → Сеть AI)")
+            designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(error = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya))
             return
         }
         val graph = uiState.value.studioTopology
@@ -2512,7 +2516,7 @@ class NetOpsViewModel(
             ).onSuccess {
                 designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(review = it)
             }.onFailure {
-                designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(error = "Ошибка ИИ: ${it.message}")
+                designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(error = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message))
             }
         }
     }
@@ -2576,13 +2580,13 @@ class NetOpsViewModel(
         val config = state.aiConfig
         val topic = state.topicMastery.firstOrNull { it.topic.id == topicId }?.topic ?: return
         if (!config.isConfigured) {
-            topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = "Нужен API-ключ (Лаборатория → Настройки ИИ)", isError = true)
+            topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya_2), isError = true)
             return
         }
         if (topicGenFlow.value.isRunning) return
         topicGenFlow.value = com.example.ui.coach.TopicGenUiState(
             topicId, isRunning = true,
-            message = if (withLesson) "ИИ пишет урок и задачи…" else "ИИ составляет задачи по теме…"
+            message = if (withLesson) AppText.get(R.string.net_ops_view_model_ii_pishet_urok_i) else AppText.get(R.string.net_ops_view_model_ii_sostavlyaet_zadachi_po)
         )
         val difficulty = level?.toQuizDifficulty()
             ?: coachState.value.skills[topicId]?.level?.toQuizDifficulty()
@@ -2601,22 +2605,22 @@ class NetOpsViewModel(
                     levelTitle = coach.skills[topic.id]?.level?.titleRu ?: coach.skillLevel.titleRu,
                     specializationTitle = coach.specialization.titleRu,
                     onProgress = { p ->
-                        topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, isRunning = true, message = "Урок: ${p.label}")
+                        topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, isRunning = true, message = AppText.get(R.string.net_ops_view_model_urok, p.label))
                     }
                 ).onSuccess { art ->
                     repository.saveManualArticle(art)
                     savedLesson = art
-                    topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, isRunning = true, message = "Урок готов, составляю задачи…")
+                    topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, isRunning = true, message = AppText.get(R.string.net_ops_view_model_urok_gotov_sostavlyayu_zadachi))
                 }.onFailure {
-                    topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = "Урок не создан: ${it.message}", isError = true)
+                    topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = AppText.get(R.string.net_ops_view_model_urok_ne_sozdan, it.message), isError = true)
                     return@launch
                 }
             }
             val focus = buildString {
-                append("Тема «${topic.titleRu}» (${topic.categoryTitle}). ${topic.descriptionRu}. ")
-                append("Все задачи СТРОГО по этой теме, без ухода в соседние. ")
+                append(AppText.get(R.string.net_ops_view_model_tema, topic.titleRu, topic.categoryTitle, topic.descriptionRu))
+                append(AppText.get(R.string.net_ops_view_model_vse_zadachi_strogo_po))
                 savedLesson?.let { l ->
-                    append("Задачи должны проверять понимание урока «${l.title}»: ${l.summary.take(500)} ")
+                    append(AppText.get(R.string.net_ops_view_model_zadachi_dolzhny_proveryat_ponimanie, l.title, l.summary.take(500)))
                     if (l.sections.isNotEmpty()) append("Разделы урока: ${l.sections.joinToString("; ") { it.title }}. ")
                     if (l.keyPoints.isNotEmpty()) append("Ключевые факты: ${l.keyPoints.joinToString("; ").take(900)}")
                 }
@@ -2635,20 +2639,20 @@ class NetOpsViewModel(
                         categoryId = topic.categoryId,
                         domain = topic.domain,
                         isCustom = true,
-                        sourceLabel = "AI • задачи темы"
+                        sourceLabel = AppText.get(R.string.net_ops_view_model_ai_zadachi_temy)
                     )
                 }
                 bound.forEach { repository.saveEditedQuestion(it) }
                 topicGenFlow.value = com.example.ui.coach.TopicGenUiState(
                     topicId,
                     message = buildString {
-                        if (withLesson && savedLesson != null) append("Урок и ")
-                        append("${bound.size} задач добавлено в тему «${topic.titleRu}»")
+                        if (withLesson && savedLesson != null) append(AppText.get(R.string.net_ops_view_model_urok_i))
+                        append(AppText.get(R.string.net_ops_view_model_zadach_dobavleno_v_temu, bound.size, topic.titleRu))
                     }
                 )
                 if (startAfter) startSession(GameMode.TRACK_DRILL, focusTopicId = topic.id, difficultyOverride = QuizDifficulty.ADAPTIVE)
             }.onFailure {
-                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = "Задачи не созданы: ${it.message}", isError = true)
+                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = AppText.get(R.string.net_ops_view_model_zadachi_ne_sozdany, it.message), isError = true)
             }
         }
     }
@@ -2691,14 +2695,14 @@ class NetOpsViewModel(
                 }
             }
             if (questions.isEmpty()) {
-                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = "Для проверки нет задач: добавьте их в банк или настройте ИИ", isError = true)
+                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = AppText.get(R.string.net_ops_view_model_dlya_proverki_net_zadach), isError = true)
                 return@launch
             }
             val firstTopo = questions.first().topologyGraph?.let { engines.topology.autoLayout(it) }
             activeSessionFlow.value = ActiveSessionState(
                 mode = GameMode.TRACK_DRILL,
                 difficulty = QuizDifficulty.ADAPTIVE,
-                domainLabel = if (step.isFinal) "Итоговый контроль: ${topic.titleRu}" else "Проверка шага: ${step.title}",
+                domainLabel = if (step.isFinal) AppText.get(R.string.net_ops_view_model_itogovyy_kontrol, topic.titleRu) else AppText.get(R.string.net_ops_view_model_proverka_shaga, step.title),
                 focusTopicId = topicId,
                 questions = questions,
                 activeTopologyGraph = firstTopo,
@@ -2716,9 +2720,9 @@ class NetOpsViewModel(
         step: com.example.ui.coach.CourseStep
     ): List<ChallengeQuestion>? {
         val config = uiState.value.aiConfig
-        topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topic.id, isRunning = true, message = "ИИ готовит проверку шага «${step.title}»…")
-        val focus = "Тема «${topic.titleRu}». Проверь понимание ОДНОГО шага урока «${step.title}». " +
-            "Задачи строго по этому тексту, без материала из других шагов: ${step.body.take(2500)}"
+        topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topic.id, isRunning = true, message = AppText.get(R.string.net_ops_view_model_ii_gotovit_proverku_shaga, step.title))
+        val focus = AppText.get(R.string.net_ops_view_model_tema_prover_ponimanie_odnogo, topic.titleRu, step.title) +
+            AppText.get(R.string.net_ops_view_model_zadachi_strogo_po_etomu, step.body.take(2500))
         val level = coachState.value.skills[topic.id]?.level ?: coachState.value.skillLevel
         return engines.ai.generateAiQuizSession(
             config = config,
@@ -2735,7 +2739,7 @@ class NetOpsViewModel(
                         categoryId = topic.categoryId,
                         domain = topic.domain,
                         isCustom = true,
-                        sourceLabel = "AI • проверка шага",
+                        sourceLabel = AppText.get(R.string.net_ops_view_model_ai_proverka_shaga),
                         lessonStepKey = step.key
                     )
                 }
@@ -2744,7 +2748,7 @@ class NetOpsViewModel(
                 bound
             },
             onFailure = {
-                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topic.id, message = "Проверка не создана: ${it.message}", isError = true)
+                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topic.id, message = AppText.get(R.string.net_ops_view_model_proverka_ne_sozdana, it.message), isError = true)
                 null
             }
         )
@@ -2772,12 +2776,12 @@ class NetOpsViewModel(
                 .onSuccess { list ->
                     _modelList.value = com.example.ui.coach.ModelListUi(
                         models = list,
-                        error = if (list.isEmpty()) "Провайдер не вернул ни одной модели" else null,
+                        error = if (list.isEmpty()) AppText.get(R.string.net_ops_view_model_provayder_ne_vernul_ni) else null,
                         forKey = config.apiKey.trim()
                     )
                 }
                 .onFailure {
-                    _modelList.value = com.example.ui.coach.ModelListUi(error = "Не удалось получить список: ${it.message}", forKey = config.apiKey.trim())
+                    _modelList.value = com.example.ui.coach.ModelListUi(error = AppText.get(R.string.net_ops_view_model_ne_udalos_poluchit_spisok, it.message), forKey = config.apiKey.trim())
                 }
         }
     }
@@ -2789,11 +2793,11 @@ class NetOpsViewModel(
         val config = uiState.value.aiConfig
         val key = article.topicId ?: article.id
         if (!config.isConfigured) {
-            topicGenFlow.value = com.example.ui.coach.TopicGenUiState(key, message = "Нужен API-ключ (Лаборатория → Настройки ИИ)", isError = true)
+            topicGenFlow.value = com.example.ui.coach.TopicGenUiState(key, message = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya_2), isError = true)
             return
         }
         if (topicGenFlow.value.isRunning) return
-        topicGenFlow.value = com.example.ui.coach.TopicGenUiState(key, isRunning = true, message = "Углубляю урок…")
+        topicGenFlow.value = com.example.ui.coach.TopicGenUiState(key, isRunning = true, message = AppText.get(R.string.net_ops_view_model_uglublyayu_urok))
         viewModelScope.launch {
             val coach = coachState.value
             lessonWriter.deepen(
@@ -2807,10 +2811,10 @@ class NetOpsViewModel(
             ).onSuccess { deeper ->
                 repository.saveManualArticle(deeper)
                 topicGenFlow.value = com.example.ui.coach.TopicGenUiState(
-                    key, message = "Добавлено разделов: ${deeper.sections.size - article.sections.size}. Прежняя версия — в истории."
+                    key, message = AppText.get(R.string.net_ops_view_model_dobavleno_razdelov_prezhnyaya_versiya, deeper.sections.size - article.sections.size)
                 )
             }.onFailure {
-                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(key, message = "Не удалось углубить: ${it.message}", isError = true)
+                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(key, message = AppText.get(R.string.net_ops_view_model_ne_udalos_uglubit, it.message), isError = true)
             }
         }
     }
@@ -2849,10 +2853,10 @@ class NetOpsViewModel(
                 "relatedTopicId": "id темы из списка или пустая строка"}
             """.trimIndent()
             val user = buildString {
-                appendLine("Специализация: ${coach.specialization.titleRu} (${coach.specialization.descriptionRu}).")
-                appendLine("Уровень: ${coach.skillLevel.titleRu}. Охват областей учебного плана: ${coach.breadthPercent}%.")
+                appendLine(AppText.get(R.string.net_ops_view_model_specializaciya_2, coach.specialization.titleRu, coach.specialization.descriptionRu))
+                appendLine(AppText.get(R.string.net_ops_view_model_uroven_ohvat_oblastey_uchebnogo, coach.skillLevel.titleRu, coach.breadthPercent))
                 appendLine("Не повторяй недавние карточки: ${history.take(15).joinToString("; ").ifBlank { "—" }}.")
-                appendLine("Темы учебного плана (id — название): " + state.topicMastery.joinToString("; ") { "${it.topic.id} — ${it.topic.titleRu}" })
+                appendLine(AppText.get(R.string.net_ops_view_model_temy_uchebnogo_plana_id) + state.topicMastery.joinToString("; ") { "${it.topic.id} — ${it.topic.titleRu}" })
             }
             engines.ai.llm.completeJson(
                 state.aiConfig, system,

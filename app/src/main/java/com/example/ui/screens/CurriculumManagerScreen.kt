@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -100,8 +104,8 @@ fun CurriculumManagerScreen(
                 .windowInsetsPadding(WindowInsets.navigationBars)
         ) {
             ScreenTopBar(
-                title = "Учебный план",
-                subtitle = "Специализация, темы, уроки и задачи",
+                title = stringResource(R.string.curriculum_manager_uchebnyy_plan),
+                subtitle = stringResource(R.string.curriculum_manager_specializaciya_temy_uroki_i),
                 onBack = onBack,
                 backTag = "curriculum_back"
             )
@@ -113,8 +117,8 @@ fun CurriculumManagerScreen(
                 item(key = "spec") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionTitle(
-                            title = "Специализация",
-                            caption = "Задаёт основной трек: план дня, подбор задач и ассистент тянутся к этим областям. Кругозор специально предлагает остальное."
+                            title = stringResource(R.string.curriculum_manager_specializaciya),
+                            caption = stringResource(R.string.curriculum_manager_zadaet_osnovnoy_trek_plan)
                         )
                         ListGroup {
                             Specialization.entries.forEachIndexed { i, spec ->
@@ -139,15 +143,15 @@ fun CurriculumManagerScreen(
 
                 item(key = "actions") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionTitle(title = "Пополнить план")
+                        SectionTitle(title = stringResource(R.string.curriculum_manager_popolnit_plan))
                         ListGroup {
-                            ListRow("Курс по теме с ИИ", subtitle = "Тема + урок со источниками + задачи одним пакетом", icon = Icons.Rounded.AutoAwesome, tag = "curriculum_ai_course", onClick = onGenerateCourse)
+                            ListRow(stringResource(R.string.curriculum_manager_kurs_po_teme_s), subtitle = stringResource(R.string.curriculum_manager_tema_urok_so_istochnikami), icon = Icons.Rounded.AutoAwesome, tag = "curriculum_ai_course", onClick = onGenerateCourse)
                             ListDivider()
-                            ListRow("Новая тема вручную", subtitle = if (coach.autoTasksWithLessons && uiState.aiConfig.isConfigured) "ИИ сам допишет урок и задачи" else "Урок и задачи добавите позже", icon = Icons.Rounded.Add, tag = "curriculum_add_topic", onClick = { onAddTopic(null) })
+                            ListRow(stringResource(R.string.curriculum_manager_novaya_tema_vruchnuyu), subtitle = if (coach.autoTasksWithLessons && uiState.aiConfig.isConfigured) stringResource(R.string.curriculum_manager_ii_sam_dopishet_urok) else stringResource(R.string.curriculum_manager_urok_i_zadachi_dobavite), icon = Icons.Rounded.Add, tag = "curriculum_add_topic", onClick = { onAddTopic(null) })
                             ListDivider()
-                            ListRow("Новая категория", subtitle = "Своя область: например, Wi-Fi или автоматизация", icon = Icons.Rounded.Add, tag = "curriculum_add_category", onClick = onAddCategory)
+                            ListRow(stringResource(R.string.curriculum_manager_novaya_kategoriya), subtitle = stringResource(R.string.curriculum_manager_svoya_oblast_naprimer_wi), icon = Icons.Rounded.Add, tag = "curriculum_add_category", onClick = onAddCategory)
                             ListDivider()
-                            ListRow("Импорт JSON", subtitle = "Пакет темы от коллег или из другого ИИ", icon = Icons.Rounded.DataObject, onClick = onImportJson)
+                            ListRow(stringResource(R.string.curriculum_manager_import_json), subtitle = stringResource(R.string.curriculum_manager_paket_temy_ot_kolleg), icon = Icons.Rounded.DataObject, onClick = onImportJson)
                         }
                         Surface(
                             shape = MaterialTheme.shapes.medium,
@@ -156,9 +160,9 @@ fun CurriculumManagerScreen(
                         ) {
                             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("Автонаполнение с ИИ", style = MaterialTheme.typography.titleSmall)
+                                    Text(stringResource(R.string.curriculum_manager_avtonapolnenie_s_ii), style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        "Новая тема получает урок и задачи, новый урок — задачи по нему",
+                                        stringResource(R.string.curriculum_manager_novaya_tema_poluchaet_urok),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -175,10 +179,10 @@ fun CurriculumManagerScreen(
 
                 item(key = "cats_title") {
                     SectionTitle(
-                        title = "Категории и темы",
+                        title = stringResource(R.string.curriculum_manager_kategorii_i_temy),
                         caption = if (coach.specialization != Specialization.GENERALIST)
-                            "Переключатель у категории включает её в трек «${coach.specialization.titleRu}». Новые категории от ИИ попадают в трек автоматически."
-                        else "Темы без урока или задач помечены — их можно наполнить с ИИ"
+                            stringResource(R.string.curriculum_manager_pereklyuchatel_u_kategorii_vklyuchaet, coach.specialization.titleRu)
+                        else stringResource(R.string.curriculum_manager_temy_bez_uroka_ili)
                     )
                 }
                 uiState.categories.forEach { cat ->
@@ -208,9 +212,9 @@ fun CurriculumManagerScreen(
                     item(key = "hidden") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SectionTitle(
-                                title = "Скрытые",
-                                caption = "Стандартные темы и категории, убранные из плана",
-                                actionLabel = "Вернуть всё",
+                                title = stringResource(R.string.curriculum_manager_skrytye),
+                                caption = stringResource(R.string.curriculum_manager_standartnye_temy_i_kategorii),
+                                actionLabel = stringResource(R.string.curriculum_manager_vernut_vse),
                                 actionTag = "curriculum_restore_all",
                                 onAction = onRestoreAll
                             )
@@ -225,15 +229,15 @@ fun CurriculumManagerScreen(
                                             TextButton(onClick = { onRestoreTopic(tp.id) }) {
                                                 Icon(Icons.Rounded.Restore, null, Modifier.size(16.dp))
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("Вернуть")
+                                                Text(stringResource(R.string.curriculum_manager_vernut))
                                             }
                                         }
                                     )
                                 }
                                 if (uiState.hiddenBuiltInCategoryIds.isNotEmpty()) {
                                     ListRow(
-                                        title = "Скрыто категорий: ${uiState.hiddenBuiltInCategoryIds.size}",
-                                        subtitle = "Вернутся по «Вернуть всё»",
+                                        title = stringResource(R.string.curriculum_manager_skryto_kategoriy, uiState.hiddenBuiltInCategoryIds.size),
+                                        subtitle = stringResource(R.string.curriculum_manager_vernutsya_po_vernut_vse),
                                         showChevron = false
                                     )
                                 }
@@ -274,11 +278,11 @@ private fun CategoryBlock(
                     Text(category.titleRu, style = MaterialTheme.typography.titleSmall)
                     if (inSpec) {
                         Spacer(Modifier.width(6.dp))
-                        MonoBadge(text = "мой трек")
+                        MonoBadge(text = stringResource(R.string.curriculum_manager_moy_trek))
                     }
                 }
                 Text(
-                    "${category.shortCode} • тем: ${topics.size}" + if (category.isCustom) " • своя" else "",
+                    stringResource(R.string.curriculum_manager_tem, category.shortCode, topics.size) + if (category.isCustom) stringResource(R.string.curriculum_manager_svoya) else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -290,9 +294,9 @@ private fun CategoryBlock(
                     modifier = Modifier.testTag("track_toggle_${category.id}")
                 )
             }
-            IconButton(onClick = onEditCategory) { Icon(Icons.Rounded.Edit, contentDescription = "Изменить категорию") }
+            IconButton(onClick = onEditCategory) { Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.curriculum_manager_izmenit_kategoriyu)) }
             IconButton(onClick = onHideCategory, modifier = Modifier.testTag("hide_category_${category.id}")) {
-                Icon(Icons.Rounded.VisibilityOff, contentDescription = if (category.isCustom) "Удалить категорию" else "Скрыть категорию")
+                Icon(Icons.Rounded.VisibilityOff, contentDescription = if (category.isCustom) stringResource(R.string.curriculum_manager_udalit_kategoriyu) else stringResource(R.string.curriculum_manager_skryt_kategoriyu))
             }
             IconButton(onClick = { expanded = !expanded }) {
                 Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null)
@@ -320,7 +324,7 @@ private fun CategoryBlock(
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    (if (hasLesson) "урок есть" else "нет урока") + " • задач: $tasks",
+                                    (if (hasLesson) stringResource(R.string.curriculum_manager_urok_est) else stringResource(R.string.curriculum_manager_net_uroka)) + stringResource(R.string.curriculum_manager_zadach, tasks),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (hasLesson && tasks >= 3) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                                     textDecoration = TextDecoration.None
@@ -329,13 +333,13 @@ private fun CategoryBlock(
                         }
                         if (aiConfigured && (!hasLesson || tasks < 3)) {
                             IconButton(onClick = { onFillTopicWithAi(tp.id) }, modifier = Modifier.testTag("fill_topic_${tp.id}")) {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = "Наполнить с ИИ", tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.curriculum_manager_napolnit_s_ii), tint = MaterialTheme.colorScheme.primary)
                             }
                         }
-                        IconButton(onClick = { onEditTopic(tp) }) { Icon(Icons.Rounded.Edit, contentDescription = "Изменить тему") }
-                        IconButton(onClick = { onTopicHistory(tp) }) { Icon(Icons.Rounded.History, contentDescription = "История") }
+                        IconButton(onClick = { onEditTopic(tp) }) { Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.curriculum_manager_izmenit_temu)) }
+                        IconButton(onClick = { onTopicHistory(tp) }) { Icon(Icons.Rounded.History, contentDescription = stringResource(R.string.curriculum_manager_istoriya)) }
                         IconButton(onClick = { onHideTopic(tp) }, modifier = Modifier.testTag("hide_topic_${tp.id}")) {
-                            Icon(Icons.Rounded.VisibilityOff, contentDescription = if (tp.isCustom) "Удалить тему" else "Скрыть тему")
+                            Icon(Icons.Rounded.VisibilityOff, contentDescription = if (tp.isCustom) stringResource(R.string.curriculum_manager_udalit_temu) else stringResource(R.string.curriculum_manager_skryt_temu))
                         }
                     }
                 }
@@ -343,7 +347,7 @@ private fun CategoryBlock(
             TextButton(onClick = onAddTopic) {
                 Icon(Icons.Rounded.Add, null, Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Тема в «${category.titleRu}»")
+                Text(stringResource(R.string.curriculum_manager_tema_v, category.titleRu))
             }
         }
     }

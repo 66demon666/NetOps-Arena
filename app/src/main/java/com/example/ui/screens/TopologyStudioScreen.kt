@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.text.AppText
+
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -119,14 +125,14 @@ fun TopologyStudioScreen(
         mutableStateOf(graph.nodes.lastOrNull()?.id)
     }
 
-    var aiPromptText by remember { mutableStateOf("Отказоустойчивая сеть ЦОД Spine-Leaf с двумя DMZ Firewall и двумя ISP") }
+    var aiPromptText by remember { mutableStateOf(AppText.get(R.string.topology_studio_otkazoustoychivaya_set_cod_spine)) }
     var rawJsonInput by remember { mutableStateOf("") }
 
     // Custom & AI Topology Task Builder State
     var showAiTopologyMissionDialog by remember { mutableStateOf(false) }
-    var taskTitle by remember(graph.id) { mutableStateOf("ТЗ: ${graph.title}") }
+    var taskTitle by remember(graph.id) { mutableStateOf(AppText.get(R.string.topology_studio_tz, graph.title)) }
     var taskScenario by remember {
-        mutableStateOf("Постройте и настройте сеть между опорными узлами согласно требованиям отказоустойчивости и безопасности.")
+        mutableStateOf(AppText.get(R.string.topology_studio_postroyte_i_nastroyte_set))
     }
     var taskForbidCycles by remember { mutableStateOf(true) }
     var taskRequireRedundancy by remember { mutableStateOf(false) }
@@ -176,7 +182,7 @@ fun TopologyStudioScreen(
             ) {
                 uiState.studioStatusMessage?.let { msg ->
                     item(key = "studio_status", contentType = "status") {
-                        val isError = msg.startsWith("Ошибка", ignoreCase = true)
+                        val isError = msg.startsWith(stringResource(R.string.topology_studio_oshibka), ignoreCase = true)
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -225,7 +231,7 @@ fun TopologyStudioScreen(
                 // Editable Topology Metadata (Collapsible)
                 item(key = "studio_metadata", contentType = "metadata") {
                     BlueprintCollapsibleCard(
-                        title = "Название и описание схемы",
+                        title = stringResource(R.string.topology_studio_nazvanie_i_opisanie_shemy),
                         badgeText = graph.title.take(18),
                         initiallyExpanded = false,
                         testTag = "studio_metadata_collapsible"
@@ -233,7 +239,7 @@ fun TopologyStudioScreen(
                         OutlinedTextField(
                             value = graph.title,
                             onValueChange = { onUpdateGraph(graph.copy(title = it)) },
-                            label = { Text("Название топологии") },
+                            label = { Text(stringResource(R.string.topology_studio_nazvanie_topologii)) },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -242,7 +248,7 @@ fun TopologyStudioScreen(
                         OutlinedTextField(
                             value = graph.description,
                             onValueChange = { onUpdateGraph(graph.copy(description = it)) },
-                            label = { Text("Описание / заметка к схеме") },
+                            label = { Text(stringResource(R.string.topology_studio_opisanie_zametka_k_sheme)) },
                             minLines = 2,
                             maxLines = 4,
                             modifier = Modifier
@@ -268,8 +274,8 @@ fun TopologyStudioScreen(
                 // Add Node Palette (Collapsible)
                 item(key = "studio_add_node", contentType = "palette") {
                     BlueprintCollapsibleCard(
-                        title = "Добавить сетевой узел",
-                        badgeText = "${graph.nodes.size} узлов",
+                        title = stringResource(R.string.topology_studio_dobavit_setevoy_uzel),
+                        badgeText = stringResource(R.string.topology_studio_uzlov, graph.nodes.size),
                         icon = Icons.Rounded.Hub,
                         initiallyExpanded = false,
                         testTag = "studio_add_node_collapsible"
@@ -295,7 +301,7 @@ fun TopologyStudioScreen(
                             OutlinedTextField(
                                 value = newNodeLabel,
                                 onValueChange = { newNodeLabel = it },
-                                label = { Text("Имя узла (напр. Spine-3)") },
+                                label = { Text(stringResource(R.string.topology_studio_imya_uzla_napr_spine)) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
@@ -315,7 +321,7 @@ fun TopologyStudioScreen(
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null)
                                 Spacer(Modifier.width(4.dp))
-                                Text("Узел")
+                                Text(stringResource(R.string.challenge_session_uzel))
                             }
                         }
                     }
@@ -325,14 +331,14 @@ fun TopologyStudioScreen(
                 if (graph.nodes.size >= 2) {
                     item(key = "studio_path_analyzer", contentType = "analyzer") {
                         BlueprintCollapsibleCard(
-                            title = "Трассировка и проверка N+1",
-                            badgeText = if (computedPath.isNotEmpty()) "${computedPath.size} хопов" else "Нет пути",
+                            title = stringResource(R.string.topology_studio_trassirovka_i_proverka_n),
+                            badgeText = if (computedPath.isNotEmpty()) stringResource(R.string.topology_studio_hopov, computedPath.size) else stringResource(R.string.topology_studio_net_puti),
                             icon = Icons.Rounded.Route,
                             accent = MaterialTheme.colorScheme.secondary,
                             initiallyExpanded = false,
                             testTag = "studio_path_collapsible"
                         ) {
-                            Text("Источник A:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.topology_studio_istochnik_a), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -345,7 +351,7 @@ fun TopologyStudioScreen(
                                     )
                                 }
                             }
-                            Text("Назначение B:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.topology_studio_naznachenie_b), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -365,7 +371,7 @@ fun TopologyStudioScreen(
                                 text = if (computedPath.isNotEmpty()) {
                                     "Кратчайший путь: ${computedPath.joinToString(" → ") { labelById[it] ?: it }}"
                                 } else {
-                                    "Маршрут не найден (проверьте Admin UP узлов и статусы линков)"
+                                    stringResource(R.string.topology_studio_marshrut_ne_nayden_proverte)
                                 },
                                 fontFamily = JetBrainsMonoFontFamily,
                                 style = MaterialTheme.typography.bodySmall,
@@ -383,9 +389,9 @@ fun TopologyStudioScreen(
                 // Topology Challenge Builder (AI + Custom Specification, Collapsible)
                 item(key = "studio_task_builder", contentType = "task_builder") {
                     BlueprintCollapsibleCard(
-                        title = "Задачи на построение топологии",
-                        subtitle = "ИИ по ТЗ или создание задачи из текущего стенда",
-                        badgeText = "ТЗ / AI",
+                        title = stringResource(R.string.topology_studio_zadachi_na_postroenie_topologii),
+                        subtitle = stringResource(R.string.topology_studio_ii_po_tz_ili),
+                        badgeText = stringResource(R.string.topology_studio_tz_ai),
                         icon = Icons.Rounded.TaskAlt,
                         initiallyExpanded = false,
                         testTag = "studio_task_builder_card"
@@ -407,20 +413,20 @@ fun TopologyStudioScreen(
                             ) {
                                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Сгенерировать задачу по ТЗ через ИИ", fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.topology_studio_sgenerirovat_zadachu_po_tz), fontWeight = FontWeight.Bold)
                             }
 
                             OutlinedTextField(
                                 value = taskTitle,
                                 onValueChange = { taskTitle = it },
-                                label = { Text("Название задачи из текущего стенда") },
+                                label = { Text(stringResource(R.string.topology_studio_nazvanie_zadachi_iz_tekuschego)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
                                 value = taskScenario,
                                 onValueChange = { taskScenario = it },
-                                label = { Text("Текст ТЗ для игрока") },
+                                label = { Text(stringResource(R.string.topology_studio_tekst_tz_dlya_igroka)) },
                                 minLines = 2,
                                 maxLines = 4,
                                 modifier = Modifier.fillMaxWidth()
@@ -435,27 +441,27 @@ fun TopologyStudioScreen(
                                 FilterChip(
                                     selected = taskAllowAddNodes,
                                     onClick = { taskAllowAddNodes = !taskAllowAddNodes },
-                                    label = { Text("+ Добавление узлов") }
+                                    label = { Text(stringResource(R.string.topology_studio_dobavlenie_uzlov)) }
                                 )
                                 FilterChip(
                                     selected = taskForbidCycles,
                                     onClick = { taskForbidCycles = !taskForbidCycles },
-                                    label = { Text("Без петель L2") }
+                                    label = { Text(stringResource(R.string.topology_studio_bez_petel_l2)) }
                                 )
                                 FilterChip(
                                     selected = taskRequireRedundancy,
                                     onClick = { taskRequireRedundancy = !taskRequireRedundancy },
-                                    label = { Text("Резерв N+1") }
+                                    label = { Text(stringResource(R.string.topology_studio_rezerv_n_1)) }
                                 )
                                 FilterChip(
                                     selected = taskRequireFirewallTransit,
                                     onClick = { taskRequireFirewallTransit = !taskRequireFirewallTransit },
-                                    label = { Text("Транзит через FW") }
+                                    label = { Text(stringResource(R.string.topology_studio_tranzit_cherez_fw)) }
                                 )
                                 FilterChip(
                                     selected = taskRequireAllConnected,
                                     onClick = { taskRequireAllConnected = !taskRequireAllConnected },
-                                    label = { Text("Все узлы в контуре") }
+                                    label = { Text(stringResource(R.string.topology_studio_vse_uzly_v_konture)) }
                                 )
                             }
 
@@ -463,7 +469,7 @@ fun TopologyStudioScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text("Сложность:", style = MaterialTheme.typography.labelSmall)
+                                Text(stringResource(R.string.quiz_question_editor_slozhnost), style = MaterialTheme.typography.labelSmall)
                                 (1..3).forEach { lvl ->
                                     FilterChip(
                                         selected = taskDifficulty == lvl,
@@ -510,7 +516,7 @@ fun TopologyStudioScreen(
                                     enabled = graph.nodes.size >= 2,
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("В банк задач")
+                                    Text(stringResource(R.string.topology_studio_v_bank_zadach))
                                 }
                                 Button(
                                     onClick = {
@@ -529,7 +535,7 @@ fun TopologyStudioScreen(
                                 ) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Решить")
+                                    Text(stringResource(R.string.topology_studio_reshit))
                                 }
                             }
                     }
@@ -546,7 +552,7 @@ fun TopologyStudioScreen(
 
                 item(key = "studio_ai_draw", contentType = "ai_draw") {
                     BlueprintCollapsibleCard(
-                        title = "Рисование топологии и конфигов через AI",
+                        title = stringResource(R.string.topology_studio_risovanie_topologii_i_konfigov),
                         badgeText = "JSON / AI",
                         icon = Icons.Rounded.AutoAwesome,
                         initiallyExpanded = false,
@@ -555,7 +561,7 @@ fun TopologyStudioScreen(
                         OutlinedTextField(
                             value = aiPromptText,
                             onValueChange = { aiPromptText = it },
-                            label = { Text("Описание архитектуры для нейросети") },
+                            label = { Text(stringResource(R.string.topology_studio_opisanie_arhitektury_dlya_neyroseti)) },
                             minLines = 2,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -577,7 +583,7 @@ fun TopologyStudioScreen(
                                 if (uiState.isGeneratingStudioTopology) {
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                 } else {
-                                    Text("Нарисовать AI")
+                                    Text(stringResource(R.string.topology_studio_narisovat_ai))
                                 }
                             }
                             OutlinedButton(
@@ -589,14 +595,14 @@ fun TopologyStudioScreen(
                             ) {
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Промпт LLM")
+                                Text(stringResource(R.string.topology_studio_prompt_llm))
                             }
                         }
 
                         OutlinedTextField(
                             value = rawJsonInput,
                             onValueChange = { rawJsonInput = it },
-                            label = { Text("JSON топологии от внешней модели") },
+                            label = { Text(stringResource(R.string.topology_studio_json_topologii_ot_vneshney)) },
                             placeholder = { Text("{\"title\": \"...\", \"nodes\": [...], \"links\": [...]}") },
                             minLines = 3,
                             maxLines = 6,
@@ -619,7 +625,7 @@ fun TopologyStudioScreen(
                             ) {
                                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Импорт JSON")
+                                Text(stringResource(R.string.curriculum_manager_import_json))
                             }
                             OutlinedButton(
                                 onClick = {
@@ -633,7 +639,7 @@ fun TopologyStudioScreen(
                             ) {
                                 Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Экспорт JSON")
+                                Text(stringResource(R.string.topology_studio_eksport_json))
                             }
                         }
                     }
@@ -643,8 +649,8 @@ fun TopologyStudioScreen(
                 if (uiState.savedTopologies.isNotEmpty()) {
                     item(key = "studio_saved", contentType = "saved") {
                         BlueprintCollapsibleCard(
-                            title = "Сохранённые топологии",
-                            badgeText = "${uiState.savedTopologies.size} шт.",
+                            title = stringResource(R.string.topology_studio_sohranennye_topologii),
+                            badgeText = stringResource(R.string.topology_node_config_inspector_sht, uiState.savedTopologies.size),
                             icon = Icons.Rounded.BookmarkAdd,
                             initiallyExpanded = false,
                             testTag = "studio_saved_collapsible"
@@ -680,7 +686,7 @@ fun TopologyStudioScreen(
                                         IconButton(onClick = { onDeleteSavedTopology(saved.id) }) {
                                             Icon(
                                                 Icons.Rounded.DeleteOutline,
-                                                contentDescription = "Удалить топологию",
+                                                contentDescription = stringResource(R.string.topology_studio_udalit_topologiyu),
                                                 tint = MaterialTheme.colorScheme.error
                                             )
                                         }
@@ -718,15 +724,15 @@ private fun BoxHeaderWrapper(
     onSave: () -> Unit
 ) {
     BlueprintScreenHeader(
-        eyebrow = "Конструктор + ИИ",
-        title = "Студия топологий",
+        eyebrow = stringResource(R.string.topology_studio_konstruktor_ii),
+        title = stringResource(R.string.lab_studiya_topologiy),
         modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
         leadingAction = {
             IconButton(
                 onClick = onExit,
                 modifier = Modifier.testTag("topology_studio_back")
             ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Назад")
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.net_ops_kit_nazad))
             }
         },
         trailingActions = {
@@ -736,7 +742,7 @@ private fun BoxHeaderWrapper(
             ) {
                 Icon(
                     Icons.Rounded.BookmarkAdd,
-                    contentDescription = "Сохранить топологию",
+                    contentDescription = stringResource(R.string.topology_studio_sohranit_topologiyu),
                     tint = MaterialTheme.colorScheme.secondary
                 )
             }
@@ -747,7 +753,7 @@ private fun BoxHeaderWrapper(
 private fun copyToClipboard(context: Context, label: String, text: String) {
     val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     cb?.setPrimaryClip(ClipData.newPlainText(label, text))
-    Toast.makeText(context, "Скопировано в буфер обмена", Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, AppText.get(R.string.topology_studio_skopirovano_v_bufer_obmena), Toast.LENGTH_SHORT).show()
 }
 
 
@@ -760,8 +766,8 @@ private fun DesignReviewSection(
 ) {
     var requirements by remember { mutableStateOf("") }
     com.example.ui.components.BlueprintCollapsibleCard(
-        title = "ИИ-ревью архитектуры",
-        subtitle = "Оценка по рубрике: отказоустойчивость, масштаб, безопасность, эксплуатация",
+        title = stringResource(R.string.topology_studio_ii_revyu_arhitektury),
+        subtitle = stringResource(R.string.topology_studio_ocenka_po_rubrike_otkazoustoychivost),
         icon = Icons.Rounded.AutoAwesome,
         accent = MaterialTheme.colorScheme.tertiary,
         initiallyExpanded = state.review != null,
@@ -770,8 +776,8 @@ private fun DesignReviewSection(
         OutlinedTextField(
             value = requirements,
             onValueChange = { requirements = it },
-            label = { Text("Требования (необязательно)") },
-            placeholder = { Text("Напр.: два ЦОД, RPO 0, клиентский трафик через NGFW") },
+            label = { Text(stringResource(R.string.topology_studio_trebovaniya_neobyazatelno)) },
+            placeholder = { Text(stringResource(R.string.topology_studio_napr_dva_cod_rpo)) },
             minLines = 2,
             modifier = Modifier.fillMaxWidth()
         )
@@ -785,25 +791,25 @@ private fun DesignReviewSection(
             if (state.isRunning) {
                 androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
-                Text("Рецензент читает схему…")
-            } else Text("Получить ревью")
+                Text(stringResource(R.string.topology_studio_recenzent_chitaet_shemu))
+            } else Text(stringResource(R.string.topology_studio_poluchit_revyu))
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         state.review?.let { r ->
-            Text("Оценка: ${r.score}/100", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.tertiary)
+            Text(stringResource(R.string.topology_studio_ocenka_100, r.score), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.tertiary)
             Text(r.verdict, style = MaterialTheme.typography.bodyMedium)
             r.criteria.forEach { c ->
                 Text("${c.name}: ${c.score}/5 — ${c.comment}", style = MaterialTheme.typography.bodySmall)
             }
             if (r.risks.isNotEmpty()) {
-                Text("Риски", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.topology_studio_riski), style = MaterialTheme.typography.titleSmall)
                 r.risks.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
             if (r.improvements.isNotEmpty()) {
-                Text("Что улучшить", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.topology_studio_chto_uluchshit), style = MaterialTheme.typography.titleSmall)
                 r.improvements.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
             }
-            TextButton(onClick = onClear) { Text("Скрыть ревью") }
+            TextButton(onClick = onClear) { Text(stringResource(R.string.topology_studio_skryt_revyu)) }
         }
     }
 }

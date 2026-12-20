@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -109,15 +113,15 @@ fun ProfileScreen(
         ) {
             if (onClose != null) {
                 BlueprintScreenHeader(
-                    eyebrow = "Телеметрия и компетенции",
-                    title = "Профиль",
+                    eyebrow = stringResource(R.string.profile_telemetriya_i_kompetencii),
+                    title = stringResource(R.string.profile_profil),
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                     leadingAction = {
                         IconButton(
                             onClick = onClose,
                             modifier = Modifier.testTag("profile_back_button")
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Назад")
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.net_ops_kit_nazad))
                         }
                     }
                 )
@@ -145,7 +149,7 @@ fun ProfileScreen(
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Rounded.Shield,
-                                            contentDescription = "Аватар инженера",
+                                            contentDescription = stringResource(R.string.profile_avatar_inzhenera),
                                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                             modifier = Modifier.size(28.dp)
                                         )
@@ -165,13 +169,13 @@ fun ProfileScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Edit,
-                                                contentDescription = "Изменить позывной",
+                                                contentDescription = stringResource(R.string.profile_izmenit_pozyvnoy),
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
                                     }
                                     Text(
-                                        text = "Ур. ${rank.level} • ${rank.titleRu} • ${profile.xp} XP",
+                                        text = stringResource(R.string.profile_ur_xp, rank.level, rank.titleRu, profile.xp),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -190,7 +194,7 @@ fun ProfileScreen(
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "До следующего ранга: ${(rank.nextLevelXp - profile.xp).coerceAtLeast(0)} XP",
+                                text = stringResource(R.string.profile_do_sleduyuschego_ranga_xp, (rank.nextLevelXp - profile.xp).coerceAtLeast(0)),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -204,9 +208,9 @@ fun ProfileScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        ProfileStatBox("Точность", "$accuracy%", MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
-                        ProfileStatBox("Комбо", "x${profile.bestCombo}", MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
-                        ProfileStatBox("Серия", "${profile.streakDays} дн.", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                        ProfileStatBox(stringResource(R.string.profile_tochnost), "$accuracy%", MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                        ProfileStatBox(stringResource(R.string.profile_kombo), "x${profile.bestCombo}", MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                        ProfileStatBox(stringResource(R.string.profile_seriya), stringResource(R.string.profile_dn, profile.streakDays), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
                     }
                 }
 
@@ -237,7 +241,7 @@ fun ProfileScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Индекс инженерных компетенций",
+                                        text = stringResource(R.string.profile_indeks_inzhenernyh_kompetenciy),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -266,10 +270,10 @@ fun ProfileScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                ProfileStatBox("Взвеш. точн.", "${comp.weightedAccuracyPercent}%", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                                ProfileStatBox("SM-2 память", "${comp.retentionScorePercent}%", MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                                ProfileStatBox(stringResource(R.string.profile_vzvesh_tochn), "${comp.weightedAccuracyPercent}%", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                                ProfileStatBox(stringResource(R.string.profile_sm_2_pamyat), "${comp.retentionScorePercent}%", MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
                                 ProfileStatBox("L3 Senior", "${comp.seniorChallengeSuccessPercent}%", MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
-                                ProfileStatBox("Охват тем", "${comp.topicCoveragePercent}%", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                                ProfileStatBox(stringResource(R.string.profile_ohvat_tem), "${comp.topicCoveragePercent}%", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
                             }
 
                             Text(
@@ -291,7 +295,7 @@ fun ProfileScreen(
                                 ) {
                                     Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Закрыть пробел: $recTitle")
+                                    Text(stringResource(R.string.profile_zakryt_probel, recTitle))
                                 }
                             }
                         }
@@ -301,8 +305,8 @@ fun ProfileScreen(
                 // Dual-Mode Radar Chart (4 Engineering Axes / Domain Mastery)
                 item(key = "profile_radar", contentType = "radar") {
                     BlueprintCollapsibleCard(
-                        title = "Радар компетенций и доменов",
-                        subtitle = "4 инженерных оси и баланс знаний",
+                        title = stringResource(R.string.profile_radar_kompetenciy_i_domenov),
+                        subtitle = stringResource(R.string.profile_4_inzhenernyh_osi_i),
                         badgeText = "${uiState.competencyProfile.overallIndex}/100",
                         icon = Icons.Rounded.Radar,
                         initiallyExpanded = false,
@@ -322,23 +326,23 @@ fun ProfileScreen(
                         it.health == com.example.model.TopicHealth.WEAK || it.health == com.example.model.TopicHealth.REVIEW_DUE
                     }
                     BlueprintCollapsibleCard(
-                        title = "Анализ тем",
-                        subtitle = "Сильные зоны и темы к повторению",
+                        title = stringResource(R.string.profile_analiz_tem),
+                        subtitle = stringResource(R.string.profile_silnye_zony_i_temy),
                         badgeText = "✓${strong.size} • !${weak.size}",
                         icon = Icons.Rounded.Topic,
                         initiallyExpanded = false,
                         testTag = "profile_topics_collapsible"
                     ) {
                         Text(
-                            text = "Сильные (${strong.size}): " +
-                                if (strong.isEmpty()) "пока не зафиксированы"
+                            text = stringResource(R.string.profile_silnye, strong.size) +
+                                if (strong.isEmpty()) stringResource(R.string.profile_poka_ne_zafiksirovany)
                                 else strong.joinToString { "${it.topic.shortLabel} (${it.accuracyPercent}%)" },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
                         Text(
-                            text = "Повторить (${weak.size}): " +
-                                if (weak.isEmpty()) "критичных пробелов нет"
+                            text = stringResource(R.string.profile_povtorit, weak.size) +
+                                if (weak.isEmpty()) stringResource(R.string.profile_kritichnyh_probelov_net)
                                 else weak.joinToString { "${it.topic.shortLabel} (${it.accuracyPercent}%)" },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (weak.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary
@@ -355,8 +359,8 @@ fun ProfileScreen(
                         profile.streakDays >= 3
                     ).count { it }
                     BlueprintCollapsibleCard(
-                        title = "Достижения",
-                        subtitle = "Инженерные вехи смены",
+                        title = stringResource(R.string.profile_dostizheniya),
+                        subtitle = stringResource(R.string.profile_inzhenernye_vehi_smeny),
                         badgeText = "$unlockedCount/4",
                         icon = Icons.Rounded.EmojiEvents,
                         initiallyExpanded = false,
@@ -364,26 +368,26 @@ fun ProfileScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             AchievementRow(
-                                title = "Первый пакет в продакшне",
-                                subtitle = "Решите первые 5 сетевых кейсов",
+                                title = stringResource(R.string.profile_pervyy_paket_v_prodakshne),
+                                subtitle = stringResource(R.string.profile_reshite_pervye_5_setevyh),
                                 unlocked = profile.totalSolved >= 5,
                                 icon = Icons.Rounded.Verified
                             )
                             AchievementRow(
                                 title = "Zero Packet Loss",
-                                subtitle = "Комбо x5 верных ответов подряд",
+                                subtitle = stringResource(R.string.profile_kombo_x5_vernyh_otvetov),
                                 unlocked = profile.bestCombo >= 5,
                                 icon = Icons.Rounded.Bolt
                             )
                             AchievementRow(
-                                title = "Дежурный без даунтайма",
-                                subtitle = "Наберите 500 XP в NetOps Arena",
+                                title = stringResource(R.string.profile_dezhurnyy_bez_dauntayma),
+                                subtitle = stringResource(R.string.profile_naberite_500_xp_v),
                                 unlocked = profile.xp >= 500,
                                 icon = Icons.Rounded.EmojiEvents
                             )
                             AchievementRow(
                                 title = "7-Day Uptime",
-                                subtitle = "Занимайтесь 3+ дня подряд",
+                                subtitle = stringResource(R.string.profile_zanimaytes_3_dnya_podryad),
                                 unlocked = profile.streakDays >= 3,
                                 icon = Icons.Rounded.LocalFireDepartment
                             )
@@ -395,8 +399,8 @@ fun ProfileScreen(
                 if (uiState.recentSessions.isNotEmpty()) {
                     item(key = "profile_recent_sessions", contentType = "recent_session") {
                         BlueprintCollapsibleCard(
-                            title = "Последние смены",
-                            subtitle = "История завершённых тренировок",
+                            title = stringResource(R.string.profile_poslednie_smeny),
+                            subtitle = stringResource(R.string.profile_istoriya_zavershennyh_trenirovok),
                             badgeText = "${uiState.recentSessions.size}",
                             icon = Icons.Rounded.History,
                             initiallyExpanded = false,
@@ -418,7 +422,7 @@ fun ProfileScreen(
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(s.domainLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                                 Text(
-                                                    text = "${s.modeName} • ${s.correctCount}/${s.totalCount} • ${s.durationSec}с",
+                                                    text = stringResource(R.string.profile_s, s.modeName, s.correctCount, s.totalCount, s.durationSec),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -445,9 +449,9 @@ fun ProfileScreen(
                 // Configurable AI Cache Settings
                 item(key = "profile_ai_cache", contentType = "ai_cache") {
                     BlueprintCollapsibleCard(
-                        title = "Кеширование задач ИИ в базу",
+                        title = stringResource(R.string.net_ops_design_system_keshirovanie_zadach_ii_v),
                         subtitle = uiState.aiCachePrefs.cacheMode.titleRu,
-                        badgeText = "В базе: ${uiState.aiCachedQuestionsCount}",
+                        badgeText = stringResource(R.string.net_ops_design_system_v_baze, uiState.aiCachedQuestionsCount),
                         icon = Icons.Rounded.Storage,
                         accent = MaterialTheme.colorScheme.secondary,
                         initiallyExpanded = false,
@@ -465,9 +469,9 @@ fun ProfileScreen(
                 // Appearance & Material You 3
                 item(key = "profile_appearance", contentType = "appearance") {
                     BlueprintCollapsibleCard(
-                        title = "Оформление Material You 3",
-                        subtitle = "Тема интерфейса и палитра обоев",
-                        badgeText = if (uiState.isDarkTheme) "Тёмная" else "Светлая",
+                        title = stringResource(R.string.profile_oformlenie_material_you_3),
+                        subtitle = stringResource(R.string.profile_tema_interfeysa_i_palitra),
+                        badgeText = if (uiState.isDarkTheme) stringResource(R.string.profile_temnaya) else stringResource(R.string.profile_svetlaya),
                         icon = Icons.Rounded.Palette,
                         initiallyExpanded = false,
                         testTag = "profile_appearance_collapsible"
@@ -477,7 +481,7 @@ fun ProfileScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Тёмная тема NOC", style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.profile_temnaya_tema_noc), style = MaterialTheme.typography.bodyMedium)
                             Switch(
                                 checked = uiState.isDarkTheme,
                                 onCheckedChange = { onToggleTheme() },
@@ -489,7 +493,7 @@ fun ProfileScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Динамические цвета обоев", style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.profile_dinamicheskie_cveta_oboev), style = MaterialTheme.typography.bodyMedium)
                             Switch(
                                 checked = uiState.useDynamicColor,
                                 onCheckedChange = onToggleDynamicColor,
@@ -512,7 +516,7 @@ fun ProfileScreen(
                     ) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Сбросить локальный прогресс")
+                        Text(stringResource(R.string.profile_sbrosit_lokalnyy_progress))
                     }
                 }
 
@@ -525,13 +529,13 @@ fun ProfileScreen(
         var callsignInput by remember { mutableStateOf(profile.callsign) }
         AlertDialog(
             onDismissRequest = { showEditCallsign = false },
-            title = { Text("Позывной инженера") },
+            title = { Text(stringResource(R.string.profile_pozyvnoy_inzhenera)) },
             text = {
                 OutlinedTextField(
                     value = callsignInput,
                     onValueChange = { callsignInput = it },
                     singleLine = true,
-                    label = { Text("Callsign / Ник") }
+                    label = { Text(stringResource(R.string.profile_callsign_nik)) }
                 )
             },
             confirmButton = {
@@ -539,11 +543,11 @@ fun ProfileScreen(
                     onUpdateCallsign(callsignInput)
                     showEditCallsign = false
                 }) {
-                    Text("Сохранить")
+                    Text(stringResource(R.string.device_anatomy_sohranit))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showEditCallsign = false }) { Text("Отмена") }
+                TextButton(onClick = { showEditCallsign = false }) { Text(stringResource(R.string.manual_anatomy_embed_section_otmena)) }
             }
         )
     }
@@ -551,8 +555,8 @@ fun ProfileScreen(
     if (showResetDialog) {
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
-            title = { Text("Сбросить статистику?") },
-            text = { Text("Будут очищены XP, история смен и прогресс по темам. Личные заметки сохранятся.") },
+            title = { Text(stringResource(R.string.profile_sbrosit_statistiku)) },
+            text = { Text(stringResource(R.string.profile_budut_ochischeny_xp_istoriya)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -564,11 +568,11 @@ fun ProfileScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("Сбросить")
+                    Text(stringResource(R.string.profile_sbrosit))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) { Text("Отмена") }
+                TextButton(onClick = { showResetDialog = false }) { Text(stringResource(R.string.manual_anatomy_embed_section_otmena)) }
             }
         )
     }
