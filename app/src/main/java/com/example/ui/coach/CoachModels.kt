@@ -8,6 +8,7 @@ import com.example.data.content.HorizonCard
 import com.example.engine.quiz.AdaptiveSkill
 import com.example.model.EngineerLevel
 import com.example.model.QuizDifficulty
+import com.example.model.Specialization
 import com.example.model.TopicHealth
 import com.example.model.TopicMasteryState
 import com.example.model.TopicSkill
@@ -59,6 +60,15 @@ data class LabAiUiState(
     val isError: Boolean = false
 )
 
+/** Progress of AI generation of tasks (and optionally a lesson) for one topic. */
+@Immutable
+data class TopicGenUiState(
+    val topicId: String? = null,
+    val isRunning: Boolean = false,
+    val message: String? = null,
+    val isError: Boolean = false
+)
+
 @Immutable
 data class RevisionUi(
     val id: Long,
@@ -81,6 +91,13 @@ data class CoachState(
     val breadthPercent: Int = 0,
     val untouchedAreas: List<String> = emptyList(),
     val horizonCard: HorizonCard = HorizonBank.cards.first(),
+    /** True when today's card was written by the AI for this player. */
+    val horizonFromAi: Boolean = false,
+    val horizonLoading: Boolean = false,
+    val specialization: Specialization = Specialization.GENERALIST,
+    val topicGen: TopicGenUiState = TopicGenUiState(),
+    val autoTasksWithLessons: Boolean = true,
+    val isCurriculumManagerOpen: Boolean = false,
     val plan: List<PlanItem> = emptyList(),
     val topicPageId: String? = null,
     val isHorizonOpen: Boolean = false,
@@ -140,8 +157,10 @@ object CoachPlanner {
         certified: EngineerLevel,
         skillLevel: EngineerLevel,
         aiConfigured: Boolean,
-        horizon: HorizonCard
+        horizon: HorizonCard,
+        specialization: Specialization = Specialization.GENERALIST
     ): List<PlanItem> {
+        fun inSpec(t: TopicMasteryState) = specialization.includes(t.topic.categoryId)
         val items = mutableListOf<PlanItem>()
         items += PlanItem(
             id = "daily", kind = PlanKind.DAILY,
@@ -153,7 +172,8 @@ object CoachPlanner {
 
         val weakest = topics
             .filter { (skills[it.topic.id]?.answered ?: 0) >= 2 || it.health == TopicHealth.WEAK }
-            .minByOrNull { skills[it.topic.id]?.rating ?: AdaptiveSkill.START_RATING }
+            .sortedWith(compareBy({ !inSpec(it) }, { skills[it.topic.id]?.rating ?: AdaptiveSkill.START_RATING }))
+            .firstOrNull()
         if (weakest != null) {
             val sk = skills[weakest.topic.id]
             items += PlanItem(
@@ -176,20 +196,44 @@ object CoachPlanner {
             )
         }
 
-        // Breadth: the least practised area that still has unexplored topics.
+        fun unexplored(t: TopicMasteryState) = (skills[t.topic.id]?.answered ?: 0) == 0 && t.attempts == 0
+
+        // Track: next unexplored topic of the player's specialisation (lowest tier first).
+        val trackNext = topics.filter { unexplored(it) && inSpec(it) }.minByOrNull { it.topic.tier }
+        if (trackNext != null && specialization != Specialization.GENERALIST) {
+            items += PlanItem(
+                id = "track_${trackNext.topic.id}", kind = PlanKind.NEW_AREA,
+                title = "Следующая тема трека: ${trackNext.topic.titleRu}",
+                subtitle = trackNext.topic.categoryTitle,
+                reason = "Специализация «${specialization.titleRu}»: тема ещё не открыта",
+                topicId = trackNext.topic.id
+            )
+        }
+
+        // Breadth: an unexplored topic from an area the player never touched (outside the specialisation first).
         val (_, untouchedAreas) = breadth(topics, skills)
         val newTopic = topics
-            .filter { (skills[it.topic.id]?.answered ?: 0) == 0 && it.attempts == 0 }
-            .sortedWith(compareBy({ it.topic.categoryTitle !in untouchedAreas }, { it.topic.tier }))
+            .filter { unexplored(it) && it.topic.id != trackNext?.topic?.id }
+            .sortedWith(
+                compareBy(
+                    { if (specialization == Specialization.GENERALIST) false else inSpec(it) },
+                    { it.topic.categoryTitle !in untouchedAreas },
+                    { it.topic.tier }
+                )
+            )
             .firstOrNull()
         if (newTopic != null) {
             items += PlanItem(
                 id = "new_${newTopic.topic.id}", kind = PlanKind.NEW_AREA,
                 title = "Новая тема: ${newTopic.topic.titleRu}",
                 subtitle = newTopic.topic.categoryTitle,
-                reason = if (newTopic.topic.categoryTitle in untouchedAreas) {
-                    "Кругозор: в области «${newTopic.topic.categoryTitle}» вы ещё не практиковались"
-                } else "Расширяйте карту: тема ещё не открыта",
+                reason = when {
+                    specialization != Specialization.GENERALIST && !inSpec(newTopic) ->
+                        "Кругозор: вне вашей специализации, но пригодится в инцидентах"
+                    newTopic.topic.categoryTitle in untouchedAreas ->
+                        "Кругозор: в области «${newTopic.topic.categoryTitle}» вы ещё не практиковались"
+                    else -> "Расширяйте карту: тема ещё не открыта"
+                },
                 topicId = newTopic.topic.id
             )
         }

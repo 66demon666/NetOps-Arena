@@ -70,4 +70,16 @@ class ContentRevisionTest {
         assertEquals(2, skill.answered)
         assertTrue(skill.rating > 1000.0)
     }
+
+    @Test
+    fun topicPracticeStaysOnTheTopic() = runBlocking {
+        val topicId = "top_ospf_core"
+        val qs = repo.buildQuestionSet(
+            mode = com.example.model.GameMode.TRACK_DRILL,
+            focusTopicId = topicId,
+            count = 6
+        )
+        assertTrue(qs.isNotEmpty())
+        assertTrue(qs.all { it.topicId == topicId })
+    }
 }

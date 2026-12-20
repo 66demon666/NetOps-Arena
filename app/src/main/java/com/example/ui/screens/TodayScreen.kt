@@ -105,8 +105,12 @@ fun TodayScreen(
     onStartAiTopologyChallenge: (String, QuizDifficulty, Boolean) -> Unit,
     onClearTopologyMissionError: () -> Unit,
     onOpenAiSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onEnsureAiHorizon: () -> Unit = {},
+    onRefreshHorizon: () -> Unit = {},
+    onManagePlan: () -> Unit = {}
 ) {
+    androidx.compose.runtime.LaunchedEffect(uiState.aiConfig.isConfigured) { onEnsureAiHorizon() }
     var showGoalDialog by remember { mutableStateOf(false) }
     var showAiQuiz by remember { mutableStateOf(false) }
     var showTopoMission by remember { mutableStateOf(false) }
@@ -151,6 +155,7 @@ fun TodayScreen(
                 xp = uiState.profile.xp,
                 onStartExam = onStartExam,
                 onEditGoal = { showGoalDialog = true },
+                onManagePlan = onManagePlan,
                 modifier = Modifier.gutter()
             )
         }
@@ -172,6 +177,7 @@ fun TodayScreen(
                 coach = coach,
                 onAsk = { onAskAssistant(coach.horizonCard.aiPrompt) },
                 onOpenAll = onOpenHorizon,
+                onRefresh = if (uiState.aiConfig.isConfigured) onRefreshHorizon else null,
                 modifier = Modifier.gutter()
             )
         }
@@ -236,6 +242,7 @@ private fun LevelCard(
     xp: Int,
     onStartExam: (EngineerLevel) -> Unit,
     onEditGoal: () -> Unit,
+    onManagePlan: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -290,6 +297,11 @@ private fun LevelCard(
                 Column(horizontalAlignment = Alignment.End) {
                     Text("рейтинг ${coach.globalRating.toInt()}", style = MaterialTheme.typography.labelMedium)
                     Text("$xp XP", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.material3.AssistChip(
+                        onClick = onManagePlan,
+                        label = { Text(coach.specialization.titleRu, maxLines = 1) },
+                        modifier = Modifier.testTag("today_specialization")
+                    )
                 }
             }
             coach.skillLevel.next?.let { next ->
@@ -396,6 +408,7 @@ private fun HorizonCardView(
     coach: CoachState,
     onAsk: () -> Unit,
     onOpenAll: () -> Unit,
+    onRefresh: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val card = coach.horizonCard
@@ -412,8 +425,20 @@ private fun HorizonCardView(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Explore, contentDescription = null, tint = accent)
                 Spacer(Modifier.width(8.dp))
-                Text("Кругозор дня", style = MaterialTheme.typography.titleSmall, color = accent, modifier = Modifier.weight(1f))
+                Text(
+                    if (coach.horizonFromAi) "Кругозор дня • подобран ИИ" else "Кругозор дня",
+                    style = MaterialTheme.typography.titleSmall, color = accent, modifier = Modifier.weight(1f)
+                )
                 MonoBadge(text = "охват ${coach.breadthPercent}%", accent = accent)
+                if (onRefresh != null) {
+                    if (coach.horizonLoading) {
+                        androidx.compose.material3.CircularProgressIndicator(Modifier.padding(start = 8.dp).size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        IconButton(onClick = onRefresh, modifier = Modifier.testTag("horizon_refresh")) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Подобрать другую область")
+                        }
+                    }
+                }
             }
             Text(card.area.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(card.title, style = MaterialTheme.typography.titleLarge)

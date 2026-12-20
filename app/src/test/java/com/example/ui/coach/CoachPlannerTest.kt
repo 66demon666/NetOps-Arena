@@ -65,4 +65,18 @@ class CoachPlannerTest {
         assertEquals(EngineerLevel.SENIOR, EngineerLevel.fromRating(1320.0))
         assertTrue(CoachPlanner.levelProgress(1075.0) in 0.4f..0.6f)
     }
+
+    @Test
+    fun specialisationDrivesTrackAndBreadthGoesOutside() {
+        val plan = CoachPlanner.plan(
+            topics, skills, dailyDone = true, reviewDue = 0,
+            certified = EngineerLevel.JUNIOR, skillLevel = EngineerLevel.JUNIOR,
+            aiConfigured = false, horizon = HorizonBank.cards.first(),
+            specialization = com.example.model.Specialization.SECURITY
+        )
+        val track = plan.first { it.id.startsWith("track_") }
+        assertEquals("wg", track.topicId) // the only unexplored SECURITY topic
+        val breadth = plan.first { it.id.startsWith("new_") }
+        assertEquals("vlan", breadth.topicId) // outside the specialisation on purpose
+    }
 }

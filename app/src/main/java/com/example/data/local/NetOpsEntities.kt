@@ -17,7 +17,9 @@ data class EngineerProfileEntity(
     /** Highest EngineerLevel.ordinal confirmed by passing a level exam (0 = Junior). */
     val certifiedLevel: Int = 0,
     /** Weekly goal in answered tasks. */
-    val weeklyGoal: Int = 40
+    val weeklyGoal: Int = 40,
+    /** Specialization enum name (see com.example.model.Specialization). */
+    val specialization: String = "GENERALIST"
 )
 
 @Entity(tableName = "question_progress")

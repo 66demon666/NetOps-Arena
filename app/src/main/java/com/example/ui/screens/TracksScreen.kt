@@ -105,8 +105,10 @@ fun TracksScreen(
     modifier: Modifier = Modifier,
     /** v3: topic taps open the full topic page instead of the quick sheet. */
     onOpenTopic: ((String) -> Unit)? = null,
-    showHeader: Boolean = true
+    showHeader: Boolean = true,
+    specialization: com.example.model.Specialization = com.example.model.Specialization.GENERALIST
 ) {
+    var onlyTrack by remember(specialization) { mutableStateOf(specialization != com.example.model.Specialization.GENERALIST) }
     var selectedSection by remember { mutableIntStateOf(0) } // 0 = Topics Map, 1 = Categories
     var filterHealth by remember { mutableStateOf<TopicHealth?>(null) }
     var selectedTopic by remember { mutableStateOf<TopicMasteryState?>(null) }
@@ -116,9 +118,10 @@ fun TracksScreen(
     var studioEditingCategory by remember { mutableStateOf<CategoryInfo?>(null) }
     var studioInitialTab by remember { mutableIntStateOf(0) }
 
-    val filteredTopics = remember(uiState.topicMastery, filterHealth) {
-        if (filterHealth == null) uiState.topicMastery
-        else uiState.topicMastery.filter { it.health == filterHealth }
+    val filteredTopics = remember(uiState.topicMastery, filterHealth, onlyTrack, specialization) {
+        uiState.topicMastery
+            .filter { filterHealth == null || it.health == filterHealth }
+            .filter { !onlyTrack || specialization.includes(it.topic.categoryId) }
     }
     val tier1 = remember(filteredTopics) { filteredTopics.filter { it.topic.tier == 1 } }
     val tier2 = remember(filteredTopics) { filteredTopics.filter { it.topic.tier == 2 } }
@@ -210,6 +213,16 @@ fun TracksScreen(
             }
             item(key = "tracks_filters", contentType = "filters") {
                 ChipStrip {
+                    if (specialization != com.example.model.Specialization.GENERALIST) {
+                        item {
+                            FilterChip(
+                                selected = onlyTrack,
+                                onClick = { onlyTrack = !onlyTrack },
+                                label = { Text("Мой трек: ${specialization.titleRu}") },
+                                modifier = Modifier.testTag("tracks_only_my_track")
+                            )
+                        }
+                    }
                     item {
                         FilterChip(
                             selected = filterHealth == null,

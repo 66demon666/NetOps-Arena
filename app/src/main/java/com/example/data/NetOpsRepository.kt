@@ -589,7 +589,10 @@ class NetOpsRepository(
             count = count,
             todayEpochDay = currentEpochDay(),
             nowMillis = System.currentTimeMillis(),
-            topicRatings = snapshot.skills.associate { it.topicId to it.rating }
+            topicRatings = snapshot.skills.associate { it.topicId to it.rating },
+            preferredCategoryIds = com.example.model.Specialization.fromName(snapshot.profile.specialization)
+                .takeIf { it != com.example.model.Specialization.GENERALIST }
+                ?.domains?.map { it.name }?.toSet().orEmpty()
         )
     }
 
@@ -1157,6 +1160,11 @@ class NetOpsRepository(
         if (level.ordinal > current.certifiedLevel) {
             dao.upsertProfile(current.copy(certifiedLevel = level.ordinal))
         }
+    }
+
+    suspend fun setSpecialization(spec: com.example.model.Specialization) = withContext(Dispatchers.IO) {
+        val current = dao.getProfileOnce() ?: EngineerProfileEntity()
+        dao.upsertProfile(current.copy(specialization = spec.name))
     }
 
     suspend fun setWeeklyGoal(goal: Int) = withContext(Dispatchers.IO) {

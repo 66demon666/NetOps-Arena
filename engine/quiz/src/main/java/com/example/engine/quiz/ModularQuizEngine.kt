@@ -112,7 +112,8 @@ class ModularQuizEngine(
         count: Int,
         todayEpochDay: Long,
         nowMillis: Long,
-        topicRatings: Map<String, Double>
+        topicRatings: Map<String, Double>,
+        preferredCategoryIds: Set<String>
     ): List<ChallengeQuestion> {
         if (mode == GameMode.SUBNET_BLITZ) {
             return subnetEngine.generateSubnetBlitzSession(
@@ -134,11 +135,12 @@ class ModularQuizEngine(
         }
 
         val pool = when {
+            // Topic practice stays strictly on the topic; neighbours are used only if it has no tasks at all.
             focusTopicId != null -> {
                 val direct = allQuestions.filter { it.topicId == focusTopicId }
                 val topic = mergedTopics.firstOrNull { it.id == focusTopicId }
-                if (direct.size >= 3 || topic == null) direct
-                else (direct + allQuestions.filter { it.categoryId == topic.categoryId }).distinctBy { it.id }
+                if (direct.isNotEmpty() || topic == null) direct
+                else allQuestions.filter { it.categoryId == topic.categoryId }
             }
             focusCategoryId != null -> allQuestions.filter { it.categoryId == focusCategoryId }
             focusDomain != null -> allQuestions.filter { it.domain == focusDomain }
@@ -190,10 +192,15 @@ class ModularQuizEngine(
                     p.nextReviewAtMillis <= nowMillis -> 2
                     else -> 3
                 }
+                // Specialisation: outside-of-track questions get a small penalty in unfocused drills.
+                val specPenalty = if (
+                    preferredCategoryIds.isNotEmpty() && focusTopicId == null && focusCategoryId == null &&
+                    focusDomain == null && q.categoryId !in preferredCategoryIds
+                ) 2 else 0
                 if (difficulty == QuizDifficulty.ADAPTIVE && topicRatings.isNotEmpty()) {
-                    abs(q.difficulty - adaptiveTarget(q)) * 2 + healthBucket
+                    abs(q.difficulty - adaptiveTarget(q)) * 2 + healthBucket + specPenalty
                 } else if (difficulty == QuizDifficulty.ADAPTIVE || mode == GameMode.TRACK_DRILL) {
-                    healthBucket
+                    healthBucket + specPenalty
                 } else {
                     abs(q.difficulty - targetDiff) * 4 + healthBucket
                 }

@@ -100,6 +100,7 @@ import com.example.ui.screens.ManualArticleEditorSheet
 import com.example.ui.screens.RevisionsSheet
 import com.example.ui.screens.TodayScreen
 import com.example.ui.screens.TopicScreen
+import com.example.ui.screens.CurriculumManagerScreen
 import com.example.ui.screens.TrackStudioSheet
 
 enum class TopDestination(
@@ -315,6 +316,9 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onAskAssistant = { viewModel.askAssistant(it, openSheet = true) }
                 )
             }
+            coach.isCurriculumManagerOpen -> {
+                CurriculumManagerHost(uiState = uiState, coach = coach, viewModel = viewModel)
+            }
             coach.isHorizonOpen -> {
                 HorizonScreen(
                     coach = coach,
@@ -379,6 +383,55 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
 }
 
 @Composable
+private fun CurriculumManagerHost(uiState: NetOpsUiState, coach: com.example.ui.coach.CoachState, viewModel: NetOpsViewModel) {
+    // Studio sheet state: tab 0 = AI course, 1 = manual, 2 = JSON import.
+    var studioTab by remember { mutableStateOf<Int?>(null) }
+    var editingTopic by remember { mutableStateOf<com.example.model.TopicNode?>(null) }
+    var editingCategory by remember { mutableStateOf<com.example.model.CategoryInfo?>(null) }
+    LaunchedEffect(Unit) { viewModel.setScreenContext("Управление учебным планом") }
+
+    CurriculumManagerScreen(
+        uiState = uiState,
+        coach = coach,
+        onBack = viewModel::closeCurriculumManager,
+        onSetSpecialization = viewModel::setSpecialization,
+        onSetAutoFill = viewModel::setAutoTasksWithLessons,
+        onAddTopic = { editingTopic = null; editingCategory = null; studioTab = 1 },
+        onAddCategory = { editingTopic = null; editingCategory = null; studioTab = 1 },
+        onGenerateCourse = { editingTopic = null; editingCategory = null; studioTab = 0 },
+        onImportJson = { editingTopic = null; editingCategory = null; studioTab = 2 },
+        onEditTopic = { editingTopic = it; editingCategory = null; studioTab = 1 },
+        onEditCategory = { editingCategory = it; editingTopic = null; studioTab = 1 },
+        onHideTopic = { viewModel.deleteCustomTopic(it.id) },
+        onHideCategory = { viewModel.deleteCustomCategory(it.id) },
+        onRestoreTopic = viewModel::restoreBuiltInTopic,
+        onRestoreAll = viewModel::restoreAllCurriculumBuiltIns,
+        onTopicHistory = { viewModel.openRevisions(ContentKind.TOPIC, it.id, it.titleRu) },
+        onOpenTopic = { id -> viewModel.closeCurriculumManager(); viewModel.openTopicPage(id) },
+        onFillTopicWithAi = { id ->
+            val hasLesson = uiState.manualArticles.any { it.topicId == id }
+            viewModel.generateTopicTasks(id, count = 4, withLesson = !hasLesson)
+        }
+    )
+    studioTab?.let { tab ->
+        TrackStudioSheet(
+            uiState = uiState,
+            editingTopic = editingTopic,
+            editingCategory = editingCategory,
+            initialTab = tab,
+            onDismiss = { studioTab = null },
+            onGenerateWithAi = viewModel::generateCurriculumWithAi,
+            onImportJson = viewModel::importCurriculumFromJson,
+            onSaveTopic = viewModel::saveTopic,
+            onDeleteTopic = viewModel::deleteCustomTopic,
+            onSaveCategory = viewModel::saveCategory,
+            onDeleteCategory = viewModel::deleteCustomCategory,
+            onClearStatus = viewModel::clearCurriculumStatus
+        )
+    }
+}
+
+@Composable
 private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.CoachState, viewModel: NetOpsViewModel) {
     val topicId = coach.topicPageId ?: return
     val topic = uiState.topicMastery.first { it.topic.id == topicId }
@@ -402,7 +455,11 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
         onEditArticle = { art -> editingArticle = art; showArticleEditor = true },
         onArticleHistory = { art -> viewModel.openRevisions(ContentKind.ARTICLE, art.id, art.title) },
         onEditTopic = { showTopicEditor = true },
-        onTopicHistory = { viewModel.openRevisions(ContentKind.TOPIC, topicId, topic.topic.titleRu) }
+        onTopicHistory = { viewModel.openRevisions(ContentKind.TOPIC, topicId, topic.topic.titleRu) },
+        topicTaskCount = uiState.allEditableQuestions.count { it.topicId == topicId },
+        onGenerateTasks = { withLesson, start ->
+            viewModel.generateTopicTasks(topicId, count = 4, withLesson = withLesson, startAfter = start)
+        }
     )
     if (showArticleEditor) {
         ManualArticleEditorSheet(
@@ -607,13 +664,18 @@ private fun NetOpsMainShell(
                                 onClearAiQuizError = viewModel::clearAiQuizError,
                                 onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
                                 onClearTopologyMissionError = viewModel::clearTopologyMissionError,
-                                onOpenAiSettings = openAiSettings
+                                onOpenAiSettings = openAiSettings,
+                                onEnsureAiHorizon = { viewModel.ensureAiHorizon() },
+                                onRefreshHorizon = { viewModel.ensureAiHorizon(force = true) },
+                                onManagePlan = viewModel::openCurriculumManager
                             )
                         }
                         composable(TopDestination.LEARN.route) {
                             LearnScreen(
-                                tracks = { TracksTab(uiState, viewModel, openAiSettings) },
-                                manual = { ManualTab(uiState, viewModel, initialTab = 0) }
+                                tracks = { TracksTab(uiState, viewModel, openAiSettings, coach.specialization) },
+                                manual = { ManualTab(uiState, viewModel, initialTab = 0) },
+                                specializationTitle = coach.specialization.titleRu,
+                                onManagePlan = viewModel::openCurriculumManager
                             )
                         }
                         composable(TopDestination.LAB.route) {
@@ -713,7 +775,12 @@ private fun runPlanItem(
 }
 
 @Composable
-private fun TracksTab(uiState: NetOpsUiState, viewModel: NetOpsViewModel, openAiSettings: () -> Unit) {
+private fun TracksTab(
+    uiState: NetOpsUiState,
+    viewModel: NetOpsViewModel,
+    openAiSettings: () -> Unit,
+    specialization: com.example.model.Specialization
+) {
     TracksScreen(
         uiState = uiState,
         onStartCategoryDrill = { catId -> viewModel.startSession(GameMode.TRACK_DRILL, focusCategoryId = catId) },
@@ -739,7 +806,8 @@ private fun TracksTab(uiState: NetOpsUiState, viewModel: NetOpsViewModel, openAi
         onRestoreAllCurriculumBuiltIns = viewModel::restoreAllCurriculumBuiltIns,
         onOpenQuizManager = viewModel::openQuizManager,
         onOpenTopic = viewModel::openTopicPage,
-        showHeader = false
+        showHeader = false,
+        specialization = specialization
     )
 }
 

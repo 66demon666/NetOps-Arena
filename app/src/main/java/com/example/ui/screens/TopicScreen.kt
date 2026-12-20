@@ -89,8 +89,11 @@ fun TopicScreen(
     onEditArticle: (ManualArticle?) -> Unit,
     onArticleHistory: (ManualArticle) -> Unit,
     onEditTopic: () -> Unit,
-    onTopicHistory: () -> Unit
+    onTopicHistory: () -> Unit,
+    topicTaskCount: Int = topic.totalQuestions,
+    onGenerateTasks: (withLesson: Boolean, startAfter: Boolean) -> Unit = { _, _ -> }
 ) {
+    val gen = coach.topicGen.takeIf { it.topicId == topic.topic.id }
     BackHandler { onBack() }
     val t = topic.topic
     val skill = coach.skills[t.id]
@@ -182,12 +185,12 @@ fun TopicScreen(
                 if (theory.isEmpty()) {
                     item(key = "theory_empty") {
                         InfoNote(
-                            text = "Попросите ИИ написать урок: теория, ключевые факты, команды и источники.",
+                            text = if (aiConfigured) "ИИ напишет урок (теория, факты, команды, источники) и сразу задачи по нему."
+                            else "Добавьте урок вручную или настройте ИИ, чтобы он написал урок и задачи.",
                             icon = Icons.Rounded.AutoAwesome,
-                            onClick = {
-                                onAsk("Напиши подробный урок по теме «${t.titleRu}» (topic_id=${t.id}) и сохрани его через create_lesson. Учитывай мой уровень.")
-                            },
-                            trailing = { Text("Создать", color = MaterialTheme.colorScheme.primary) }
+                            onClick = if (aiConfigured) ({ onGenerateTasks(true, false) }) else null,
+                            trailing = if (aiConfigured) ({ Text("Урок + задачи", color = MaterialTheme.colorScheme.primary) }) else null,
+                            modifier = Modifier.testTag("topic_generate_lesson_tasks")
                         )
                     }
                 }
@@ -223,32 +226,68 @@ fun TopicScreen(
 
                 item(key = "practice") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionTitle(title = "2. Практика", caption = "AUTO держит ~70% успеха; можно выбрать уровень вручную")
+                        SectionTitle(
+                            title = "2. Практика по теме",
+                            caption = if (topicTaskCount > 0) "В теме $topicTaskCount задач • AUTO держит ~70% успеха"
+                            else "По теме пока нет задач"
+                        )
+                        gen?.message?.let { msg ->
+                            InfoNote(
+                                text = msg,
+                                accent = if (gen.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                                icon = if (gen.isRunning) null else Icons.Rounded.AutoAwesome,
+                                trailing = if (gen.isRunning) ({
+                                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                }) else null,
+                                modifier = Modifier.testTag("topic_gen_status")
+                            )
+                        }
                         Button(
-                            onClick = { onPractice(null) },
+                            onClick = {
+                                if (topicTaskCount > 0) onPractice(null)
+                                else if (aiConfigured) onGenerateTasks(false, true)
+                            },
+                            enabled = (topicTaskCount > 0 || aiConfigured) && gen?.isRunning != true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp)
                                 .testTag("topic_practice_auto"),
                             shape = RoundedCornerShape(16.dp)
                         ) {
-                            Icon(Icons.Rounded.PlayArrow, null)
+                            Icon(if (topicTaskCount > 0) Icons.Rounded.PlayArrow else Icons.Rounded.AutoAwesome, null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Задачи под мой уровень")
+                            Text(
+                                when {
+                                    topicTaskCount > 0 -> "Решать задачи этой темы"
+                                    aiConfigured -> "Сгенерировать задачи и начать"
+                                    else -> "Нет задач — добавьте в банк или настройте ИИ"
+                                }
+                            )
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            EngineerLevel.entries.filter { it != EngineerLevel.ARCHITECT }.forEach { lv ->
-                                AssistChip(onClick = { onPractice(lv) }, label = { Text(lv.titleRu) })
+                        if (topicTaskCount > 0) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                EngineerLevel.entries.filter { it != EngineerLevel.ARCHITECT }.forEach { lv ->
+                                    AssistChip(onClick = { onPractice(lv) }, label = { Text("Тема на ${lv.titleRu}") })
+                                }
                             }
                         }
                         ListGroup {
+                            if (aiConfigured) {
+                                ListRow(
+                                    "Ещё задачи по теме с ИИ", subtitle = "Сохранятся в банк этой темы и попадут в практику",
+                                    icon = Icons.Rounded.AutoAwesome, tag = "topic_more_tasks",
+                                    enabled = gen?.isRunning != true,
+                                    onClick = { onGenerateTasks(false, false) }
+                                )
+                                ListDivider()
+                            }
                             ListRow(
-                                "Квиз от ИИ по теме", subtitle = if (aiConfigured) "Новые задачи каждый раз" else "Нужен API-ключ",
+                                "Разовый квиз от ИИ", subtitle = if (aiConfigured) "Новые задачи без сохранения в план" else "Нужен API-ключ",
                                 icon = Icons.Rounded.Quiz, tag = "topic_ai_quiz", onClick = onAiQuiz
                             )
                             ListDivider()
                             ListRow(
-                                "Живой инцидент", subtitle = "Сеть ломается — чините через CLI",
+                                "Живой инцидент", subtitle = "Сеть ломается по этой теме — чините через CLI",
                                 icon = Icons.Rounded.Terminal, accent = MaterialTheme.colorScheme.tertiary,
                                 tag = "topic_live", onClick = onLiveIncident
                             )

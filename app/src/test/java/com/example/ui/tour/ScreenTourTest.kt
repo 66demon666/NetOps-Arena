@@ -115,7 +115,9 @@ class ScreenTourTest {
         assumeTrue(topicId != null)
         rule.runOnIdle { vm.openTopicPage(topicId!!) }; shot("30_topic")
         rule.runOnIdle { vm.closeTopicPage(); vm.openHorizon() }; shot("31_horizon")
-        rule.runOnIdle { vm.closeHorizon() }
+        rule.runOnIdle { vm.closeHorizon(); vm.setSpecialization(com.example.model.Specialization.SECURITY); vm.openCurriculumManager() }
+        shot("32_curriculum")
+        rule.runOnIdle { vm.closeCurriculumManager() }
     }
 
     @Test

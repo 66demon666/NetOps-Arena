@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schema
 import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -155,11 +156,27 @@ fun LearnScreen(
     tracks: @Composable () -> Unit,
     manual: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    initialTab: Int = 0
+    initialTab: Int = 0,
+    specializationTitle: String = "",
+    onManagePlan: () -> Unit = {}
 ) {
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     Column(modifier.fillMaxSize()) {
-        TabRootHeader(eyebrow = "Темы • теория • справочник", title = "Обучение")
+        TabRootHeader(
+            eyebrow = "Трек: $specializationTitle",
+            title = "Обучение",
+            actions = {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = onManagePlan,
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .testTag("learn_manage_plan")
+                ) {
+                    androidx.compose.material3.Icon(Icons.Rounded.Tune, null, Modifier.padding(end = 6.dp))
+                    Text("План")
+                }
+            }
+        )
         PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Учебный план") }, modifier = Modifier.testTag("learn_tab_plan"))
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Справочник") }, modifier = Modifier.testTag("learn_tab_manual"))

@@ -72,7 +72,24 @@ class NetOpsDatabaseMigrationTest {
         migrated.query("SELECT COUNT(*) FROM content_revisions").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
 
+    @Test
+    fun migrate9To10_addsSpecialization() {
+        helper.createDatabase(DB10, 9).use { db ->
+            db.execSQL(
+                "INSERT INTO engineer_profile (id, callsign, xp, streakDays, lastPlayedEpochDay, totalSolved, totalCorrect, bestCombo, dailyCompletedEpochDay, certifiedLevel, weeklyGoal) " +
+                    "VALUES (1, 'NOC', 10, 1, 0, 0, 0, 0, 0, 1, 50)"
+            )
+        }
+        val migrated = helper.runMigrationsAndValidate(DB10, 10, true, NetOpsDatabase.MIGRATION_9_10)
+        migrated.query("SELECT specialization, certifiedLevel FROM engineer_profile WHERE id = 1").use { c ->
+            c.moveToFirst()
+            assertEquals("GENERALIST", c.getString(0))
+            assertEquals(1, c.getInt(1))
+        }
+    }
+
     private companion object {
+        const val DB10 = "migration-test-10.db"
         const val DB9 = "migration-test-9.db"
         const val DB = "migration-test.db"
     }

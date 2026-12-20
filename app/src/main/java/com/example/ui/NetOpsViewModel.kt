@@ -60,6 +60,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import com.example.ui.coach.toQuizDifficulty
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -815,7 +817,12 @@ class NetOpsViewModel(
                     sourceLabel = "Manual"
                 )
             )
-            if (isBrandNew || sourcesList.isNotEmpty()) {
+            val autoFill = isBrandNew && uiState.value.aiConfig.isConfigured && autoTasksWithLessons.value
+            if (autoFill) {
+                // New topic + AI available: the lesson and tasks are written by AI instead of a stub.
+                val appeared = withTimeoutOrNull(5_000) { uiState.first { st -> st.topicMastery.any { it.topic.id == resolvedId } } }
+                if (appeared != null) generateTopicTasks(resolvedId, count = 4, withLesson = true)
+            } else if (isBrandNew || sourcesList.isNotEmpty()) {
                 val effectiveSources = sourcesList.ifEmpty {
                     listOf("IETF RFC Datatracker (datatracker.ietf.org)")
                 }
@@ -1718,8 +1725,14 @@ class NetOpsViewModel(
     // ==================== EDITABLE THEORY & REFERENCE MANUAL ====================
 
     fun saveManualArticle(article: ManualArticle) {
+        val isNewLesson = uiState.value.manualArticles.none { it.id == article.id }
         viewModelScope.launch {
             repository.saveManualArticle(article)
+            // A new lesson bound to a topic brings its own practice tasks (when AI is available).
+            val topicId = article.topicId
+            if (isNewLesson && topicId != null && uiState.value.aiConfig.isConfigured && autoTasksWithLessons.value) {
+                generateTopicTasks(topicId, count = 3, lesson = article)
+            }
             articleEditorFlow.update { it.copy(aiDraft = null, aiError = null) }
         }
     }
@@ -1956,10 +1969,29 @@ class NetOpsViewModel(
         return cal.timeInMillis
     }
 
+    private val topicGenFlow = MutableStateFlow(com.example.ui.coach.TopicGenUiState())
+    private val curriculumManagerFlow = MutableStateFlow(false)
+    private val horizonLoadingFlow = MutableStateFlow(false)
+    private val autoTasksWithLessons = aiConfigStore.autoTasksWithLessonsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    private data class CoachExtras(
+        val topicGen: com.example.ui.coach.TopicGenUiState,
+        val managerOpen: Boolean,
+        val horizonLoading: Boolean,
+        val horizonCache: Triple<Long, String, List<String>>,
+        val autoTasks: Boolean
+    )
+
+    private val coachExtrasFlow = combine(
+        topicGenFlow, curriculumManagerFlow, horizonLoadingFlow, aiConfigStore.horizonCacheFlow, autoTasksWithLessons
+    ) { a, b, c, d, e -> CoachExtras(a, b, c, d, e) }
+
     private val coachUiFlow = combine(
         combine(topicPageFlow, horizonOpenFlow, assistantFlow) { a, b, c -> Triple(a, b, c) },
-        combine(designReviewFlow, labAiFlow, revisionsFlow) { a, b, c -> Triple(a, b, c) }
-    ) { first, second -> first to second }
+        combine(designReviewFlow, labAiFlow, revisionsFlow) { a, b, c -> Triple(a, b, c) },
+        coachExtrasFlow
+    ) { first, second, extras -> Triple(first, second, extras) }
 
     val coachState: StateFlow<com.example.ui.coach.CoachState> = combine(
         uiState,
@@ -1975,9 +2007,13 @@ class NetOpsViewModel(
         val certified = com.example.model.EngineerLevel.entries
             .getOrElse(state.profile.certifiedLevel) { com.example.model.EngineerLevel.JUNIOR }
         val (breadth, untouched) = com.example.ui.coach.CoachPlanner.breadth(state.topicMastery, skills)
-        val horizon = com.example.data.content.HorizonBank.cardForDay(repository.currentEpochDay())
         val (topicPage, horizonOpen, assistant) = ui.first
         val (review, labAi, revisions) = ui.second
+        val extras = ui.third
+        val today = repository.currentEpochDay()
+        val aiHorizon = if (extras.horizonCache.first == today) parseHorizonCard(extras.horizonCache.second) else null
+        val horizon = aiHorizon ?: com.example.data.content.HorizonBank.cardForDay(today)
+        val specialization = com.example.model.Specialization.fromName(state.profile.specialization)
         com.example.ui.coach.CoachState(
             skills = skills,
             globalRating = rating,
@@ -1989,6 +2025,12 @@ class NetOpsViewModel(
             breadthPercent = breadth,
             untouchedAreas = untouched,
             horizonCard = horizon,
+            horizonFromAi = aiHorizon != null,
+            horizonLoading = extras.horizonLoading,
+            specialization = specialization,
+            topicGen = extras.topicGen,
+            autoTasksWithLessons = extras.autoTasks,
+            isCurriculumManagerOpen = extras.managerOpen,
             plan = com.example.ui.coach.CoachPlanner.plan(
                 topics = state.topicMastery,
                 skills = skills,
@@ -1997,7 +2039,8 @@ class NetOpsViewModel(
                 certified = certified,
                 skillLevel = skillLevel,
                 aiConfigured = state.aiConfig.isConfigured,
-                horizon = horizon
+                horizon = horizon,
+                specialization = specialization
             ),
             topicPageId = topicPage,
             isHorizonOpen = horizonOpen,
@@ -2075,6 +2118,7 @@ class NetOpsViewModel(
             .put("callsign", state.profile.callsign)
             .put("xp", state.profile.xp)
             .put("streakDays", state.profile.streakDays)
+            .put("specialization", coach.specialization.titleRu + " — " + coach.specialization.descriptionRu)
             .put("skillLevel", coach.skillLevel.titleRu)
             .put("certifiedLevel", coach.certifiedLevel.titleRu)
             .put("rating", coach.globalRating.toInt())
@@ -2217,7 +2261,20 @@ class NetOpsViewModel(
                         else -> _navEvents.tryEmit(NavRequest.Tab("lab/live"))
                     }; null
                 }
-                "create_lesson" -> { createLessonFromAssistant(args); "Урок сохранён в справочник темы" }
+                "create_lesson" -> {
+                    createLessonFromAssistant(args)
+                    if (autoTasksWithLessons.value) "Урок сохранён, задачи по нему генерируются" else "Урок сохранён в справочник темы"
+                }
+                "generate_topic_tasks" -> {
+                    val id = args.optString("topic_id")
+                    if (state.topicMastery.none { it.topic.id == id }) error("Тема $id не найдена")
+                    generateTopicTasks(id, args.optInt("count", 4).coerceIn(1, 8), levelArg(args), startAfter = args.optBoolean("start", false))
+                    "Генерирую задачи по теме"
+                }
+                "set_specialization" -> {
+                    val spec = com.example.model.Specialization.fromName(args.optString("specialization").uppercase())
+                    setSpecialization(spec); "Специализация: ${spec.titleRu}"
+                }
                 "create_question" -> { createQuestionFromAssistant(args); "Задача добавлена в банк" }
                 "create_topic" -> {
                     saveTopic(
@@ -2448,6 +2505,166 @@ class NetOpsViewModel(
     }
 
     fun closeRevisions() { revisionsFlow.value = null }
+
+    // ---------------- Specialization & curriculum management ----------------
+
+    fun setSpecialization(spec: com.example.model.Specialization) {
+        viewModelScope.launch { repository.setSpecialization(spec) }
+    }
+
+    fun openCurriculumManager() { curriculumManagerFlow.value = true }
+    fun closeCurriculumManager() { curriculumManagerFlow.value = false }
+
+    fun setAutoTasksWithLessons(enabled: Boolean) {
+        viewModelScope.launch { aiConfigStore.setAutoTasksWithLessons(enabled) }
+    }
+
+    // ---------------- Topic-bound task generation ----------------
+
+    /**
+     * Generates practice tasks bound to one topic (optionally based on a lesson, optionally with a new lesson),
+     * stores them permanently in the bank and can start the topic session right away.
+     */
+    fun generateTopicTasks(
+        topicId: String,
+        count: Int = 4,
+        level: com.example.model.EngineerLevel? = null,
+        withLesson: Boolean = false,
+        startAfter: Boolean = false,
+        lesson: ManualArticle? = null
+    ) {
+        val state = uiState.value
+        val config = state.aiConfig
+        val topic = state.topicMastery.firstOrNull { it.topic.id == topicId }?.topic ?: return
+        if (!config.isConfigured) {
+            topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = "Нужен API-ключ (Лаборатория → Настройки ИИ)", isError = true)
+            return
+        }
+        if (topicGenFlow.value.isRunning) return
+        topicGenFlow.value = com.example.ui.coach.TopicGenUiState(
+            topicId, isRunning = true,
+            message = if (withLesson) "ИИ пишет урок и задачи…" else "ИИ составляет задачи по теме…"
+        )
+        val difficulty = level?.toQuizDifficulty()
+            ?: coachState.value.skills[topicId]?.level?.toQuizDifficulty()
+            ?: QuizDifficulty.ADAPTIVE
+        viewModelScope.launch {
+            var savedLesson = lesson
+            if (withLesson) {
+                engines.ai.generateOrEditManualArticle(
+                    config = config,
+                    instructionPrompt = "Подробный урок по теме «${topic.titleRu}»: ${topic.descriptionRu}. Объясни механизм, типичные ошибки, команды диагностики, источники (RFC/стандарты).",
+                    existingArticle = null,
+                    targetSection = ManualSection.THEORY_NETWORK,
+                    domain = topic.domain,
+                    categoryId = topic.categoryId,
+                    includeAnatomyEmbed = false
+                ).onSuccess { draft ->
+                    val art = draft.copy(
+                        id = "art_ai_${java.util.UUID.randomUUID().toString().take(8)}",
+                        topicId = topic.id,
+                        categoryId = topic.categoryId,
+                        isCustom = true,
+                        sourceLabel = "AI • урок темы"
+                    )
+                    repository.saveManualArticle(art)
+                    savedLesson = art
+                }.onFailure {
+                    topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = "Урок не создан: ${it.message}", isError = true)
+                    return@launch
+                }
+            }
+            val focus = buildString {
+                append("Тема «${topic.titleRu}» (${topic.categoryTitle}). ${topic.descriptionRu}. ")
+                append("Все задачи СТРОГО по этой теме, без ухода в соседние. ")
+                savedLesson?.let { l ->
+                    append("Задачи должны проверять понимание урока «${l.title}»: ${l.summary.take(700)} ")
+                    if (l.keyPoints.isNotEmpty()) append("Ключевые факты: ${l.keyPoints.joinToString("; ").take(500)}")
+                }
+            }
+            engines.ai.generateAiQuizSession(
+                config = config,
+                difficulty = difficulty,
+                focusLabel = focus,
+                playerContextSummary = buildPlayerProgressSummary(state),
+                count = count
+            ).onSuccess { generated ->
+                val bound = generated.map { q ->
+                    q.copy(
+                        id = "q_ai_${topic.id.take(24)}_${java.util.UUID.randomUUID().toString().take(6)}",
+                        topicId = topic.id,
+                        categoryId = topic.categoryId,
+                        domain = topic.domain,
+                        isCustom = true,
+                        sourceLabel = "AI • задачи темы"
+                    )
+                }
+                bound.forEach { repository.saveEditedQuestion(it) }
+                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(
+                    topicId,
+                    message = buildString {
+                        if (withLesson && savedLesson != null) append("Урок и ")
+                        append("${bound.size} задач добавлено в тему «${topic.titleRu}»")
+                    }
+                )
+                if (startAfter) startSession(GameMode.TRACK_DRILL, focusTopicId = topic.id, difficultyOverride = QuizDifficulty.ADAPTIVE)
+            }.onFailure {
+                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = "Задачи не созданы: ${it.message}", isError = true)
+            }
+        }
+    }
+
+    fun clearTopicGenStatus() { topicGenFlow.value = com.example.ui.coach.TopicGenUiState() }
+
+    // ---------------- AI "кругозор дня" ----------------
+
+    private fun parseHorizonCard(json: String): com.example.data.content.HorizonCard? = runCatching {
+        if (json.isBlank()) return null
+        val o = org.json.JSONObject(json)
+        com.example.data.content.HorizonCard(
+            id = "hz_ai_" + o.optString("title").hashCode(),
+            area = o.getString("area"),
+            title = o.getString("title"),
+            summary = o.getString("summary"),
+            whyItMatters = o.getString("whyItMatters"),
+            relatedTopicId = o.optString("relatedTopicId").takeIf { it.isNotBlank() && uiState.value.topicMastery.any { t -> t.topic.id == it } },
+            aiPrompt = o.optString("aiPrompt").ifBlank { "Расскажи подробнее про «${o.getString("title")}» для сетевого инженера." }
+        )
+    }.getOrNull()
+
+    /** Builds today's personalised card with AI when a key is set; builtin cards stay as the fallback. */
+    fun ensureAiHorizon(force: Boolean = false) {
+        val state = uiState.value
+        if (!state.aiConfig.isConfigured || horizonLoadingFlow.value) return
+        val coach = coachState.value
+        if (!force && coach.horizonFromAi) return
+        horizonLoadingFlow.value = true
+        viewModelScope.launch {
+            val today = repository.currentEpochDay()
+            val history = aiConfigStore.horizonCacheFlow.first().third
+            val system = """
+                Ты подбираешь сетевому инженеру «Кругозор дня» — короткое окно в смежную область, которая расширит его картину мира.
+                Выбирай НЕ из его специализации, но так, чтобы связь с сетями была явной. Факты — точные, без воды.
+                Ответ строго JSON: {"area": "область (2–3 слова)", "title": "заголовок", "summary": "3–4 предложения сути",
+                "whyItMatters": "1–2 предложения: зачем это именно этому инженеру", "aiPrompt": "вопрос для углублённого разбора с ИИ",
+                "relatedTopicId": "id темы из списка или пустая строка"}
+            """.trimIndent()
+            val user = buildString {
+                appendLine("Специализация: ${coach.specialization.titleRu} (${coach.specialization.descriptionRu}).")
+                appendLine("Уровень: ${coach.skillLevel.titleRu}. Охват областей учебного плана: ${coach.breadthPercent}%.")
+                appendLine("Не повторяй недавние карточки: ${history.take(15).joinToString("; ").ifBlank { "—" }}.")
+                appendLine("Темы учебного плана (id — название): " + state.topicMastery.joinToString("; ") { "${it.topic.id} — ${it.topic.titleRu}" })
+            }
+            engines.ai.llm.completeJson(
+                state.aiConfig, system,
+                listOf(com.example.data.ai.SimTurnMessage("user", user)),
+                temperature = 0.9
+            ).onSuccess { json ->
+                parseHorizonCard(json)?.let { card -> aiConfigStore.saveHorizon(today, json, card.title) }
+            }
+            horizonLoadingFlow.value = false
+        }
+    }
 }
 
 /** Navigation requests the ViewModel cannot perform itself. */

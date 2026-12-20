@@ -46,7 +46,8 @@ interface QuizEngineContract {
         count: Int = 5,
         todayEpochDay: Long = System.currentTimeMillis() / 86_400_000L,
         nowMillis: Long = System.currentTimeMillis(),
-        topicRatings: Map<String, Double> = emptyMap()
+        topicRatings: Map<String, Double> = emptyMap(),
+        preferredCategoryIds: Set<String> = emptySet()
     ): List<ChallengeQuestion>
 
     fun computeDomainMastery(

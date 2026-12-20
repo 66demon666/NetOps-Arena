@@ -25,7 +25,10 @@ data class AssistantReply(
  */
 object AssistantTools {
 
-    val CONTENT_TOOLS = setOf("create_lesson", "create_question", "create_topic", "set_weekly_goal")
+    val CONTENT_TOOLS = setOf(
+        "create_lesson", "create_question", "create_topic", "set_weekly_goal",
+        "generate_topic_tasks", "set_specialization"
+    )
 
     val catalog: String = """
         open_topic {"topic_id": string} — открыть страницу темы (теория + практика).
@@ -39,6 +42,9 @@ object AssistantTools {
         create_question {"topic_id": string, "type": "EXACT_INPUT"|"ORDERED_SEQUENCE"|"MATCH_PAIRS", "difficulty": 1|2|3, "title": string, "scenario": string, "cli_output"?: string, "expected_answers"?: [string], "input_hint"?: string, "options"?: [string] (шаги в ПРАВИЛЬНОМ порядке для ORDERED_SEQUENCE), "pairs"?: [[left, right]], "post_mortem": string, "standard_ref": string} — добавить задачу в банк.
         create_topic {"category_id": string, "title": string, "short_label": string, "tier": 1|2|3, "description": string} — добавить тему в учебный план.
         set_weekly_goal {"tasks": number} — изменить недельную цель (решённых задач).
+        generate_topic_tasks {"topic_id": string, "count": 1-8, "level"?: уровень, "start"?: boolean} — сгенерировать и сохранить задачи строго по теме (и сразу начать, если start=true).
+        set_specialization {"specialization": "GENERALIST"|"LOW_LEVEL"|"ROUTING"|"DATACENTER_CLOUD"|"SECURITY"|"APPLICATION"} — сменить специализацию игрока.
+        Примечание: после create_lesson приложение само генерирует задачи по уроку.
     """.trimIndent()
 
     fun systemPrompt(playerContext: String, screenContext: String): String = """
@@ -60,7 +66,8 @@ object AssistantTools {
         - reply — по-русски, по делу, без markdown-таблиц; можно короткие списки с «•».
         - actions — 0–3 самых полезных действия. Используй только инструменты из списка и id тем из контекста.
         - Если пользователь просит создать контент — заполни инструмент целиком качественным, проверяемым содержимым.
-        - Подстраивай сложность под уровень и слабые темы игрока; хвали за прогресс конкретно, без лести.
+        - Подстраивай сложность под уровень, специализацию и слабые темы игрока; хвали за прогресс конкретно, без лести.
+        - Специализация задаёт основной трек, но периодически предлагай смежные области для кругозора.
         - Не выдумывай факты: если не уверен, скажи об этом.
     """.trimIndent()
 }

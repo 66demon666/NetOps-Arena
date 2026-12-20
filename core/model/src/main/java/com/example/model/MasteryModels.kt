@@ -134,3 +134,51 @@ data class TopicSkill(
 ) {
     val level: EngineerLevel get() = EngineerLevel.fromRating(rating)
 }
+
+/**
+ * Engineer specialisation: steers task selection and the plan toward its domains, while the
+ * "кругозор" items deliberately pick areas outside it.
+ */
+enum class Specialization(
+    val titleRu: String,
+    val descriptionRu: String,
+    val domains: Set<NetworkDomain>
+) {
+    GENERALIST(
+        "Универсал",
+        "Ровно по всем областям: от L1 до приложений",
+        NetworkDomain.entries.toSet()
+    ),
+    LOW_LEVEL(
+        "L1–L2 и железо",
+        "Коммутация, VLAN/STP/LACP, адресация, физика, ASIC и производительность устройств",
+        setOf(NetworkDomain.SWITCHING_L2, NetworkDomain.SUBNETTING_IP)
+    ),
+    ROUTING(
+        "Маршрутизация и транспорт",
+        "OSPF/BGP, IP-адресация, ECMP, операторские и магистральные сети",
+        setOf(NetworkDomain.ROUTING_L3, NetworkDomain.SUBNETTING_IP)
+    ),
+    DATACENTER_CLOUD(
+        "ЦОД и облака",
+        "Фабрики Clos, VXLAN/EVPN, Kubernetes-сети, overlay и underlay",
+        setOf(NetworkDomain.OVERLAY_CLOUD, NetworkDomain.ROUTING_L3, NetworkDomain.SWITCHING_L2)
+    ),
+    SECURITY(
+        "Сетевая безопасность",
+        "VPN, NAC/802.1X, межсетевые экраны, RPKI, защита от DDoS и подмены",
+        setOf(NetworkDomain.SECURITY_VPN, NetworkDomain.MODERN_PROTOCOLS)
+    ),
+    APPLICATION(
+        "Протоколы L5–L7",
+        "TCP, TLS, QUIC/HTTP3, DNS/DNSSEC, балансировка и прикладные сервисы",
+        setOf(NetworkDomain.MODERN_PROTOCOLS, NetworkDomain.SECURITY_VPN)
+    );
+
+    fun includes(categoryId: String): Boolean =
+        this == GENERALIST || domains.any { it.name == categoryId }
+
+    companion object {
+        fun fromName(name: String?): Specialization = entries.firstOrNull { it.name == name } ?: GENERALIST
+    }
+}
