@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.ChipFlow
 import com.example.R
 
 import androidx.compose.ui.res.stringResource
@@ -375,11 +376,10 @@ private fun CidrCalculatorTab(
                         modifier = Modifier.testTag("cidr_prefix_slider")
                     )
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ChipFlow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(16, 22, 24, 26, 28, 30, 31).forEach { preset ->
                             FilterChip(
@@ -585,11 +585,10 @@ private fun ArticlesBrowserTab(
 
             if (isTheoryMode) {
                 Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ChipFlow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
                         selected = theorySubFilter == null,
@@ -613,11 +612,10 @@ private fun ArticlesBrowserTab(
             }
 
             Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ChipFlow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
                     selected = selectedCategoryId == null,
@@ -1086,9 +1084,9 @@ private fun NoteEditorDialog(
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ChipFlow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     NetworkDomain.entries.forEach { d ->
                         FilterChip(

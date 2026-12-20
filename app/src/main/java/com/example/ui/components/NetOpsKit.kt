@@ -7,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -25,8 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -391,20 +390,73 @@ fun MonoBadge(
     }
 }
 
-/** Edge-to-edge horizontally scrolling strip (filters, presets, tool chips). */
+/**
+ * Wrapping row of chips that stays compact: shows [collapsedLines] lines and a «Показать все» chip that
+ * expands the rest (and «Свернуть» to fold it back).
+ * The hidden count is not shown: Compose only knows it after layout, not during composition.. Replaces sideways-scrolling chip rows.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun ChipFlow(
+    modifier: Modifier = Modifier,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(6.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(6.dp),
+    collapsedLines: Int = 2,
+    content: @Composable androidx.compose.foundation.layout.FlowRowScope.() -> Unit
+) {
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = horizontalArrangement,
+        verticalArrangement = verticalArrangement,
+        maxLines = if (expanded) Int.MAX_VALUE else collapsedLines,
+        overflow = androidx.compose.foundation.layout.FlowRowOverflow.expandOrCollapseIndicator(
+            expandIndicator = {
+                androidx.compose.material3.AssistChip(
+                    onClick = { expanded = true },
+                    label = { Text(com.example.ui.text.AppText.get(com.example.R.string.chip_flow_more)) }
+                )
+            },
+            collapseIndicator = {
+                androidx.compose.material3.AssistChip(
+                    onClick = { expanded = false },
+                    label = { Text(com.example.ui.text.AppText.get(com.example.R.string.chip_flow_less)) }
+                )
+            },
+            minRowsToShowCollapse = collapsedLines + 1
+        ),
+        content = content
+    )
+}
+
+/** Receiver of [ChipStrip]: keeps the item/items call style of a lazy row. */
+object ChipStripScope {
+    @Composable
+    fun item(content: @Composable () -> Unit) = content()
+
+    @Composable
+    fun items(count: Int, content: @Composable (Int) -> Unit) = repeat(count) { content(it) }
+}
+
+/**
+ * Strip of filters, presets or tool chips. Chips wrap onto the next line instead of scrolling
+ * sideways, so every option stays visible however many there are.
+ */
 @Composable
 fun ChipStrip(
     modifier: Modifier = Modifier,
     spacing: Dp = 8.dp,
-    content: LazyListScope.() -> Unit
+    content: @Composable ChipStripScope.() -> Unit
 ) {
-    LazyRow(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = PageGutter),
+    ChipFlow(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = PageGutter),
         horizontalArrangement = Arrangement.spacedBy(spacing),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content
-    )
+        verticalArrangement = Arrangement.spacedBy(spacing)
+    ) {
+        ChipStripScope.content()
+    }
 }
 
 /** Compact metric cell: big value, small label. */

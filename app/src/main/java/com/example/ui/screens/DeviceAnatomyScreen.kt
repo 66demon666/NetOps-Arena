@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.ChipFlow
 import com.example.ui.text.AppText
 
 import com.example.R
@@ -330,11 +331,10 @@ fun DeviceAnatomyScreen(
             if (architecture.scenarios.isNotEmpty()) {
                 item(key = "anatomy_scenario_picker", contentType = "picker") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ChipFlow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             architecture.scenarios.forEachIndexed { idx, scen ->
                                 FilterChip(
