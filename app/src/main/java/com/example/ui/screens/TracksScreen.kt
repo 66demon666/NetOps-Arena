@@ -106,7 +106,8 @@ fun TracksScreen(
     /** v3: topic taps open the full topic page instead of the quick sheet. */
     onOpenTopic: ((String) -> Unit)? = null,
     showHeader: Boolean = true,
-    specialization: com.example.model.Specialization = com.example.model.Specialization.GENERALIST
+    specialization: com.example.model.Specialization = com.example.model.Specialization.GENERALIST,
+    trackCategoryIds: Set<String> = emptySet()
 ) {
     var onlyTrack by remember(specialization) { mutableStateOf(specialization != com.example.model.Specialization.GENERALIST) }
     var selectedSection by remember { mutableIntStateOf(0) } // 0 = Topics Map, 1 = Categories
@@ -118,10 +119,10 @@ fun TracksScreen(
     var studioEditingCategory by remember { mutableStateOf<CategoryInfo?>(null) }
     var studioInitialTab by remember { mutableIntStateOf(0) }
 
-    val filteredTopics = remember(uiState.topicMastery, filterHealth, onlyTrack, specialization) {
+    val filteredTopics = remember(uiState.topicMastery, filterHealth, onlyTrack, trackCategoryIds) {
         uiState.topicMastery
             .filter { filterHealth == null || it.health == filterHealth }
-            .filter { !onlyTrack || specialization.includes(it.topic.categoryId) }
+            .filter { !onlyTrack || it.topic.categoryId in trackCategoryIds }
     }
     val tier1 = remember(filteredTopics) { filteredTopics.filter { it.topic.tier == 1 } }
     val tier2 = remember(filteredTopics) { filteredTopics.filter { it.topic.tier == 2 } }

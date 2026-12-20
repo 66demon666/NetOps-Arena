@@ -48,7 +48,9 @@ data class CategoryInfo(
     val isCustom: Boolean = false,
     val isOverridden: Boolean = false,
     val builtInDomain: NetworkDomain? = null,
-    val sourceLabel: String = "Built-in"
+    val sourceLabel: String = "Built-in",
+    /** Specialization names (see Specialization) whose track includes this category. */
+    val trackTags: Set<String> = emptySet()
 )
 
 enum class QuizDifficulty(

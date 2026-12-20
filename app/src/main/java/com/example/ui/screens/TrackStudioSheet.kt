@@ -87,7 +87,10 @@ fun TrackStudioSheet(
         )
     }
 
-    val defaultCatId = uiState.categories.firstOrNull()?.id ?: "ROUTING_L3"
+    // Default to the first category of the player's track so new topics land in the chosen specialization.
+    val spec = com.example.model.Specialization.fromName(uiState.profile.specialization)
+    val defaultCatId = uiState.categories.firstOrNull { spec != com.example.model.Specialization.GENERALIST && spec.covers(it) }?.id
+        ?: uiState.categories.firstOrNull()?.id ?: "ROUTING_L3"
 
     // AI Generator state
     var aiTopicPrompt by remember { mutableStateOf("") }

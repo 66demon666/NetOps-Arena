@@ -62,7 +62,9 @@ data class CustomCategoryEntity(
     val shortCode: String,
     val subtitleRu: String,
     val sourceLabel: String = "Manual",
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    /** Track membership tokens: "SECURITY" adds, "!SECURITY" removes (see Specialization.resolveTags). */
+    val trackTagsCsv: String = ""
 )
 
 @Entity(tableName = "custom_topics")

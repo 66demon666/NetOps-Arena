@@ -82,13 +82,14 @@ object ContentRevisionCodec {
     fun encode(e: CustomCategoryEntity): String = JSONObject()
         .put("id", e.id).put("titleRu", e.titleRu).put("shortCode", e.shortCode)
         .put("subtitleRu", e.subtitleRu).put("sourceLabel", e.sourceLabel).put("isDeleted", e.isDeleted)
+        .put("trackTagsCsv", e.trackTagsCsv)
         .toString()
 
     fun decodeCategory(s: String): CustomCategoryEntity = JSONObject(s).run {
         CustomCategoryEntity(
             id = getString("id"), titleRu = getString("titleRu"), shortCode = getString("shortCode"),
             subtitleRu = getString("subtitleRu"), sourceLabel = optString("sourceLabel", "Manual"),
-            isDeleted = optBoolean("isDeleted")
+            isDeleted = optBoolean("isDeleted"), trackTagsCsv = optString("trackTagsCsv")
         )
     }
 

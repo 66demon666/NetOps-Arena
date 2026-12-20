@@ -72,7 +72,8 @@ class CoachPlannerTest {
             topics, skills, dailyDone = true, reviewDue = 0,
             certified = EngineerLevel.JUNIOR, skillLevel = EngineerLevel.JUNIOR,
             aiConfigured = false, horizon = HorizonBank.cards.first(),
-            specialization = com.example.model.Specialization.SECURITY
+            specialization = com.example.model.Specialization.SECURITY,
+            trackCategoryIds = setOf("SECURITY_VPN", "MODERN_PROTOCOLS")
         )
         val track = plan.first { it.id.startsWith("track_") }
         assertEquals("wg", track.topicId) // the only unexplored SECURITY topic

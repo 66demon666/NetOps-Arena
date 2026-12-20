@@ -88,7 +88,28 @@ class NetOpsDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migrate10To11_addsCategoryTrackTags() {
+        helper.createDatabase(DB11, 10).use { db ->
+            db.execSQL("INSERT INTO custom_categories (id, titleRu, shortCode, subtitleRu, sourceLabel, isDeleted) VALUES ('CAT_X', 'X', 'X', 's', 'AI', 0)")
+            db.execSQL("INSERT INTO custom_categories (id, titleRu, shortCode, subtitleRu, sourceLabel, isDeleted) VALUES ('ROUTING_L3', 'R', 'R', 's', 'Built-in', 0)")
+            db.execSQL(
+                "INSERT INTO engineer_profile (id, callsign, xp, streakDays, lastPlayedEpochDay, totalSolved, totalCorrect, bestCombo, dailyCompletedEpochDay, certifiedLevel, weeklyGoal, specialization) " +
+                    "VALUES (1, 'NOC', 0, 1, 0, 0, 0, 0, 0, 0, 40, 'SECURITY')"
+            )
+        }
+        val migrated = helper.runMigrationsAndValidate(DB11, 11, true, NetOpsDatabase.MIGRATION_10_11)
+        // Pre-existing AI category joins the current track; built-in overrides keep their defaults.
+        migrated.query("SELECT id, trackTagsCsv FROM custom_categories ORDER BY id").use { c ->
+            c.moveToFirst()
+            assertEquals("CAT_X", c.getString(0)); assertEquals("SECURITY", c.getString(1))
+            c.moveToNext()
+            assertEquals("ROUTING_L3", c.getString(0)); assertEquals("", c.getString(1))
+        }
+    }
+
     private companion object {
+        const val DB11 = "migration-test-11.db"
         const val DB10 = "migration-test-10.db"
         const val DB9 = "migration-test-9.db"
         const val DB = "migration-test.db"

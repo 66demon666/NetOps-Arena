@@ -1592,6 +1592,13 @@ class NetOpsViewModel(
     }
 
     private fun buildPlayerProgressSummary(state: NetOpsUiState): String {
+        val spec = com.example.model.Specialization.fromName(state.profile.specialization)
+        val base = buildPlayerProgressSummaryBase(state)
+        return if (spec == com.example.model.Specialization.GENERALIST) base
+        else "$base Специализация: ${spec.titleRu} (${spec.descriptionRu}) — по умолчанию держись её областей."
+    }
+
+    private fun buildPlayerProgressSummaryBase(state: NetOpsUiState): String {
         val strong = state.topicMastery.filter { it.health == TopicHealth.STRONG }.joinToString { it.topic.shortLabel }
         val weak = state.topicMastery.filter { it.health == TopicHealth.WEAK || it.health == TopicHealth.REVIEW_DUE }
             .joinToString { "${it.topic.shortLabel}(${it.accuracyPercent}%)" }
@@ -2040,8 +2047,10 @@ class NetOpsViewModel(
                 skillLevel = skillLevel,
                 aiConfigured = state.aiConfig.isConfigured,
                 horizon = horizon,
-                specialization = specialization
+                specialization = specialization,
+                trackCategoryIds = specialization.trackCategoryIds(state.categories)
             ),
+            trackCategoryIds = specialization.trackCategoryIds(state.categories),
             topicPageId = topicPage,
             isHorizonOpen = horizonOpen,
             assistant = assistant,
@@ -2510,6 +2519,12 @@ class NetOpsViewModel(
 
     fun setSpecialization(spec: com.example.model.Specialization) {
         viewModelScope.launch { repository.setSpecialization(spec) }
+    }
+
+    /** Puts a category (built-in, custom or AI-generated) into / out of the current specialization's track. */
+    fun setCategoryInTrack(categoryId: String, inTrack: Boolean) {
+        val spec = coachState.value.specialization
+        viewModelScope.launch { repository.setCategoryInTrack(categoryId, spec, inTrack) }
     }
 
     fun openCurriculumManager() { curriculumManagerFlow.value = true }

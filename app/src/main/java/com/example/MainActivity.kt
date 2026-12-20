@@ -404,6 +404,7 @@ private fun CurriculumManagerHost(uiState: NetOpsUiState, coach: com.example.ui.
         onEditCategory = { editingCategory = it; editingTopic = null; studioTab = 1 },
         onHideTopic = { viewModel.deleteCustomTopic(it.id) },
         onHideCategory = { viewModel.deleteCustomCategory(it.id) },
+        onSetCategoryInTrack = viewModel::setCategoryInTrack,
         onRestoreTopic = viewModel::restoreBuiltInTopic,
         onRestoreAll = viewModel::restoreAllCurriculumBuiltIns,
         onTopicHistory = { viewModel.openRevisions(ContentKind.TOPIC, it.id, it.titleRu) },
@@ -672,7 +673,7 @@ private fun NetOpsMainShell(
                         }
                         composable(TopDestination.LEARN.route) {
                             LearnScreen(
-                                tracks = { TracksTab(uiState, viewModel, openAiSettings, coach.specialization) },
+                                tracks = { TracksTab(uiState, viewModel, openAiSettings, coach.specialization, coach.trackCategoryIds) },
                                 manual = { ManualTab(uiState, viewModel, initialTab = 0) },
                                 specializationTitle = coach.specialization.titleRu,
                                 onManagePlan = viewModel::openCurriculumManager
@@ -779,7 +780,8 @@ private fun TracksTab(
     uiState: NetOpsUiState,
     viewModel: NetOpsViewModel,
     openAiSettings: () -> Unit,
-    specialization: com.example.model.Specialization
+    specialization: com.example.model.Specialization,
+    trackCategoryIds: Set<String>
 ) {
     TracksScreen(
         uiState = uiState,
@@ -807,7 +809,8 @@ private fun TracksTab(
         onOpenQuizManager = viewModel::openQuizManager,
         onOpenTopic = viewModel::openTopicPage,
         showHeader = false,
-        specialization = specialization
+        specialization = specialization,
+        trackCategoryIds = trackCategoryIds
     )
 }
 

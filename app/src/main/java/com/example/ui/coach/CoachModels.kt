@@ -95,6 +95,8 @@ data class CoachState(
     val horizonFromAi: Boolean = false,
     val horizonLoading: Boolean = false,
     val specialization: Specialization = Specialization.GENERALIST,
+    /** Categories (built-in and custom) that belong to the current track. */
+    val trackCategoryIds: Set<String> = emptySet(),
     val topicGen: TopicGenUiState = TopicGenUiState(),
     val autoTasksWithLessons: Boolean = true,
     val isCurriculumManagerOpen: Boolean = false,
@@ -158,9 +160,11 @@ object CoachPlanner {
         skillLevel: EngineerLevel,
         aiConfigured: Boolean,
         horizon: HorizonCard,
-        specialization: Specialization = Specialization.GENERALIST
+        specialization: Specialization = Specialization.GENERALIST,
+        trackCategoryIds: Set<String> = emptySet()
     ): List<PlanItem> {
-        fun inSpec(t: TopicMasteryState) = specialization.includes(t.topic.categoryId)
+        fun inSpec(t: TopicMasteryState) =
+            specialization == Specialization.GENERALIST || t.topic.categoryId in trackCategoryIds
         val items = mutableListOf<PlanItem>()
         items += PlanItem(
             id = "daily", kind = PlanKind.DAILY,

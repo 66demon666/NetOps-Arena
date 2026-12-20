@@ -78,6 +78,7 @@ fun CurriculumManagerScreen(
     onEditCategory: (CategoryInfo) -> Unit,
     onHideTopic: (TopicNode) -> Unit,
     onHideCategory: (CategoryInfo) -> Unit,
+    onSetCategoryInTrack: (categoryId: String, inTrack: Boolean) -> Unit = { _, _ -> },
     onRestoreTopic: (String) -> Unit,
     onRestoreAll: () -> Unit,
     onTopicHistory: (TopicNode) -> Unit,
@@ -175,14 +176,18 @@ fun CurriculumManagerScreen(
                 item(key = "cats_title") {
                     SectionTitle(
                         title = "Категории и темы",
-                        caption = "Темы без урока или задач помечены — их можно наполнить с ИИ"
+                        caption = if (coach.specialization != Specialization.GENERALIST)
+                            "Переключатель у категории включает её в трек «${coach.specialization.titleRu}». Новые категории от ИИ попадают в трек автоматически."
+                        else "Темы без урока или задач помечены — их можно наполнить с ИИ"
                     )
                 }
                 uiState.categories.forEach { cat ->
                     item(key = "cat_${cat.id}") {
                         CategoryBlock(
                             category = cat,
-                            inSpec = coach.specialization != Specialization.GENERALIST && coach.specialization.includes(cat.id),
+                            inSpec = coach.specialization != Specialization.GENERALIST && cat.id in coach.trackCategoryIds,
+                            showTrackToggle = coach.specialization != Specialization.GENERALIST,
+                            onToggleTrack = { inTrack -> onSetCategoryInTrack(cat.id, inTrack) },
                             topics = topicsByCategory[cat.id].orEmpty().map { it.topic },
                             taskCount = taskCountByTopic,
                             lessonTopics = lessonTopics,
@@ -246,6 +251,8 @@ fun CurriculumManagerScreen(
 private fun CategoryBlock(
     category: CategoryInfo,
     inSpec: Boolean,
+    showTrackToggle: Boolean,
+    onToggleTrack: (Boolean) -> Unit,
     topics: List<TopicNode>,
     taskCount: Map<String, Int>,
     lessonTopics: Set<String>,
@@ -274,6 +281,13 @@ private fun CategoryBlock(
                     "${category.shortCode} • тем: ${topics.size}" + if (category.isCustom) " • своя" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (showTrackToggle) {
+                Switch(
+                    checked = inSpec,
+                    onCheckedChange = onToggleTrack,
+                    modifier = Modifier.testTag("track_toggle_${category.id}")
                 )
             }
             IconButton(onClick = onEditCategory) { Icon(Icons.Rounded.Edit, contentDescription = "Изменить категорию") }
