@@ -18,10 +18,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CustomQuestionEntity::class,
         CustomArticleEntity::class,
         CustomLabItemEntity::class,
-        SavedTopologyEntity::class
+        SavedTopologyEntity::class,
+        TopicSkillEntity::class,
+        ContentRevisionEntity::class
     ],
-    version = 8,
-    exportSchema = false
+    version = 10,
+    exportSchema = true
 )
 abstract class NetOpsDatabase : RoomDatabase() {
     abstract fun netOpsDao(): NetOpsDao
@@ -170,6 +172,43 @@ abstract class NetOpsDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE engineer_profile ADD COLUMN certifiedLevel INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE engineer_profile ADD COLUMN weeklyGoal INTEGER NOT NULL DEFAULT 40")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS topic_skill (
+                        topicId TEXT NOT NULL PRIMARY KEY,
+                        rating REAL NOT NULL,
+                        answered INTEGER NOT NULL,
+                        correct INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS content_revisions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        kind TEXT NOT NULL,
+                        itemId TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        snapshotJson TEXT NOT NULL,
+                        origin TEXT NOT NULL,
+                        createdAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE engineer_profile ADD COLUMN specialization TEXT NOT NULL DEFAULT 'GENERALIST'")
+            }
+        }
+
         fun getInstance(context: Context): NetOpsDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -184,7 +223,9 @@ abstract class NetOpsDatabase : RoomDatabase() {
                         MIGRATION_4_5,
                         MIGRATION_5_6,
                         MIGRATION_6_7,
-                        MIGRATION_7_8
+                        MIGRATION_7_8,
+                        MIGRATION_8_9,
+                        MIGRATION_9_10
                     )
                     .build()
                     .also { INSTANCE = it }

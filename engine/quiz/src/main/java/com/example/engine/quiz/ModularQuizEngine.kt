@@ -111,7 +111,9 @@ class ModularQuizEngine(
         difficulty: QuizDifficulty,
         count: Int,
         todayEpochDay: Long,
-        nowMillis: Long
+        nowMillis: Long,
+        topicRatings: Map<String, Double>,
+        preferredCategoryIds: Set<String>
     ): List<ChallengeQuestion> {
         if (mode == GameMode.SUBNET_BLITZ) {
             return subnetEngine.generateSubnetBlitzSession(
@@ -133,11 +135,12 @@ class ModularQuizEngine(
         }
 
         val pool = when {
+            // Topic practice stays strictly on the topic; neighbours are used only if it has no tasks at all.
             focusTopicId != null -> {
                 val direct = allQuestions.filter { it.topicId == focusTopicId }
                 val topic = mergedTopics.firstOrNull { it.id == focusTopicId }
-                if (direct.size >= 3 || topic == null) direct
-                else (direct + allQuestions.filter { it.categoryId == topic.categoryId }).distinctBy { it.id }
+                if (direct.isNotEmpty() || topic == null) direct
+                else allQuestions.filter { it.categoryId == topic.categoryId }
             }
             focusCategoryId != null -> allQuestions.filter { it.categoryId == focusCategoryId }
             focusDomain != null -> allQuestions.filter { it.domain == focusDomain }
@@ -165,14 +168,22 @@ class ModularQuizEngine(
             QuizDifficulty.L1_NOC -> 1
             QuizDifficulty.L2_MIDDLE -> 2
             QuizDifficulty.L3_SENIOR -> 3
-            QuizDifficulty.ADAPTIVE -> when {
+            QuizDifficulty.ADAPTIVE -> if (topicRatings.isNotEmpty()) {
+                AdaptiveSkill.targetDifficulty(topicRatings.values.average())
+            } else when {
                 profileXp < 250 -> 1
                 profileXp < 900 -> 2
                 else -> 3
             }
         }
+        val globalRating = if (topicRatings.isEmpty()) AdaptiveSkill.START_RATING else topicRatings.values.average()
+        // Adaptive mode: per-topic target difficulty (≈70% expected success) from the skill model.
+        fun adaptiveTarget(q: ChallengeQuestion): Int =
+            AdaptiveSkill.targetDifficulty(topicRatings[q.topicId] ?: globalRating)
 
-        val prioritized = pool.sortedWith(
+        // Shuffle first, then rely on the stable sort: a random key inside the comparator
+        // violates the Comparator contract and can crash TimSort.
+        val prioritized = pool.shuffled().sortedWith(
             compareBy<ChallengeQuestion> { q ->
                 val p = progressById[q.id]
                 val healthBucket = when {
@@ -181,14 +192,21 @@ class ModularQuizEngine(
                     p.nextReviewAtMillis <= nowMillis -> 2
                     else -> 3
                 }
-                if (difficulty == QuizDifficulty.ADAPTIVE || mode == GameMode.TRACK_DRILL) {
-                    healthBucket
+                // Specialisation: outside-of-track questions get a small penalty in unfocused drills.
+                val specPenalty = if (
+                    preferredCategoryIds.isNotEmpty() && focusTopicId == null && focusCategoryId == null &&
+                    focusDomain == null && q.categoryId !in preferredCategoryIds
+                ) 2 else 0
+                if (difficulty == QuizDifficulty.ADAPTIVE && topicRatings.isNotEmpty()) {
+                    abs(q.difficulty - adaptiveTarget(q)) * 2 + healthBucket + specPenalty
+                } else if (difficulty == QuizDifficulty.ADAPTIVE || mode == GameMode.TRACK_DRILL) {
+                    healthBucket + specPenalty
                 } else {
                     abs(q.difficulty - targetDiff) * 4 + healthBucket
                 }
             }.thenBy { q ->
                 abs(q.difficulty - targetDiff)
-            }.thenBy { Random.nextInt(100) }
+            }
         )
 
         return prioritized.take(count.coerceAtMost(prioritized.size))

@@ -21,13 +21,22 @@ import com.example.model.TopologyObjective
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
-import java.util.concurrent.TimeUnit
+
+/** Result of an AI architecture review of a topology. */
+data class DesignReview(
+    val score: Int,
+    val verdict: String,
+    val criteria: List<Criterion>,
+    val risks: List<String>,
+    val improvements: List<String>
+) {
+    data class Criterion(val name: String, val score: Int, val comment: String)
+}
 
 data class SimTurnMessage(
     val role: String, // "user" or "model"
@@ -51,13 +60,99 @@ class LiveNetworkSimulatorClient(
     private val topologyEngine: TopologyEngineContract = ModularTopologyEngine()
 ) {
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(25, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(25, TimeUnit.SECONDS)
-        .build()
+    private val http = LlmHttp()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+
+    internal companion object {
+        /** Keep the opening scenario plus the most recent turns; cost and latency stay bounded. */
+        const val MAX_HISTORY_MESSAGES = 16
+
+        fun trimHistory(history: List<SimTurnMessage>): List<SimTurnMessage> {
+            if (history.size <= MAX_HISTORY_MESSAGES) return history
+            return listOf(history.first()) + history.takeLast(MAX_HISTORY_MESSAGES - 1)
+        }
+
+        const val DEFAULT_TEMPERATURE = 0.45
+        /** Content generation benefits from more varied sampling than the deterministic simulator. */
+        const val CREATIVE_TEMPERATURE = 0.9
+    }
+
+    /** Generic JSON-mode completion used by the assistant agent and content tools. */
+    suspend fun completeJson(
+        config: AiConfig,
+        systemPrompt: String,
+        messages: List<SimTurnMessage>,
+        temperature: Double = DEFAULT_TEMPERATURE
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (!config.isConfigured) {
+            return@withContext Result.failure(IllegalArgumentException("Настройте API-ключ и модель во вкладке «Лаборатория → Сеть AI»."))
+        }
+        callLlm(config, systemPrompt, messages, temperature).map { extractJsonObject(it) }
+    }
+
+    /**
+     * Creates or rewrites any JSON-serialised content item (Wire Lab protocol, anatomy scenario, …):
+     * the model gets the item's schema by example and must return an object of exactly that shape.
+     */
+    suspend fun transformContentJson(
+        config: AiConfig,
+        kindDescriptionRu: String,
+        templateJson: String,
+        instruction: String,
+        editExisting: Boolean,
+        extraRules: String = ""
+    ): Result<String> {
+        val system = """
+            Ты — автор учебного контента для тренажёра сетевых инженеров NetOps Arena.
+            Тип объекта: $kindDescriptionRu.
+            Отвечай ОДНИМ JSON-объектом той же структуры, что и образец: те же ключи и типы значений.
+            Пиши по-русски, технически точно (реальные RFC, форматы заголовков, команды вендоров).
+            $extraRules
+        """.trimIndent()
+        val user = buildString {
+            appendLine(if (editExisting) "Текущий объект (доработай его по заданию, сохрани id):" else "Образец структуры (создай НОВЫЙ объект с новым id и новым содержанием):")
+            appendLine(templateJson)
+            appendLine()
+            append("Задание: ").append(instruction.ifBlank { if (editExisting) "улучши и дополни" else "придумай полезный объект" })
+        }
+        return completeJson(config, system, listOf(SimTurnMessage("user", user)), CREATIVE_TEMPERATURE)
+    }
+
+    /** Architect-level review: rubric-based critique of a player's topology against requirements. */
+    suspend fun reviewTopologyDesign(
+        config: AiConfig,
+        graphJson: String,
+        requirements: String,
+        levelTitle: String
+    ): Result<DesignReview> {
+        val system = """
+            Ты — ведущий сетевой архитектор и проводишь ревью схемы кандидата уровня $levelTitle.
+            Оцени по рубрике (каждый критерий 0–5): отказоустойчивость, масштабируемость, безопасность,
+            простота эксплуатации, соответствие требованиям. Будь конкретен: ссылайся на узлы и линки схемы.
+            Ответ строго JSON:
+            {"score": 0-100, "verdict": "1-2 предложения", "criteria": [{"name": "...", "score": 0-5, "comment": "..."}],
+             "risks": ["..."], "improvements": ["..."]}
+        """.trimIndent()
+        val user = "Требования: ${requirements.ifBlank { "не заданы — оцени общую инженерную адекватность" }}\n\nСхема (JSON):\n$graphJson"
+        return completeJson(config, system, listOf(SimTurnMessage("user", user))).mapCatching { raw ->
+            val o = JSONObject(raw)
+            DesignReview(
+                score = o.optInt("score").coerceIn(0, 100),
+                verdict = o.optString("verdict"),
+                criteria = (0 until (o.optJSONArray("criteria")?.length() ?: 0)).mapNotNull { i ->
+                    o.optJSONArray("criteria")?.optJSONObject(i)?.let {
+                        DesignReview.Criterion(it.optString("name"), it.optInt("score").coerceIn(0, 5), it.optString("comment"))
+                    }
+                },
+                risks = o.optJSONArray("risks").toStringList(),
+                improvements = o.optJSONArray("improvements").toStringList()
+            )
+        }
+    }
+
+    private fun JSONArray?.toStringList(): List<String> =
+        if (this == null) emptyList() else (0 until length()).mapNotNull { optString(it).takeIf { s -> s.isNotBlank() } }
 
     suspend fun testConnection(config: AiConfig): Result<String> = withContext(Dispatchers.IO) {
         if (!config.isConfigured) {
@@ -159,7 +254,7 @@ class LiveNetworkSimulatorClient(
             """.trimIndent()
         }
 
-        val fullHistory = history + SimTurnMessage("user", instructionSuffix)
+        val fullHistory = trimHistory(history) + SimTurnMessage("user", instructionSuffix)
         callLlm(config, systemPrompt, fullHistory)
             .map { raw -> parseSimPayload(raw, fallbackTitle = "Живая сеть") }
     }
@@ -176,68 +271,16 @@ class LiveNetworkSimulatorClient(
                 IllegalArgumentException("Сначала укажите API-ключ и модель во вкладке «Сеть AI».")
             )
         }
-        val sys = """
-            Ты — Principal Network Architect, создающий динамический интерактивный квиз для сетевых инженеров.
-            СТРОГО ЗАПРЕЩЕНО создавать вопросы с выбором вариантов ответа (никаких single choice или multi select!).
-            Никогда не раскрывай правильный ответ в тексте scenario, cliOutput или inputHint.
-            Допустимы ТОЛЬКО три интерактивных формата:
-            1) "EXACT_INPUT": инженер сам вводит IP/CIDR/порт/имя параметра/флаг/команду. Дай 2-4 допустимых формата в expectedAnswers.
-            2) "MATCH_PAIRS": 4 пары left -> right для 1-к-1 сопоставления (протокол <-> порт/механизм, метрика <-> смысл, тип EVPN <-> роль).
-            3) "ORDERED_SEQUENCE": 4 этапа протокола/обработки пакета в перемешанном массиве options + верный порядок correctOrderIndices (например [2,0,3,1]).
-            Всегда возвращай СТРОГО валидный JSON без markdown-пояснений снаружи.
-        """.trimIndent()
+        val sys = QuizPrompts.quizSystemPrompt()
+        val userPrompt = QuizPrompts.quizUserPrompt(
+            count = count,
+            difficulty = difficulty,
+            focusLabel = focusLabel,
+            playerContextSummary = playerContextSummary,
+            angle = QuizPrompts.CREATIVE_ANGLES.random()
+        )
 
-        val userPrompt = """
-            Сгенерируй квиз из $count сложных практических задач по теме/фокусу: "$focusLabel".
-            Уровень сложности: ${difficulty.titleRu} (${difficulty.descriptionRu}).
-            Контекст прогресса игрока: $playerContextSummary.
-            Включи минимум один EXACT_INPUT (с cliOutput), минимум один MATCH_PAIRS и минимум один ORDERED_SEQUENCE.
-            Формат ответа СТРОГО JSON:
-            {
-              "questions": [
-                {
-                  "challengeType": "EXACT_INPUT",
-                  "domain": "SWITCHING_L2|ROUTING_L3|SUBNETTING_IP|OVERLAY_CLOUD|SECURITY_VPN|MODERN_PROTOCOLS",
-                  "difficulty": 2,
-                  "title": "Краткий заголовок",
-                  "scenario": "Практический сценарий с чётким вопросом на ручной ввод",
-                  "cliOutput": "реалистичный вывод CLI / tcpdump / ss",
-                  "expectedAnswers": ["точное_значение", "синоним_формата"],
-                  "inputHint": "подсказка формата без раскрытия ответа",
-                  "postMortem": "подробный инженерный разбор",
-                  "standardRef": "RFC XXXX"
-                },
-                {
-                  "challengeType": "MATCH_PAIRS",
-                  "domain": "ROUTING_L3",
-                  "difficulty": 2,
-                  "title": "Сопоставление механизмов",
-                  "scenario": "Соедините элементы слева с их поведением справа:",
-                  "pairs": [
-                    {"left": "Ключ 1", "right": "Значение 1"},
-                    {"left": "Ключ 2", "right": "Значение 2"},
-                    {"left": "Ключ 3", "right": "Значение 3"},
-                    {"left": "Ключ 4", "right": "Значение 4"}
-                  ],
-                  "postMortem": "разбор пар",
-                  "standardRef": "RFC XXXX"
-                },
-                {
-                  "challengeType": "ORDERED_SEQUENCE",
-                  "domain": "MODERN_PROTOCOLS",
-                  "difficulty": 3,
-                  "title": "Последовательность шагов",
-                  "scenario": "Выстройте этапы в точном порядке:",
-                  "options": ["Шаг 3", "Шаг 1", "Шаг 4", "Шаг 2"],
-                  "correctOrderIndices": [1, 3, 0, 2],
-                  "postMortem": "пояснение порядка",
-                  "standardRef": "RFC XXXX"
-                }
-              ]
-            }
-        """.trimIndent()
-
-        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)))
+        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = CREATIVE_TEMPERATURE)
             .fold(
                 onSuccess = { raw -> parseAiQuizQuestions(raw, modelLabel = config.modelName) },
                 onFailure = { Result.failure(it) }
@@ -260,12 +303,7 @@ class LiveNetworkSimulatorClient(
         val cleanPrompt = requirementsPrompt.trim().ifBlank {
             "Построить отказоустойчивую корпоративную сеть с DMZ Firewall и резервированием маршрутов"
         }
-        val sys = """
-            Ты — Principal Network Architect, проектирующий практические инженерные задачи TOPOLOGY_BUILD для построения и верификации 2D-топологий сетей.
-            Задача должна проверяться детерминированным движком графов: связность пар узлов, резервирование N+1 (minLinkDisjointPaths), отсутствие L2-петель (forbidCycles), обязательный транзит через конкретный узел или тип устройства (TYPE:FIREWALL / TYPE:ROUTER), состав оборудования (minNodeCountByType), бюджет метрики (maxPathCost) и конфигурация устройств (requiredNodeConfigs с поддержкой ANY:FIREWALL, ALL:ROUTER или конкретного nodeId).
-            НИКОГДА не делай начальную схему уже полностью решённой: инженер обязан сам добавить устройства/линки и настроить параметры!
-            Всегда возвращай СТРОГО валидный JSON-объект без текста вокруг.
-        """.trimIndent()
+        val sys = QuizPrompts.topologyBuildSystemPrompt()
 
         val diffBadge = when (difficulty) {
             QuizDifficulty.L1_NOC -> "L1 (Базовый NOC)"
@@ -279,7 +317,7 @@ class LiveNetworkSimulatorClient(
             difficultyBadge = diffBadge
         )
 
-        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)))
+        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = CREATIVE_TEMPERATURE)
             .fold(
                 onSuccess = { raw ->
                     parseAiTopologyChallenge(
@@ -399,7 +437,7 @@ class LiveNetworkSimulatorClient(
                 }
             }
 
-            val stamp = System.currentTimeMillis() % 100000
+            val stamp = java.util.UUID.randomUUID().toString().take(8)
             val question = ChallengeQuestion(
                 id = "gen_ai_topo_$stamp",
                 domain = domain,
@@ -429,7 +467,7 @@ class LiveNetworkSimulatorClient(
             val cleaned = extractJsonObject(raw)
             val root = JSONObject(cleaned)
             val arr = root.optJSONArray("questions") ?: JSONArray()
-            val stamp = System.currentTimeMillis() % 100000
+            val stamp = java.util.UUID.randomUUID().toString().take(8)
             val parsed = buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
@@ -457,6 +495,45 @@ class LiveNetworkSimulatorClient(
                                 topicIdHint = "ai_dynamic"
                             ).getOrNull()?.let { topoQ ->
                                 add(topoQ.copy(id = "gen_ai_topo_${i}_$stamp"))
+                            }
+                        }
+                        "TOPOLOGY_FAULT_TAP" -> {
+                            val hopsArr = obj.optJSONArray("topologyHops")
+                            val hops = buildList {
+                                if (hopsArr != null) {
+                                    for (h in 0 until hopsArr.length()) {
+                                        val hObj = hopsArr.optJSONObject(h) ?: continue
+                                        val label = hObj.optString("label").trim()
+                                        if (label.isBlank()) continue
+                                        val status = when (hObj.optString("status", "OK").uppercase(Locale.US)) {
+                                            "FAIL" -> HopStatus.FAIL
+                                            "SUSPECT" -> HopStatus.SUSPECT
+                                            else -> HopStatus.OK
+                                        }
+                                        add(TopologyHop(label, hObj.optString("role").trim(), status))
+                                    }
+                                }
+                            }
+                            val faultIdx = obj.optInt("faultHopIndex", -1)
+                            if (hops.size >= 3 && faultIdx in hops.indices) {
+                                add(
+                                    ChallengeQuestion(
+                                        id = "gen_ai_tap_${i}_$stamp",
+                                        domain = domain,
+                                        topicId = "ai_dynamic",
+                                        modeTag = GameMode.AI_QUIZ,
+                                        difficulty = diff,
+                                        challengeType = ChallengeType.TOPOLOGY_FAULT_TAP,
+                                        title = title,
+                                        scenario = scenario,
+                                        cliOutput = cli,
+                                        topologyHops = hops,
+                                        faultHopIndex = faultIdx,
+                                        postMortem = postMortem,
+                                        standardRef = stdRef,
+                                        sourceLabel = "AI ($modelLabel)"
+                                    )
+                                )
                             }
                         }
                         "MATCH_PAIRS" -> {
@@ -563,7 +640,7 @@ class LiveNetworkSimulatorClient(
                 }
             }
             if (parsed.isEmpty()) {
-                Result.failure(IllegalStateException("Нейросеть не вернула валидных интерактивных вопросов без вариантов ответа"))
+                Result.failure(IllegalStateException("Нейросеть не вернула ни одной валидной задачи. Попробуйте ещё раз или смените модель"))
             } else {
                 Result.success(parsed)
             }
@@ -588,8 +665,7 @@ class LiveNetworkSimulatorClient(
         val sys = """
             Ты — Principal Network Architect и автор сложных технических тренажёров для сетевых инженеров.
             Создавай глубокие, практические кейсы по протоколам (включая заголовки пакетов, битовые поля, флаги, hex/tcpdump, RFC, FRR/Cisco/Linux/eBPF), а также полноценный учебный раздел для «Справки» с реальными первоисточниками (RFC, IEEE, документация ядра Linux, IETF/OpenConfig).
-            СТРОГО ЗАПРЕЩЕНО создавать вопросы с выбором вариантов (без single choice и multi select)!
-            Всегда возвращай СТРОГО валидный JSON-объект без markdown-текста вокруг.
+            Тебе даётся свобода в выборе ракурса, вендора, артефактов и подачи материала; ограничения только технические: задачи проверяет код, поэтому допустимы лишь типы EXACT_INPUT, MATCH_PAIRS, ORDERED_SEQUENCE и TOPOLOGY_FAULT_TAP (выбор из готовых вариантов A/B/C/D приложение не оценивает), а ответ должен быть один JSON-объект без текста вокруг.
         """.trimIndent()
 
         val catInstruction = if (createNewCategory) {
@@ -602,17 +678,14 @@ class LiveNetworkSimulatorClient(
             Сгенерируй учебный модуль уровня Tier $tier по теме: "$topicPrompt".
             $catInstruction
             Обязательно включи блок "article" для экрана «Справка» — с подробным разбором протокола, CLI/пакетной шпаргалкой, ключевыми выводами, списком первоисточников ("sources": минимум 2-4 авторитетных стандарта RFC/IEEE/vendor docs), И пошаговой схемой процессов внутри коммутатора/маршрутизатора "anatomyEmbed" (используй строго componentId из каталога: ${AnatomyJsonCodec.buildPromptComponentCatalog()}).
-            Сформируй ровно 4 глубоких вопроса без вариантов выбора:
-            1) EXACT_INPUT (точный ввод значения: поле пакета, hex/десятичное значение, IP/CIDR или ключевое слово CLI)
-            2) MATCH_PAIRS (4 пары left/right для сопоставления технических понятий, портов, флагов или причин)
-            3) ORDERED_SEQUENCE (4 этапа обработки пакета или работы протокола в строгом порядке)
-            4) EXACT_INPUT (диагностический разбор CLI/tcpdump с вводом параметра)
-            
+            Сформируй от 4 до 8 глубоких вопросов по модулю. Набор типов выбирай сам из EXACT_INPUT, MATCH_PAIRS и ORDERED_SEQUENCE, размерность (число пар и шагов, допустимых ответов) тоже на твоё усмотрение. Обязательны лишь два условия: вопросы должны проверять понимание (а не зубрёжку констант), и хотя бы один из них должен быть диагностическим разбором реального артефакта (CLI, tcpdump, hex, лог).
+            Ответ в EXACT_INPUT не должен содержаться в условии, expectedAnswers перечисляет все разумные записи одного ответа.
+
             Формат JSON:
             ${CurriculumTransfer.buildExternalAiPromptTemplate(topicPrompt, targetCategoryId)}
         """.trimIndent()
 
-        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)))
+        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = CREATIVE_TEMPERATURE)
             .fold(
                 onSuccess = { raw ->
                     CurriculumTransfer.parseCurriculumPackJson(
@@ -742,17 +815,8 @@ class LiveNetworkSimulatorClient(
             }
         }
 
-        val effectiveType = if (preferredType == ChallengeType.TOPOLOGY_FAULT_TAP) {
-            ChallengeType.EXACT_INPUT
-        } else preferredType
-
-        val sys = """
-            Ты — Principal Network Architect, создающий и редактирующий задачи для банка квизов NetOps Arena.
-            СТРОГО ЗАПРЕЩЕНО создавать вопросы с выбором вариантов ответа (single choice / multi select)!
-            Анти-спойлер (CRITICAL): формулировка scenario, cliOutput и inputHint НЕ должна содержать готовый ответ или прямую числовую подсказку к нему.
-            Поддерживаемые типы: EXACT_INPUT, MATCH_PAIRS, ORDERED_SEQUENCE.
-            Всегда возвращай СТРОГО валидный JSON-объект вида {"questions": [ { ... } ]} без текста снаружи.
-        """.trimIndent()
+        val effectiveType = preferredType
+        val sys = QuizPrompts.singleQuestionSystemPrompt()
 
         val existingBlock = existingQuestion?.let { q ->
             """
@@ -768,6 +832,9 @@ class LiveNetworkSimulatorClient(
                     ChallengeType.EXACT_INPUT -> q.expectedAnswers.joinToString(" | ")
                     ChallengeType.MATCH_PAIRS -> q.matchPairs.joinToString("; ") { "${it.first} -> ${it.second}" }
                     ChallengeType.ORDERED_SEQUENCE -> q.options.joinToString(" -> ")
+                    ChallengeType.TOPOLOGY_FAULT_TAP ->
+                        q.topologyHops.mapIndexed { i, h -> "$i:${h.label}(${h.status})" }.joinToString(", ") +
+                            "; faultHopIndex=${q.faultHopIndex}"
                     else -> q.inputHint
                 }
             }
@@ -783,10 +850,10 @@ class LiveNetworkSimulatorClient(
             - domain: ${domain.name}
             - challengeType: ${effectiveType.name}
             - difficulty: ${difficulty.coerceIn(1, 3)}
-            Верни ровно 1 задачу в JSON {"questions": [ ... ]} строго формата parseAiQuizQuestions (EXACT_INPUT, MATCH_PAIRS или ORDERED_SEQUENCE).
+            Верни ровно 1 задачу в JSON {"questions": [ ... ]}.
         """.trimIndent()
 
-        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)))
+        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = CREATIVE_TEMPERATURE)
             .fold(
                 onSuccess = { raw ->
                     parseAiQuizQuestions(raw, modelLabel = config.modelName).map { list ->
@@ -953,7 +1020,7 @@ class LiveNetworkSimulatorClient(
                             )
                             append(CurriculumTransfer.slugify(title))
                             append("_")
-                            append(System.currentTimeMillis() % 100000)
+                            append(java.util.UUID.randomUUID().toString().take(8))
                         }
 
                         Result.success(
@@ -995,25 +1062,27 @@ class LiveNetworkSimulatorClient(
         Поле status в topology может быть только: "OK", "SUSPECT" или "FAIL".
     """.trimIndent()
 
-    private fun callLlm(
+    private suspend fun callLlm(
         config: AiConfig,
         systemPrompt: String,
-        messages: List<SimTurnMessage>
+        messages: List<SimTurnMessage>,
+        temperature: Double = DEFAULT_TEMPERATURE
     ): Result<String> {
         return when (config.provider) {
-            AiProvider.GEMINI -> callGemini(config, systemPrompt, messages)
-            AiProvider.OPENAI_COMPATIBLE -> callOpenAiCompatible(config, systemPrompt, messages)
+            AiProvider.GEMINI -> callGemini(config, systemPrompt, messages, temperature)
+            AiProvider.OPENAI_COMPATIBLE -> callOpenAiCompatible(config, systemPrompt, messages, temperature)
         }
     }
 
-    private fun callGemini(
+    private suspend fun callGemini(
         config: AiConfig,
         systemPrompt: String,
-        messages: List<SimTurnMessage>
+        messages: List<SimTurnMessage>,
+        temperature: Double = DEFAULT_TEMPERATURE
     ): Result<String> {
         return try {
             val base = config.baseUrl.trimEnd('/')
-            val url = "$base/v1beta/models/${config.modelName.trim()}:generateContent?key=${config.apiKey.trim()}"
+            val url = "$base/v1beta/models/${config.modelName.trim()}:generateContent"
 
             val contentsArray = JSONArray()
             messages.forEach { msg ->
@@ -1035,44 +1104,46 @@ class LiveNetworkSimulatorClient(
                 .put(
                     "generationConfig",
                     JSONObject()
-                        .put("temperature", 0.45)
+                        .put("temperature", temperature)
                         .put("responseMimeType", "application/json")
                 )
 
             val request = Request.Builder()
                 .url(url)
+                .addHeader("x-goog-api-key", config.apiKey.trim())
                 .post(payload.toString().toRequestBody(jsonMediaType))
                 .build()
 
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    return Result.failure(IllegalStateException("Gemini HTTP ${response.code}: ${extractApiError(body)}"))
-                }
-                val root = JSONObject(body)
-                val candidates = root.optJSONArray("candidates")
-                val text = candidates
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("content")
-                    ?.optJSONArray("parts")
-                    ?.optJSONObject(0)
-                    ?.optString("text")
-                    .orEmpty()
-                if (text.isBlank()) {
-                    Result.failure(IllegalStateException("Пустой ответ от модели Gemini"))
-                } else {
-                    Result.success(text)
-                }
+            val reply = http.execute(request)
+            if (!reply.isSuccessful) {
+                return Result.failure(IllegalStateException("Gemini HTTP ${reply.code}: ${extractApiError(reply.body)}"))
             }
+            val root = JSONObject(reply.body)
+            val candidates = root.optJSONArray("candidates")
+            val text = candidates
+                ?.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
+                ?.optJSONObject(0)
+                ?.optString("text")
+                .orEmpty()
+            if (text.isBlank()) {
+                Result.failure(IllegalStateException("Пустой ответ от модели Gemini"))
+            } else {
+                Result.success(text)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    private fun callOpenAiCompatible(
+    private suspend fun callOpenAiCompatible(
         config: AiConfig,
         systemPrompt: String,
-        messages: List<SimTurnMessage>
+        messages: List<SimTurnMessage>,
+        temperature: Double = DEFAULT_TEMPERATURE
     ): Result<String> {
         return try {
             val rawBase = config.baseUrl.trim().trimEnd('/')
@@ -1089,7 +1160,7 @@ class LiveNetworkSimulatorClient(
             val payload = JSONObject()
                 .put("model", resolvedModel)
                 .put("messages", msgArray)
-                .put("temperature", 0.45)
+                .put("temperature", temperature)
 
             val reqBuilder = Request.Builder()
                 .url(url)
@@ -1099,23 +1170,23 @@ class LiveNetworkSimulatorClient(
             }
             val request = reqBuilder.build()
 
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    return Result.failure(IllegalStateException("API HTTP ${response.code}: ${extractApiError(body)}"))
-                }
-                val root = JSONObject(body)
-                val text = root.optJSONArray("choices")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("message")
-                    ?.optString("content")
-                    .orEmpty()
-                if (text.isBlank()) {
-                    Result.failure(IllegalStateException("Пустой ответ от модели"))
-                } else {
-                    Result.success(text)
-                }
+            val reply = http.execute(request)
+            if (!reply.isSuccessful) {
+                return Result.failure(IllegalStateException("API HTTP ${reply.code}: ${extractApiError(reply.body)}"))
             }
+            val root = JSONObject(reply.body)
+            val text = root.optJSONArray("choices")
+                ?.optJSONObject(0)
+                ?.optJSONObject("message")
+                ?.optString("content")
+                .orEmpty()
+            if (text.isBlank()) {
+                Result.failure(IllegalStateException("Пустой ответ от модели"))
+            } else {
+                Result.success(text)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(IllegalStateException(e.message ?: "Ошибка сети", e))
         }

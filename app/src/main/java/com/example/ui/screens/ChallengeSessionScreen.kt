@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -91,6 +92,22 @@ import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.CyanPrimary
 import com.example.ui.theme.EmeraldSecondary
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.ui.components.ChipStrip
+import com.example.ui.components.MonoBadge
+import com.example.ui.components.PageGutter
+import com.example.ui.components.StickyActionBar
+import com.example.ui.components.gutter
 
 @Composable
 fun ChallengeSessionScreen(
@@ -123,158 +140,51 @@ fun ChallengeSessionScreen(
     persistedQuestionIds: Set<String> = emptySet(),
     onCacheQuestionToBank: (ChallengeQuestion) -> Unit = {},
     onAddTopologyNode: (label: String, type: TopologyNodeType) -> Unit = { _, _ -> },
-    onDeleteTopologyNode: (nodeId: String) -> Unit = {}
+    onDeleteTopologyNode: (nodeId: String) -> Unit = {},
+    /** Opens the AI mentor over the session with a prompt about the current case. */
+    onAskAssistant: ((String) -> Unit)? = null
 ) {
     BackHandler { onExit() }
 
-    Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        containerColor = MaterialTheme.colorScheme.background
-    ) { innerPadding ->
-        if (session.isFinished) {
-            SessionSummaryContent(
-                session = session,
-                onReplay = onReplay,
-                onExit = onExit,
-                modifier = Modifier.padding(innerPadding)
-            )
-            return@Scaffold
-        }
-
-        val question = session.currentQuestion ?: return@Scaffold
-        val isPersistedInBank = question.id in persistedQuestionIds || !question.id.startsWith("gen_")
-        val isAiOriginQuestion = !question.id.startsWith("gen_sub_") && (
-            question.id.startsWith("gen_ai_") ||
-                question.id.startsWith("ai_cache_") ||
-                question.sourceLabel.startsWith("AI", ignoreCase = true)
-            )
-        val isBookmarked = question.id in bookmarkedIds
-        val progress = (session.currentIndex + 1).toFloat() / session.questions.size.coerceAtLeast(1)
-
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
-            // Top HUD
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    IconButton(
-                        onClick = onExit,
-                        modifier = Modifier.testTag("session_close_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Выйти из сессии"
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = session.domainLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "Кейс ${session.currentIndex + 1} из ${session.questions.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (session.currentCombo >= 2) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = AmberTertiary.copy(alpha = 0.2f),
-                                border = BorderStroke(1.dp, AmberTertiary)
-                            ) {
-                                Text(
-                                    text = "x${session.currentCombo}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = AmberTertiary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        if (isAiOriginQuestion) {
-                            val saved = isPersistedInBank
-                            Surface(
-                                onClick = { if (!saved) onCacheQuestionToBank(question) },
-                                enabled = !saved,
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (saved) EmeraldSecondary.copy(alpha = 0.16f)
-                                else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (saved) EmeraldSecondary.copy(alpha = 0.7f)
-                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                                ),
-                                modifier = Modifier.testTag("cache_question_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = if (saved) Icons.Rounded.CheckCircle else Icons.Rounded.Storage,
-                                        contentDescription = null,
-                                        tint = if (saved) EmeraldSecondary else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = if (saved) "В базе" else "+ В базу",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (saved) EmeraldSecondary else MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(4.dp))
-                        }
-                        if (isPersistedInBank) {
-                            IconButton(
-                                onClick = { onToggleBookmark(question) },
-                                modifier = Modifier.testTag("bookmark_question_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                    contentDescription = "В закладки",
-                                    tint = if (isBookmarked) AmberTertiary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        } else if (!isAiOriginQuestion) {
-                            Spacer(Modifier.width(48.dp))
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    strokeCap = StrokeCap.Round
+            if (session.isFinished) {
+                SessionSummaryContent(
+                    session = session,
+                    onReplay = onReplay,
+                    onExit = onExit,
+                    modifier = Modifier.weight(1f)
                 )
+                return@Column
             }
 
-            // Dedicated Full-Screen Scrollable Workspace for TOPOLOGY_BUILD vs Standard Quiz Scroll
+            val question = session.currentQuestion ?: return@Column
+            val isPersistedInBank = question.id in persistedQuestionIds || !question.id.startsWith("gen_")
+            val isAiOriginQuestion = !question.id.startsWith("gen_sub_") && (
+                question.id.startsWith("gen_ai_") ||
+                    question.id.startsWith("ai_cache_") ||
+                    question.sourceLabel.startsWith("AI", ignoreCase = true)
+                )
+
+            SessionHud(
+                session = session,
+                question = question,
+                isBookmarked = question.id in bookmarkedIds,
+                showBookmark = isPersistedInBank,
+                showCacheButton = isAiOriginQuestion,
+                isCached = isPersistedInBank,
+                onExit = onExit,
+                onToggleBookmark = { onToggleBookmark(question) },
+                onCache = { onCacheQuestionToBank(question) }
+            )
+
             if (question.challengeType == ChallengeType.TOPOLOGY_BUILD) {
                 TopologyBuildWorkspaceContent(
                     session = session,
@@ -288,7 +198,6 @@ fun ChallengeSessionScreen(
                     onToggleTopologyLink = onToggleTopologyLink,
                     onDeleteTopologyLink = onDeleteTopologyLink,
                     onResetTopologyGraph = onResetTopologyGraph,
-                    onSubmitTopologySolution = onSubmitTopologySolution,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -298,46 +207,23 @@ fun ChallengeSessionScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    contentPadding = PaddingValues(horizontal = PageGutter, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    item(key = "header_badges", contentType = "badges") {
-                        QuestionHeaderBadges(question = question)
-                    }
-
                     item(key = "question_prompt", contentType = "prompt") {
-                        val formatLabel = when (question.challengeType) {
-                            ChallengeType.EXACT_INPUT -> "РУЧНОЙ ВВОД • Без подсказок с вариантами"
-                            ChallengeType.ORDERED_SEQUENCE -> "ПОРЯДОК ЭТАПОВ • Выстройте цепочку"
-                            ChallengeType.MATCH_PAIRS -> "СОПОСТАВЛЕНИЕ 1-К-1 • Соедините пары"
-                            ChallengeType.TOPOLOGY_FAULT_TAP -> "ИНТЕРАКТИВНАЯ СХЕМА • Укажите сбойный узел"
-                            ChallengeType.TOPOLOGY_BUILD -> "ТОПОЛОГИЧЕСКАЯ ЗАДАЧА"
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.padding(bottom = 10.dp)
-                        ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            QuestionHeaderBadges(question = question)
                             Text(
-                                text = formatLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = AmberTertiary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                text = question.title,
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                text = question.scenario,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f)
                             )
                         }
-                        Text(
-                            text = question.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = question.scenario,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f)
-                        )
                     }
 
                     if (question.topologyHops.isNotEmpty()) {
@@ -376,6 +262,13 @@ fun ChallengeSessionScreen(
                         }
 
                         ChallengeType.ORDERED_SEQUENCE -> {
+                            item(key = "sequence_hint", contentType = "hint") {
+                                Text(
+                                    text = if (session.isRevealed) "Разбор порядка" else "Нажимайте шаги в правильном порядке. Повторное нажатие снимает выбор.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             items(
                                 count = question.options.size,
                                 key = { index -> "${question.id}_seq_$index" },
@@ -392,42 +285,6 @@ fun ChallengeSessionScreen(
                                     onClick = { onToggleSequenceOption(index) }
                                 )
                             }
-                            if (!session.isRevealed) {
-                                item(key = "sequence_actions", contentType = "actions") {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        TextButton(
-                                            onClick = onResetSequence,
-                                            enabled = session.orderedSelection.isNotEmpty(),
-                                            modifier = Modifier.testTag("reset_sequence_button")
-                                        ) {
-                                            Text("Сбросить")
-                                        }
-                                        Button(
-                                            onClick = onSubmitSequence,
-                                            enabled = session.orderedSelection.size == question.options.size,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(50.dp)
-                                                .testTag("submit_sequence_button"),
-                                            shape = RoundedCornerShape(14.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = MaterialTheme.colorScheme.primary,
-                                                contentColor = MaterialTheme.colorScheme.onPrimary
-                                            )
-                                        ) {
-                                            Text(
-                                                text = "Проверить порядок (${session.orderedSelection.size}/${question.options.size})",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-                                }
-                            }
                         }
 
                         ChallengeType.MATCH_PAIRS -> {
@@ -439,9 +296,7 @@ fun ChallengeSessionScreen(
                                     activeLeftIndex = session.activeMatchLeftIndex,
                                     isRevealed = session.isRevealed,
                                     onSelectLeft = onSelectMatchLeft,
-                                    onAssignRight = onAssignMatchRight,
-                                    onClear = onClearMatchPairs,
-                                    onSubmit = onSubmitMatchPairs
+                                    onAssignRight = onAssignMatchRight
                                 )
                             }
                         }
@@ -451,58 +306,17 @@ fun ChallengeSessionScreen(
                                 val selectedHop = session.selectedFaultHopIndex?.let {
                                     question.topologyHops.getOrNull(it)
                                 }
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.TouchApp,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                        Spacer(Modifier.width(12.dp))
-                                        Text(
-                                            text = when {
-                                                session.isRevealed -> {
-                                                    val realHop = question.topologyHops.getOrNull(question.faultHopIndex)?.label ?: ""
-                                                    "Точка отказа на схеме: $realHop"
-                                                }
-                                                selectedHop != null -> "Выбран узел: ${selectedHop.label} (${selectedHop.role})"
-                                                else -> "Изучите телеметрию выше и нажмите на сбойный узел прямо на схеме"
-                                            },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-                                if (!session.isRevealed) {
-                                    Spacer(Modifier.height(12.dp))
-                                    Button(
-                                        onClick = onSubmitFaultHop,
-                                        enabled = session.selectedFaultHopIndex != null,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(50.dp)
-                                            .testTag("submit_fault_hop_button"),
-                                        shape = RoundedCornerShape(14.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = MaterialTheme.colorScheme.primary,
-                                            contentColor = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                    ) {
-                                        Text(
-                                            text = "Подтвердить сбойный узел",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
+                                com.example.ui.components.InfoNote(
+                                    text = when {
+                                        session.isRevealed -> {
+                                            val realHop = question.topologyHops.getOrNull(question.faultHopIndex)?.label ?: ""
+                                            "Точка отказа: $realHop"
+                                        }
+                                        selectedHop != null -> "Выбран узел: ${selectedHop.label} (${selectedHop.role})"
+                                        else -> "Изучите телеметрию и нажмите на сбойный узел прямо на схеме"
+                                    },
+                                    icon = Icons.Rounded.TouchApp
+                                )
                             }
                         }
 
@@ -516,46 +330,273 @@ fun ChallengeSessionScreen(
                             postMortem = question.postMortem
                         )
                     }
-
-                    item(key = "bottom_spacer", contentType = "spacer") { Spacer(Modifier.height(12.dp)) }
                 }
             }
 
-            // Bottom Action Bar
-            if (session.isRevealed) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Button(
-                        onClick = onNextQuestion,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                            .height(50.dp)
-                            .testTag("next_question_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
+            SessionActionBar(
+                session = session,
+                question = question,
+                onSubmitExactInput = onSubmitExactInput,
+                onResetSequence = onResetSequence,
+                onSubmitSequence = onSubmitSequence,
+                onClearMatchPairs = onClearMatchPairs,
+                onSubmitMatchPairs = onSubmitMatchPairs,
+                onSubmitFaultHop = onSubmitFaultHop,
+                onResetTopologyGraph = onResetTopologyGraph,
+                onSubmitTopologySolution = onSubmitTopologySolution,
+                onNextQuestion = onNextQuestion,
+                onExplain = onAskAssistant?.let { ask ->
+                    {
+                        val answer = when (question.challengeType) {
+                            ChallengeType.EXACT_INPUT -> "мой ответ: «${session.exactInputText}»"
+                            else -> "я ответил ${if (session.lastAnswerCorrect) "верно" else "неверно"}"
+                        }
+                        ask(
+                            "Разбери кейс «${question.title}» (тема ${question.topicId}). Условие: ${question.scenario.take(600)}. " +
+                                "$answer. Эталонный разбор: ${question.postMortem.take(600)}. Объясни, в чём суть и как не ошибиться в следующий раз; при необходимости предложи похожую задачу."
                         )
-                    ) {
-                        val isLast = session.currentIndex == session.questions.lastIndex
-                        Text(
-                            text = if (isLast) "Завершить смену" else "Следующий кейс",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
                     }
                 }
+            )
+        }
+    }
+}
+
+/** Compact header: close, mode + case counter, combo/cache/bookmark, segmented progress. */
+@Composable
+private fun SessionHud(
+    session: ActiveSessionState,
+    question: ChallengeQuestion,
+    isBookmarked: Boolean,
+    showBookmark: Boolean,
+    showCacheButton: Boolean,
+    isCached: Boolean,
+    onExit: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onCache: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, end = 4.dp, top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onExit,
+                modifier = Modifier.testTag("session_close_button")
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = "Выйти из сессии")
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = session.domainLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Кейс ${session.currentIndex + 1} из ${session.questions.size} • верно ${session.correctCount}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (session.currentCombo >= 2) {
+                MonoBadge(text = "x${session.currentCombo}", accent = AmberTertiary)
+                Spacer(Modifier.width(4.dp))
+            }
+            if (showCacheButton) {
+                IconButton(
+                    onClick = onCache,
+                    enabled = !isCached,
+                    modifier = Modifier.testTag("cache_question_button")
+                ) {
+                    Icon(
+                        imageVector = if (isCached) Icons.Rounded.CheckCircle else Icons.Rounded.Storage,
+                        contentDescription = if (isCached) "Задача в базе" else "Сохранить задачу в базу",
+                        tint = if (isCached) EmeraldSecondary else MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            if (showBookmark) {
+                IconButton(
+                    onClick = onToggleBookmark,
+                    modifier = Modifier.testTag("bookmark_question_button")
+                ) {
+                    Icon(
+                        imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        contentDescription = "В закладки",
+                        tint = if (isBookmarked) AmberTertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        SegmentedProgress(
+            total = session.questions.size,
+            done = session.currentIndex + if (session.isRevealed) 1 else 0,
+            current = session.currentIndex,
+            modifier = Modifier.gutter()
+        )
+    }
+}
+
+@Composable
+private fun SegmentedProgress(total: Int, done: Int, current: Int, modifier: Modifier = Modifier) {
+    val primary = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        repeat(total.coerceAtLeast(1)) { i ->
+            val color = when {
+                i < done -> primary
+                i == current -> primary.copy(alpha = 0.45f)
+                else -> track
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(color)
+            )
+        }
+    }
+}
+
+/** Primary action for the current step, pinned to the bottom (thumb zone) for every question type. */
+@Composable
+private fun SessionActionBar(
+    session: ActiveSessionState,
+    question: ChallengeQuestion,
+    onSubmitExactInput: () -> Unit,
+    onResetSequence: () -> Unit,
+    onSubmitSequence: () -> Unit,
+    onClearMatchPairs: () -> Unit,
+    onSubmitMatchPairs: () -> Unit,
+    onSubmitFaultHop: () -> Unit,
+    onResetTopologyGraph: () -> Unit,
+    onSubmitTopologySolution: () -> Unit,
+    onNextQuestion: () -> Unit,
+    onExplain: (() -> Unit)? = null
+) {
+    StickyActionBar(applyNavigationBarInsets = false) {
+        if (session.isRevealed) {
+            if (onExplain != null) {
+                OutlinedButton(
+                    onClick = onExplain,
+                    modifier = Modifier
+                        .height(52.dp)
+                        .testTag("session_explain_ai"),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Разбор ИИ")
+                }
+            }
+            val isLast = session.currentIndex == session.questions.lastIndex
+            PrimaryActionButton(
+                text = if (isLast) "Завершить смену" else "Следующий кейс",
+                tag = "next_question_button",
+                trailingIcon = true,
+                onClick = onNextQuestion
+            )
+            return@StickyActionBar
+        }
+        when (question.challengeType) {
+            ChallengeType.EXACT_INPUT -> PrimaryActionButton(
+                text = "Проверить ввод",
+                tag = "submit_exact_button",
+                enabled = session.exactInputText.isNotBlank(),
+                onClick = onSubmitExactInput
+            )
+            ChallengeType.ORDERED_SEQUENCE -> {
+                IconButton(
+                    onClick = onResetSequence,
+                    enabled = session.orderedSelection.isNotEmpty(),
+                    modifier = Modifier.testTag("reset_sequence_button")
+                ) { Icon(Icons.Rounded.Refresh, contentDescription = "Сбросить порядок") }
+                PrimaryActionButton(
+                    text = "Проверить порядок ${session.orderedSelection.size}/${question.options.size}",
+                    tag = "submit_sequence_button",
+                    enabled = session.orderedSelection.size == question.options.size,
+                    onClick = onSubmitSequence
+                )
+            }
+            ChallengeType.MATCH_PAIRS -> {
+                IconButton(
+                    onClick = onClearMatchPairs,
+                    enabled = session.matchPairsSelection.isNotEmpty(),
+                    modifier = Modifier.testTag("reset_match_pairs_button")
+                ) { Icon(Icons.Rounded.Refresh, contentDescription = "Сбросить пары") }
+                PrimaryActionButton(
+                    text = "Проверить пары ${session.matchPairsSelection.size}/${question.matchPairs.size}",
+                    tag = "submit_match_pairs_button",
+                    enabled = session.matchPairsSelection.size == question.matchPairs.size && question.matchPairs.isNotEmpty(),
+                    onClick = onSubmitMatchPairs
+                )
+            }
+            ChallengeType.TOPOLOGY_FAULT_TAP -> PrimaryActionButton(
+                text = "Подтвердить сбойный узел",
+                tag = "submit_fault_hop_button",
+                enabled = session.selectedFaultHopIndex != null,
+                onClick = onSubmitFaultHop
+            )
+            ChallengeType.TOPOLOGY_BUILD -> {
+                IconButton(
+                    onClick = onResetTopologyGraph,
+                    modifier = Modifier.testTag("session_topo_reset_button")
+                ) { Icon(Icons.Rounded.Refresh, contentDescription = "Сбросить схему") }
+                PrimaryActionButton(
+                    text = "Проверить решение",
+                    tag = "submit_topology_button",
+                    enabled = session.activeTopologyGraph != null,
+                    onClick = onSubmitTopologySolution
+                )
             }
         }
     }
 }
 
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.PrimaryActionButton(
+    text: String,
+    tag: String,
+    enabled: Boolean = true,
+    trailingIcon: Boolean = false,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .weight(1f)
+            .height(52.dp)
+            .testTag(tag),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary
+        )
+    ) {
+        Text(text = text, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        if (trailingIcon) {
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+/**
+ * Topology build task in portrait: tabs split the brief, the canvas (which then gets almost the whole
+ * screen height) and the node config inspector, instead of one very long scroll.
+ */
 @Composable
 private fun TopologyBuildWorkspaceContent(
     session: ActiveSessionState,
@@ -569,7 +610,6 @@ private fun TopologyBuildWorkspaceContent(
     onToggleTopologyLink: (String) -> Unit,
     onDeleteTopologyLink: (String) -> Unit,
     onResetTopologyGraph: () -> Unit,
-    onSubmitTopologySolution: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val workGraph = session.activeTopologyGraph
@@ -577,129 +617,199 @@ private fun TopologyBuildWorkspaceContent(
     var showHint by remember(question.id) { mutableStateOf(false) }
     var paletteType by remember(question.id) { mutableStateOf(TopologyNodeType.ROUTER) }
     var paletteLabel by remember(question.id) { mutableStateOf("") }
+    var tab by rememberSaveable(question.id) { mutableIntStateOf(0) }
 
     val requirementLines = remember(workGraph?.nodes, objective) {
         val labelMap = workGraph?.nodes?.associate { it.id to it.label }.orEmpty()
         objective?.describeRequirementsRu(labelMap).orEmpty()
     }
+    val hasInspector = workGraph != null && objective != null && workGraph.nodes.isNotEmpty() &&
+        (objective.allowEditNodeConfig || objective.requiredNodeConfigs.isNotEmpty())
 
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item(key = "topo_badges", contentType = "badges") {
-            QuestionHeaderBadges(question = question)
+    LaunchedEffect(session.isRevealed) {
+        if (session.isRevealed) tab = 0
+    }
+
+    Column(modifier = modifier) {
+        PrimaryTabRow(
+            selectedTabIndex = tab.coerceAtMost(if (hasInspector) 2 else 1),
+            containerColor = MaterialTheme.colorScheme.background
+        ) {
+            Tab(
+                selected = tab == 0,
+                onClick = { tab = 0 },
+                text = { Text(if (session.isRevealed) "Итог" else "Задание") },
+                modifier = Modifier.testTag("session_topo_tab_brief")
+            )
+            Tab(
+                selected = tab == 1,
+                onClick = { tab = 1 },
+                text = { Text("Схема") },
+                modifier = Modifier.testTag("session_topo_tab_canvas")
+            )
+            if (hasInspector) {
+                Tab(
+                    selected = tab == 2,
+                    onClick = { tab = 2 },
+                    text = { Text("Узлы") },
+                    modifier = Modifier.testTag("session_topo_tab_nodes")
+                )
+            }
         }
 
-        item(key = "topo_brief", contentType = "brief") {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        when (tab) {
+            0 -> LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = PageGutter, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = if (objective?.allowAddNode == true) {
-                            "ПОСТРОЕНИЕ СЕТИ ПО ТЗ • ДОБАВЛЕНИЕ УЗЛОВ И СВЯЗЕЙ"
-                        } else {
-                            "ЛАБОРАТОРИЯ ТОПОЛОГИИ • НАСТРОЙКА И МАРШРУТЫ"
-                        },
-                        fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = question.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = question.scenario,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    if (requirementLines.isNotEmpty()) {
-                        BlueprintCollapsibleSection(
-                            title = "Проверяемые требования ТЗ",
-                            badgeText = "${requirementLines.size} треб.",
-                            icon = Icons.Rounded.Checklist,
-                            initiallyExpanded = true,
-                            testTag = "session_topo_requirements_collapsible"
+                session.topologyEvaluation?.let { eval ->
+                    item(key = "topo_eval", contentType = "topo_eval") { TopologyEvaluationCard(eval) }
+                }
+                if (session.isRevealed) {
+                    item(key = "topo_post_mortem", contentType = "post_mortem") {
+                        PostMortemRevealCard(
+                            visible = true,
+                            wasRight = session.lastAnswerCorrect,
+                            postMortem = question.postMortem
+                        )
+                    }
+                }
+                item(key = "topo_brief", contentType = "brief") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QuestionHeaderBadges(question = question)
+                        Text(
+                            text = question.title,
+                            style = MaterialTheme.typography.headlineSmall
+                        )
+                        Text(
+                            text = question.scenario,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                if (requirementLines.isNotEmpty()) {
+                    item(key = "topo_requirements", contentType = "requirements") {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("session_topo_requirements_collapsible"),
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
-                            requirementLines.forEach { req ->
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Checklist, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        "Требования ТЗ",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    MonoBadge(text = "${requirementLines.size}")
+                                }
+                                requirementLines.forEachIndexed { i, req ->
+                                    Row {
+                                        Text(
+                                            text = "${i + 1}.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.width(24.dp)
+                                        )
+                                        Text(
+                                            text = req,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!objective?.hintRu.isNullOrBlank()) {
+                    item(key = "topo_hint", contentType = "hint") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { showHint = !showHint }) {
+                                Icon(Icons.Rounded.Lightbulb, contentDescription = null, modifier = Modifier.size(16.dp), tint = AmberTertiary)
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (showHint) "Скрыть подсказку" else "Показать подсказку")
+                            }
+                            AnimatedVisibility(visible = showHint) {
                                 Text(
-                                    text = "• $req",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    text = objective?.hintRu.orEmpty(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = AmberTertiary
                                 )
                             }
                         }
                     }
-
-                    if (!objective?.hintRu.isNullOrBlank()) {
+                }
+                if (!session.isRevealed && workGraph != null) {
+                    item(key = "topo_go_canvas", contentType = "action") {
                         OutlinedButton(
-                            onClick = { showHint = !showHint },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            onClick = { tab = 1 },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
                         ) {
-                            Icon(Icons.Rounded.Lightbulb, contentDescription = null, modifier = Modifier.size(16.dp), tint = AmberTertiary)
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (showHint) "Скрыть подсказку" else "Показать подсказку")
-                        }
-                        AnimatedVisibility(visible = showHint) {
-                            Text(
-                                text = objective?.hintRu.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AmberTertiary
-                            )
+                            Icon(Icons.Rounded.Hub, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Открыть схему (${workGraph.nodes.size} узлов)")
                         }
                     }
                 }
             }
-        }
 
-        if (workGraph != null && objective != null) {
-            if (objective.allowAddNode && !session.isRevealed) {
-                item(key = "topo_node_palette", contentType = "palette") {
-                    BlueprintCollapsibleCard(
-                        title = "Палитра устройств",
-                        subtitle = "Добавьте узлы на холст по требованиям ТЗ",
-                        badgeText = "Узлов: ${workGraph.nodes.size}",
-                        icon = Icons.Rounded.Hub,
-                        accent = MaterialTheme.colorScheme.primary,
-                        initiallyExpanded = false,
-                        testTag = "session_topo_palette_collapsible"
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            TopologyNodeType.entries.forEach { nodeType ->
+            1 -> BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                val canvasHeight = (maxHeight - if (objective?.allowAddNode == true && !session.isRevealed) 250.dp else 180.dp)
+                    .coerceAtLeast(300.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (workGraph == null || objective == null) {
+                        Text(
+                            "Схема недоступна для этого кейса",
+                            modifier = Modifier.gutter(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        return@Column
+                    }
+                    if (objective.allowAddNode && !session.isRevealed) {
+                        ChipStrip(modifier = Modifier.testTag("session_topo_palette_collapsible")) {
+                            items(TopologyNodeType.entries.size) { i ->
+                                val nodeType = TopologyNodeType.entries[i]
                                 FilterChip(
                                     selected = paletteType == nodeType,
                                     onClick = { paletteType = nodeType },
-                                    label = { Text("${nodeType.shortBadge} • ${nodeType.titleRu}") },
+                                    label = { Text(nodeType.titleRu) },
                                     modifier = Modifier.testTag("session_node_type_${nodeType.name}")
                                 )
                             }
                         }
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .gutter()
+                                .fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             OutlinedTextField(
                                 value = paletteLabel,
                                 onValueChange = { paletteLabel = it },
-                                label = { Text("Имя узла (необязательно)") },
-                                placeholder = { Text("Напр. FW-DMZ-1") },
+                                placeholder = { Text("Имя узла, напр. FW-DMZ-1") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .weight(1f)
@@ -711,9 +821,9 @@ private fun TopologyBuildWorkspaceContent(
                                     paletteLabel = ""
                                 },
                                 modifier = Modifier
-                                    .height(50.dp)
+                                    .height(54.dp)
                                     .testTag("session_add_topo_node"),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(14.dp)
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -721,42 +831,42 @@ private fun TopologyBuildWorkspaceContent(
                             }
                         }
                     }
-                }
-            }
-
-            item(key = "topo_canvas", contentType = "topo_canvas") {
-                val highlightedPath = remember(workGraph, objective) {
-                    val src = objective.sourceNodeId
-                    val dst = objective.targetNodeId
-                    if (src != null && dst != null) {
-                        TopologyEngine.shortestPath(workGraph, src, dst)
-                    } else {
-                        emptyList()
+                    val highlightedPath = remember(workGraph, objective) {
+                        val src = objective.sourceNodeId
+                        val dst = objective.targetNodeId
+                        if (src != null && dst != null) TopologyEngine.shortestPath(workGraph, src, dst) else emptyList()
                     }
+                    InteractiveTopologyCanvas(
+                        graph = workGraph,
+                        canvasHeight = canvasHeight,
+                        editable = !session.isRevealed,
+                        allowAddLink = objective.allowAddLink,
+                        allowToggleLink = objective.allowToggleLink,
+                        allowDeleteLink = objective.allowDeleteLink,
+                        allowDeleteNode = objective.allowDeleteNode,
+                        allowToggleNodeStatus = objective.allowToggleNodeStatus,
+                        externalSelectedNodeId = session.selectedTopologyNodeId,
+                        highlightedPathIds = highlightedPath,
+                        onMoveNode = onMoveTopologyNode,
+                        onAddLink = onAddTopologyLink,
+                        onToggleLink = onToggleTopologyLink,
+                        onDeleteLink = onDeleteTopologyLink,
+                        onDeleteNode = onDeleteTopologyNode,
+                        onNodeSelected = { node -> onSelectTopologyNode(node.id) },
+                        onResetGraph = null,
+                        modifier = Modifier.gutter()
+                    )
                 }
-                InteractiveTopologyCanvas(
-                    graph = workGraph,
-                    canvasHeight = 390.dp,
-                    editable = !session.isRevealed,
-                    allowAddLink = objective.allowAddLink,
-                    allowToggleLink = objective.allowToggleLink,
-                    allowDeleteLink = objective.allowDeleteLink,
-                    allowDeleteNode = objective.allowDeleteNode,
-                    allowToggleNodeStatus = objective.allowToggleNodeStatus,
-                    externalSelectedNodeId = session.selectedTopologyNodeId,
-                    highlightedPathIds = highlightedPath,
-                    onMoveNode = onMoveTopologyNode,
-                    onAddLink = onAddTopologyLink,
-                    onToggleLink = onToggleTopologyLink,
-                    onDeleteLink = onDeleteTopologyLink,
-                    onDeleteNode = onDeleteTopologyNode,
-                    onNodeSelected = { node -> onSelectTopologyNode(node.id) },
-                    onResetGraph = if (!session.isRevealed) onResetTopologyGraph else null
-                )
             }
 
-            if (workGraph.nodes.isNotEmpty() && (objective.allowEditNodeConfig || objective.requiredNodeConfigs.isNotEmpty())) {
-                item(key = "topo_inspector", contentType = "topo_inspector") {
+            else -> Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = PageGutter, vertical = 12.dp)
+            ) {
+                if (workGraph != null && objective != null) {
                     TopologyNodeConfigInspector(
                         nodes = workGraph.nodes,
                         selectedNodeId = session.selectedTopologyNodeId,
@@ -767,124 +877,70 @@ private fun TopologyBuildWorkspaceContent(
                     )
                 }
             }
-
-            session.topologyEvaluation?.let { eval ->
-                item(key = "topo_eval", contentType = "topo_eval") {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (eval.passed) EmeraldSecondary.copy(alpha = 0.08f)
-                        else CrimsonError.copy(alpha = 0.08f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (eval.passed) EmeraldSecondary.copy(alpha = 0.45f)
-                            else CrimsonError.copy(alpha = 0.45f)
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = if (eval.passed) "Проверка графа и настроек пройдена" else "Нарушены требования топологии:",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = if (eval.passed) EmeraldSecondary else CrimsonError
-                            )
-                            eval.passedChecks.forEach { okLine ->
-                                Text("✓ $okLine", style = MaterialTheme.typography.bodySmall, color = EmeraldSecondary)
-                            }
-                            eval.failedChecks.forEach { failLine ->
-                                Text("✕ $failLine", style = MaterialTheme.typography.bodySmall, color = CrimsonError)
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (!session.isRevealed) {
-                item(key = "topo_submit", contentType = "actions") {
-                    Button(
-                        onClick = onSubmitTopologySolution,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("submit_topology_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    ) {
-                        Text(
-                            text = "Проверить топологию и настройки",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
         }
-
-        item(key = "topo_post_mortem", contentType = "post_mortem") {
-            PostMortemRevealCard(
-                visible = session.isRevealed,
-                wasRight = session.lastAnswerCorrect,
-                postMortem = question.postMortem
-            )
-        }
-
-        item(key = "topo_spacer", contentType = "spacer") { Spacer(Modifier.height(12.dp)) }
     }
 }
 
 @Composable
-private fun QuestionHeaderBadges(question: ChallengeQuestion) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun TopologyEvaluationCard(eval: com.example.model.TopologyEvaluation) {
+    val accent = if (eval.passed) EmeraldSecondary else CrimsonError
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = accent.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
     ) {
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.primaryContainer
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = question.domain.shortCode,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                text = if (eval.passed) "Проверка графа и настроек пройдена" else "Нарушены требования топологии",
+                style = MaterialTheme.typography.titleSmall,
+                color = accent
             )
-        }
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant
-        ) {
-            Text(
-                text = question.standardRef,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-        }
-        val diffLabel = when (question.difficulty) {
-            1 -> "L1 NOC"
-            2 -> "L2 Mid"
-            else -> "L3 Senior"
-        }
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
-        ) {
-            Text(
-                text = diffLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-            )
+            eval.passedChecks.forEach { okLine ->
+                Text("✓ $okLine", style = MaterialTheme.typography.bodyMedium, color = EmeraldSecondary)
+            }
+            eval.failedChecks.forEach { failLine ->
+                Text("✕ $failLine", style = MaterialTheme.typography.bodyMedium, color = CrimsonError)
+            }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuestionHeaderBadges(question: ChallengeQuestion) {
+    val formatLabel = when (question.challengeType) {
+        ChallengeType.EXACT_INPUT -> "Ручной ввод"
+        ChallengeType.ORDERED_SEQUENCE -> "Порядок шагов"
+        ChallengeType.MATCH_PAIRS -> "Пары 1-к-1"
+        ChallengeType.TOPOLOGY_FAULT_TAP -> "Найдите сбой на схеме"
+        ChallengeType.TOPOLOGY_BUILD -> if (question.topologyObjective?.allowAddNode == true) "Построение сети по ТЗ" else "Настройка топологии"
+    }
+    val diffLabel = when (question.difficulty) {
+        1 -> "L1"
+        2 -> "L2"
+        else -> "L3"
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        MonoBadge(text = question.domain.shortCode)
+        MonoBadge(text = diffLabel, accent = EmeraldSecondary)
+        MonoBadge(text = formatLabel, accent = AmberTertiary)
+        if (question.standardRef.isNotBlank()) {
+            MonoBadge(text = question.standardRef, accent = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * Pairs in portrait: tap a term, the candidate values unfold right below it, so the user never
+ * scrolls between two long columns. Assigned values show inline; reveal marks each pair.
+ */
 @Composable
 private fun MatchPairsBoard(
     question: ChallengeQuestion,
@@ -893,9 +949,7 @@ private fun MatchPairsBoard(
     activeLeftIndex: Int?,
     isRevealed: Boolean,
     onSelectLeft: (Int) -> Unit,
-    onAssignRight: (Int) -> Unit,
-    onClear: () -> Unit,
-    onSubmit: () -> Unit
+    onAssignRight: (Int) -> Unit
 ) {
     val pairs = question.matchPairs
     val shuffledRightIndices = remember(question.id, pairs.size, quizEngine) {
@@ -905,194 +959,214 @@ private fun MatchPairsBoard(
         selection.entries.associate { (l, r) -> r to l }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = "1) Выберите термин слева → 2) нажмите соответствующее значение справа",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (!isRevealed) {
             Text(
-                text = "Левая колонка (сущности)",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold
+                text = "Выберите термин — ниже появятся значения. Значение, уже занятое другим термином, переназначится.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            pairs.forEachIndexed { leftIdx, (leftText, expectedRight) ->
-                val assignedRightIdx = selection[leftIdx]
-                val isActive = activeLeftIndex == leftIdx && !isRevealed
-                val isMatchedCorrect = isRevealed && assignedRightIdx == leftIdx
-                val borderColor = when {
-                    isRevealed && isMatchedCorrect -> EmeraldSecondary
-                    isRevealed -> CrimsonError
-                    isActive -> MaterialTheme.colorScheme.primary
-                    assignedRightIdx != null -> EmeraldSecondary.copy(alpha = 0.55f)
-                    else -> MaterialTheme.colorScheme.outlineVariant
-                }
+        }
+        pairs.forEachIndexed { leftIdx, (leftText, expectedRight) ->
+            val assignedRightIdx = selection[leftIdx]
+            val isActive = activeLeftIndex == leftIdx && !isRevealed
+            val isMatchedCorrect = isRevealed && assignedRightIdx == leftIdx
+            val borderColor = when {
+                isRevealed && isMatchedCorrect -> EmeraldSecondary
+                isRevealed -> CrimsonError
+                isActive -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.outlineVariant
+            }
 
-                Surface(
-                    onClick = { onSelectLeft(leftIdx) },
-                    enabled = !isRevealed,
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                    else MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(if (isActive || isRevealed) 1.5.dp else 1.dp, borderColor),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("match_left_$leftIdx")
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                else MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(if (isActive || isRevealed) 1.5.dp else 1.dp, borderColor),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    Surface(
+                        onClick = { onSelectLeft(leftIdx) },
+                        enabled = !isRevealed,
+                        color = Color.Transparent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("match_left_$leftIdx")
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                NumberDot(
+                                    text = "${leftIdx + 1}",
+                                    filled = isActive || assignedRightIdx != null,
+                                    color = when {
+                                        isRevealed && isMatchedCorrect -> EmeraldSecondary
+                                        isRevealed -> CrimsonError
+                                        else -> MaterialTheme.colorScheme.primary
+                                    }
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    text = leftText,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (assignedRightIdx != null) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 40.dp)) {
+                                    Icon(
+                                        Icons.Rounded.Link,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp),
+                                        tint = if (isRevealed && !isMatchedCorrect) CrimsonError else EmeraldSecondary
+                                    )
+                                    Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = "${leftIdx + 1}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = pairs.getOrNull(assignedRightIdx)?.second.orEmpty(),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (isRevealed && !isMatchedCorrect) CrimsonError else EmeraldSecondary
                                     )
                                 }
+                            } else if (!isRevealed && !isActive) {
+                                Text(
+                                    text = "Нажмите, чтобы выбрать значение",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 40.dp)
+                                )
                             }
-                            Text(
-                                text = leftText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (assignedRightIdx != null) {
+                            if (isRevealed && !isMatchedCorrect) {
+                                Text(
+                                    text = "Верно: $expectedRight",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = AmberTertiary,
+                                    modifier = Modifier.padding(start = 40.dp)
+                                )
+                            }
+                        }
+                    }
+                    AnimatedVisibility(visible = isActive) {
+                        Column(
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            shuffledRightIndices.forEach { originalRightIdx ->
+                                val linkedLeftIdx = reverseAssignment[originalRightIdx]
+                                val takenByOther = linkedLeftIdx != null && linkedLeftIdx != leftIdx
+                                val chosenHere = linkedLeftIdx == leftIdx
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = if (isRevealed && !isMatchedCorrect) CrimsonError.copy(alpha = 0.14f)
-                                    else EmeraldSecondary.copy(alpha = 0.14f)
+                                    onClick = { onAssignRight(originalRightIdx) },
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = when {
+                                        chosenHere -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                    border = if (chosenHere) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("match_right_$originalRightIdx")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            Icons.Rounded.Link,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(12.dp),
-                                            tint = if (isRevealed && !isMatchedCorrect) CrimsonError else EmeraldSecondary
-                                        )
-                                        Spacer(Modifier.width(3.dp))
                                         Text(
-                                            text = pairs.getOrNull(assignedRightIdx)?.second?.take(18).orEmpty(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isRevealed && !isMatchedCorrect) CrimsonError else EmeraldSecondary
+                                            text = pairs[originalRightIdx].second,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (takenByOther) MaterialTheme.colorScheme.onSurfaceVariant
+                                            else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f)
                                         )
+                                        if (takenByOther) {
+                                            Spacer(Modifier.width(8.dp))
+                                            MonoBadge(text = "#${linkedLeftIdx!! + 1}", accent = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                     }
                                 }
                             }
                         }
-                        if (isRevealed && !isMatchedCorrect) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = "Верно: $expectedRight",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = AmberTertiary
-                            )
-                        }
                     }
                 }
             }
         }
+    }
+}
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = "Правая колонка (значения)",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold
-            )
-            shuffledRightIndices.forEach { originalRightIdx ->
-                val rightText = pairs[originalRightIdx].second
-                val linkedLeftIdx = reverseAssignment[originalRightIdx]
-                val isCorrectLink = isRevealed && linkedLeftIdx == originalRightIdx
-                val borderColor = when {
-                    isRevealed && isCorrectLink -> EmeraldSecondary
-                    isRevealed -> CrimsonError.copy(alpha = 0.65f)
-                    linkedLeftIdx != null -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.outlineVariant
-                }
+@Composable
+private fun NumberDot(text: String, filled: Boolean, color: Color) {
+    Box(
+        modifier = Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(if (filled) color else MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = if (filled) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
 
-                Surface(
-                    onClick = { onAssignRight(originalRightIdx) },
-                    enabled = !isRevealed,
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (linkedLeftIdx != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                    else MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, borderColor),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("match_right_$originalRightIdx")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = if (linkedLeftIdx != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = if (linkedLeftIdx != null) "${linkedLeftIdx + 1}" else "?",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (linkedLeftIdx != null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
+@Composable
+private fun ExactInputAnswerSection(
+    value: String,
+    hint: String,
+    expectedAnswers: List<String>,
+    isRevealed: Boolean,
+    isCorrect: Boolean,
+    onValueChange: (String) -> Unit,
+    onSubmit: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            enabled = !isRevealed,
+            singleLine = true,
+            label = { Text("Ваш ответ") },
+            placeholder = {
+                Text(
+                    text = hint.ifBlank { "CLI / IP / CIDR / число" },
+                    fontFamily = JetBrainsMonoFontFamily
+                )
+            },
+            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = JetBrainsMonoFontFamily),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (!isRevealed && value.isNotBlank()) onSubmit() }),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("exact_answer_input")
+        )
+
+        if (isRevealed) {
+            val expected = expectedAnswers.firstOrNull().orEmpty()
+            val accent = if (isCorrect) EmeraldSecondary else CrimsonError
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = accent.copy(alpha = 0.10f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = if (isCorrect) "Верно" else "Ожидалось: $expected",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        color = accent
+                    )
+                    if (!isCorrect && value.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            text = rightText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
+                            text = "Ваш ввод: ${value.trim()}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-            }
-        }
-
-        if (!isRevealed) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(
-                    onClick = onClear,
-                    enabled = selection.isNotEmpty(),
-                    modifier = Modifier.testTag("reset_match_pairs_button")
-                ) {
-                    Text("Сбросить")
-                }
-                Button(
-                    onClick = onSubmit,
-                    enabled = selection.size == pairs.size && pairs.isNotEmpty(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp)
-                        .testTag("submit_match_pairs_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Text(
-                        text = "Проверить пары (${selection.size}/${pairs.size})",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
                 }
             }
         }
@@ -1142,89 +1216,6 @@ private fun PostMortemRevealCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExactInputAnswerSection(
-    value: String,
-    hint: String,
-    expectedAnswers: List<String>,
-    isRevealed: Boolean,
-    isCorrect: Boolean,
-    onValueChange: (String) -> Unit,
-    onSubmit: () -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            enabled = !isRevealed,
-            singleLine = true,
-            label = { Text("Точный ответ (CLI / IP / CIDR / число)") },
-            placeholder = {
-                Text(
-                    text = hint.ifBlank { "Введите точное значение" },
-                    fontFamily = JetBrainsMonoFontFamily
-                )
-            },
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = JetBrainsMonoFontFamily),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (!isRevealed && value.isNotBlank()) onSubmit() }),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("exact_answer_input")
-        )
-
-        if (!isRevealed) {
-            Button(
-                onClick = onSubmit,
-                enabled = value.isNotBlank(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("submit_exact_button"),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
-                Text(
-                    text = "Проверить ввод",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        } else {
-            val expected = expectedAnswers.firstOrNull().orEmpty()
-            val accent = if (isCorrect) EmeraldSecondary else CrimsonError
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = accent.copy(alpha = 0.10f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = if (isCorrect) "Эталонное совпадение" else "Ожидаемый ответ: $expected",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        color = accent
-                    )
-                    if (!isCorrect && value.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "Ваш ввод: ${value.trim()}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
             }
         }
     }
@@ -1376,6 +1367,17 @@ private fun SessionSummaryContent(
             color = if (session.correctCount == 0) CrimsonError else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
+
+        session.examPassed?.let { passed ->
+            Spacer(Modifier.height(16.dp))
+            com.example.ui.components.InfoNote(
+                text = if (passed) "Экзамен сдан! Уровень ${session.examLevel?.titleRu} подтверждён."
+                else "Экзамен не сдан: нужно ≥75% верных. Подтяните слабые темы и попробуйте снова.",
+                icon = Icons.Rounded.EmojiEvents,
+                accent = if (passed) EmeraldSecondary else AmberTertiary,
+                modifier = Modifier.testTag("exam_result")
+            )
+        }
 
         Spacer(Modifier.height(24.dp))
 

@@ -74,10 +74,13 @@ data class AiConfig(
 @Immutable
 data class UiAppearancePrefs(
     val isDarkTheme: Boolean = true,
-    val useDynamicColor: Boolean = true
+    val useDynamicColor: Boolean = false
 )
 
-class AiConfigStore(private val context: Context) {
+class AiConfigStore(
+    private val context: Context,
+    private val secrets: SecretBox = SecretBox(AndroidKeystoreCipher())
+) {
 
     private object Keys {
         val PROVIDER = stringPreferencesKey("ai_provider")
@@ -91,6 +94,36 @@ class AiConfigStore(private val context: Context) {
         val CACHE_TOPOLOGY_TASKS = booleanPreferencesKey("ai_cache_topology_tasks")
         val CACHE_DEDUP_TITLE = booleanPreferencesKey("ai_cache_dedup_title")
         val CACHE_AUTO_BIND_TOPIC = booleanPreferencesKey("ai_cache_auto_bind_topic")
+        val HORIZON_DAY = stringPreferencesKey("horizon_ai_day")
+        val HORIZON_JSON = stringPreferencesKey("horizon_ai_json")
+        val HORIZON_HISTORY = stringPreferencesKey("horizon_ai_history")
+        val AUTO_TASKS_WITH_LESSONS = booleanPreferencesKey("auto_tasks_with_lessons")
+    }
+
+    /** AI-generated "кругозор" card cached per day: (epochDay, json, recent titles separated by \n). */
+    val horizonCacheFlow: Flow<Triple<Long, String, List<String>>> = context.aiDataStore.data.map { prefs ->
+        Triple(
+            prefs[Keys.HORIZON_DAY]?.toLongOrNull() ?: -1L,
+            prefs[Keys.HORIZON_JSON].orEmpty(),
+            prefs[Keys.HORIZON_HISTORY].orEmpty().split("\n").filter { it.isNotBlank() }
+        )
+    }
+
+    suspend fun saveHorizon(day: Long, json: String, title: String) {
+        context.aiDataStore.edit { prefs ->
+            val history = (listOf(title) + prefs[Keys.HORIZON_HISTORY].orEmpty().split("\n"))
+                .filter { it.isNotBlank() }.distinct().take(30)
+            prefs[Keys.HORIZON_DAY] = day.toString()
+            prefs[Keys.HORIZON_JSON] = json
+            prefs[Keys.HORIZON_HISTORY] = history.joinToString("\n")
+        }
+    }
+
+    /** Whether saving a new topic lesson also generates practice tasks for it (default on). */
+    val autoTasksWithLessonsFlow: Flow<Boolean> = context.aiDataStore.data.map { it[Keys.AUTO_TASKS_WITH_LESSONS] ?: true }
+
+    suspend fun setAutoTasksWithLessons(enabled: Boolean) {
+        context.aiDataStore.edit { it[Keys.AUTO_TASKS_WITH_LESSONS] = enabled }
     }
 
     val configFlow: Flow<AiConfig> = context.aiDataStore.data.map { prefs ->
@@ -98,7 +131,7 @@ class AiConfigStore(private val context: Context) {
         val provider = AiProvider.entries.firstOrNull { it.name == providerName } ?: AiProvider.GEMINI
         AiConfig(
             provider = provider,
-            apiKey = prefs[Keys.API_KEY] ?: "",
+            apiKey = secrets.open(prefs[Keys.API_KEY]),
             modelName = prefs[Keys.MODEL_NAME]?.takeIf { it.isNotBlank() } ?: provider.defaultModel,
             baseUrl = prefs[Keys.BASE_URL]?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl
         )
@@ -107,7 +140,7 @@ class AiConfigStore(private val context: Context) {
     val appearanceFlow: Flow<UiAppearancePrefs> = context.aiDataStore.data.map { prefs ->
         UiAppearancePrefs(
             isDarkTheme = prefs[Keys.DARK_THEME] ?: true,
-            useDynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true
+            useDynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false
         )
     }
 
@@ -126,7 +159,7 @@ class AiConfigStore(private val context: Context) {
     suspend fun saveConfig(config: AiConfig) {
         context.aiDataStore.edit { prefs ->
             prefs[Keys.PROVIDER] = config.provider.name
-            prefs[Keys.API_KEY] = config.apiKey.trim()
+            prefs[Keys.API_KEY] = secrets.seal(config.apiKey.trim())
             prefs[Keys.MODEL_NAME] = config.modelName.trim().ifEmpty { config.provider.defaultModel }
             prefs[Keys.BASE_URL] = config.baseUrl.trim().ifEmpty { config.provider.defaultBaseUrl }
         }

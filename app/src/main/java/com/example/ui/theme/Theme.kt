@@ -20,8 +20,8 @@ private val NetOpsDarkColorScheme = darkColorScheme(
     onPrimaryContainer = CyanOnContainerDark,
     secondary = EmeraldSecondary,
     onSecondary = EmeraldOnSecondary,
-    secondaryContainer = EmeraldContainerDark,
-    onSecondaryContainer = EmeraldOnContainerDark,
+    secondaryContainer = Color(0xFF16323F),
+    onSecondaryContainer = CyanOnContainerDark,
     tertiary = AmberTertiary,
     onTertiary = AmberOnTertiary,
     tertiaryContainer = AmberContainerDark,
@@ -52,8 +52,8 @@ private val NetOpsLightColorScheme = lightColorScheme(
     onPrimaryContainer = CyanOnContainerLight,
     secondary = EmeraldSecondaryLight,
     onSecondary = Color.White,
-    secondaryContainer = EmeraldContainerLight,
-    onSecondaryContainer = EmeraldOnContainerLight,
+    secondaryContainer = CyanContainerLight,
+    onSecondaryContainer = CyanOnContainerLight,
     tertiary = AmberTertiaryLight,
     onTertiary = Color.White,
     tertiaryContainer = AmberContainerLight,
@@ -78,15 +78,17 @@ private val NetOpsLightColorScheme = lightColorScheme(
 )
 
 val NetOpsShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp)
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable
 fun NetOpsArenaTheme(
     darkTheme: Boolean = true,
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current

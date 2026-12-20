@@ -234,7 +234,8 @@ class ExampleRobolectricTest {
         val vxlanTask = com.example.data.content.TopologyChallengeBank.topologyQuestions.first { it.id == "topo_cfg_vxlan_mtu" }
         val json = com.example.model.TopologyEngine.exportJson(vxlanTask.topologyGraph!!)
         val roundTrip = com.example.model.TopologyEngine.fromJson(json).getOrThrow()
-        assertEquals(1500, roundTrip.nodes.first { it.id == "pe1" }.config.mtu)
+        // The bank task deliberately ships pe1 with MTU 1522 (VXLAN overhead lab); the codec must preserve it.
+        assertEquals(1522, roundTrip.nodes.first { it.id == "pe1" }.config.mtu)
     }
 
     @Test
@@ -249,7 +250,8 @@ class ExampleRobolectricTest {
         ).getOrThrow()
         assertEquals(originalProto.id, decodedProto.id)
         assertEquals(originalProto.name, decodedProto.name)
-        assertEquals(originalProto.sampleBytes, decodedProto.sampleBytes)
+        // ProtocolLabCodec normalises hex bytes to upper case.
+        assertEquals(originalProto.sampleBytes.map { it.uppercase() }, decodedProto.sampleBytes)
         assertEquals(originalProto.rows.size, decodedProto.rows.size)
         assertEquals(originalProto.challenges.size, decodedProto.challenges.size)
 

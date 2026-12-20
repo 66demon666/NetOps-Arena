@@ -15,11 +15,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Book
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.foundation.layout.Column
@@ -62,7 +65,6 @@ import com.example.model.ManualSection
 import com.example.ui.NetOpsUiState
 import com.example.ui.NetOpsViewModel
 import com.example.ui.NetOpsViewModelFactory
-import com.example.ui.screens.ArenaHomeScreen
 import com.example.ui.screens.ChallengeSessionScreen
 import com.example.ui.screens.DeviceAnatomyScreen
 import com.example.ui.screens.LiveNetworkSessionOverlay
@@ -74,6 +76,32 @@ import com.example.ui.screens.QuizManagerScreen
 import com.example.ui.screens.TopologyStudioScreen
 import com.example.ui.screens.TracksScreen
 import com.example.ui.theme.NetOpsArenaTheme
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import com.example.data.local.ContentKind
+import com.example.model.ManualArticle
+import com.example.ui.NavRequest
+import com.example.ui.components.AiCacheSettingsDialog
+import com.example.ui.components.ScreenTopBar
+import com.example.ui.screens.AssistantScreen
+import com.example.ui.screens.AssistantSheet
+import com.example.ui.screens.HorizonScreen
+import com.example.ui.screens.LabScreen
+import com.example.ui.screens.LearnScreen
+import com.example.ui.screens.ManualArticleEditorSheet
+import com.example.ui.screens.RevisionsSheet
+import com.example.ui.screens.TodayScreen
+import com.example.ui.screens.TopicScreen
+import com.example.ui.screens.CurriculumManagerScreen
+import com.example.ui.screens.TrackStudioSheet
 
 enum class TopDestination(
     val route: String,
@@ -81,10 +109,10 @@ enum class TopDestination(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    ARENA("arena", "Арена", Icons.Rounded.Terminal, Icons.Outlined.Terminal),
-    TRACKS("tracks", "Карта", Icons.Rounded.Route, Icons.Outlined.Route),
-    LIVE_SIM("live_sim", "Сеть AI", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome),
-    MANUAL("manual", "Справка", Icons.Rounded.Book, Icons.Outlined.Book)
+    TODAY("today", "Сегодня", Icons.Rounded.Today, Icons.Outlined.Today),
+    LEARN("learn", "Обучение", Icons.Rounded.School, Icons.Outlined.School),
+    LAB("lab", "Лаборатория", Icons.Rounded.Science, Icons.Outlined.Science),
+    ASSISTANT("assistant", "Ассистент", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome)
 }
 
 class MainActivity : ComponentActivity() {
@@ -104,202 +132,411 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             )
-            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            NetOpsApp(viewModel)
+        }
+    }
+}
 
-            NetOpsArenaTheme(
-                darkTheme = uiState.isDarkTheme,
-                dynamicColor = uiState.useDynamicColor
-            ) {
-                val activeSession = uiState.activeSession
-                val activeLiveSim = uiState.liveSimSession
-                val activePacketLab = uiState.packetLabProtocolId
-                val activeAnatomyType = uiState.deviceAnatomyType
+@Composable
+fun NetOpsApp(viewModel: NetOpsViewModel) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val coach by viewModel.coachState.collectAsStateWithLifecycle()
 
-                when {
-                    uiState.isProfileOpen -> {
-                        ProfileScreen(
-                            uiState = uiState,
-                            onUpdateCallsign = viewModel::updateCallsign,
-                            onToggleTheme = viewModel::toggleTheme,
-                            onToggleDynamicColor = viewModel::toggleDynamicColor,
-                            onResetProgress = viewModel::resetProgress,
-                            onOpenRecommendedTopic = { topicId ->
-                                viewModel.closeProfile()
-                                viewModel.startSession(GameMode.TRACK_DRILL, focusTopicId = topicId)
-                            },
-                            onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
-                            onClearAiCache = viewModel::clearAiCachedQuestions,
-                            onClose = viewModel::closeProfile
+    NetOpsArenaTheme(
+        darkTheme = uiState.isDarkTheme,
+        dynamicColor = uiState.useDynamicColor
+    ) {
+      Box(Modifier.fillMaxSize()) {
+        val activeSession = uiState.activeSession
+        val activeLiveSim = uiState.liveSimSession
+        val activePacketLab = uiState.packetLabProtocolId
+        val activeAnatomyType = uiState.deviceAnatomyType
+
+        when {
+            uiState.isProfileOpen -> {
+                ProfileScreen(
+                    uiState = uiState,
+                    onUpdateCallsign = viewModel::updateCallsign,
+                    onToggleTheme = viewModel::toggleTheme,
+                    onToggleDynamicColor = viewModel::toggleDynamicColor,
+                    onResetProgress = viewModel::resetProgress,
+                    onOpenRecommendedTopic = { topicId ->
+                        viewModel.closeProfile()
+                        viewModel.openTopicPage(topicId)
+                    },
+                    onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
+                    onClearAiCache = viewModel::clearAiCachedQuestions,
+                    onClose = viewModel::closeProfile
+                )
+            }
+            uiState.isQuizManagerOpen -> {
+                QuizManagerScreen(
+                    uiState = uiState,
+                    topologyEngine = viewModel.engines.topology,
+                    onSaveQuestion = viewModel::saveEditedQuestion,
+                    onDeleteOrHideQuestion = viewModel::deleteOrHideQuestion,
+                    onRestoreBuiltInQuestion = viewModel::restoreBuiltInQuestion,
+                    onRestoreAllBuiltInQuestions = viewModel::restoreAllBuiltInQuestions,
+                    onGenerateOrEditWithAi = viewModel::generateOrEditQuestionWithAi,
+                    onClearAiDraft = viewModel::clearQuizEditorAiDraft,
+                    onClearAiError = viewModel::clearQuizEditorAiError,
+                    onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
+                    onClearAiCache = viewModel::clearAiCachedQuestions,
+                    onClose = viewModel::closeQuizManager,
+                    onShowHistory = { q -> viewModel.openRevisions(ContentKind.QUESTION, q.id, q.title) }
+                )
+            }
+            uiState.isTopologyStudioOpen -> {
+                TopologyStudioScreen(
+                    uiState = uiState,
+                    onUpdateGraph = viewModel::updateStudioTopology,
+                    onSelectNode = viewModel::selectStudioNode,
+                    onUpdateNodeConfig = viewModel::updateStudioNodeConfig,
+                    onGenerateWithAi = viewModel::generateStudioTopologyWithAi,
+                    onImportJson = viewModel::importStudioTopologyJson,
+                    onSaveTopology = viewModel::saveStudioTopology,
+                    onLoadSavedTopology = viewModel::loadSavedTopology,
+                    onDeleteSavedTopology = viewModel::deleteSavedTopology,
+                    onClearStatus = viewModel::clearStudioStatus,
+                    onExit = viewModel::closeTopologyStudio,
+                    onSelectDifficulty = viewModel::setDifficulty,
+                    onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
+                    onClearTopologyMissionError = viewModel::clearTopologyMissionError,
+                    onCreateTaskFromStudio = viewModel::createTopologyTaskFromStudio,
+                    onOpenApiSettings = viewModel::closeTopologyStudio,
+                    designReview = coach.designReview,
+                    onRunDesignReview = viewModel::reviewStudioTopology,
+                    onClearDesignReview = viewModel::clearDesignReview
+                )
+            }
+            activePacketLab != null -> {
+                PacketLabScreen(
+                    initialProtocolId = activePacketLab,
+                    packetEngine = viewModel.engines.packet,
+                    protocols = uiState.protocols,
+                    hiddenBuiltInProtocolIds = uiState.hiddenBuiltInProtocolIds,
+                    onSaveProtocol = viewModel::saveProtocolBlueprint,
+                    onDeleteOrHideProtocol = viewModel::deleteOrHideProtocol,
+                    onRestoreBuiltInProtocol = viewModel::restoreBuiltInProtocol,
+                    onRestoreAllProtocols = viewModel::restoreAllBuiltInProtocols,
+                    onCompleteLabRound = { protoName, correctCount, totalCount, xpEarned ->
+                        viewModel.completePacketLabRound(
+                            protocolName = protoName,
+                            correctCount = correctCount,
+                            totalCount = totalCount,
+                            xpEarned = xpEarned
                         )
-                    }
-                    uiState.isQuizManagerOpen -> {
-                        QuizManagerScreen(
-                            uiState = uiState,
-                            topologyEngine = viewModel.engines.topology,
-                            onSaveQuestion = viewModel::saveEditedQuestion,
-                            onDeleteOrHideQuestion = viewModel::deleteOrHideQuestion,
-                            onRestoreBuiltInQuestion = viewModel::restoreBuiltInQuestion,
-                            onRestoreAllBuiltInQuestions = viewModel::restoreAllBuiltInQuestions,
-                            onGenerateOrEditWithAi = viewModel::generateOrEditQuestionWithAi,
-                            onClearAiDraft = viewModel::clearQuizEditorAiDraft,
-                            onClearAiError = viewModel::clearQuizEditorAiError,
-                            onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
-                            onClearAiCache = viewModel::clearAiCachedQuestions,
-                            onClose = viewModel::closeQuizManager
+                    },
+                    onExit = viewModel::closePacketLab,
+                    onGenerateWithAi = viewModel::generateProtocolWithAi,
+                    onShowHistory = { p -> viewModel.openRevisions(ContentKind.LAB_ITEM, p.id, p.name) }
+                )
+            }
+            activeAnatomyType != null -> {
+                DeviceAnatomyScreen(
+                    initialDeviceType = activeAnatomyType,
+                    anatomyEngine = viewModel.engines.anatomy,
+                    architectures = uiState.anatomyArchitectures,
+                    hiddenBuiltInScenarioIds = uiState.hiddenBuiltInAnatomyScenarioIds,
+                    onSaveScenario = viewModel::saveAnatomyScenario,
+                    onDeleteOrHideScenario = viewModel::deleteOrHideAnatomyScenario,
+                    onRestoreBuiltInScenario = viewModel::restoreBuiltInAnatomyScenario,
+                    onRestoreAllScenarios = viewModel::restoreAllBuiltInAnatomyScenarios,
+                    onAwardCheckXp = viewModel::completeDeviceAnatomyCheck,
+                    onExit = viewModel::closeDeviceAnatomy,
+                    onGenerateWithAi = viewModel::generateAnatomyScenarioWithAi,
+                    onShowHistory = { sc -> viewModel.openRevisions(ContentKind.LAB_ITEM, sc.id, sc.titleRu) }
+                )
+            }
+            activeLiveSim != null -> {
+                LiveNetworkSessionOverlay(
+                    sim = activeLiveSim,
+                    onSendCommand = { cmd -> viewModel.sendLiveSimCommand(cmd) },
+                    onRequestPostMortem = {
+                        viewModel.sendLiveSimCommand("", requestFinalPostMortem = true)
+                    },
+                    onUpdateTopology = viewModel::updateLiveSimTopology,
+                    onUpdateNodeConfig = viewModel::updateLiveSimNodeConfig,
+                    onRestart = {
+                        viewModel.startLiveSimulation(
+                            difficulty = activeLiveSim.difficulty,
+                            focusLabel = activeLiveSim.focusLabel
                         )
-                    }
-                    uiState.isTopologyStudioOpen -> {
-                        TopologyStudioScreen(
-                            uiState = uiState,
-                            onUpdateGraph = viewModel::updateStudioTopology,
-                            onSelectNode = viewModel::selectStudioNode,
-                            onUpdateNodeConfig = viewModel::updateStudioNodeConfig,
-                            onGenerateWithAi = viewModel::generateStudioTopologyWithAi,
-                            onImportJson = viewModel::importStudioTopologyJson,
-                            onSaveTopology = viewModel::saveStudioTopology,
-                            onLoadSavedTopology = viewModel::loadSavedTopology,
-                            onDeleteSavedTopology = viewModel::deleteSavedTopology,
-                            onClearStatus = viewModel::clearStudioStatus,
-                            onExit = viewModel::closeTopologyStudio,
-                            onSelectDifficulty = viewModel::setDifficulty,
-                            onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
-                            onClearTopologyMissionError = viewModel::clearTopologyMissionError,
-                            onCreateTaskFromStudio = viewModel::createTopologyTaskFromStudio,
-                            onOpenApiSettings = viewModel::closeTopologyStudio
-                        )
-                    }
-                    activePacketLab != null -> {
-                        PacketLabScreen(
-                            initialProtocolId = activePacketLab,
-                            packetEngine = viewModel.engines.packet,
-                            protocols = uiState.protocols,
-                            hiddenBuiltInProtocolIds = uiState.hiddenBuiltInProtocolIds,
-                            onSaveProtocol = viewModel::saveProtocolBlueprint,
-                            onDeleteOrHideProtocol = viewModel::deleteOrHideProtocol,
-                            onRestoreBuiltInProtocol = viewModel::restoreBuiltInProtocol,
-                            onRestoreAllProtocols = viewModel::restoreAllBuiltInProtocols,
-                            onCompleteLabRound = { protoName, correctCount, totalCount, xpEarned ->
-                                viewModel.completePacketLabRound(
-                                    protocolName = protoName,
-                                    correctCount = correctCount,
-                                    totalCount = totalCount,
-                                    xpEarned = xpEarned
-                                )
-                            },
-                            onExit = viewModel::closePacketLab
-                        )
-                    }
-                    activeAnatomyType != null -> {
-                        DeviceAnatomyScreen(
-                            initialDeviceType = activeAnatomyType,
-                            anatomyEngine = viewModel.engines.anatomy,
-                            architectures = uiState.anatomyArchitectures,
-                            hiddenBuiltInScenarioIds = uiState.hiddenBuiltInAnatomyScenarioIds,
-                            onSaveScenario = viewModel::saveAnatomyScenario,
-                            onDeleteOrHideScenario = viewModel::deleteOrHideAnatomyScenario,
-                            onRestoreBuiltInScenario = viewModel::restoreBuiltInAnatomyScenario,
-                            onRestoreAllScenarios = viewModel::restoreAllBuiltInAnatomyScenarios,
-                            onAwardCheckXp = viewModel::completeDeviceAnatomyCheck,
-                            onExit = viewModel::closeDeviceAnatomy
-                        )
-                    }
-                    activeLiveSim != null -> {
-                        LiveNetworkSessionOverlay(
-                            sim = activeLiveSim,
-                            onSendCommand = { cmd -> viewModel.sendLiveSimCommand(cmd) },
-                            onRequestPostMortem = {
-                                viewModel.sendLiveSimCommand("", requestFinalPostMortem = true)
-                            },
-                            onUpdateTopology = viewModel::updateLiveSimTopology,
-                            onUpdateNodeConfig = viewModel::updateLiveSimNodeConfig,
-                            onRestart = {
-                                viewModel.startLiveSimulation(
-                                    difficulty = activeLiveSim.difficulty,
-                                    focusLabel = activeLiveSim.focusLabel
-                                )
-                            },
-                            onExit = viewModel::closeLiveSim
-                        )
-                    }
-                    activeSession != null -> {
-                        ChallengeSessionScreen(
-                            session = activeSession,
-                            bookmarkedIds = uiState.bookmarkedQuestionIds,
-                            quizEngine = viewModel.engines.quiz,
-                            onUpdateExactInput = viewModel::updateExactInput,
-                            onSubmitExactInput = viewModel::submitExactInput,
-                            onToggleSequenceOption = viewModel::toggleSequenceOption,
-                            onResetSequence = viewModel::resetSequence,
-                            onSubmitSequence = viewModel::submitSequence,
-                            onSelectMatchLeft = viewModel::selectMatchLeft,
-                            onAssignMatchRight = viewModel::assignMatchRight,
-                            onClearMatchPairs = viewModel::clearMatchPairs,
-                            onSubmitMatchPairs = viewModel::submitMatchPairs,
-                            onSelectFaultHop = viewModel::selectFaultHop,
-                            onSubmitFaultHop = viewModel::submitFaultHop,
-                            onSelectTopologyNode = viewModel::selectQuestionTopologyNode,
-                            onUpdateTopologyNodeConfig = viewModel::updateQuestionNodeConfig,
-                            onMoveTopologyNode = viewModel::moveQuestionTopologyNode,
-                            onAddTopologyLink = viewModel::addQuestionTopologyLink,
-                            onToggleTopologyLink = viewModel::toggleQuestionTopologyLink,
-                            onDeleteTopologyLink = viewModel::deleteQuestionTopologyLink,
-                            onResetTopologyGraph = viewModel::resetQuestionTopologyGraph,
-                            onSubmitTopologySolution = viewModel::submitTopologySolution,
-                            onNextQuestion = viewModel::nextQuestion,
-                            onToggleBookmark = viewModel::toggleBookmark,
-                            onReplay = {
-                                if (activeSession.mode == GameMode.AI_QUIZ) {
-                                    viewModel.startAiQuiz(
-                                        focusLabel = activeSession.domainLabel.removePrefix("AI Квиз • ").trim(),
-                                        difficulty = activeSession.difficulty
-                                    )
-                                } else {
-                                    viewModel.startSession(
-                                        mode = activeSession.mode,
-                                        focusDomain = activeSession.focusDomain,
-                                        focusCategoryId = activeSession.focusCategoryId,
-                                        focusTopicId = activeSession.focusTopicId,
-                                        difficultyOverride = activeSession.difficulty
-                                    )
-                                }
-                            },
-                            onExit = viewModel::closeSession,
-                            persistedQuestionIds = uiState.persistedQuestionIds,
-                            onCacheQuestionToBank = viewModel::cacheQuestionToBank,
-                            onAddTopologyNode = viewModel::addQuestionTopologyNode,
-                            onDeleteTopologyNode = viewModel::deleteQuestionTopologyNode
-                        )
-                    }
-                    else -> {
-                        NetOpsMainShell(
-                            uiState = uiState,
-                            viewModel = viewModel
-                        )
-                    }
-                }
+                    },
+                    onExit = viewModel::closeLiveSim
+                )
+            }
+            activeSession != null -> {
+                ChallengeSessionScreen(
+                    session = activeSession,
+                    bookmarkedIds = uiState.bookmarkedQuestionIds,
+                    quizEngine = viewModel.engines.quiz,
+                    onUpdateExactInput = viewModel::updateExactInput,
+                    onSubmitExactInput = viewModel::submitExactInput,
+                    onToggleSequenceOption = viewModel::toggleSequenceOption,
+                    onResetSequence = viewModel::resetSequence,
+                    onSubmitSequence = viewModel::submitSequence,
+                    onSelectMatchLeft = viewModel::selectMatchLeft,
+                    onAssignMatchRight = viewModel::assignMatchRight,
+                    onClearMatchPairs = viewModel::clearMatchPairs,
+                    onSubmitMatchPairs = viewModel::submitMatchPairs,
+                    onSelectFaultHop = viewModel::selectFaultHop,
+                    onSubmitFaultHop = viewModel::submitFaultHop,
+                    onSelectTopologyNode = viewModel::selectQuestionTopologyNode,
+                    onUpdateTopologyNodeConfig = viewModel::updateQuestionNodeConfig,
+                    onMoveTopologyNode = viewModel::moveQuestionTopologyNode,
+                    onAddTopologyLink = viewModel::addQuestionTopologyLink,
+                    onToggleTopologyLink = viewModel::toggleQuestionTopologyLink,
+                    onDeleteTopologyLink = viewModel::deleteQuestionTopologyLink,
+                    onResetTopologyGraph = viewModel::resetQuestionTopologyGraph,
+                    onSubmitTopologySolution = viewModel::submitTopologySolution,
+                    onNextQuestion = viewModel::nextQuestion,
+                    onToggleBookmark = viewModel::toggleBookmark,
+                    onReplay = {
+                        if (activeSession.mode == GameMode.AI_QUIZ) {
+                            viewModel.startAiQuiz(
+                                focusLabel = activeSession.domainLabel.removePrefix("AI Квиз • ").trim(),
+                                difficulty = activeSession.difficulty
+                            )
+                        } else {
+                            viewModel.startSession(
+                                mode = activeSession.mode,
+                                focusDomain = activeSession.focusDomain,
+                                focusCategoryId = activeSession.focusCategoryId,
+                                focusTopicId = activeSession.focusTopicId,
+                                difficultyOverride = activeSession.difficulty
+                            )
+                        }
+                    },
+                    onExit = viewModel::closeSession,
+                    persistedQuestionIds = uiState.persistedQuestionIds,
+                    onCacheQuestionToBank = viewModel::cacheQuestionToBank,
+                    onAddTopologyNode = viewModel::addQuestionTopologyNode,
+                    onDeleteTopologyNode = viewModel::deleteQuestionTopologyNode,
+                    onAskAssistant = { viewModel.askAssistant(it, openSheet = true) }
+                )
+            }
+            coach.isCurriculumManagerOpen -> {
+                CurriculumManagerHost(uiState = uiState, coach = coach, viewModel = viewModel)
+            }
+            coach.isHorizonOpen -> {
+                HorizonScreen(
+                    coach = coach,
+                    onAsk = { viewModel.askAssistant(it, openSheet = true) },
+                    onOpenTopic = { id -> viewModel.closeHorizon(); viewModel.openTopicPage(id) },
+                    onClose = viewModel::closeHorizon
+                )
+            }
+            coach.topicPageId != null && uiState.topicMastery.any { it.topic.id == coach.topicPageId } -> {
+                TopicPageHost(uiState = uiState, coach = coach, viewModel = viewModel)
+            }
+            else -> {
+                NetOpsMainShell(
+                    uiState = uiState,
+                    coach = coach,
+                    viewModel = viewModel
+                )
             }
         }
+
+        // Global layers available over any screen.
+        if (coach.assistant.sheetOpen) {
+            AssistantSheet(
+                state = coach.assistant,
+                aiConfigured = uiState.aiConfig.isConfigured,
+                onSend = { viewModel.askAssistant(it) },
+                onRunAction = viewModel::runAssistantAction,
+                onOpenAiSettings = { viewModel.setAssistantSheet(false) },
+                onDismiss = { viewModel.setAssistantSheet(false) }
+            )
+        }
+        coach.revisions?.let { list ->
+            RevisionsSheet(
+                title = coach.revisionTitle,
+                revisions = list,
+                onRestore = viewModel::restoreRevision,
+                onDismiss = viewModel::closeRevisions
+            )
+        }
+        val snackbar = remember { SnackbarHostState() }
+        LaunchedEffect(coach.labAi.message) {
+            val msg = coach.labAi.message ?: return@LaunchedEffect
+            snackbar.showSnackbar(msg)
+            viewModel.clearLabAiStatus()
+        }
+        if (coach.labAi.isRunning) {
+            Snackbar(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+            ) { Text("ИИ генерирует контент…") }
+        }
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+        )
+      }
+    }
+}
+
+@Composable
+private fun CurriculumManagerHost(uiState: NetOpsUiState, coach: com.example.ui.coach.CoachState, viewModel: NetOpsViewModel) {
+    // Studio sheet state: tab 0 = AI course, 1 = manual, 2 = JSON import.
+    var studioTab by remember { mutableStateOf<Int?>(null) }
+    var editingTopic by remember { mutableStateOf<com.example.model.TopicNode?>(null) }
+    var editingCategory by remember { mutableStateOf<com.example.model.CategoryInfo?>(null) }
+    LaunchedEffect(Unit) { viewModel.setScreenContext("Управление учебным планом") }
+
+    CurriculumManagerScreen(
+        uiState = uiState,
+        coach = coach,
+        onBack = viewModel::closeCurriculumManager,
+        onSetSpecialization = viewModel::setSpecialization,
+        onSetAutoFill = viewModel::setAutoTasksWithLessons,
+        onAddTopic = { editingTopic = null; editingCategory = null; studioTab = 1 },
+        onAddCategory = { editingTopic = null; editingCategory = null; studioTab = 1 },
+        onGenerateCourse = { editingTopic = null; editingCategory = null; studioTab = 0 },
+        onImportJson = { editingTopic = null; editingCategory = null; studioTab = 2 },
+        onEditTopic = { editingTopic = it; editingCategory = null; studioTab = 1 },
+        onEditCategory = { editingCategory = it; editingTopic = null; studioTab = 1 },
+        onHideTopic = { viewModel.deleteCustomTopic(it.id) },
+        onHideCategory = { viewModel.deleteCustomCategory(it.id) },
+        onRestoreTopic = viewModel::restoreBuiltInTopic,
+        onRestoreAll = viewModel::restoreAllCurriculumBuiltIns,
+        onTopicHistory = { viewModel.openRevisions(ContentKind.TOPIC, it.id, it.titleRu) },
+        onOpenTopic = { id -> viewModel.closeCurriculumManager(); viewModel.openTopicPage(id) },
+        onFillTopicWithAi = { id ->
+            val hasLesson = uiState.manualArticles.any { it.topicId == id }
+            viewModel.generateTopicTasks(id, count = 4, withLesson = !hasLesson)
+        }
+    )
+    studioTab?.let { tab ->
+        TrackStudioSheet(
+            uiState = uiState,
+            editingTopic = editingTopic,
+            editingCategory = editingCategory,
+            initialTab = tab,
+            onDismiss = { studioTab = null },
+            onGenerateWithAi = viewModel::generateCurriculumWithAi,
+            onImportJson = viewModel::importCurriculumFromJson,
+            onSaveTopic = viewModel::saveTopic,
+            onDeleteTopic = viewModel::deleteCustomTopic,
+            onSaveCategory = viewModel::saveCategory,
+            onDeleteCategory = viewModel::deleteCustomCategory,
+            onClearStatus = viewModel::clearCurriculumStatus
+        )
+    }
+}
+
+@Composable
+private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.CoachState, viewModel: NetOpsViewModel) {
+    val topicId = coach.topicPageId ?: return
+    val topic = uiState.topicMastery.first { it.topic.id == topicId }
+    val articles = remember(uiState.manualArticles, topicId) { uiState.manualArticles.filter { it.topicId == topicId } }
+    var editingArticle by remember { mutableStateOf<ManualArticle?>(null) }
+    var showArticleEditor by remember { mutableStateOf(false) }
+    var showTopicEditor by remember { mutableStateOf(false) }
+    LaunchedEffect(topicId) { viewModel.setScreenContext("Тема: ${topic.topic.titleRu} (topic_id=$topicId)") }
+
+    TopicScreen(
+        topic = topic,
+        articles = articles,
+        coach = coach,
+        aiConfigured = uiState.aiConfig.isConfigured,
+        onBack = viewModel::closeTopicPage,
+        onPractice = { level -> viewModel.startTopicPractice(topicId, level) },
+        onAiQuiz = { viewModel.startAiQuiz(topic.topic.titleRu, uiState.selectedDifficulty) },
+        onLiveIncident = { viewModel.startLiveSimulation(uiState.selectedDifficulty, topic.topic.titleRu) },
+        onOpenPacketLab = { viewModel.openPacketLab(it) },
+        onAsk = { viewModel.askAssistant(it, openSheet = true) },
+        onEditArticle = { art -> editingArticle = art; showArticleEditor = true },
+        onArticleHistory = { art -> viewModel.openRevisions(ContentKind.ARTICLE, art.id, art.title) },
+        onEditTopic = { showTopicEditor = true },
+        onTopicHistory = { viewModel.openRevisions(ContentKind.TOPIC, topicId, topic.topic.titleRu) },
+        topicTaskCount = uiState.allEditableQuestions.count { it.topicId == topicId },
+        onGenerateTasks = { withLesson, start ->
+            viewModel.generateTopicTasks(topicId, count = 4, withLesson = withLesson, startAfter = start)
+        }
+    )
+    if (showArticleEditor) {
+        ManualArticleEditorSheet(
+            uiState = uiState,
+            editingArticle = editingArticle,
+            defaultSection = ManualSection.THEORY_NETWORK,
+            onSaveArticle = viewModel::saveManualArticle,
+            onDeleteOrHideArticle = viewModel::deleteOrHideManualArticle,
+            onRestoreBuiltInArticle = viewModel::restoreBuiltInManualArticle,
+            onGenerateOrEditWithAi = viewModel::generateOrEditArticleWithAi,
+            onClearAiDraft = viewModel::clearArticleEditorAiDraft,
+            onClearAiError = viewModel::clearArticleEditorAiError,
+            onDismiss = { showArticleEditor = false },
+            presetTopicId = topicId,
+            presetDomain = topic.topic.domain,
+            presetCategoryId = topic.topic.categoryId
+        )
+    }
+    if (showTopicEditor) {
+        TrackStudioSheet(
+            uiState = uiState,
+            editingTopic = topic.topic,
+            initialTab = 1,
+            onDismiss = { showTopicEditor = false },
+            onGenerateWithAi = viewModel::generateCurriculumWithAi,
+            onImportJson = viewModel::importCurriculumFromJson,
+            onSaveTopic = viewModel::saveTopic,
+            onDeleteTopic = { id -> viewModel.deleteCustomTopic(id); viewModel.closeTopicPage() },
+            onSaveCategory = viewModel::saveCategory,
+            onDeleteCategory = viewModel::deleteCustomCategory,
+            onClearStatus = viewModel::clearCurriculumStatus
+        )
     }
 }
 
 @Composable
 private fun NetOpsMainShell(
     uiState: NetOpsUiState,
+    coach: com.example.ui.coach.CoachState,
     viewModel: NetOpsViewModel
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = navBackStackEntry?.destination?.route ?: TopDestination.ARENA.route
+    val currentRoute = navBackStackEntry?.destination?.route ?: TopDestination.TODAY.route
+    val currentTab = TopDestination.entries.firstOrNull { currentRoute == it.route || currentRoute.startsWith(it.route + "/") }
+        ?: TopDestination.TODAY
 
     fun navigateToTab(route: String) {
         navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
-            }
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
     }
+
+    LaunchedEffect(Unit) {
+        viewModel.navEvents.collect { req ->
+            when (req) {
+                is NavRequest.Tab -> {
+                    if (req.route.contains('/')) navController.navigate(req.route) { launchSingleTop = true }
+                    else navigateToTab(req.route)
+                }
+            }
+        }
+    }
+    LaunchedEffect(currentRoute) {
+        viewModel.setScreenContext(
+            when {
+                currentRoute == "lab/live" -> "Лаборатория → Живая сеть / настройки ИИ"
+                currentRoute == "lab/cidr" -> "Лаборатория → CIDR-калькулятор"
+                currentRoute == "lab/notes" -> "Лаборатория → Заметки"
+                else -> currentTab.label
+            }
+        )
+    }
+
+    val openAiSettings: () -> Unit = { navController.navigate("lab/live") { launchSingleTop = true } }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 680.dp
@@ -313,11 +550,11 @@ private fun NetOpsMainShell(
                     Column {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             tonalElevation = 0.dp
                         ) {
                             TopDestination.entries.forEach { dest ->
-                                val selected = currentRoute == dest.route
+                                val selected = currentTab == dest
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = { navigateToTab(dest.route) },
@@ -330,6 +567,8 @@ private fun NetOpsMainShell(
                                     label = {
                                         Text(
                                             text = dest.label,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -337,7 +576,7 @@ private fun NetOpsMainShell(
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = MaterialTheme.colorScheme.primary,
                                         selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     ),
@@ -345,6 +584,18 @@ private fun NetOpsMainShell(
                                 )
                             }
                         }
+                    }
+                }
+            },
+            floatingActionButton = {
+                // Contextual mentor on dashboards (Learn has its own "+" FAB and per-topic AI chips).
+                if (currentTab == TopDestination.TODAY || currentTab == TopDestination.LAB) {
+                    SmallFloatingActionButton(
+                        onClick = { viewModel.setAssistantSheet(true) },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("ask_ai_fab")
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "Спросить ИИ")
                     }
                 }
             }
@@ -360,7 +611,7 @@ private fun NetOpsMainShell(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                     ) {
                         TopDestination.entries.forEach { dest ->
-                            val selected = currentRoute == dest.route
+                            val selected = currentTab == dest
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { navigateToTab(dest.route) },
@@ -374,7 +625,7 @@ private fun NetOpsMainShell(
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = MaterialTheme.colorScheme.primary,
                                     selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 ),
@@ -391,123 +642,106 @@ private fun NetOpsMainShell(
                 ) {
                     NavHost(
                         navController = navController,
-                        startDestination = TopDestination.ARENA.route,
+                        startDestination = TopDestination.TODAY.route,
                         modifier = Modifier
                             .fillMaxSize()
-                            .widthIn(max = 760.dp)
+                            .widthIn(max = 840.dp)
                     ) {
-                        composable(TopDestination.ARENA.route) {
-                            ArenaHomeScreen(
+                        composable(TopDestination.TODAY.route) {
+                            TodayScreen(
                                 uiState = uiState,
+                                coach = coach,
+                                onRunPlanItem = { item -> runPlanItem(item, uiState, coach, viewModel, openAiSettings) },
                                 onStartMode = { mode -> viewModel.startSession(mode) },
-                                onStartAiQuiz = { focus, diff ->
-                                    viewModel.startAiQuiz(focusLabel = focus, difficulty = diff)
-                                },
-                                onClearAiQuizError = viewModel::clearAiQuizError,
+                                onStartExam = viewModel::startLevelExam,
                                 onSelectDifficulty = viewModel::setDifficulty,
-                                onOpenLiveSimTab = { navigateToTab(TopDestination.LIVE_SIM.route) },
-                                onOpenPacketLab = { protoId -> viewModel.openPacketLab(protoId) },
-                                onOpenDeviceAnatomy = { viewModel.openDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) },
-                                onOpenTheory = {
-                                    viewModel.openManualSection(ManualSection.THEORY_NETWORK)
-                                    navigateToTab(TopDestination.MANUAL.route)
-                                },
-                                onOpenTopologyStudio = viewModel::openTopologyStudio,
-                                onOpenQuizManager = viewModel::openQuizManager,
+                                onSetWeeklyGoal = viewModel::setWeeklyGoal,
+                                onOpenHorizon = viewModel::openHorizon,
+                                onAskAssistant = { viewModel.askAssistant(it, openSheet = true) },
                                 onOpenProfile = viewModel::openProfile,
                                 onToggleTheme = viewModel::toggleTheme,
+                                onStartAiQuiz = { focus, diff -> viewModel.startAiQuiz(focusLabel = focus, difficulty = diff) },
+                                onClearAiQuizError = viewModel::clearAiQuizError,
                                 onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
                                 onClearTopologyMissionError = viewModel::clearTopologyMissionError,
-                                onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
-                                onClearAiCache = viewModel::clearAiCachedQuestions
+                                onOpenAiSettings = openAiSettings,
+                                onEnsureAiHorizon = { viewModel.ensureAiHorizon() },
+                                onRefreshHorizon = { viewModel.ensureAiHorizon(force = true) },
+                                onManagePlan = viewModel::openCurriculumManager
                             )
                         }
-                        composable(TopDestination.TRACKS.route) {
-                            TracksScreen(
-                                uiState = uiState,
-                                onStartCategoryDrill = { catId ->
-                                    viewModel.startSession(GameMode.TRACK_DRILL, focusCategoryId = catId)
-                                },
-                                onStartTopicQuiz = { topicId ->
-                                    viewModel.startSession(GameMode.TRACK_DRILL, focusTopicId = topicId)
-                                },
-                                onStartAiQuizForTopic = { topicTitle ->
-                                    if (uiState.aiConfig.isConfigured) {
-                                        viewModel.startAiQuiz(
-                                            focusLabel = topicTitle,
-                                            difficulty = uiState.selectedDifficulty
-                                        )
-                                    } else {
-                                        navigateToTab(TopDestination.LIVE_SIM.route)
-                                    }
-                                },
-                                onStartSmartDrill = {
-                                    viewModel.startSession(GameMode.TRACK_DRILL)
-                                },
-                                onLaunchLiveSimForTopic = { topicTitle ->
-                                    if (uiState.aiConfig.isConfigured) {
-                                        viewModel.startLiveSimulation(
-                                            difficulty = uiState.selectedDifficulty,
-                                            focusLabel = topicTitle
-                                        )
-                                    } else {
-                                        navigateToTab(TopDestination.LIVE_SIM.route)
-                                    }
-                                },
-                                onOpenPacketLab = { protoId -> viewModel.openPacketLab(protoId) },
-                                onOpenTopicInManual = { topicId ->
-                                    viewModel.openManualForTopic(topicId)
-                                    navigateToTab(TopDestination.MANUAL.route)
-                                },
-                                onGenerateWithAi = viewModel::generateCurriculumWithAi,
-                                onImportJson = viewModel::importCurriculumFromJson,
-                                onSaveTopic = viewModel::saveTopic,
-                                onDeleteTopic = viewModel::deleteCustomTopic,
-                                onSaveCategory = viewModel::saveCategory,
-                                onDeleteCategory = viewModel::deleteCustomCategory,
-                                onClearStudioStatus = viewModel::clearCurriculumStatus,
-                                onRestoreAllCurriculumBuiltIns = viewModel::restoreAllCurriculumBuiltIns,
-                                onOpenQuizManager = viewModel::openQuizManager
+                        composable(TopDestination.LEARN.route) {
+                            LearnScreen(
+                                tracks = { TracksTab(uiState, viewModel, openAiSettings, coach.specialization) },
+                                manual = { ManualTab(uiState, viewModel, initialTab = 0) },
+                                specializationTitle = coach.specialization.titleRu,
+                                onManagePlan = viewModel::openCurriculumManager
                             )
                         }
-                        composable(TopDestination.LIVE_SIM.route) {
-                            LiveSimLobbyScreen(
+                        composable(TopDestination.LAB.route) {
+                            var showAiCache by remember { mutableStateOf(false) }
+                            LabScreen(
                                 uiState = uiState,
-                                onSelectDifficulty = viewModel::setDifficulty,
-                                onSaveAiConfig = viewModel::saveAiConfig,
-                                onTestAiConnection = viewModel::testAiConnection,
-                                onStartSimulation = { difficulty, focus ->
-                                    viewModel.startLiveSimulation(difficulty, focus)
-                                },
-                                onStartAiQuiz = { difficulty, focus ->
-                                    viewModel.startAiQuiz(focusLabel = focus, difficulty = difficulty)
-                                },
-                                onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
-                                onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
-                                onClearAiCache = viewModel::clearAiCachedQuestions
+                                onOpenLive = openAiSettings,
+                                onOpenStudio = viewModel::openTopologyStudio,
+                                onOpenWireLab = { viewModel.openPacketLab() },
+                                onOpenAnatomy = { viewModel.openDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) },
+                                onOpenCidr = { navController.navigate("lab/cidr") },
+                                onOpenNotes = { navController.navigate("lab/notes") },
+                                onOpenQuestionBank = viewModel::openQuizManager,
+                                onOpenAiCache = { showAiCache = true }
                             )
+                            if (showAiCache) {
+                                AiCacheSettingsDialog(
+                                    prefs = uiState.aiCachePrefs,
+                                    cachedCount = uiState.aiCachedQuestionsCount,
+                                    onUpdatePrefs = viewModel::saveAiCachePrefs,
+                                    onClearCache = viewModel::clearAiCachedQuestions,
+                                    onDismiss = { showAiCache = false }
+                                )
+                            }
                         }
-                        composable(TopDestination.MANUAL.route) {
-                            ManualScreen(
-                                uiState = uiState,
-                                onIpChange = viewModel::updateCalcIp,
-                                onPrefixChange = viewModel::updateCalcPrefix,
-                                onAddNote = viewModel::addNote,
-                                onUpdateNote = viewModel::updateNote,
-                                onDeleteNote = viewModel::deleteNote,
-                                onOpenPacketLab = { protoId -> viewModel.openPacketLab(protoId) },
-                                onOpenDeviceAnatomy = { archType -> viewModel.openDeviceAnatomy(archType) },
-                                onGenerateArticleAnatomy = viewModel::generateArticleAnatomyWithAi,
-                                onClearArticleAnatomy = viewModel::clearArticleAnatomy,
-                                onClearArticleAnatomyError = viewModel::clearArticleAnatomyError,
-                                onSaveArticle = viewModel::saveManualArticle,
-                                onDeleteOrHideArticle = viewModel::deleteOrHideManualArticle,
-                                onRestoreBuiltInArticle = viewModel::restoreBuiltInManualArticle,
-                                onRestoreAllArticles = viewModel::restoreAllBuiltInArticles,
-                                onGenerateOrEditArticleWithAi = viewModel::generateOrEditArticleWithAi,
-                                onClearArticleEditorAiDraft = viewModel::clearArticleEditorAiDraft,
-                                onClearArticleEditorAiError = viewModel::clearArticleEditorAiError,
-                                onConsumeFocusedTopic = viewModel::clearFocusedManualTopic
+                        composable("lab/live") {
+                            Column(Modifier.fillMaxSize()) {
+                                ScreenTopBar(
+                                    title = "Живая сеть и ИИ",
+                                    onBack = { navController.popBackStack() },
+                                    applyStatusBarInsets = false
+                                )
+                                LiveSimLobbyScreen(
+                                    uiState = uiState,
+                                    onSelectDifficulty = viewModel::setDifficulty,
+                                    onSaveAiConfig = viewModel::saveAiConfig,
+                                    onTestAiConnection = viewModel::testAiConnection,
+                                    onStartSimulation = { difficulty, focus -> viewModel.startLiveSimulation(difficulty, focus) },
+                                    onStartAiQuiz = { difficulty, focus -> viewModel.startAiQuiz(focusLabel = focus, difficulty = difficulty) },
+                                    onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
+                                    onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
+                                    onClearAiCache = viewModel::clearAiCachedQuestions,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        composable("lab/cidr") {
+                            Column(Modifier.fillMaxSize()) {
+                                ScreenTopBar(title = "CIDR-калькулятор", onBack = { navController.popBackStack() }, applyStatusBarInsets = false)
+                                Box(Modifier.weight(1f)) { ManualTab(uiState, viewModel, initialTab = 2) }
+                            }
+                        }
+                        composable("lab/notes") {
+                            Column(Modifier.fillMaxSize()) {
+                                ScreenTopBar(title = "Заметки инженера", onBack = { navController.popBackStack() }, applyStatusBarInsets = false)
+                                Box(Modifier.weight(1f)) { ManualTab(uiState, viewModel, initialTab = 3) }
+                            }
+                        }
+                        composable(TopDestination.ASSISTANT.route) {
+                            AssistantScreen(
+                                state = coach.assistant,
+                                aiConfigured = uiState.aiConfig.isConfigured,
+                                onSend = { viewModel.askAssistant(it) },
+                                onRunAction = viewModel::runAssistantAction,
+                                onClear = viewModel::clearAssistantChat,
+                                onOpenAiSettings = openAiSettings
                             )
                         }
                     }
@@ -515,4 +749,91 @@ private fun NetOpsMainShell(
             }
         }
     }
+}
+
+private fun runPlanItem(
+    item: com.example.ui.coach.PlanItem,
+    uiState: NetOpsUiState,
+    coach: com.example.ui.coach.CoachState,
+    viewModel: NetOpsViewModel,
+    openAiSettings: () -> Unit
+) {
+    when (item.kind) {
+        com.example.ui.coach.PlanKind.DAILY -> viewModel.startSession(GameMode.DAILY_INCIDENT)
+        com.example.ui.coach.PlanKind.WEAK_TOPIC, com.example.ui.coach.PlanKind.NEW_AREA ->
+            item.topicId?.let { viewModel.openTopicPage(it) }
+        com.example.ui.coach.PlanKind.REVIEW -> viewModel.startSession(GameMode.TRACK_DRILL)
+        com.example.ui.coach.PlanKind.EXAM -> item.level?.let { viewModel.startLevelExam(it) }
+        com.example.ui.coach.PlanKind.LIVE -> {
+            if (uiState.aiConfig.isConfigured) {
+                val focus = uiState.topicMastery.firstOrNull { it.topic.id == item.topicId }?.topic?.titleRu ?: "адаптивно"
+                viewModel.startLiveSimulation(uiState.selectedDifficulty, focus)
+            } else openAiSettings()
+        }
+        com.example.ui.coach.PlanKind.HORIZON -> viewModel.askAssistant(coach.horizonCard.aiPrompt, openSheet = true)
+    }
+}
+
+@Composable
+private fun TracksTab(
+    uiState: NetOpsUiState,
+    viewModel: NetOpsViewModel,
+    openAiSettings: () -> Unit,
+    specialization: com.example.model.Specialization
+) {
+    TracksScreen(
+        uiState = uiState,
+        onStartCategoryDrill = { catId -> viewModel.startSession(GameMode.TRACK_DRILL, focusCategoryId = catId) },
+        onStartTopicQuiz = { topicId -> viewModel.startSession(GameMode.TRACK_DRILL, focusTopicId = topicId) },
+        onStartAiQuizForTopic = { title ->
+            if (uiState.aiConfig.isConfigured) viewModel.startAiQuiz(focusLabel = title, difficulty = uiState.selectedDifficulty)
+            else openAiSettings()
+        },
+        onStartSmartDrill = { viewModel.startSession(GameMode.TRACK_DRILL) },
+        onLaunchLiveSimForTopic = { title ->
+            if (uiState.aiConfig.isConfigured) viewModel.startLiveSimulation(uiState.selectedDifficulty, title)
+            else openAiSettings()
+        },
+        onOpenPacketLab = { protoId -> viewModel.openPacketLab(protoId) },
+        onOpenTopicInManual = { topicId -> viewModel.openTopicPage(topicId) },
+        onGenerateWithAi = viewModel::generateCurriculumWithAi,
+        onImportJson = viewModel::importCurriculumFromJson,
+        onSaveTopic = viewModel::saveTopic,
+        onDeleteTopic = viewModel::deleteCustomTopic,
+        onSaveCategory = viewModel::saveCategory,
+        onDeleteCategory = viewModel::deleteCustomCategory,
+        onClearStudioStatus = viewModel::clearCurriculumStatus,
+        onRestoreAllCurriculumBuiltIns = viewModel::restoreAllCurriculumBuiltIns,
+        onOpenQuizManager = viewModel::openQuizManager,
+        onOpenTopic = viewModel::openTopicPage,
+        showHeader = false,
+        specialization = specialization
+    )
+}
+
+@Composable
+private fun ManualTab(uiState: NetOpsUiState, viewModel: NetOpsViewModel, initialTab: Int) {
+    ManualScreen(
+        uiState = uiState,
+        onIpChange = viewModel::updateCalcIp,
+        onPrefixChange = viewModel::updateCalcPrefix,
+        onAddNote = viewModel::addNote,
+        onUpdateNote = viewModel::updateNote,
+        onDeleteNote = viewModel::deleteNote,
+        onOpenPacketLab = { protoId -> viewModel.openPacketLab(protoId) },
+        onOpenDeviceAnatomy = { archType -> viewModel.openDeviceAnatomy(archType) },
+        onGenerateArticleAnatomy = viewModel::generateArticleAnatomyWithAi,
+        onClearArticleAnatomy = viewModel::clearArticleAnatomy,
+        onClearArticleAnatomyError = viewModel::clearArticleAnatomyError,
+        onSaveArticle = viewModel::saveManualArticle,
+        onDeleteOrHideArticle = viewModel::deleteOrHideManualArticle,
+        onRestoreBuiltInArticle = viewModel::restoreBuiltInManualArticle,
+        onRestoreAllArticles = viewModel::restoreAllBuiltInArticles,
+        onGenerateOrEditArticleWithAi = viewModel::generateOrEditArticleWithAi,
+        onClearArticleEditorAiDraft = viewModel::clearArticleEditorAiDraft,
+        onClearArticleEditorAiError = viewModel::clearArticleEditorAiError,
+        onConsumeFocusedTopic = viewModel::clearFocusedManualTopic,
+        showHeader = false,
+        initialTab = initialTab
+    )
 }

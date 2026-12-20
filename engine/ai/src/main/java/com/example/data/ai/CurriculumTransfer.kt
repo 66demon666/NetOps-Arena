@@ -221,7 +221,7 @@ object CurriculumTransfer {
 
             val topicId = existingTopicIdOverride?.takeIf { it.isNotBlank() }
                 ?: topicObj.optString("id").trim().ifBlank {
-                    "top_ext_${slugify(titleRu)}_${System.currentTimeMillis() % 10000}"
+                    "top_ext_${slugify(titleRu)}_${java.util.UUID.randomUUID().toString().take(8)}"
                 }
 
             val topic = CurriculumTopicDto(
@@ -406,7 +406,7 @@ object CurriculumTransfer {
                 .toString()
         } else ""
 
-        val qId = "${topicId}_q${index + 1}_${System.currentTimeMillis() % 100000}"
+        val qId = "${topicId}_q${index + 1}_${java.util.UUID.randomUUID().toString().take(8)}"
         return CurriculumQuestionDto(
             id = qId,
             categoryId = categoryId,

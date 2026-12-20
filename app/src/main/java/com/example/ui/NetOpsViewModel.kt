@@ -60,173 +60,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import com.example.ui.coach.toQuizDifficulty
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-
-@Immutable
-data class ActiveSessionState(
-    val mode: GameMode,
-    val difficulty: QuizDifficulty,
-    val domainLabel: String,
-    val focusDomain: NetworkDomain? = null,
-    val focusCategoryId: String? = null,
-    val focusTopicId: String? = null,
-    val questions: List<ChallengeQuestion>,
-    val currentIndex: Int = 0,
-    val exactInputText: String = "",
-    val orderedSelection: List<Int> = emptyList(),
-    val matchPairsSelection: Map<Int, Int> = emptyMap(),
-    val activeMatchLeftIndex: Int? = 0,
-    val selectedFaultHopIndex: Int? = null,
-    val activeTopologyGraph: TopologyGraph? = null,
-    val selectedTopologyNodeId: String? = null,
-    val topologyEvaluation: TopologyEvaluation? = null,
-    val lastAnswerCorrect: Boolean = false,
-    val isRevealed: Boolean = false,
-    val correctCount: Int = 0,
-    val currentCombo: Int = 0,
-    val maxCombo: Int = 0,
-    val startedAtMillis: Long = System.currentTimeMillis(),
-    val isFinished: Boolean = false,
-    val earnedXp: Int = 0,
-    val elapsedSec: Int = 0
-) {
-    val currentQuestion: ChallengeQuestion?
-        get() = questions.getOrNull(currentIndex)
-}
-
-@Immutable
-data class SimLogEntry(
-    val id: Long,
-    val command: String?,
-    val output: String,
-    val eventNote: String = ""
-)
-
-@Immutable
-data class LiveSimSessionState(
-    val difficulty: QuizDifficulty,
-    val focusLabel: String,
-    val incidentTitle: String = "Инициализация стенда...",
-    val alertSummary: String = "",
-    val topologyHops: List<TopologyHop> = emptyList(),
-    val topologyGraph: TopologyGraph? = null,
-    val suggestedCommands: List<String> = emptyList(),
-    val logEntries: List<SimLogEntry> = emptyList(),
-    val conversationHistory: List<SimTurnMessage> = emptyList(),
-    val isLoading: Boolean = true,
-    val errorMessage: String? = null,
-    val incidentResolved: Boolean = false,
-    val outcomeRecorded: Boolean = false,
-    val postMortemVerdict: String = "",
-    val awardedXp: Int = 0
-)
-
-@Immutable
-data class NetOpsUiState(
-    val profile: EngineerProfileEntity = EngineerProfileEntity(),
-    val rank: EngineerRank = EngineerRank.fromXp(0),
-    val categories: List<CategoryInfo> = emptyList(),
-    val domainMastery: List<DomainMastery> = emptyList(),
-    val topicMastery: List<TopicMasteryState> = emptyList(),
-    val manualArticles: List<ManualArticle> = emptyList(),
-    val customQuestionsCount: Int = 0,
-    val aiCachedQuestionsCount: Int = 0,
-    val persistedQuestionIds: Set<String> = emptySet(),
-    val strongTopicsCount: Int = 0,
-    val weakTopicsCount: Int = 0,
-    val reviewDueCount: Int = 0,
-    val bookmarkedQuestionIds: Set<String> = emptySet(),
-    val dueReviewCount: Int = 0,
-    val dailyCompletedToday: Boolean = false,
-    val recentSessions: List<SessionHistoryEntity> = emptyList(),
-    val notes: List<EngineerNoteEntity> = emptyList(),
-    val selectedDifficulty: QuizDifficulty = QuizDifficulty.ADAPTIVE,
-    val activeSession: ActiveSessionState? = null,
-    val packetLabProtocolId: String? = null,
-    val focusedManualTopicId: String? = null,
-    val focusedManualSection: ManualSection? = null,
-    val aiConfig: AiConfig = AiConfig(),
-    val aiCachePrefs: AiCachePrefs = AiCachePrefs(),
-    val aiTestStatus: String? = null,
-    val isTestingAi: Boolean = false,
-    val isGeneratingCurriculum: Boolean = false,
-    val curriculumStatus: String? = null,
-    val isGeneratingAiQuiz: Boolean = false,
-    val aiQuizError: String? = null,
-    val isGeneratingTopologyMission: Boolean = false,
-    val topologyMissionError: String? = null,
-    val liveSimSession: LiveSimSessionState? = null,
-    val calcIpInput: String = "10.24.18.67",
-    val calcPrefixInput: Int = 26,
-    val calcResult: SubnetCalculation = SubnetEngine.calculate("10.24.18.67", 26),
-    val isDarkTheme: Boolean = true,
-    val useDynamicColor: Boolean = true,
-    val isTopologyStudioOpen: Boolean = false,
-    val studioTopology: TopologyGraph = defaultStudioTopology(),
-    val studioSelectedNodeId: String? = null,
-    val savedTopologies: List<SavedTopologyEntity> = emptyList(),
-    val isGeneratingStudioTopology: Boolean = false,
-    val studioStatusMessage: String? = null,
-    val isProfileOpen: Boolean = false,
-    val deviceAnatomyType: DeviceArchitectureType? = null,
-    val competencyProfile: CompetencyProfile = CompetencyProfile(),
-    val allEditableQuestions: List<ChallengeQuestion> = emptyList(),
-    val hiddenBuiltInQuestionIds: Set<String> = emptySet(),
-    val hiddenBuiltInArticleIds: Set<String> = emptySet(),
-    val hiddenBuiltInTopicIds: Set<String> = emptySet(),
-    val hiddenBuiltInCategoryIds: Set<String> = emptySet(),
-    val protocols: List<ProtocolBlueprint> = emptyList(),
-    val hiddenBuiltInProtocolIds: Set<String> = emptySet(),
-    val anatomyArchitectures: List<DeviceArchitectureSpec> = emptyList(),
-    val hiddenBuiltInAnatomyScenarioIds: Set<String> = emptySet(),
-    val isGeneratingArticleAnatomyId: String? = null,
-    val articleAnatomyError: String? = null,
-    val isAiEditingArticle: Boolean = false,
-    val articleEditorAiError: String? = null,
-    val articleEditorAiDraft: ManualArticle? = null,
-    val isQuizManagerOpen: Boolean = false,
-    val isAiEditingQuestion: Boolean = false,
-    val quizEditorAiError: String? = null,
-    val quizEditorAiDraft: ChallengeQuestion? = null
-)
-
-private fun defaultStudioTopology(): TopologyGraph = TopologyGraph(
-    id = "studio_default",
-    title = "Схема ЦОД (Песочница)",
-    description = "Интерактивная 2D-топология с настройкой узлов для экспериментов и AI-генерации",
-    nodes = listOf(
-        TopologyNodeSpec(
-            "wan", "ISP-Edge", "AS65500", TopologyNodeType.CLOUD, 0.14f, 0.50f, HopStatus.OK,
-            config = TopologyDeviceConfig(managementIp = "198.51.100.1/30", bgpAsn = 65500, mtu = 1500)
-        ),
-        TopologyNodeSpec(
-            "fw1", "DMZ-NGFW", "Stateful", TopologyNodeType.FIREWALL, 0.42f, 0.50f, HopStatus.OK,
-            config = TopologyDeviceConfig(managementIp = "10.0.1.1/24", firewallPolicy = "STRICT_DMZ", mtu = 1500)
-        ),
-        TopologyNodeSpec(
-            "r1", "Core-R1", "BGP/OSPF", TopologyNodeType.ROUTER, 0.68f, 0.28f, HopStatus.OK,
-            config = TopologyDeviceConfig(managementIp = "10.255.0.1/32", ospfArea = 0, bgpAsn = 65100, mtu = 9000)
-        ),
-        TopologyNodeSpec(
-            "sw1", "Leaf-SW", "VLAN 100", TopologyNodeType.SWITCH, 0.68f, 0.72f, HopStatus.OK,
-            config = TopologyDeviceConfig(managementIp = "10.90.0.2/24", vlanId = 100, stpPriority = 4096, mtu = 9000)
-        ),
-        TopologyNodeSpec(
-            "srv1", "App-Cluster", "10.90.1.10", TopologyNodeType.SERVER, 0.88f, 0.50f, HopStatus.OK,
-            config = TopologyDeviceConfig(managementIp = "10.90.1.10/24", vlanId = 100, mtu = 1500)
-        )
-    ),
-    links = listOf(
-        TopologyLinkSpec("sl1", "wan", "fw1", "10G", 10, TopologyLinkStatus.UP),
-        TopologyLinkSpec("sl2", "fw1", "r1", "10G", 10, TopologyLinkStatus.UP),
-        TopologyLinkSpec("sl3", "fw1", "sw1", "10G", 20, TopologyLinkStatus.UP),
-        TopologyLinkSpec("sl4", "r1", "srv1", "25G", 10, TopologyLinkStatus.UP),
-        TopologyLinkSpec("sl5", "sw1", "srv1", "25G", 10, TopologyLinkStatus.UP)
-    )
-)
 
 class NetOpsViewModel(
     private val repository: NetOpsRepository,
@@ -235,6 +75,7 @@ class NetOpsViewModel(
 ) : ViewModel() {
 
     private val activeSessionFlow = MutableStateFlow<ActiveSessionState?>(null)
+    private var sessionFinishing = false
     private val liveSimFlow = MutableStateFlow<LiveSimSessionState?>(null)
     private val packetLabFlow = MutableStateFlow<String?>(null)
     private val deviceAnatomyFlow = MutableStateFlow<DeviceArchitectureType?>(null)
@@ -258,42 +99,83 @@ class NetOpsViewModel(
         }
     }
 
-    // 1) Isolated heavy curriculum + SM-2 mastery + 4-axis competency flow.
-    //    Recomputes ONLY when Room profile, progress, or custom curriculum tables actually change.
+    // 1a) Merged content (built-in + user edits). Depends ONLY on the custom-content tables, so answering a
+    //     question (which writes question_progress) does not re-merge categories/topics/questions/articles.
+    private val mergedContentFlow = combine(
+        repository.customCategoriesFlow,
+        repository.customTopicsFlow,
+        repository.customQuestionsFlow,
+        repository.customArticlesFlow,
+        repository.customLabItemsFlow
+    ) { cats, topics, qs, articles, labItems ->
+        val custom = CustomCurriculumInputs(cats, topics, qs, articles, labItems)
+        val categories = repository.mergeCategories(custom.categories)
+        val mergedTopics = repository.mergeTopics(custom.topics, categories)
+        val mergedQuestions = repository.mergeQuestions(custom.questions, categories)
+
+        val builtInIds = repository.builtInQuestionIds
+        val hiddenBuiltIns = HashSet<String>()
+        var activeCustomCount = 0
+        var aiCachedCount = 0
+        for (cq in custom.questions) {
+            if (cq.isDeleted) {
+                if (cq.id in builtInIds) hiddenBuiltIns.add(cq.id)
+            } else {
+                activeCustomCount++
+                if (cq.sourceLabel.startsWith("AI Кеш") || cq.id.startsWith("ai_cache_")) aiCachedCount++
+            }
+        }
+
+        MergedContent(
+            categories = categories,
+            topics = mergedTopics,
+            questions = mergedQuestions,
+            articles = repository.mergeManualArticles(custom.articles, categories),
+            protocols = repository.mergeProtocols(custom.labItems),
+            anatomyArchitectures = repository.mergeAnatomyArchitectures(custom.labItems),
+            hiddenQuestionIds = hiddenBuiltIns,
+            hiddenArticleIds = custom.articles
+                .filter { it.isDeleted && it.id in repository.builtInArticleIds }
+                .mapTo(HashSet()) { it.id },
+            hiddenTopicIds = custom.topics
+                .filter { it.isDeleted && it.id in repository.builtInTopicIds }
+                .mapTo(HashSet()) { it.id },
+            hiddenCategoryIds = custom.categories
+                .filter { it.isDeleted && it.id in repository.builtInCategoryIds }
+                .mapTo(HashSet()) { it.id },
+            hiddenProtocolIds = custom.labItems
+                .filter { it.kind == NetOpsRepository.LAB_KIND_PROTOCOL && it.isDeleted && it.id in repository.builtInProtocolIds }
+                .mapTo(HashSet()) { it.id },
+            hiddenAnatomyScenarioIds = custom.labItems
+                .filter { it.kind == NetOpsRepository.LAB_KIND_ANATOMY_SCENARIO && it.isDeleted && it.id in repository.builtInAnatomyScenarioIds }
+                .mapTo(HashSet()) { it.id },
+            persistedQuestionIds = mergedQuestions.mapTo(HashSet(mergedQuestions.size)) { it.id },
+            customQuestionsCount = activeCustomCount,
+            aiCachedQuestionsCount = aiCachedCount
+        )
+    }.flowOn(Dispatchers.Default)
+
+    // 1b) SM-2 mastery + 4-axis competency. Recomputes when the profile or progress changes,
+    //     reusing the already merged content.
     private val computedCurriculumFlow = combine(
         repository.profileFlow,
         repository.progressListFlow,
-        combine(
-            repository.customCategoriesFlow,
-            repository.customTopicsFlow,
-            repository.customQuestionsFlow,
-            repository.customArticlesFlow,
-            repository.customLabItemsFlow
-        ) { cats, topics, qs, articles, labItems ->
-            CustomCurriculumInputs(cats, topics, qs, articles, labItems)
-        }
-    ) { profile, progressList, custom ->
+        mergedContentFlow
+    ) { profile, progressList, content ->
         val progressRecords = repository.toProgressRecords(progressList)
         val now = System.currentTimeMillis()
         val today = repository.currentEpochDay()
 
-        val categories = repository.mergeCategories(custom.categories)
-        val mergedTopics = repository.mergeTopics(custom.topics, categories)
-        val mergedQuestions = repository.mergeQuestions(custom.questions, categories)
-        val mergedArticles = repository.mergeManualArticles(custom.articles, categories)
-        val mergedProtocols = repository.mergeProtocols(custom.labItems)
-        val mergedAnatomyArchs = repository.mergeAnatomyArchitectures(custom.labItems)
-
         val masteryList = engines.quiz.computeDomainMastery(
-            categories = categories,
-            allQuestions = mergedQuestions,
+            categories = content.categories,
+            allQuestions = content.questions,
             progressById = progressRecords,
             nowMillis = now
         )
 
         val topicStates = engines.quiz.computeTopicMastery(
-            topics = mergedTopics,
-            allQuestions = mergedQuestions,
+            topics = content.topics,
+            allQuestions = content.questions,
             progressById = progressRecords,
             nowMillis = now
         )
@@ -317,43 +199,10 @@ class NetOpsViewModel(
             if (p.isBookmarked) bookmarks.add(p.questionId)
         }
 
-        val builtInIds = repository.builtInQuestionIds
-        val hiddenBuiltIns = HashSet<String>()
-        var activeCustomCount = 0
-        var aiCachedCount = 0
-        for (cq in custom.questions) {
-            if (cq.isDeleted) {
-                if (cq.id in builtInIds) hiddenBuiltIns.add(cq.id)
-            } else {
-                activeCustomCount++
-                if (cq.sourceLabel.startsWith("AI Кеш") || cq.id.startsWith("ai_cache_")) {
-                    aiCachedCount++
-                }
-            }
-        }
-
-        val hiddenArticles = custom.articles
-            .filter { it.isDeleted && it.id in repository.builtInArticleIds }
-            .mapTo(HashSet()) { it.id }
-        val hiddenTopics = custom.topics
-            .filter { it.isDeleted && it.id in repository.builtInTopicIds }
-            .mapTo(HashSet()) { it.id }
-        val hiddenCategories = custom.categories
-            .filter { it.isDeleted && it.id in repository.builtInCategoryIds }
-            .mapTo(HashSet()) { it.id }
-        val hiddenProtocols = custom.labItems
-            .filter { it.kind == NetOpsRepository.LAB_KIND_PROTOCOL && it.isDeleted && it.id in repository.builtInProtocolIds }
-            .mapTo(HashSet()) { it.id }
-        val hiddenAnatomyScenarios = custom.labItems
-            .filter { it.kind == NetOpsRepository.LAB_KIND_ANATOMY_SCENARIO && it.isDeleted && it.id in repository.builtInAnatomyScenarioIds }
-            .mapTo(HashSet()) { it.id }
-
-        val persistedIds = mergedQuestions.mapTo(HashSet(mergedQuestions.size)) { it.id }
-
         val competency = engines.quiz.computeCompetencyProfile(
-            categories = categories,
-            topics = mergedTopics,
-            allQuestions = mergedQuestions,
+            categories = content.categories,
+            topics = content.topics,
+            allQuestions = content.questions,
             progressById = progressRecords,
             profileXp = profile.xp,
             nowMillis = now,
@@ -364,22 +213,22 @@ class NetOpsViewModel(
         ComputedCurriculumBundle(
             profile = profile,
             rank = EngineerRank.fromXp(profile.xp),
-            categories = categories,
+            categories = content.categories,
             domainMastery = masteryList,
             topicMastery = topicStates,
-            manualArticles = mergedArticles,
-            allEditableQuestions = mergedQuestions,
-            hiddenBuiltInQuestionIds = hiddenBuiltIns,
-            hiddenBuiltInArticleIds = hiddenArticles,
-            hiddenBuiltInTopicIds = hiddenTopics,
-            hiddenBuiltInCategoryIds = hiddenCategories,
-            protocols = mergedProtocols,
-            hiddenBuiltInProtocolIds = hiddenProtocols,
-            anatomyArchitectures = mergedAnatomyArchs,
-            hiddenBuiltInAnatomyScenarioIds = hiddenAnatomyScenarios,
-            persistedQuestionIds = persistedIds,
-            customQuestionsCount = activeCustomCount,
-            aiCachedQuestionsCount = aiCachedCount,
+            manualArticles = content.articles,
+            allEditableQuestions = content.questions,
+            hiddenBuiltInQuestionIds = content.hiddenQuestionIds,
+            hiddenBuiltInArticleIds = content.hiddenArticleIds,
+            hiddenBuiltInTopicIds = content.hiddenTopicIds,
+            hiddenBuiltInCategoryIds = content.hiddenCategoryIds,
+            protocols = content.protocols,
+            hiddenBuiltInProtocolIds = content.hiddenProtocolIds,
+            anatomyArchitectures = content.anatomyArchitectures,
+            hiddenBuiltInAnatomyScenarioIds = content.hiddenAnatomyScenarioIds,
+            persistedQuestionIds = content.persistedQuestionIds,
+            customQuestionsCount = content.customQuestionsCount,
+            aiCachedQuestionsCount = content.aiCachedQuestionsCount,
             strongTopicsCount = strongCount,
             weakTopicsCount = weakCount,
             reviewDueCount = reviewCount,
@@ -783,7 +632,7 @@ class NetOpsViewModel(
         val cleanScenario = scenario.trim().ifBlank {
             "Постройте и настройте топологию сети согласно спецификации требований."
         }
-        val stamp = System.currentTimeMillis() % 100000
+        val stamp = java.util.UUID.randomUUID().toString().take(8)
         val newQuestion = ChallengeQuestion(
             id = "custom_topo_$stamp",
             domain = NetworkDomain.ROUTING_L3,
@@ -947,7 +796,7 @@ class NetOpsViewModel(
         if (cleanTitle.isEmpty()) return
         val isBrandNew = id.isBlank()
         val resolvedId = id.trim().ifBlank {
-            "top_manual_${engines.ai.slugify(cleanTitle)}_${System.currentTimeMillis() % 10000}"
+            "top_manual_${engines.ai.slugify(cleanTitle)}_${java.util.UUID.randomUUID().toString().take(8)}"
         }
         val cleanDesc = descriptionRu.trim().ifBlank { "Инженерная тема" }
         val sourcesList = sourcesRaw
@@ -968,7 +817,12 @@ class NetOpsViewModel(
                     sourceLabel = "Manual"
                 )
             )
-            if (isBrandNew || sourcesList.isNotEmpty()) {
+            val autoFill = isBrandNew && uiState.value.aiConfig.isConfigured && autoTasksWithLessons.value
+            if (autoFill) {
+                // New topic + AI available: the lesson and tasks are written by AI instead of a stub.
+                val appeared = withTimeoutOrNull(5_000) { uiState.first { st -> st.topicMastery.any { it.topic.id == resolvedId } } }
+                if (appeared != null) generateTopicTasks(resolvedId, count = 4, withLesson = true)
+            } else if (isBrandNew || sourcesList.isNotEmpty()) {
                 val effectiveSources = sourcesList.ifEmpty {
                     listOf("IETF RFC Datatracker (datatracker.ietf.org)")
                 }
@@ -1364,6 +1218,9 @@ class NetOpsViewModel(
                 isRevealed = false
             )
         } else {
+            // Guard against double taps: isFinished is only set after the DB write completes.
+            if (sessionFinishing) return
+            sessionFinishing = true
             val elapsed = ((System.currentTimeMillis() - current.startedAtMillis) / 1000L)
                 .toInt()
                 .coerceAtLeast(1)
@@ -1377,18 +1234,22 @@ class NetOpsViewModel(
                     durationSec = elapsed,
                     difficulty = current.difficulty
                 )
+                val examPassed = finishExamIfAny(current)
                 activeSessionFlow.update {
                     it?.copy(
                         isFinished = true,
                         earnedXp = xp,
-                        elapsedSec = elapsed
+                        elapsedSec = elapsed,
+                        examPassed = examPassed
                     )
                 }
+                sessionFinishing = false
             }
         }
     }
 
     fun closeSession() {
+        sessionFinishing = false
         activeSessionFlow.value = null
     }
 
@@ -1687,7 +1548,7 @@ class NetOpsViewModel(
     fun saveStudioTopology(graph: TopologyGraph) {
         viewModelScope.launch {
             val withId = if (graph.id == "studio_default") {
-                graph.copy(id = "topo_${System.currentTimeMillis() % 100000}")
+                graph.copy(id = "topo_${java.util.UUID.randomUUID().toString().take(8)}")
             } else {
                 graph
             }
@@ -1864,8 +1725,14 @@ class NetOpsViewModel(
     // ==================== EDITABLE THEORY & REFERENCE MANUAL ====================
 
     fun saveManualArticle(article: ManualArticle) {
+        val isNewLesson = uiState.value.manualArticles.none { it.id == article.id }
         viewModelScope.launch {
             repository.saveManualArticle(article)
+            // A new lesson bound to a topic brings its own practice tasks (when AI is available).
+            val topicId = article.topicId
+            if (isNewLesson && topicId != null && uiState.value.aiConfig.isConfigured && autoTasksWithLessons.value) {
+                generateTopicTasks(topicId, count = 3, lesson = article)
+            }
             articleEditorFlow.update { it.copy(aiDraft = null, aiError = null) }
         }
     }
@@ -2072,124 +1939,735 @@ class NetOpsViewModel(
     fun clearQuizEditorAiError() {
         quizEditorFlow.update { it.copy(aiError = null) }
     }
+
+    // =====================================================================================
+    // v3 COACH: adaptive levels, "Сегодня" plan, exams, breadth, AI assistant with tools,
+    // AI for lab items, architecture review and content history.
+    // =====================================================================================
+
+    private val topicPageFlow = MutableStateFlow<String?>(null)
+    private val horizonOpenFlow = MutableStateFlow(false)
+    private val assistantFlow = MutableStateFlow(com.example.ui.coach.AssistantUiState())
+    private val designReviewFlow = MutableStateFlow(com.example.ui.coach.DesignReviewUiState())
+    private val labAiFlow = MutableStateFlow(com.example.ui.coach.LabAiUiState())
+    private val revisionsFlow = MutableStateFlow<Pair<String, List<com.example.ui.coach.RevisionUi>>?>(null)
+    private var screenContextLabel: String = "Сегодня"
+    private var chatIds = 0L
+    private val assistantAgent by lazy { com.example.data.ai.AssistantAgent(engines.ai.llm) }
+
+    /** One-shot navigation requests (assistant tools, plan items) consumed by the app shell. */
+    private val _navEvents = kotlinx.coroutines.flow.MutableSharedFlow<NavRequest>(extraBufferCapacity = 4)
+    val navEvents: kotlinx.coroutines.flow.SharedFlow<NavRequest> = _navEvents
+
+    private fun weekStartMillis(): Long {
+        val cal = java.util.Calendar.getInstance()
+        cal.firstDayOfWeek = java.util.Calendar.MONDAY
+        cal.set(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.MONDAY)
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
+        if (cal.timeInMillis > System.currentTimeMillis()) cal.add(java.util.Calendar.WEEK_OF_YEAR, -1)
+        return cal.timeInMillis
+    }
+
+    private val topicGenFlow = MutableStateFlow(com.example.ui.coach.TopicGenUiState())
+    private val curriculumManagerFlow = MutableStateFlow(false)
+    private val horizonLoadingFlow = MutableStateFlow(false)
+    private val autoTasksWithLessons = aiConfigStore.autoTasksWithLessonsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    private data class CoachExtras(
+        val topicGen: com.example.ui.coach.TopicGenUiState,
+        val managerOpen: Boolean,
+        val horizonLoading: Boolean,
+        val horizonCache: Triple<Long, String, List<String>>,
+        val autoTasks: Boolean
+    )
+
+    private val coachExtrasFlow = combine(
+        topicGenFlow, curriculumManagerFlow, horizonLoadingFlow, aiConfigStore.horizonCacheFlow, autoTasksWithLessons
+    ) { a, b, c, d, e -> CoachExtras(a, b, c, d, e) }
+
+    private val coachUiFlow = combine(
+        combine(topicPageFlow, horizonOpenFlow, assistantFlow) { a, b, c -> Triple(a, b, c) },
+        combine(designReviewFlow, labAiFlow, revisionsFlow) { a, b, c -> Triple(a, b, c) },
+        coachExtrasFlow
+    ) { first, second, extras -> Triple(first, second, extras) }
+
+    val coachState: StateFlow<com.example.ui.coach.CoachState> = combine(
+        uiState,
+        repository.topicSkillsFlow,
+        repository.sessionsSinceFlow(weekStartMillis()),
+        coachUiFlow
+    ) { state, skillRows, weekSessions, ui ->
+        val skills = skillRows.associate {
+            it.topicId to com.example.model.TopicSkill(it.topicId, it.rating, it.answered, it.correct)
+        }
+        val rating = com.example.ui.coach.CoachPlanner.globalRating(skills.values)
+        val skillLevel = com.example.model.EngineerLevel.fromRating(rating)
+        val certified = com.example.model.EngineerLevel.entries
+            .getOrElse(state.profile.certifiedLevel) { com.example.model.EngineerLevel.JUNIOR }
+        val (breadth, untouched) = com.example.ui.coach.CoachPlanner.breadth(state.topicMastery, skills)
+        val (topicPage, horizonOpen, assistant) = ui.first
+        val (review, labAi, revisions) = ui.second
+        val extras = ui.third
+        val today = repository.currentEpochDay()
+        val aiHorizon = if (extras.horizonCache.first == today) parseHorizonCard(extras.horizonCache.second) else null
+        val horizon = aiHorizon ?: com.example.data.content.HorizonBank.cardForDay(today)
+        val specialization = com.example.model.Specialization.fromName(state.profile.specialization)
+        com.example.ui.coach.CoachState(
+            skills = skills,
+            globalRating = rating,
+            skillLevel = skillLevel,
+            certifiedLevel = certified,
+            levelProgress = com.example.ui.coach.CoachPlanner.levelProgress(rating),
+            weeklyGoal = state.profile.weeklyGoal,
+            weeklyDone = weekSessions.sumOf { it.totalCount },
+            breadthPercent = breadth,
+            untouchedAreas = untouched,
+            horizonCard = horizon,
+            horizonFromAi = aiHorizon != null,
+            horizonLoading = extras.horizonLoading,
+            specialization = specialization,
+            topicGen = extras.topicGen,
+            autoTasksWithLessons = extras.autoTasks,
+            isCurriculumManagerOpen = extras.managerOpen,
+            plan = com.example.ui.coach.CoachPlanner.plan(
+                topics = state.topicMastery,
+                skills = skills,
+                dailyDone = state.dailyCompletedToday,
+                reviewDue = state.dueReviewCount,
+                certified = certified,
+                skillLevel = skillLevel,
+                aiConfigured = state.aiConfig.isConfigured,
+                horizon = horizon,
+                specialization = specialization
+            ),
+            topicPageId = topicPage,
+            isHorizonOpen = horizonOpen,
+            assistant = assistant,
+            designReview = review,
+            labAi = labAi,
+            revisions = revisions?.second,
+            revisionTitle = revisions?.first.orEmpty()
+        )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.ui.coach.CoachState())
+
+    fun setScreenContext(label: String) {
+        screenContextLabel = label
+    }
+
+    fun openTopicPage(topicId: String) { topicPageFlow.value = topicId }
+    fun closeTopicPage() { topicPageFlow.value = null }
+    fun openHorizon() { horizonOpenFlow.value = true }
+    fun closeHorizon() { horizonOpenFlow.value = false }
+
+    fun setWeeklyGoal(goal: Int) {
+        viewModelScope.launch { repository.setWeeklyGoal(goal) }
+    }
+
+    /** Practice of one topic at the player's adaptive level (or an explicit one). */
+    fun startTopicPractice(topicId: String, level: com.example.model.EngineerLevel? = null) {
+        startSession(
+            GameMode.TRACK_DRILL,
+            focusTopicId = topicId,
+            difficultyOverride = level?.toQuizDifficulty() ?: QuizDifficulty.ADAPTIVE
+        )
+    }
+
+    /** Level exam: 8 mixed tasks of the level (Architect: topology design tasks); pass ≥ 75%. */
+    fun startLevelExam(level: com.example.model.EngineerLevel) {
+        val diff = level.toQuizDifficulty()
+        val isArchitect = level == com.example.model.EngineerLevel.ARCHITECT
+        viewModelScope.launch {
+            val questions = repository.buildQuestionSet(
+                mode = if (isArchitect) GameMode.TOPOLOGY_LAB else GameMode.HARDCORE_LAB,
+                difficulty = diff,
+                count = if (isArchitect) 3 else 8
+            )
+            if (questions.isEmpty()) return@launch
+            val firstTopo = questions.first().topologyGraph?.let { engines.topology.autoLayout(it) }
+            activeSessionFlow.value = ActiveSessionState(
+                mode = if (isArchitect) GameMode.TOPOLOGY_LAB else GameMode.HARDCORE_LAB,
+                difficulty = diff,
+                domainLabel = "Экзамен: ${level.titleRu}",
+                questions = questions,
+                activeTopologyGraph = firstTopo,
+                selectedTopologyNodeId = firstTopo?.nodes?.firstOrNull()?.id,
+                startedAtMillis = System.currentTimeMillis(),
+                examLevel = level
+            )
+        }
+    }
+
+    /** Called after a session is stored: certifies the level when an exam is passed. */
+    private suspend fun finishExamIfAny(session: ActiveSessionState): Boolean? {
+        val level = session.examLevel ?: return null
+        val total = session.questions.size.coerceAtLeast(1)
+        val passed = session.correctCount.toDouble() / total >= com.example.ui.coach.CoachPlanner.EXAM_PASS_RATIO
+        if (passed) repository.certifyLevel(level)
+        return passed
+    }
+
+    // ---------------- Assistant ----------------
+
+    private fun buildAssistantContext(): String {
+        val state = uiState.value
+        val coach = coachState.value
+        val root = org.json.JSONObject()
+            .put("callsign", state.profile.callsign)
+            .put("xp", state.profile.xp)
+            .put("streakDays", state.profile.streakDays)
+            .put("specialization", coach.specialization.titleRu + " — " + coach.specialization.descriptionRu)
+            .put("skillLevel", coach.skillLevel.titleRu)
+            .put("certifiedLevel", coach.certifiedLevel.titleRu)
+            .put("rating", coach.globalRating.toInt())
+            .put("weeklyGoal", coach.weeklyGoal)
+            .put("weeklyDone", coach.weeklyDone)
+            .put("breadthPercent", coach.breadthPercent)
+            .put("untouchedAreas", org.json.JSONArray(coach.untouchedAreas))
+            .put("dueReview", state.dueReviewCount)
+            .put("aiCachedTasks", state.aiCachedQuestionsCount)
+        val cats = org.json.JSONArray()
+        state.categories.forEach { cats.put(org.json.JSONObject().put("id", it.id).put("title", it.titleRu)) }
+        root.put("categories", cats)
+        val topics = org.json.JSONArray()
+        state.topicMastery.forEach { t ->
+            val sk = coach.skills[t.topic.id]
+            topics.put(
+                org.json.JSONObject()
+                    .put("id", t.topic.id)
+                    .put("title", t.topic.titleRu)
+                    .put("category", t.topic.categoryId)
+                    .put("tier", t.topic.tier)
+                    .put("health", t.health.name)
+                    .put("answered", sk?.answered ?: 0)
+                    .put("correct", sk?.correct ?: 0)
+                    .put("level", sk?.level?.titleRu ?: "нет данных")
+            )
+        }
+        root.put("topics", topics)
+        val recent = org.json.JSONArray()
+        state.recentSessions.take(5).forEach {
+            recent.put("${it.modeName}: ${it.correctCount}/${it.totalCount}")
+        }
+        root.put("recentSessions", recent)
+        return root.toString()
+    }
+
+    /** Sends a message to the assistant; [openSheet] shows the chat over the current screen. */
+    fun askAssistant(prompt: String, openSheet: Boolean = false) {
+        val text = prompt.trim()
+        if (text.isEmpty() || assistantFlow.value.isThinking) return
+        val config = uiState.value.aiConfig
+        assistantFlow.update {
+            it.copy(messages = it.messages + com.example.ui.coach.ChatMessage(++chatIds, true, text), isThinking = config.isConfigured)
+        }
+        if (openSheet) assistantFlow.update { it.copy(sheetOpen = true) }
+        if (!config.isConfigured) {
+            assistantFlow.update {
+                it.copy(
+                    messages = it.messages + com.example.ui.coach.ChatMessage(
+                        ++chatIds, false,
+                        "Чтобы я мог отвечать и действовать в приложении, добавьте API-ключ: Лаборатория → Сеть AI.",
+                        isError = true
+                    )
+                )
+            }
+            return
+        }
+        val history = assistantFlow.value.messages.filterNot { it.isError }.map {
+            com.example.data.ai.SimTurnMessage(if (it.fromUser) "user" else "model", it.text)
+        }
+        val context = buildAssistantContext()
+        val screen = screenContextLabel
+        viewModelScope.launch {
+            val result = assistantAgent.reply(config, history, context, screen)
+            assistantFlow.update { st ->
+                val msg = result.fold(
+                    onSuccess = { com.example.ui.coach.ChatMessage(++chatIds, false, it.text.ifBlank { "Готово." }, it.actions) },
+                    onFailure = { com.example.ui.coach.ChatMessage(++chatIds, false, "Ошибка ИИ: ${it.message}", isError = true) }
+                )
+                st.copy(messages = st.messages + msg, isThinking = false)
+            }
+        }
+    }
+
+    fun clearAssistantChat() {
+        assistantFlow.update { com.example.ui.coach.AssistantUiState(sheetOpen = it.sheetOpen) }
+    }
+
+    fun setAssistantSheet(open: Boolean) {
+        assistantFlow.update { it.copy(sheetOpen = open) }
+    }
+
+    private fun levelArg(args: org.json.JSONObject): com.example.model.EngineerLevel? =
+        runCatching { com.example.model.EngineerLevel.valueOf(args.optString("level").uppercase()) }.getOrNull()
+
+    private fun levelToDifficulty(level: com.example.model.EngineerLevel?): QuizDifficulty = when (level) {
+        null -> selectedDifficultyFlow.value
+        com.example.model.EngineerLevel.JUNIOR -> QuizDifficulty.L1_NOC
+        com.example.model.EngineerLevel.MIDDLE -> QuizDifficulty.L2_MIDDLE
+        else -> QuizDifficulty.L3_SENIOR
+    }
+
+    /** Executes one assistant tool call after the user tapped its button. */
+    fun runAssistantAction(messageId: Long, actionIndex: Int) {
+        val msg = assistantFlow.value.messages.firstOrNull { it.id == messageId } ?: return
+        val action = msg.actions.getOrNull(actionIndex) ?: return
+        if (actionIndex in msg.appliedActions) return
+        val args = action.args
+        val state = uiState.value
+        val outcome: String? = runCatching {
+            when (action.tool) {
+                "open_topic" -> {
+                    val id = args.optString("topic_id")
+                    if (state.topicMastery.none { it.topic.id == id }) error("Тема $id не найдена")
+                    openTopicPage(id); null
+                }
+                "start_practice" -> {
+                    val mode = runCatching { GameMode.valueOf(args.optString("mode", "TRACK_DRILL")) }
+                        .getOrDefault(GameMode.TRACK_DRILL)
+                    startSession(
+                        mode = mode,
+                        focusTopicId = args.optString("topic_id").takeIf { it.isNotBlank() },
+                        difficultyOverride = levelArg(args)?.let { levelToDifficulty(it) } ?: QuizDifficulty.ADAPTIVE
+                    ); null
+                }
+                "start_ai_quiz" -> {
+                    startAiQuiz(args.optString("focus", "адаптивно"), levelToDifficulty(levelArg(args))); null
+                }
+                "start_live_incident" -> {
+                    startLiveSimulation(levelToDifficulty(levelArg(args)), args.optString("focus", "адаптивно")); null
+                }
+                "start_topology_mission" -> {
+                    startAiTopologyChallenge(
+                        args.optString("requirements"),
+                        levelToDifficulty(levelArg(args)),
+                        args.optBoolean("from_scratch", true)
+                    ); null
+                }
+                "start_level_exam" -> {
+                    startLevelExam(levelArg(args) ?: coachState.value.examAvailable ?: error("Нет доступного экзамена")); null
+                }
+                "open_lab" -> {
+                    when (args.optString("lab").uppercase()) {
+                        "STUDIO" -> openTopologyStudio()
+                        "WIRE_LAB" -> openPacketLab()
+                        "ANATOMY" -> openDeviceAnatomy()
+                        "QUESTION_BANK" -> openQuizManager()
+                        "HORIZON" -> openHorizon()
+                        "CIDR" -> _navEvents.tryEmit(NavRequest.Tab("lab/cidr"))
+                        else -> _navEvents.tryEmit(NavRequest.Tab("lab/live"))
+                    }; null
+                }
+                "create_lesson" -> {
+                    createLessonFromAssistant(args)
+                    if (autoTasksWithLessons.value) "Урок сохранён, задачи по нему генерируются" else "Урок сохранён в справочник темы"
+                }
+                "generate_topic_tasks" -> {
+                    val id = args.optString("topic_id")
+                    if (state.topicMastery.none { it.topic.id == id }) error("Тема $id не найдена")
+                    generateTopicTasks(id, args.optInt("count", 4).coerceIn(1, 8), levelArg(args), startAfter = args.optBoolean("start", false))
+                    "Генерирую задачи по теме"
+                }
+                "set_specialization" -> {
+                    val spec = com.example.model.Specialization.fromName(args.optString("specialization").uppercase())
+                    setSpecialization(spec); "Специализация: ${spec.titleRu}"
+                }
+                "create_question" -> { createQuestionFromAssistant(args); "Задача добавлена в банк" }
+                "create_topic" -> {
+                    saveTopic(
+                        id = "",
+                        categoryId = args.optString("category_id").ifBlank { state.categories.firstOrNull()?.id ?: "ROUTING_L3" },
+                        tier = args.optInt("tier", 2),
+                        titleRu = args.optString("title"),
+                        shortLabel = args.optString("short_label"),
+                        descriptionRu = args.optString("description")
+                    ); "Тема добавлена в учебный план"
+                }
+                "set_weekly_goal" -> {
+                    val goal = args.optInt("tasks", 40)
+                    setWeeklyGoal(goal); "Недельная цель: $goal задач"
+                }
+                else -> error("Неизвестный инструмент ${action.tool}")
+            }
+        }.fold(onSuccess = { it }, onFailure = { "Не удалось выполнить: ${it.message}" })
+
+        val navigates = !action.changesContent
+        assistantFlow.update { st ->
+            st.copy(
+                sheetOpen = st.sheetOpen && !navigates,
+                messages = st.messages.map {
+                    if (it.id == messageId) it.copy(appliedActions = it.appliedActions + actionIndex) else it
+                } + listOfNotNull(outcome?.let { com.example.ui.coach.ChatMessage(++chatIds, false, "✓ $it") })
+            )
+        }
+    }
+
+    private fun jsonStrings(arr: org.json.JSONArray?): List<String> =
+        if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+
+    private fun createLessonFromAssistant(args: org.json.JSONObject) {
+        val topic = uiState.value.topicMastery.firstOrNull { it.topic.id == args.optString("topic_id") }?.topic
+            ?: error("Тема не найдена")
+        val title = args.optString("title").ifBlank { error("Пустой заголовок") }
+        saveManualArticle(
+            ManualArticle(
+                id = "art_ai_${java.util.UUID.randomUUID().toString().take(8)}",
+                domain = topic.domain,
+                categoryId = topic.categoryId,
+                topicId = topic.id,
+                section = ManualSection.THEORY_NETWORK,
+                title = title,
+                summary = args.optString("summary"),
+                cliSnippet = args.optString("cli"),
+                keyPoints = jsonStrings(args.optJSONArray("key_points")),
+                sources = jsonStrings(args.optJSONArray("sources")),
+                isCustom = true,
+                sourceLabel = "AI Ассистент"
+            )
+        )
+    }
+
+    private fun createQuestionFromAssistant(args: org.json.JSONObject) {
+        val topic = uiState.value.topicMastery.firstOrNull { it.topic.id == args.optString("topic_id") }?.topic
+            ?: error("Тема не найдена")
+        val type = runCatching { ChallengeType.valueOf(args.optString("type")) }.getOrDefault(ChallengeType.EXACT_INPUT)
+        val id = "q_ai_${java.util.UUID.randomUUID().toString().take(8)}"
+        var options = emptyList<String>()
+        var order = emptyList<Int>()
+        var pairs = emptyList<Pair<String, String>>()
+        when (type) {
+            ChallengeType.ORDERED_SEQUENCE -> {
+                val correct = jsonStrings(args.optJSONArray("options"))
+                if (correct.size < 3) error("Нужно минимум 3 шага")
+                val shuffled = correct.indices.shuffled()
+                options = shuffled.map { correct[it] }
+                order = correct.indices.map { shuffled.indexOf(it) }
+            }
+            ChallengeType.MATCH_PAIRS -> {
+                val arr = args.optJSONArray("pairs") ?: error("Нет пар")
+                pairs = (0 until arr.length()).mapNotNull { i ->
+                    arr.optJSONArray(i)?.let { p -> p.optString(0) to p.optString(1) }
+                }.filter { it.first.isNotBlank() && it.second.isNotBlank() }
+                if (pairs.size < 2) error("Нужно минимум 2 пары")
+            }
+            else -> if (jsonStrings(args.optJSONArray("expected_answers")).isEmpty()) error("Нет эталонного ответа")
+        }
+        saveEditedQuestion(
+            ChallengeQuestion(
+                id = id,
+                domain = topic.domain,
+                categoryId = topic.categoryId,
+                topicId = topic.id,
+                modeTag = GameMode.TRACK_DRILL,
+                difficulty = args.optInt("difficulty", 2).coerceIn(1, 3),
+                challengeType = type,
+                title = args.optString("title").ifBlank { error("Пустой заголовок") },
+                scenario = args.optString("scenario"),
+                cliOutput = args.optString("cli_output").takeIf { it.isNotBlank() },
+                options = options,
+                expectedAnswers = jsonStrings(args.optJSONArray("expected_answers")),
+                inputHint = args.optString("input_hint"),
+                correctOrderIndices = order,
+                matchPairs = pairs,
+                postMortem = args.optString("post_mortem").ifBlank { "Разбор не указан" },
+                standardRef = args.optString("standard_ref").ifBlank { "AI" },
+                isCustom = true,
+                sourceLabel = "AI Ассистент"
+            )
+        )
+    }
+
+    // ---------------- AI for Wire Lab protocols and anatomy scenarios ----------------
+
+    fun generateProtocolWithAi(instruction: String, existing: ProtocolBlueprint?) {
+        val config = uiState.value.aiConfig
+        if (!config.isConfigured) {
+            labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Нужен API-ключ (Лаборатория → Сеть AI)", isError = true)
+            return
+        }
+        val template = existing ?: uiState.value.protocols.firstOrNull() ?: return
+        labAiFlow.value = com.example.ui.coach.LabAiUiState(isRunning = true)
+        viewModelScope.launch {
+            val raw = engines.ai.llm.transformContentJson(
+                config = config,
+                kindDescriptionRu = "протокол для Wire Lab: строки битовой структуры заголовка (rows/fields с byteStart/byteEnd), пример байт sampleBytes и учебные задания challenges",
+                templateJson = com.example.engine.anatomy.ProtocolLabCodec.toJson(template),
+                instruction = instruction,
+                editExisting = existing != null,
+                extraRules = "byteStart/byteEnd должны попадать в sampleBytes; kind заданий — из тех же значений, что в образце."
+            )
+            val parsed = raw.mapCatching { json ->
+                com.example.engine.anatomy.ProtocolLabCodec.parseJson(
+                    json,
+                    fallbackDomain = template.domain,
+                    fallbackId = existing?.id,
+                    sourceLabel = "AI"
+                ).getOrThrow()
+            }
+            parsed.onSuccess { proto ->
+                repository.saveProtocolBlueprint(proto)
+                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Протокол «${proto.name}» сохранён")
+                packetLabFlow.value = proto.id
+            }.onFailure {
+                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Ошибка ИИ: ${it.message}", isError = true)
+            }
+        }
+    }
+
+    fun generateAnatomyScenarioWithAi(
+        archType: DeviceArchitectureType,
+        instruction: String,
+        existing: PacketTraversalScenario?
+    ) {
+        val config = uiState.value.aiConfig
+        if (!config.isConfigured) {
+            labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Нужен API-ключ (Лаборатория → Сеть AI)", isError = true)
+            return
+        }
+        val arch = uiState.value.anatomyArchitectures.firstOrNull { it.type == archType } ?: return
+        val template = existing ?: arch.scenarios.firstOrNull() ?: return
+        labAiFlow.value = com.example.ui.coach.LabAiUiState(isRunning = true)
+        viewModelScope.launch {
+            val raw = engines.ai.llm.transformContentJson(
+                config = config,
+                kindDescriptionRu = "сценарий прохождения пакета через внутренние блоки устройства (${archType.name}) с шагами, таблицами железа и проверочным вопросом",
+                templateJson = com.example.engine.anatomy.AnatomyJsonCodec.scenarioToJson(archType, template),
+                instruction = instruction,
+                editExisting = existing != null,
+                extraRules = "componentId и checkTargetComponentId бери только из каталога:\n" +
+                    com.example.engine.anatomy.AnatomyJsonCodec.buildPromptComponentCatalog(engines.anatomy)
+            )
+            val parsed = raw.mapCatching { json ->
+                com.example.engine.anatomy.AnatomyJsonCodec.parseScenarioJson(
+                    json, fallbackType = archType, engine = engines.anatomy, sourceLabel = "AI"
+                ).getOrThrow()
+            }
+            parsed.onSuccess { (type, scenario) ->
+                val finalScenario = if (existing == null) scenario.copy(
+                    id = scenario.id.takeIf { it.isNotBlank() && arch.scenarios.none { s -> s.id == it } }
+                        ?: "sc_ai_${java.util.UUID.randomUUID().toString().take(8)}"
+                ) else scenario.copy(id = existing.id)
+                repository.saveAnatomyScenario(type, finalScenario)
+                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Сценарий «${finalScenario.titleRu}» сохранён")
+            }.onFailure {
+                labAiFlow.value = com.example.ui.coach.LabAiUiState(message = "Ошибка ИИ: ${it.message}", isError = true)
+            }
+        }
+    }
+
+    fun clearLabAiStatus() { labAiFlow.value = com.example.ui.coach.LabAiUiState() }
+
+    // ---------------- Architecture review ----------------
+
+    fun reviewStudioTopology(requirements: String) {
+        val config = uiState.value.aiConfig
+        if (!config.isConfigured) {
+            designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(error = "Нужен API-ключ (Лаборатория → Сеть AI)")
+            return
+        }
+        val graph = uiState.value.studioTopology
+        designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(isRunning = true)
+        viewModelScope.launch {
+            engines.ai.llm.reviewTopologyDesign(
+                config,
+                engines.topology.exportJson(graph),
+                requirements,
+                coachState.value.skillLevel.titleRu
+            ).onSuccess {
+                designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(review = it)
+            }.onFailure {
+                designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(error = "Ошибка ИИ: ${it.message}")
+            }
+        }
+    }
+
+    fun clearDesignReview() { designReviewFlow.value = com.example.ui.coach.DesignReviewUiState() }
+
+    // ---------------- Content history ----------------
+
+    fun openRevisions(kind: com.example.data.local.ContentKind, itemId: String, title: String) {
+        viewModelScope.launch {
+            val list = repository.getRevisions(kind, itemId).map {
+                com.example.ui.coach.RevisionUi(it.id, it.title, it.origin, it.createdAtMillis, it.snapshotJson.isBlank())
+            }
+            revisionsFlow.value = title to list
+        }
+    }
+
+    fun restoreRevision(revisionId: Long) {
+        viewModelScope.launch {
+            repository.restoreRevision(revisionId)
+            revisionsFlow.value = null
+        }
+    }
+
+    fun closeRevisions() { revisionsFlow.value = null }
+
+    // ---------------- Specialization & curriculum management ----------------
+
+    fun setSpecialization(spec: com.example.model.Specialization) {
+        viewModelScope.launch { repository.setSpecialization(spec) }
+    }
+
+    fun openCurriculumManager() { curriculumManagerFlow.value = true }
+    fun closeCurriculumManager() { curriculumManagerFlow.value = false }
+
+    fun setAutoTasksWithLessons(enabled: Boolean) {
+        viewModelScope.launch { aiConfigStore.setAutoTasksWithLessons(enabled) }
+    }
+
+    // ---------------- Topic-bound task generation ----------------
+
+    /**
+     * Generates practice tasks bound to one topic (optionally based on a lesson, optionally with a new lesson),
+     * stores them permanently in the bank and can start the topic session right away.
+     */
+    fun generateTopicTasks(
+        topicId: String,
+        count: Int = 4,
+        level: com.example.model.EngineerLevel? = null,
+        withLesson: Boolean = false,
+        startAfter: Boolean = false,
+        lesson: ManualArticle? = null
+    ) {
+        val state = uiState.value
+        val config = state.aiConfig
+        val topic = state.topicMastery.firstOrNull { it.topic.id == topicId }?.topic ?: return
+        if (!config.isConfigured) {
+            topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = "Нужен API-ключ (Лаборатория → Настройки ИИ)", isError = true)
+            return
+        }
+        if (topicGenFlow.value.isRunning) return
+        topicGenFlow.value = com.example.ui.coach.TopicGenUiState(
+            topicId, isRunning = true,
+            message = if (withLesson) "ИИ пишет урок и задачи…" else "ИИ составляет задачи по теме…"
+        )
+        val difficulty = level?.toQuizDifficulty()
+            ?: coachState.value.skills[topicId]?.level?.toQuizDifficulty()
+            ?: QuizDifficulty.ADAPTIVE
+        viewModelScope.launch {
+            var savedLesson = lesson
+            if (withLesson) {
+                engines.ai.generateOrEditManualArticle(
+                    config = config,
+                    instructionPrompt = "Подробный урок по теме «${topic.titleRu}»: ${topic.descriptionRu}. Объясни механизм, типичные ошибки, команды диагностики, источники (RFC/стандарты).",
+                    existingArticle = null,
+                    targetSection = ManualSection.THEORY_NETWORK,
+                    domain = topic.domain,
+                    categoryId = topic.categoryId,
+                    includeAnatomyEmbed = false
+                ).onSuccess { draft ->
+                    val art = draft.copy(
+                        id = "art_ai_${java.util.UUID.randomUUID().toString().take(8)}",
+                        topicId = topic.id,
+                        categoryId = topic.categoryId,
+                        isCustom = true,
+                        sourceLabel = "AI • урок темы"
+                    )
+                    repository.saveManualArticle(art)
+                    savedLesson = art
+                }.onFailure {
+                    topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = "Урок не создан: ${it.message}", isError = true)
+                    return@launch
+                }
+            }
+            val focus = buildString {
+                append("Тема «${topic.titleRu}» (${topic.categoryTitle}). ${topic.descriptionRu}. ")
+                append("Все задачи СТРОГО по этой теме, без ухода в соседние. ")
+                savedLesson?.let { l ->
+                    append("Задачи должны проверять понимание урока «${l.title}»: ${l.summary.take(700)} ")
+                    if (l.keyPoints.isNotEmpty()) append("Ключевые факты: ${l.keyPoints.joinToString("; ").take(500)}")
+                }
+            }
+            engines.ai.generateAiQuizSession(
+                config = config,
+                difficulty = difficulty,
+                focusLabel = focus,
+                playerContextSummary = buildPlayerProgressSummary(state),
+                count = count
+            ).onSuccess { generated ->
+                val bound = generated.map { q ->
+                    q.copy(
+                        id = "q_ai_${topic.id.take(24)}_${java.util.UUID.randomUUID().toString().take(6)}",
+                        topicId = topic.id,
+                        categoryId = topic.categoryId,
+                        domain = topic.domain,
+                        isCustom = true,
+                        sourceLabel = "AI • задачи темы"
+                    )
+                }
+                bound.forEach { repository.saveEditedQuestion(it) }
+                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(
+                    topicId,
+                    message = buildString {
+                        if (withLesson && savedLesson != null) append("Урок и ")
+                        append("${bound.size} задач добавлено в тему «${topic.titleRu}»")
+                    }
+                )
+                if (startAfter) startSession(GameMode.TRACK_DRILL, focusTopicId = topic.id, difficultyOverride = QuizDifficulty.ADAPTIVE)
+            }.onFailure {
+                topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = "Задачи не созданы: ${it.message}", isError = true)
+            }
+        }
+    }
+
+    fun clearTopicGenStatus() { topicGenFlow.value = com.example.ui.coach.TopicGenUiState() }
+
+    // ---------------- AI "кругозор дня" ----------------
+
+    private fun parseHorizonCard(json: String): com.example.data.content.HorizonCard? = runCatching {
+        if (json.isBlank()) return null
+        val o = org.json.JSONObject(json)
+        com.example.data.content.HorizonCard(
+            id = "hz_ai_" + o.optString("title").hashCode(),
+            area = o.getString("area"),
+            title = o.getString("title"),
+            summary = o.getString("summary"),
+            whyItMatters = o.getString("whyItMatters"),
+            relatedTopicId = o.optString("relatedTopicId").takeIf { it.isNotBlank() && uiState.value.topicMastery.any { t -> t.topic.id == it } },
+            aiPrompt = o.optString("aiPrompt").ifBlank { "Расскажи подробнее про «${o.getString("title")}» для сетевого инженера." }
+        )
+    }.getOrNull()
+
+    /** Builds today's personalised card with AI when a key is set; builtin cards stay as the fallback. */
+    fun ensureAiHorizon(force: Boolean = false) {
+        val state = uiState.value
+        if (!state.aiConfig.isConfigured || horizonLoadingFlow.value) return
+        val coach = coachState.value
+        if (!force && coach.horizonFromAi) return
+        horizonLoadingFlow.value = true
+        viewModelScope.launch {
+            val today = repository.currentEpochDay()
+            val history = aiConfigStore.horizonCacheFlow.first().third
+            val system = """
+                Ты подбираешь сетевому инженеру «Кругозор дня» — короткое окно в смежную область, которая расширит его картину мира.
+                Выбирай НЕ из его специализации, но так, чтобы связь с сетями была явной. Факты — точные, без воды.
+                Ответ строго JSON: {"area": "область (2–3 слова)", "title": "заголовок", "summary": "3–4 предложения сути",
+                "whyItMatters": "1–2 предложения: зачем это именно этому инженеру", "aiPrompt": "вопрос для углублённого разбора с ИИ",
+                "relatedTopicId": "id темы из списка или пустая строка"}
+            """.trimIndent()
+            val user = buildString {
+                appendLine("Специализация: ${coach.specialization.titleRu} (${coach.specialization.descriptionRu}).")
+                appendLine("Уровень: ${coach.skillLevel.titleRu}. Охват областей учебного плана: ${coach.breadthPercent}%.")
+                appendLine("Не повторяй недавние карточки: ${history.take(15).joinToString("; ").ifBlank { "—" }}.")
+                appendLine("Темы учебного плана (id — название): " + state.topicMastery.joinToString("; ") { "${it.topic.id} — ${it.topic.titleRu}" })
+            }
+            engines.ai.llm.completeJson(
+                state.aiConfig, system,
+                listOf(com.example.data.ai.SimTurnMessage("user", user)),
+                temperature = 0.9
+            ).onSuccess { json ->
+                parseHorizonCard(json)?.let { card -> aiConfigStore.saveHorizon(today, json, card.title) }
+            }
+            horizonLoadingFlow.value = false
+        }
+    }
 }
 
-private data class CustomCurriculumInputs(
-    val categories: List<CustomCategoryEntity>,
-    val topics: List<CustomTopicEntity>,
-    val questions: List<CustomQuestionEntity>,
-    val articles: List<CustomArticleEntity>,
-    val labItems: List<CustomLabItemEntity>
-)
-
-private data class ComputedCurriculumBundle(
-    val profile: EngineerProfileEntity,
-    val rank: EngineerRank,
-    val categories: List<CategoryInfo>,
-    val domainMastery: List<DomainMastery>,
-    val topicMastery: List<TopicMasteryState>,
-    val manualArticles: List<ManualArticle>,
-    val allEditableQuestions: List<ChallengeQuestion>,
-    val hiddenBuiltInQuestionIds: Set<String>,
-    val hiddenBuiltInArticleIds: Set<String>,
-    val hiddenBuiltInTopicIds: Set<String>,
-    val hiddenBuiltInCategoryIds: Set<String>,
-    val protocols: List<ProtocolBlueprint>,
-    val hiddenBuiltInProtocolIds: Set<String>,
-    val anatomyArchitectures: List<DeviceArchitectureSpec>,
-    val hiddenBuiltInAnatomyScenarioIds: Set<String>,
-    val persistedQuestionIds: Set<String>,
-    val customQuestionsCount: Int,
-    val aiCachedQuestionsCount: Int,
-    val strongTopicsCount: Int,
-    val weakTopicsCount: Int,
-    val reviewDueCount: Int,
-    val bookmarkedQuestionIds: Set<String>,
-    val dueReviewCount: Int,
-    val dailyCompletedToday: Boolean,
-    val competencyProfile: CompetencyProfile
-)
-
-private data class CalcBundle(
-    val ip: String,
-    val prefix: Int,
-    val result: SubnetCalculation
-)
-
-private data class AuxStorageBundle(
-    val sessions: List<SessionHistoryEntity>,
-    val notes: List<EngineerNoteEntity>,
-    val savedTopologies: List<SavedTopologyEntity>,
-    val aiConfig: AiConfig,
-    val appearance: UiAppearancePrefs,
-    val aiCachePrefs: AiCachePrefs
-)
-
-private data class ArticleEditorBundle(
-    val isAiGenerating: Boolean = false,
-    val aiError: String? = null,
-    val aiDraft: ManualArticle? = null
-)
-
-private data class QuizEditorBundle(
-    val isOpen: Boolean = false,
-    val isAiGenerating: Boolean = false,
-    val aiError: String? = null,
-    val aiDraft: ChallengeQuestion? = null
-)
-
-private data class StudioBundle(
-    val isOpen: Boolean = false,
-    val graph: TopologyGraph = defaultStudioTopology(),
-    val selectedNodeId: String? = null,
-    val isGenerating: Boolean = false,
-    val statusMessage: String? = null
-)
-
-private data class StudioAndEditorsBundle(
-    val studio: StudioBundle,
-    val articleAnatomyStatus: Pair<String?, String?>,
-    val quizEditor: QuizEditorBundle,
-    val articleEditor: ArticleEditorBundle
-)
-
-private data class AiAndStudioBundle(
-    val aiTest: Pair<Boolean, String?>,
-    val curriculumStatus: Pair<Boolean, String?>,
-    val aiQuizStatus: Pair<Boolean, String?>,
-    val topologyMissionStatus: Pair<Boolean, String?>,
-    val studio: StudioBundle,
-    val articleAnatomyStatus: Pair<String?, String?>,
-    val quizEditor: QuizEditorBundle,
-    val articleEditor: ArticleEditorBundle
-)
-
-private data class OverlayFlagsBundle(
-    val packetLabProtocolId: String?,
-    val focusedManualTopicId: String?,
-    val focusedManualSection: ManualSection?,
-    val isProfileOpen: Boolean,
-    val deviceAnatomyType: DeviceArchitectureType?
-)
-
-private data class ControlsBundle(
-    val session: ActiveSessionState?,
-    val liveSim: LiveSimSessionState?,
-    val difficulty: QuizDifficulty,
-    val aiStudio: AiAndStudioBundle,
-    val flags: OverlayFlagsBundle
-)
-
-class NetOpsViewModelFactory(
-    private val repository: NetOpsRepository,
-    private val aiConfigStore: AiConfigStore,
-    private val engines: NetOpsEngines = NetOpsEngines()
-) : ViewModelProvider.Factory {
-    @Suppress("UNCHECKED_CAST")
-    override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        if (modelClass.isAssignableFrom(NetOpsViewModel::class.java)) {
-            return NetOpsViewModel(repository, aiConfigStore, engines) as T
-        }
-        throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
-    }
+/** Navigation requests the ViewModel cannot perform itself. */
+sealed interface NavRequest {
+    data class Tab(val route: String) : NavRequest
 }

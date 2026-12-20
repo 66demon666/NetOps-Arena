@@ -44,6 +44,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -100,7 +101,10 @@ fun TopologyStudioScreen(
         difficulty: Int,
         launchImmediately: Boolean
     ) -> Unit = { _, _, _, _, _ -> },
-    onOpenApiSettings: () -> Unit = {}
+    onOpenApiSettings: () -> Unit = {},
+    designReview: com.example.ui.coach.DesignReviewUiState = com.example.ui.coach.DesignReviewUiState(),
+    onRunDesignReview: (String) -> Unit = {},
+    onClearDesignReview: () -> Unit = {}
 ) {
     BackHandler { onExit() }
 
@@ -532,6 +536,14 @@ fun TopologyStudioScreen(
                 }
 
                 // AI & External Model Topology Drawing (Collapsible)
+                item(key = "studio_design_review", contentType = "review") {
+                    DesignReviewSection(
+                        state = designReview,
+                        onRun = onRunDesignReview,
+                        onClear = onClearDesignReview
+                    )
+                }
+
                 item(key = "studio_ai_draw", contentType = "ai_draw") {
                     BlueprintCollapsibleCard(
                         title = "Рисование топологии и конфигов через AI",
@@ -706,7 +718,7 @@ private fun BoxHeaderWrapper(
     onSave: () -> Unit
 ) {
     BlueprintScreenHeader(
-        eyebrow = "2D GRAPH ENGINE • PLAYER + AI",
+        eyebrow = "Конструктор + ИИ",
         title = "Студия топологий",
         modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
         leadingAction = {
@@ -736,4 +748,62 @@ private fun copyToClipboard(context: Context, label: String, text: String) {
     val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     cb?.setPrimaryClip(ClipData.newPlainText(label, text))
     Toast.makeText(context, "Скопировано в буфер обмена", Toast.LENGTH_SHORT).show()
+}
+
+
+/** Architect-level AI review of the current studio schema against free-form requirements. */
+@Composable
+private fun DesignReviewSection(
+    state: com.example.ui.coach.DesignReviewUiState,
+    onRun: (String) -> Unit,
+    onClear: () -> Unit
+) {
+    var requirements by remember { mutableStateOf("") }
+    com.example.ui.components.BlueprintCollapsibleCard(
+        title = "ИИ-ревью архитектуры",
+        subtitle = "Оценка по рубрике: отказоустойчивость, масштаб, безопасность, эксплуатация",
+        icon = Icons.Rounded.AutoAwesome,
+        accent = MaterialTheme.colorScheme.tertiary,
+        initiallyExpanded = state.review != null,
+        testTag = "studio_design_review"
+    ) {
+        OutlinedTextField(
+            value = requirements,
+            onValueChange = { requirements = it },
+            label = { Text("Требования (необязательно)") },
+            placeholder = { Text("Напр.: два ЦОД, RPO 0, клиентский трафик через NGFW") },
+            minLines = 2,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            onClick = { onRun(requirements) },
+            enabled = !state.isRunning,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("studio_run_review")
+        ) {
+            if (state.isRunning) {
+                androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("Рецензент читает схему…")
+            } else Text("Получить ревью")
+        }
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        state.review?.let { r ->
+            Text("Оценка: ${r.score}/100", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.tertiary)
+            Text(r.verdict, style = MaterialTheme.typography.bodyMedium)
+            r.criteria.forEach { c ->
+                Text("${c.name}: ${c.score}/5 — ${c.comment}", style = MaterialTheme.typography.bodySmall)
+            }
+            if (r.risks.isNotEmpty()) {
+                Text("Риски", style = MaterialTheme.typography.titleSmall)
+                r.risks.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            }
+            if (r.improvements.isNotEmpty()) {
+                Text("Что улучшить", style = MaterialTheme.typography.titleSmall)
+                r.improvements.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+            }
+            TextButton(onClick = onClear) { Text("Скрыть ревью") }
+        }
+    }
 }

@@ -1,0 +1,90 @@
+package com.example
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.NetOpsRepository
+import com.example.data.ai.AiConfigStore
+import com.example.data.local.NetOpsDatabase
+import com.example.engine.NetOpsEngines
+import com.example.model.GameMode
+import com.example.ui.NetOpsViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class NetOpsViewModelSessionTest {
+
+    private lateinit var db: NetOpsDatabase
+    private lateinit var vm: NetOpsViewModel
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(ctx, NetOpsDatabase::class.java).allowMainThreadQueries().build()
+        val engines = NetOpsEngines()
+        vm = NetOpsViewModel(NetOpsRepository(db.netOpsDao(), engines), AiConfigStore(ctx), engines)
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        Dispatchers.resetMain()
+    }
+
+    private fun <T> await(timeoutMs: Long = 15_000, block: suspend () -> T): T =
+        runBlocking { withTimeout(timeoutMs) { block() } }
+
+    @Test
+    fun `finishing a session with a double tap awards XP and history only once`() {
+        vm.startSession(GameMode.SUBNET_BLITZ)
+        val total = await { vm.uiState.first { it.activeSession != null }.activeSession!!.questions.size }
+        assertTrue(total > 1)
+
+        repeat(total) { idx ->
+            val q = await { vm.uiState.first { it.activeSession?.currentIndex == idx }.activeSession!!.currentQuestion!! }
+            // Correctness is irrelevant here; we only need every question answered once.
+            if (q.challengeType == com.example.model.ChallengeType.MATCH_PAIRS) {
+                q.matchPairs.indices.forEach { vm.assignMatchRight(it) }
+                vm.submitMatchPairs()
+            } else {
+                vm.updateExactInput(q.expectedAnswers.firstOrNull() ?: "x")
+                vm.submitExactInput()
+            }
+            await { vm.uiState.first { it.activeSession?.isRevealed == true } }
+            if (idx < total - 1) {
+                vm.nextQuestion()
+            } else {
+                // The bug: two quick taps on "Finish" launched completeSession twice.
+                vm.nextQuestion()
+                vm.nextQuestion()
+            }
+        }
+
+        val finished = await { vm.uiState.first { it.activeSession?.isFinished == true } }
+        // Give a possible (buggy) second write time to land.
+        Thread.sleep(500)
+        val state = await { vm.uiState.first { it.recentSessions.isNotEmpty() } }
+
+        assertEquals("one history row", 1, state.recentSessions.size)
+        assertEquals("solved counted once", total, state.profile.totalSolved)
+        assertEquals("xp awarded once", finished.activeSession!!.earnedXp, state.profile.xp)
+    }
+}

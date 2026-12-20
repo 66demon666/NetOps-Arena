@@ -45,7 +45,9 @@ interface QuizEngineContract {
         difficulty: QuizDifficulty = QuizDifficulty.ADAPTIVE,
         count: Int = 5,
         todayEpochDay: Long = System.currentTimeMillis() / 86_400_000L,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        topicRatings: Map<String, Double> = emptyMap(),
+        preferredCategoryIds: Set<String> = emptySet()
     ): List<ChallengeQuestion>
 
     fun computeDomainMastery(

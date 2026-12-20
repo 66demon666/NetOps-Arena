@@ -56,6 +56,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -143,13 +145,13 @@ fun LiveSimLobbyScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item(key = "sim_header", contentType = "header") {
             BlueprintScreenHeader(
-                eyebrow = "AI NETWORK LAB • QUIZ • TOPOLOGY",
-                title = "Сеть AI и Синтез задач",
+                eyebrow = "Нейросеть • квизы • топологии",
+                title = "Сеть AI",
                 subtitle = "Подключите облачный API (Gemini или OpenAI-совместимый) для инцидентов «Живая сеть», динамических квизов и задач на построение топологий по ТЗ."
             )
         }
@@ -600,25 +602,22 @@ fun LiveNetworkSessionOverlay(
 
                     // Dedicated Segmented Switch so Topology NEVER cramps the Terminal on small screens
                     if (hasTopologyPanel) {
-                        SingleChoiceSegmentedButtonRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        PrimaryTabRow(
+                            selectedTabIndex = activeTab,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                         ) {
-                            SegmentedButton(
+                            Tab(
                                 selected = activeTab == 0,
                                 onClick = { activeTab = 0 },
-                                shape = SegmentedButtonDefaults.itemShape(0, 2),
-                                icon = { Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("Терминал (${sim.logEntries.size})") },
+                                icon = { Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                text = { Text("Терминал · ${sim.logEntries.size}") },
                                 modifier = Modifier.testTag("live_sim_tab_terminal")
                             )
-                            SegmentedButton(
+                            Tab(
                                 selected = activeTab == 1,
                                 onClick = { activeTab = 1 },
-                                shape = SegmentedButtonDefaults.itemShape(1, 2),
-                                icon = { Icon(Icons.Rounded.Hub, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("Топология 2D") },
+                                icon = { Icon(Icons.Rounded.Hub, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                text = { Text("Схема") },
                                 modifier = Modifier.testTag("live_sim_tab_topology")
                             )
                         }
@@ -640,7 +639,7 @@ fun LiveNetworkSessionOverlay(
                         item(key = "live_topo_canvas", contentType = "canvas") {
                             InteractiveTopologyCanvas(
                                 graph = liveGraph,
-                                canvasHeight = 400.dp,
+                                canvasHeight = 460.dp,
                                 editable = true,
                                 allowAddLink = true,
                                 allowToggleLink = true,

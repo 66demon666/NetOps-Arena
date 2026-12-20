@@ -91,7 +91,7 @@ fun QuizQuestionEditorSheet(
         ?: "bgp_path"
 
     var questionId by remember(initialQuestion?.id) {
-        mutableStateOf(initialQuestion?.id ?: "q_custom_${System.currentTimeMillis() % 1000000}")
+        mutableStateOf(initialQuestion?.id ?: "q_custom_${java.util.UUID.randomUUID().toString().take(8)}")
     }
     var categoryId by remember(initialQuestion?.id) {
         mutableStateOf(initialQuestion?.categoryId ?: defaultCatId)

@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -7,21 +8,24 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddLink
@@ -41,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,21 +53,41 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.engine.visualization.VisualizationCanvasFrame
 import com.example.engine.visualization.VisualizationKind
 import com.example.model.HopStatus
@@ -76,16 +101,39 @@ import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.CyanPrimary
 import com.example.ui.theme.EmeraldSecondary
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import kotlin.math.roundToInt
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
 
-private val BlockedDashEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 9f), 0f)
-private val DownDashEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 10f), 0f)
+// The frame always paints a dark backdrop, so the canvas keeps one fixed "NOC console" palette.
+private val GridDotColor = Color(0xFF18263A)
+private val TileTop = Color(0xFF16263F)
+private val TileBottom = Color(0xFF0B1424)
+private val ChipBg = Color(0xFF0A1220)
+private val CaptionColor = Color(0xFFE8EEF7)
+private val CaptionSubColor = Color(0xFF8FA3BD)
+private val NodeBaseAccent = Color(0xFF38BDF8)
 
 enum class TopologyToolMode {
     MOVE_AND_TOGGLE,
     CONNECT_NODES,
     DELETE_ITEMS
 }
+
+/** Everything the gesture loop needs; re-created on every composition and read via rememberUpdatedState. */
+private class TopologyGestureInputs(
+    val boxes: List<NodeBox>,
+    val geoms: List<LinkGeom>,
+    val chipTouch: Size,
+    val editable: Boolean,
+    val onTap: (TopologyHit) -> Unit,
+    val onDragStart: (String) -> Unit,
+    val onDragMove: (String, Offset) -> Unit,
+    val onDragEnd: () -> Unit
+)
 
 @Composable
 fun InteractiveTopologyCanvas(
@@ -101,6 +149,7 @@ fun InteractiveTopologyCanvas(
     externalSelectedNodeId: String? = null,
     highlightedPathIds: List<String> = emptyList(),
     showLoopWarning: Boolean? = null,
+    animated: Boolean = true,
     onMoveNode: (nodeId: String, nx: Float, ny: Float) -> Unit = { _, _, _ -> },
     onAddLink: (fromId: String, toId: String) -> Unit = { _, _ -> },
     onToggleLink: (linkId: String) -> Unit = {},
@@ -115,35 +164,40 @@ fun InteractiveTopologyCanvas(
     }
     var pendingConnectFromId by remember(graph.id) { mutableStateOf<String?>(null) }
     var localSelectedNodeId by remember(graph.id) { mutableStateOf<String?>(null) }
+    // Live position (normalised) of the node under the finger; keeps the drag smooth even if the
+    // owner of `graph` applies the move asynchronously.
+    var dragOverride by remember(graph.id) { mutableStateOf<Pair<String, Offset>?>(null) }
+    var isDragging by remember(graph.id) { mutableStateOf(false) }
+
+    LaunchedEffect(dragOverride, isDragging) {
+        if (!isDragging && dragOverride != null) {
+            kotlinx.coroutines.delay(250)
+            dragOverride = null
+        }
+    }
 
     val activeSelectedId = externalSelectedNodeId ?: localSelectedNodeId
-
-    val highlightedEdges = remember(highlightedPathIds) {
-        highlightedPathIds.zipWithNext().map { (a, b) ->
-            if (a <= b) a to b else b to a
-        }.toSet()
-    }
 
     val effectiveLoopWarning = showLoopWarning ?: remember(graph.nodes, graph.links) {
         TopologyEngine.hasCycle(graph)
     }
     val hasActiveLinks = remember(graph.links) { graph.links.any { it.isActive } }
 
-    val flowPhase = if (hasActiveLinks) {
-        val infiniteTransition = rememberInfiniteTransition(label = "topoFlow")
-        val animated by infiniteTransition.animateFloat(
+    // The animation is only *read* inside draw lambdas below, so a running pulse redraws the
+    // overlay layer and never recomposes the screen.
+    val staticPhase = rememberUpdatedState(0.35f)
+    val pulsePhase = if (hasActiveLinks && !animated) staticPhase
+    else if (hasActiveLinks) {
+        rememberInfiniteTransition(label = "topoPulse").animateFloat(
             initialValue = 0f,
-            targetValue = 36f,
+            targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(1400),
+                animation = tween(2800, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
-            label = "flowPhase"
+            label = "pulsePhase"
         )
-        animated
-    } else {
-        0f
-    }
+    } else null
 
     val helpText = when {
         !editable -> "Схема в обзорном режиме • тапните по узлу для инспекции или раскройте во весь экран."
@@ -157,15 +211,18 @@ fun InteractiveTopologyCanvas(
             "Перетаскивайте узлы • тап по бейджу линка (UP ↔ BLK) • тап по узлу открывает конфиг."
     }
 
+    val nodeIconPainters = TopologyNodeType.entries.associateWith { rememberVectorPainter(nodeIcon(it)) }
+    val textMeasurer = rememberTextMeasurer()
+
     VisualizationCanvasFrame(
         title = graph.title.ifBlank { "2D Движок топологий" },
         subtitle = "Узлов: ${graph.nodes.size} • Линков: ${graph.links.count { it.isActive }}/${graph.links.size}",
         kind = VisualizationKind.TOPOLOGY_2D,
         modifier = modifier.testTag("interactive_topology_canvas"),
         inlineHeight = canvasHeight,
-        virtualMinWidth = 420.dp,
+        virtualMinWidth = 340.dp,
         virtualMinHeight = canvasHeight,
-        defaultFullscreenLandscape = true,
+        defaultFullscreenLandscape = false,
         headerBadge = if (effectiveLoopWarning) {
             {
                 Surface(
@@ -269,305 +326,526 @@ fun InteractiveTopologyCanvas(
             }
         } else null,
         footerContent = {
-            Text(
-                text = helpText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                TopologyLegend()
+                Text(
+                    text = helpText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         },
         testTagPrefix = "topo"
-    ) { viewportW, viewportH, _, _ ->
+    ) { viewportW, viewportH, zoomScale, _ ->
         val density = LocalDensity.current
         val widthPx = with(density) { viewportW.toPx() }.coerceAtLeast(1f)
         val heightPx = with(density) { viewportH.toPx() }.coerceAtLeast(1f)
-        val gridStepPx = with(density) { 28.dp.toPx() }
+
+        // Device tiles grow gently with zoom instead of staying a fixed size.
+        val nodeScale = zoomScale.coerceIn(0.8f, 2.4f).pow(0.55f)
+        val tileHalfPx = with(density) { (27.dp * nodeScale).toPx() }
+        val captionPx = with(density) { (30.dp * nodeScale).toPx() }
+        val minTouchHalfPx = with(density) { 24.dp.toPx() }
+        val fanSpreadPx = with(density) { 34.dp.toPx() }
+        val chipTouch = with(density) { Size(56.dp.toPx(), 40.dp.toPx()) }
+
         val nodeById = remember(graph.nodes) { graph.nodes.associateBy { it.id } }
 
-        val dotGridPoints = remember(widthPx, heightPx, gridStepPx) {
+        val override = dragOverride
+        val boxes = remember(graph.nodes, override, widthPx, heightPx, tileHalfPx, captionPx, minTouchHalfPx) {
+            graph.nodes.map { n ->
+                val nx = if (override != null && override.first == n.id) override.second.x else n.x
+                val ny = if (override != null && override.first == n.id) override.second.y else n.y
+                NodeBox(
+                    node = n,
+                    center = Offset(nx * widthPx, ny * heightPx),
+                    tileHalf = tileHalfPx,
+                    captionHeight = captionPx,
+                    minTouchHalf = minTouchHalfPx
+                )
+            }
+        }
+
+        val geoms = remember(graph.links, boxes, highlightedPathIds, fanSpreadPx) {
+            val positions = boxes.associate { it.id to it.center }
+            val highlightedEdges = highlightedPathIds.zipWithNext()
+                .map { (a, b) -> normalizedPair(a, b) }
+                .toSet()
+            // Only one link per node pair carries the path highlight (the first usable one).
+            val litPairs = HashSet<Pair<String, String>>()
+            computeLinkGeometry(graph, positions, highlightedPathIds, fanSpreadPx).map { g ->
+                val from = nodeById[g.link.fromId]
+                val to = nodeById[g.link.toId]
+                val lit = from != null && to != null &&
+                    g.link.isActive &&
+                    from.status != HopStatus.FAIL && from.config.adminUp &&
+                    to.status != HopStatus.FAIL && to.config.adminUp &&
+                    normalizedPair(g.link.fromId, g.link.toId) in highlightedEdges &&
+                    litPairs.add(normalizedPair(g.link.fromId, g.link.toId))
+                g.copy(highlighted = lit)
+            }
+        }
+
+        val gridPoints = remember(widthPx, heightPx, density.density) {
+            val step = 28f * density.density
             buildList {
-                var gx = gridStepPx * 0.5f
+                var gx = step * 0.5f
                 while (gx < widthPx) {
-                    var gy = gridStepPx * 0.5f
+                    var gy = step * 0.5f
                     while (gy < heightPx) {
                         add(Offset(gx, gy))
-                        gy += gridStepPx
+                        gy += step
                     }
-                    gx += gridStepPx
+                    gx += step
                 }
             }
         }
 
-        val linkRenderData = remember(graph.links, nodeById, highlightedEdges) {
-            graph.links.mapNotNull { link ->
-                val fromNode = nodeById[link.fromId] ?: return@mapNotNull null
-                val toNode = nodeById[link.toId] ?: return@mapNotNull null
-                val pairKey = if (link.fromId <= link.toId) {
-                    link.fromId to link.toId
-                } else {
-                    link.toId to link.fromId
-                }
-                val isPathHighlighted = link.isActive &&
-                    fromNode.status != HopStatus.FAIL &&
-                    fromNode.config.adminUp &&
-                    toNode.status != HopStatus.FAIL &&
-                    toNode.config.adminUp &&
-                    pairKey in highlightedEdges
-                Triple(link, Offset(fromNode.x, fromNode.y) to Offset(toNode.x, toNode.y), isPathHighlighted)
-            }
-        }
-
-        val currentNodesState by rememberUpdatedState(graph.nodes)
-        val onMoveUpdated by rememberUpdatedState(onMoveNode)
-
-        Box(modifier = Modifier.fillMaxSize()) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(editable) {
-                        detectTapGestures {
+        val gestureInputs = rememberUpdatedState(
+            TopologyGestureInputs(
+                boxes = boxes,
+                geoms = geoms,
+                chipTouch = chipTouch,
+                editable = editable,
+                onTap = { hit ->
+                    when (hit) {
+                        TopologyHit.Background -> {
                             pendingConnectFromId = null
                             localSelectedNodeId = null
                         }
-                    }
-            ) {
-                drawPoints(
-                    points = dotGridPoints,
-                    pointMode = PointMode.Points,
-                    color = Color(0xFF1E293B),
-                    strokeWidth = 3.2f,
-                    cap = StrokeCap.Round
-                )
-
-                val pathDashEffect = PathEffect.dashPathEffect(floatArrayOf(16f, 10f), -flowPhase)
-                val activeUpDashEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), -flowPhase * 0.5f)
-
-                for ((link, coords, isPathHighlighted) in linkRenderData) {
-                    val (normStart, normEnd) = coords
-                    val start = Offset(normStart.x * size.width, normStart.y * size.height)
-                    val end = Offset(normEnd.x * size.width, normEnd.y * size.height)
-
-                    val lineColor = when {
-                        isPathHighlighted -> EmeraldSecondary
-                        link.status == TopologyLinkStatus.UP -> CyanPrimary.copy(alpha = 0.85f)
-                        link.status == TopologyLinkStatus.DEGRADED -> AmberTertiary
-                        link.status == TopologyLinkStatus.BLOCKED -> AmberTertiary.copy(alpha = 0.65f)
-                        else -> CrimsonError.copy(alpha = 0.72f)
-                    }
-
-                    if (isPathHighlighted) {
-                        drawLine(
-                            color = EmeraldSecondary.copy(alpha = 0.25f),
-                            start = start,
-                            end = end,
-                            strokeWidth = 14f,
-                            cap = StrokeCap.Round
-                        )
-                    }
-
-                    val effect = when {
-                        isPathHighlighted -> pathDashEffect
-                        link.status == TopologyLinkStatus.UP -> activeUpDashEffect
-                        link.status == TopologyLinkStatus.BLOCKED -> BlockedDashEffect
-                        link.status == TopologyLinkStatus.DOWN -> DownDashEffect
-                        else -> null
-                    }
-
-                    drawLine(
-                        color = lineColor,
-                        start = start,
-                        end = end,
-                        strokeWidth = if (isPathHighlighted) 5.5f else 3.5f,
-                        cap = StrokeCap.Round,
-                        pathEffect = effect
-                    )
-                }
-            }
-
-            // Tappable Midpoint Badges for each Link
-            val badgeHalfW = with(density) { 26.dp.toPx() }
-            val badgeHalfH = with(density) { 13.dp.toPx() }
-            graph.links.forEach { link ->
-                val fromNode = nodeById[link.fromId] ?: return@forEach
-                val toNode = nodeById[link.toId] ?: return@forEach
-                val midX = ((fromNode.x + toNode.x) * 0.5f) * widthPx
-                val midY = ((fromNode.y + toNode.y) * 0.5f) * heightPx
-
-                val linkAccent = when (link.status) {
-                    TopologyLinkStatus.UP -> CyanPrimary
-                    TopologyLinkStatus.DEGRADED -> AmberTertiary
-                    TopologyLinkStatus.BLOCKED -> AmberTertiary
-                    TopologyLinkStatus.DOWN -> CrimsonError
-                }
-                val badgeText = when (link.status) {
-                    TopologyLinkStatus.UP -> link.label.take(7)
-                    TopologyLinkStatus.DEGRADED -> "LAG"
-                    TopologyLinkStatus.BLOCKED -> "BLK"
-                    TopologyLinkStatus.DOWN -> "DOWN"
-                }
-
-                Surface(
-                    onClick = {
-                        if (!editable) return@Surface
-                        when (toolMode) {
-                            TopologyToolMode.DELETE_ITEMS -> if (allowDeleteLink) onDeleteLink(link.id)
-                            else -> if (allowToggleLink) onToggleLink(link.id)
-                        }
-                    },
-                    enabled = editable && ((toolMode == TopologyToolMode.DELETE_ITEMS && allowDeleteLink) || allowToggleLink),
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFF0E1726),
-                    border = BorderStroke(1.dp, linkAccent.copy(alpha = 0.85f)),
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                (midX - badgeHalfW).roundToInt(),
-                                (midY - badgeHalfH).roundToInt()
-                            )
-                        }
-                        .testTag("topo_link_${link.id}")
-                ) {
-                    Text(
-                        text = badgeText,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = linkAccent,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-
-            // Draggable & Interactive Node Cards with Config Badges
-            val nodeW = 94.dp
-            val nodeH = 62.dp
-            val nodeHalfWPx = with(density) { (nodeW / 2).toPx() }
-            val nodeHalfHPx = with(density) { (nodeH / 2).toPx() }
-
-            graph.nodes.forEach { node ->
-                val isPendingSource = pendingConnectFromId == node.id
-                val isSelected = activeSelectedId == node.id
-                val isInPath = node.id in highlightedPathIds
-
-                val statusColor = when {
-                    isPendingSource -> CyanPrimary
-                    !node.config.adminUp || node.status == HopStatus.FAIL -> CrimsonError
-                    node.status == HopStatus.SUSPECT -> AmberTertiary
-                    isInPath -> EmeraldSecondary
-                    else -> Color(0xFF38BDF8)
-                }
-
-                val configBadge = node.config.firstSummaryBadge()
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isPendingSource || isSelected) statusColor.copy(alpha = 0.24f)
-                    else Color(0xFF0F192A),
-                    border = BorderStroke(
-                        width = if (isPendingSource || isSelected || isInPath) 2.2.dp else 1.2.dp,
-                        color = statusColor
-                    ),
-                    modifier = Modifier
-                        .size(width = nodeW, height = nodeH)
-                        .offset {
-                            IntOffset(
-                                (node.x * widthPx - nodeHalfWPx).roundToInt(),
-                                (node.y * heightPx - nodeHalfHPx).roundToInt()
-                            )
-                        }
-                        .pointerInput(node.id, editable, toolMode, widthPx, heightPx) {
-                            detectDragGestures { change, dragAmount ->
-                                if (!editable) return@detectDragGestures
-                                change.consume()
-                                val liveNode = currentNodesState.firstOrNull { it.id == node.id } ?: return@detectDragGestures
-                                val nx = liveNode.x + (dragAmount.x / widthPx)
-                                val ny = liveNode.y + (dragAmount.y / heightPx)
-                                onMoveUpdated(node.id, nx, ny)
-                            }
-                        }
-                        .pointerInput(node.id, editable, toolMode, pendingConnectFromId, allowDeleteNode, allowToggleNodeStatus) {
-                            detectTapGestures {
-                                localSelectedNodeId = node.id
-                                onNodeSelected?.invoke(node)
-                                if (!editable) return@detectTapGestures
-
-                                when (toolMode) {
-                                    TopologyToolMode.CONNECT_NODES -> {
-                                        val fromId = pendingConnectFromId
-                                        if (fromId == null) {
-                                            pendingConnectFromId = node.id
-                                        } else if (fromId == node.id) {
-                                            pendingConnectFromId = null
-                                        } else {
-                                            onAddLink(fromId, node.id)
-                                            pendingConnectFromId = null
-                                        }
-                                    }
-                                    TopologyToolMode.DELETE_ITEMS -> {
-                                        if (allowDeleteNode) {
-                                            onDeleteNode(node.id)
-                                        }
-                                    }
-                                    TopologyToolMode.MOVE_AND_TOGGLE -> {
-                                        if (allowToggleNodeStatus) {
-                                            onToggleNodeStatus(node.id)
-                                        }
+                        is TopologyHit.Node -> {
+                            val node = nodeById[hit.id] ?: return@TopologyGestureInputs
+                            localSelectedNodeId = node.id
+                            onNodeSelected?.invoke(node)
+                            if (!editable) return@TopologyGestureInputs
+                            when (toolMode) {
+                                TopologyToolMode.CONNECT_NODES -> {
+                                    val fromId = pendingConnectFromId
+                                    if (fromId == null) {
+                                        pendingConnectFromId = node.id
+                                    } else if (fromId == node.id) {
+                                        pendingConnectFromId = null
+                                    } else {
+                                        onAddLink(fromId, node.id)
+                                        pendingConnectFromId = null
                                     }
                                 }
+                                TopologyToolMode.DELETE_ITEMS -> if (allowDeleteNode) onDeleteNode(node.id)
+                                TopologyToolMode.MOVE_AND_TOGGLE -> if (allowToggleNodeStatus) onToggleNodeStatus(node.id)
                             }
                         }
-                        .testTag("topo_node_${node.id}")
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 5.dp, vertical = 3.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = nodeIcon(node.type),
-                                contentDescription = node.type.titleRu,
-                                tint = statusColor,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = node.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFF1F5F9),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (node.role.isNotBlank()) {
-                            Text(
-                                text = node.role,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = statusColor.copy(alpha = 0.9f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                        if (configBadge != null) {
-                            Text(
-                                text = configBadge,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF94A3B8),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        is TopologyHit.Link -> {
+                            if (!editable) return@TopologyGestureInputs
+                            when (toolMode) {
+                                TopologyToolMode.DELETE_ITEMS -> if (allowDeleteLink) onDeleteLink(hit.id)
+                                else -> if (allowToggleLink) onToggleLink(hit.id)
+                            }
                         }
                     }
+                },
+                onDragStart = { id ->
+                    isDragging = true
+                    localSelectedNodeId = id
+                    nodeById[id]?.let { onNodeSelected?.invoke(it) }
+                },
+                onDragMove = { id, posPx ->
+                    val nx = clampNorm(posPx.x / widthPx)
+                    val ny = clampNorm(posPx.y / heightPx)
+                    dragOverride = id to Offset(nx, ny)
+                    onMoveNode(id, nx, ny)
+                },
+                onDragEnd = { isDragging = false }
+            )
+        )
+
+        val summary = "Топология: ${graph.nodes.size} узлов, ${graph.links.size} линков"
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .semantics { contentDescription = summary }
+        ) {
+            // Layer 1 — grid + links (static; redraws only when geometry changes).
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawPoints(
+                    points = gridPoints,
+                    pointMode = PointMode.Points,
+                    color = GridDotColor,
+                    strokeWidth = 2.6.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                for (g in geoms) drawLinkStroke(g)
+            }
+
+            // Layer 2 — animated packets. Reads the animation state in the draw phase only.
+            if (pulsePhase != null) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val phase = pulsePhase.value
+                    for (g in geoms) drawLinkPulses(g, phase, nodeById)
+                }
+            }
+
+            // Layer 3 — link chips + device tiles + all gestures.
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("topo_surface")
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val inputs = gestureInputs.value
+                            val hit = hitTest(down.position, inputs.boxes, inputs.geoms, inputs.chipTouch)
+                            val nodeHit = hit as? TopologyHit.Node
+
+                            if (nodeHit != null && inputs.editable) {
+                                val startBox = inputs.boxes.first { it.id == nodeHit.id }
+                                var pos = startBox.center
+                                val dragStart = awaitTouchSlopOrCancellation(down.id) { change, overSlop ->
+                                    change.consume()
+                                    pos += overSlop
+                                }
+                                if (dragStart != null) {
+                                    inputs.onDragStart(nodeHit.id)
+                                    gestureInputs.value.onDragMove(nodeHit.id, pos)
+                                    drag(dragStart.id) { change ->
+                                        pos += change.positionChange()
+                                        change.consume()
+                                        gestureInputs.value.onDragMove(nodeHit.id, pos)
+                                    }
+                                    gestureInputs.value.onDragEnd()
+                                } else {
+                                    val last = currentEvent.changes.firstOrNull { it.id == down.id }
+                                    if (last != null && !last.pressed && !last.isConsumed) {
+                                        gestureInputs.value.onTap(hit)
+                                    }
+                                }
+                            } else {
+                                // Do not consume: lets the viewport scroll / pinch when we are not dragging a node.
+                                val up = waitForUpOrCancellation()
+                                if (up != null) gestureInputs.value.onTap(hit)
+                            }
+                        }
+                    }
+            ) {
+                // Chips first so tiles always sit on top of them.
+                for (g in geoms) drawLinkChip(g, textMeasurer, nodeScale)
+                for (box in boxes) {
+                    val node = box.node
+                    val isPending = pendingConnectFromId == node.id
+                    val isSelected = activeSelectedId == node.id
+                    val isInPath = node.id in highlightedPathIds
+                    val accent = when {
+                        isPending -> CyanPrimary
+                        !node.config.adminUp || node.status == HopStatus.FAIL -> CrimsonError
+                        node.status == HopStatus.SUSPECT -> AmberTertiary
+                        isInPath -> EmeraldSecondary
+                        else -> NodeBaseAccent
+                    }
+                    drawDeviceTile(
+                        box = box,
+                        accent = accent,
+                        emphasised = isPending || isSelected || isInPath,
+                        isPending = isPending,
+                        painter = nodeIconPainters.getValue(node.type),
+                        textMeasurer = textMeasurer,
+                        nodeScale = nodeScale
+                    )
                 }
             }
         }
+    }
+}
+
+// ───────────────────────────── drawing ─────────────────────────────
+
+private fun linkAccent(status: TopologyLinkStatus): Color = when (status) {
+    TopologyLinkStatus.UP -> CyanPrimary
+    TopologyLinkStatus.DEGRADED, TopologyLinkStatus.BLOCKED -> AmberTertiary
+    TopologyLinkStatus.DOWN -> CrimsonError
+}
+
+private fun linkPath(g: LinkGeom): Path = Path().apply {
+    moveTo(g.start.x, g.start.y)
+    val c = g.control
+    if (c == null) lineTo(g.end.x, g.end.y) else quadraticTo(c.x, c.y, g.end.x, g.end.y)
+}
+
+private fun DrawScope.drawLinkStroke(g: LinkGeom) {
+    val path = linkPath(g)
+    val accent = linkAccent(g.link.status)
+    val w = 1.dp.toPx()
+    if (g.highlighted) {
+        drawPath(path, EmeraldSecondary.copy(alpha = 0.22f), style = Stroke(10 * w, cap = StrokeCap.Round))
+        drawPath(path, EmeraldSecondary, style = Stroke(3.2f * w, cap = StrokeCap.Round))
+        // Direction chevrons along the lit path.
+        for (t in floatArrayOf(0.3f, 0.7f)) {
+            val p = g.pointAt(t)
+            val a = g.pointAt((t - 0.015f).coerceAtLeast(0f))
+            val b = g.pointAt((t + 0.015f).coerceAtMost(1f))
+            val dir = if (g.forward) 1f else -1f
+            val angle = atan2((b.y - a.y) * dir, (b.x - a.x) * dir)
+            drawChevron(p, angle, EmeraldSecondary, 5.5f * w)
+        }
+        return
+    }
+    when (g.link.status) {
+        TopologyLinkStatus.UP ->
+            drawPath(path, accent.copy(alpha = 0.6f), style = Stroke(2.4f * w, cap = StrokeCap.Round))
+        TopologyLinkStatus.DEGRADED ->
+            drawPath(
+                path, accent.copy(alpha = 0.9f),
+                style = Stroke(2.8f * w, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f * w, 7f * w)))
+            )
+        TopologyLinkStatus.BLOCKED ->
+            drawPath(
+                path, accent.copy(alpha = 0.7f),
+                style = Stroke(2.2f * w, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f * w, 8f * w)))
+            )
+        TopologyLinkStatus.DOWN ->
+            drawPath(
+                path, accent.copy(alpha = 0.55f),
+                style = Stroke(1.8f * w, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f * w, 9f * w)))
+            )
+    }
+}
+
+private fun DrawScope.drawChevron(at: Offset, angle: Float, color: Color, size: Float) {
+    val spread = 0.55f
+    val p1 = Offset(at.x - size * cos(angle - spread), at.y - size * sin(angle - spread))
+    val p2 = Offset(at.x - size * cos(angle + spread), at.y - size * sin(angle + spread))
+    val path = Path().apply {
+        moveTo(p1.x, p1.y)
+        lineTo(at.x, at.y)
+        lineTo(p2.x, p2.y)
+    }
+    drawPath(path, color, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+private fun DrawScope.drawLinkPulses(g: LinkGeom, phase: Float, nodeById: Map<String, TopologyNodeSpec>) {
+    if (!g.link.isActive) return
+    val from = nodeById[g.link.fromId]
+    val to = nodeById[g.link.toId]
+    if (from == null || to == null) return
+    if (!from.config.adminUp || !to.config.adminUp || from.status == HopStatus.FAIL || to.status == HopStatus.FAIL) return
+
+    val color = when {
+        g.highlighted -> EmeraldSecondary
+        g.link.status == TopologyLinkStatus.DEGRADED -> AmberTertiary
+        else -> CyanPrimary
+    }
+    val count = if (g.highlighted) 3 else 1
+    // Stagger links so they do not all pulse in lock-step.
+    val seed = (g.link.id.hashCode() and 0xFF) / 255f
+    for (i in 0 until count) {
+        var t = (phase + seed + i.toFloat() / count) % 1f
+        if (!g.forward) t = 1f - t
+        val p = g.pointAt(t)
+        val fade = sin(PI.toFloat() * t.coerceIn(0f, 1f)).coerceIn(0f, 1f)
+        val r = (if (g.highlighted) 3.4f else 2.6f).dp.toPx()
+        drawCircle(color.copy(alpha = 0.22f * fade), radius = r * 2.4f, center = p)
+        drawCircle(color.copy(alpha = 0.95f * fade), radius = r, center = p)
+    }
+}
+
+private fun chipText(g: LinkGeom): String = when (g.link.status) {
+    TopologyLinkStatus.UP -> g.link.label.take(7)
+    TopologyLinkStatus.DEGRADED -> "LAG"
+    TopologyLinkStatus.BLOCKED -> "BLK"
+    TopologyLinkStatus.DOWN -> "DOWN"
+}
+
+private fun DrawScope.drawLinkChip(g: LinkGeom, measurer: TextMeasurer, nodeScale: Float) {
+    val accent = linkAccent(g.link.status)
+    val style = TextStyle(
+        fontFamily = JetBrainsMonoFontFamily,
+        fontSize = (10f * nodeScale.coerceAtMost(1.3f)).sp,
+        fontWeight = FontWeight.Medium
+    )
+    val layout = measurer.measure(chipText(g), style = style, maxLines = 1, overflow = TextOverflow.Clip)
+    val padX = 6.dp.toPx()
+    val padY = 3.dp.toPx()
+    val w = layout.size.width + padX * 2
+    val h = layout.size.height + padY * 2
+    val mid = g.mid
+    val tl = Offset(mid.x - w / 2f, mid.y - h / 2f)
+    drawRoundRect(ChipBg, tl, Size(w, h), CornerRadius(h / 2f))
+    drawRoundRect(
+        color = accent.copy(alpha = if (g.highlighted) 1f else 0.8f),
+        topLeft = tl,
+        size = Size(w, h),
+        cornerRadius = CornerRadius(h / 2f),
+        style = Stroke(1.dp.toPx())
+    )
+    drawText(layout, color = accent, topLeft = Offset(tl.x + padX, tl.y + padY))
+}
+
+private fun DrawScope.drawDeviceTile(
+    box: NodeBox,
+    accent: Color,
+    emphasised: Boolean,
+    isPending: Boolean,
+    painter: Painter,
+    textMeasurer: TextMeasurer,
+    nodeScale: Float
+) {
+    val node = box.node
+    val half = box.tileHalf
+    val c = box.center
+    val tl = Offset(c.x - half, c.y - half)
+    val tileSize = Size(half * 2, half * 2)
+    val radius = CornerRadius(14.dp.toPx() * nodeScale)
+    val dim = if (!node.config.adminUp) 0.55f else 1f
+
+    if (emphasised) {
+        val pad = 6.dp.toPx()
+        drawRoundRect(
+            color = accent.copy(alpha = 0.16f),
+            topLeft = Offset(tl.x - pad, tl.y - pad),
+            size = Size(tileSize.width + pad * 2, tileSize.height + pad * 2),
+            cornerRadius = CornerRadius(radius.x + pad)
+        )
+    }
+
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(TileTop.copy(alpha = dim), TileBottom.copy(alpha = dim)),
+            startY = tl.y,
+            endY = tl.y + tileSize.height
+        ),
+        topLeft = tl,
+        size = tileSize,
+        cornerRadius = radius
+    )
+    drawRoundRect(
+        color = accent,
+        topLeft = tl,
+        size = tileSize,
+        cornerRadius = radius,
+        style = Stroke(
+            width = (if (emphasised) 2.4f else 1.4f).dp.toPx(),
+            pathEffect = if (isPending) PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 5.dp.toPx())) else null
+        )
+    )
+
+    // Device glyph.
+    val iconSide = half * 0.95f
+    translate(left = c.x - iconSide / 2f, top = c.y - iconSide * 0.78f) {
+        with(painter) {
+            draw(Size(iconSide, iconSide), colorFilter = ColorFilter.tint(accent.copy(alpha = dim)))
+        }
+    }
+
+    // Type badge (or OFF marker) at the bottom of the tile.
+    val badge = if (!node.config.adminUp) "OFF" else node.type.shortBadge
+    val badgeLayout = textMeasurer.measure(
+        badge,
+        style = TextStyle(
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = (8.5f * nodeScale.coerceAtMost(1.3f)).sp,
+            fontWeight = FontWeight.Bold
+        ),
+        maxLines = 1
+    )
+    drawText(
+        badgeLayout,
+        color = accent.copy(alpha = 0.85f * dim),
+        topLeft = Offset(c.x - badgeLayout.size.width / 2f, c.y + half - badgeLayout.size.height - 4.dp.toPx())
+    )
+
+    // Health dot.
+    val dotColor = when {
+        !node.config.adminUp || node.status == HopStatus.FAIL -> CrimsonError
+        node.status == HopStatus.SUSPECT -> AmberTertiary
+        else -> EmeraldSecondary
+    }
+    val dotCenter = Offset(tl.x + tileSize.width - 7.dp.toPx(), tl.y + 7.dp.toPx())
+    drawCircle(ChipBg, radius = 6.dp.toPx(), center = dotCenter)
+    drawCircle(dotColor, radius = 4.dp.toPx(), center = dotCenter)
+
+    // Caption: name + role / config summary.
+    val maxCaptionW = (half * 2 + 44.dp.toPx() * nodeScale).toInt().coerceAtLeast(1)
+    val nameLayout = textMeasurer.measure(
+        node.label,
+        style = TextStyle(fontSize = (11f * nodeScale.coerceAtMost(1.3f)).sp, fontWeight = FontWeight.Bold),
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 1,
+        constraints = Constraints(maxWidth = maxCaptionW)
+    )
+    val nameTop = c.y + half + 3.dp.toPx()
+    val sub = node.config.firstSummaryBadge()?.takeIf { it.isNotBlank() } ?: node.role
+
+    // Semi-opaque plate so links crossing the caption never hurt legibility.
+    val subW = if (sub.isNotBlank()) {
+        textMeasurer.measure(
+            sub,
+            style = TextStyle(fontFamily = JetBrainsMonoFontFamily, fontSize = (9f * nodeScale.coerceAtMost(1.3f)).sp),
+            overflow = TextOverflow.Ellipsis,
+            maxLines = 1,
+            constraints = Constraints(maxWidth = maxCaptionW)
+        ).size.width
+    } else 0
+    val plateW = maxOf(nameLayout.size.width, subW) + 10.dp.toPx()
+    val plateH = nameLayout.size.height + (if (sub.isNotBlank()) nameLayout.size.height * 0.85f else 0f) + 2.dp.toPx()
+    drawRoundRect(
+        color = TileBottom.copy(alpha = 0.78f),
+        topLeft = Offset(c.x - plateW / 2f, nameTop - 1.dp.toPx()),
+        size = Size(plateW, plateH),
+        cornerRadius = CornerRadius(6.dp.toPx())
+    )
+    drawText(nameLayout, color = CaptionColor, topLeft = Offset(c.x - nameLayout.size.width / 2f, nameTop))
+
+    if (sub.isNotBlank()) {
+        val subLayout: TextLayoutResult = textMeasurer.measure(
+            sub,
+            style = TextStyle(
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = (9f * nodeScale.coerceAtMost(1.3f)).sp
+            ),
+            overflow = TextOverflow.Ellipsis,
+            maxLines = 1,
+            constraints = Constraints(maxWidth = maxCaptionW)
+        )
+        drawText(
+            subLayout,
+            color = CaptionSubColor,
+            topLeft = Offset(c.x - subLayout.size.width / 2f, nameTop + nameLayout.size.height)
+        )
+    }
+}
+
+// ───────────────────────────── legend ─────────────────────────────
+
+@Composable
+private fun TopologyLegend() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        LegendItem(CyanPrimary, "UP")
+        LegendItem(AmberTertiary, "LAG / BLK")
+        LegendItem(CrimsonError, "DOWN / FAIL")
+        LegendItem(EmeraldSecondary, "Путь пакета")
+    }
+}
+
+@Composable
+private fun LegendItem(color: Color, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

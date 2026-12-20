@@ -40,6 +40,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.FilledTonalIconButton
+import com.example.ui.components.ChipStrip
+import com.example.ui.components.InfoNote
+import com.example.ui.components.ListDivider
+import com.example.ui.components.ListGroup
+import com.example.ui.components.MonoBadge
+import com.example.ui.components.SectionTitle
+import com.example.ui.components.TabRootHeader
+import com.example.ui.components.gutter
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
@@ -92,8 +102,13 @@ fun TracksScreen(
     onClearStudioStatus: () -> Unit,
     onRestoreAllCurriculumBuiltIns: () -> Unit = {},
     onOpenQuizManager: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** v3: topic taps open the full topic page instead of the quick sheet. */
+    onOpenTopic: ((String) -> Unit)? = null,
+    showHeader: Boolean = true,
+    specialization: com.example.model.Specialization = com.example.model.Specialization.GENERALIST
 ) {
+    var onlyTrack by remember(specialization) { mutableStateOf(specialization != com.example.model.Specialization.GENERALIST) }
     var selectedSection by remember { mutableIntStateOf(0) } // 0 = Topics Map, 1 = Categories
     var filterHealth by remember { mutableStateOf<TopicHealth?>(null) }
     var selectedTopic by remember { mutableStateOf<TopicMasteryState?>(null) }
@@ -103,224 +118,201 @@ fun TracksScreen(
     var studioEditingCategory by remember { mutableStateOf<CategoryInfo?>(null) }
     var studioInitialTab by remember { mutableIntStateOf(0) }
 
-    val filteredTopics = remember(uiState.topicMastery, filterHealth) {
-        if (filterHealth == null) uiState.topicMastery
-        else uiState.topicMastery.filter { it.health == filterHealth }
+    val filteredTopics = remember(uiState.topicMastery, filterHealth, onlyTrack, specialization) {
+        uiState.topicMastery
+            .filter { filterHealth == null || it.health == filterHealth }
+            .filter { !onlyTrack || specialization.includes(it.topic.categoryId) }
     }
     val tier1 = remember(filteredTopics) { filteredTopics.filter { it.topic.tier == 1 } }
     val tier2 = remember(filteredTopics) { filteredTopics.filter { it.topic.tier == 2 } }
     val tier3 = remember(filteredTopics) { filteredTopics.filter { it.topic.tier == 3 } }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        BlueprintScreenHeader(
-            eyebrow = "CURRICULUM • SM-2 RETENTION",
-            title = "Карта компетенций",
-            trailingActions = {
-                OutlinedButton(
-                    onClick = onOpenQuizManager,
-                    modifier = Modifier.testTag("tracks_open_quiz_manager"),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp)
-                ) {
-                    Icon(Icons.Rounded.Quiz, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Банк")
-                }
-                FilledTonalButton(
-                    onClick = {
-                        studioEditingTopic = null
-                        studioEditingCategory = null
-                        studioInitialTab = 0
-                        showStudio = true
-                    },
-                    modifier = Modifier.testTag("open_track_studio_button"),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Тема")
-                }
-            }
-        )
+    val hiddenCurricCount = uiState.hiddenBuiltInTopicIds.size + uiState.hiddenBuiltInCategoryIds.size
 
-        // Clean Segmented Switcher
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            SegmentedButton(
-                selected = selectedSection == 0,
-                onClick = { selectedSection = 0 },
-                shape = SegmentedButtonDefaults.itemShape(0, 2),
-                label = { Text("Темы (${uiState.topicMastery.size})") }
-            )
-            SegmentedButton(
-                selected = selectedSection == 1,
-                onClick = { selectedSection = 1 },
-                shape = SegmentedButtonDefaults.itemShape(1, 2),
-                label = { Text("Категории (${uiState.domainMastery.size})") }
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (showHeader) item(key = "tracks_header", contentType = "header") {
+            TabRootHeader(
+                eyebrow = "Учебный план • SM-2",
+                title = "Карта компетенций",
+                actions = {
+                    IconButton(
+                        onClick = onOpenQuizManager,
+                        modifier = Modifier.testTag("tracks_open_quiz_manager")
+                    ) {
+                        Icon(Icons.Rounded.Quiz, contentDescription = "Банк задач")
+                    }
+                    FilledTonalIconButton(
+                        onClick = {
+                            studioEditingTopic = null
+                            studioEditingCategory = null
+                            studioInitialTab = 0
+                            showStudio = true
+                        },
+                        modifier = Modifier.testTag("open_track_studio_button")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Новая тема")
+                    }
+                }
             )
         }
 
-        val hiddenCurricCount = uiState.hiddenBuiltInTopicIds.size + uiState.hiddenBuiltInCategoryIds.size
+        item(key = "tracks_switch", contentType = "switch") {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.gutter().fillMaxWidth()) {
+                SegmentedButton(
+                    selected = selectedSection == 0,
+                    onClick = { selectedSection = 0 },
+                    shape = SegmentedButtonDefaults.itemShape(0, 2),
+                    icon = {},
+                    label = { Text("Темы · ${uiState.topicMastery.size}") }
+                )
+                SegmentedButton(
+                    selected = selectedSection == 1,
+                    onClick = { selectedSection = 1 },
+                    shape = SegmentedButtonDefaults.itemShape(1, 2),
+                    icon = {},
+                    label = { Text("Категории · ${uiState.domainMastery.size}") }
+                )
+            }
+        }
+
         if (hiddenCurricCount > 0) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Скрыто стандартных элементов: $hiddenCurricCount",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
-                        onClick = onRestoreAllCurriculumBuiltIns,
-                        modifier = Modifier.testTag("restore_curriculum_builtins_btn")
-                    ) {
-                        Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Вернуть")
+            item(key = "tracks_hidden", contentType = "note") {
+                InfoNote(
+                    text = "Скрыто стандартных элементов: $hiddenCurricCount",
+                    icon = Icons.Rounded.Restore,
+                    accent = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.gutter(),
+                    trailing = {
+                        TextButton(
+                            onClick = onRestoreAllCurriculumBuiltIns,
+                            modifier = Modifier.testTag("restore_curriculum_builtins_btn")
+                        ) { Text("Вернуть") }
                     }
-                }
+                )
             }
         }
 
         if (selectedSection == 0) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                FilterChip(
-                    selected = filterHealth == null,
-                    onClick = { filterHealth = null },
-                    label = { Text("Все") }
-                )
-                FilterChip(
-                    selected = filterHealth == TopicHealth.WEAK,
-                    onClick = { filterHealth = if (filterHealth == TopicHealth.WEAK) null else TopicHealth.WEAK },
-                    label = { Text("Слабые (${uiState.weakTopicsCount})") }
-                )
-                FilterChip(
-                    selected = filterHealth == TopicHealth.REVIEW_DUE,
-                    onClick = { filterHealth = if (filterHealth == TopicHealth.REVIEW_DUE) null else TopicHealth.REVIEW_DUE },
-                    label = { Text("Повтор (${uiState.reviewDueCount})") }
-                )
-                FilterChip(
-                    selected = filterHealth == TopicHealth.STRONG,
-                    onClick = { filterHealth = if (filterHealth == TopicHealth.STRONG) null else TopicHealth.STRONG },
-                    label = { Text("Сильные (${uiState.strongTopicsCount})") }
-                )
-                FilterChip(
-                    selected = filterHealth == TopicHealth.UNEXPLORED,
-                    onClick = { filterHealth = if (filterHealth == TopicHealth.UNEXPLORED) null else TopicHealth.UNEXPLORED },
-                    label = { Text("Новые") }
+            item(key = "tracks_drill", contentType = "drill") {
+                val comp = uiState.competencyProfile
+                InfoNote(
+                    text = "Прокачать слабые и новые темы • ${uiState.selectedDifficulty.badge}" +
+                        if (comp.overallIndex > 0) "\nИндекс ${comp.overallIndex}/100 • SM-2 ${comp.retentionScorePercent}% • охват ${comp.topicCoveragePercent}%" else "",
+                    icon = Icons.Rounded.AutoGraph,
+                    accent = MaterialTheme.colorScheme.primary,
+                    onClick = onStartSmartDrill,
+                    trailing = { Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier
+                        .gutter()
+                        .testTag("smart_drill_button")
                 )
             }
-
-            Surface(
-                onClick = onStartSmartDrill,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("smart_drill_button"),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Rounded.AutoGraph,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Прокачать слабые и новые темы (${uiState.selectedDifficulty.badge})",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        val comp = uiState.competencyProfile
-                        if (comp.overallIndex > 0) {
-                            Text(
-                                text = "Индекс ${comp.overallIndex}/100 • SM-2 ${comp.retentionScorePercent}% • Охват ${comp.topicCoveragePercent}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+            item(key = "tracks_filters", contentType = "filters") {
+                ChipStrip {
+                    if (specialization != com.example.model.Specialization.GENERALIST) {
+                        item {
+                            FilterChip(
+                                selected = onlyTrack,
+                                onClick = { onlyTrack = !onlyTrack },
+                                label = { Text("Мой трек: ${specialization.titleRu}") },
+                                modifier = Modifier.testTag("tracks_only_my_track")
                             )
                         }
                     }
-                    Icon(
-                        Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary
+                    item {
+                        FilterChip(
+                            selected = filterHealth == null,
+                            onClick = { filterHealth = null },
+                            label = { Text("Все") }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = filterHealth == TopicHealth.WEAK,
+                            onClick = { filterHealth = if (filterHealth == TopicHealth.WEAK) null else TopicHealth.WEAK },
+                            label = { Text("Слабые · ${uiState.weakTopicsCount}") }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = filterHealth == TopicHealth.REVIEW_DUE,
+                            onClick = { filterHealth = if (filterHealth == TopicHealth.REVIEW_DUE) null else TopicHealth.REVIEW_DUE },
+                            label = { Text("Повтор · ${uiState.reviewDueCount}") }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = filterHealth == TopicHealth.STRONG,
+                            onClick = { filterHealth = if (filterHealth == TopicHealth.STRONG) null else TopicHealth.STRONG },
+                            label = { Text("Сильные · ${uiState.strongTopicsCount}") }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = filterHealth == TopicHealth.UNEXPLORED,
+                            onClick = { filterHealth = if (filterHealth == TopicHealth.UNEXPLORED) null else TopicHealth.UNEXPLORED },
+                            label = { Text("Новые") }
+                        )
+                    }
+                }
+            }
+            listOf(
+                Triple(1, "Уровень 1 • Фундамент", tier1),
+                Triple(2, "Уровень 2 • NetOps и продакшн", tier2),
+                Triple(3, "Уровень 3 • Современный стек", tier3)
+            ).forEach { (tier, title, topics) ->
+                if (topics.isNotEmpty()) {
+                    item(key = "t${tier}_group", contentType = "tier_group") {
+                        Column(modifier = Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SectionTitle(title = title, caption = "Тем: ${topics.size}")
+                            ListGroup {
+                                topics.forEachIndexed { i, state ->
+                                    if (i > 0) ListDivider(inset = 16.dp)
+                                    TopicListRow(
+                                        state = state,
+                                        onClick = { if (onOpenTopic != null) onOpenTopic(state.topic.id) else selectedTopic = state }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (filteredTopics.isEmpty()) {
+                item(key = "tracks_empty", contentType = "empty") {
+                    Text(
+                        text = "Нет тем с таким статусом",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.gutter()
                     )
                 }
             }
-
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                if (tier1.isNotEmpty()) {
-                    item(key = "t1_hdr", contentType = "tier_hdr") { TierSectionHeader("УРОВЕНЬ 1 • ФУНДАМЕНТ") }
-                    item(key = "t1_grid", contentType = "tier_grid") { TopicMapRow(topics = tier1, onSelect = { selectedTopic = it }) }
-                }
-                if (tier2.isNotEmpty()) {
-                    item(key = "t2_hdr", contentType = "tier_hdr") { TierSectionHeader("УРОВЕНЬ 2 • NETOPS И ПРОДАКШН") }
-                    item(key = "t2_grid", contentType = "tier_grid") { TopicMapRow(topics = tier2, onSelect = { selectedTopic = it }) }
-                }
-                if (tier3.isNotEmpty()) {
-                    item(key = "t3_hdr", contentType = "tier_hdr") { TierSectionHeader("УРОВЕНЬ 3 • СОВРЕМЕННЫЙ СТЕК") }
-                    item(key = "t3_grid", contentType = "tier_grid") { TopicMapRow(topics = tier3, onSelect = { selectedTopic = it }) }
-                }
-                item(key = "tracks_spacer", contentType = "spacer") { Spacer(Modifier.height(10.dp)) }
-            }
         } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(
-                    onClick = {
+            item(key = "cats_add", contentType = "action") {
+                SectionTitle(
+                    title = "Категории",
+                    caption = "Нажмите, чтобы начать тренировку по категории",
+                    actionLabel = "+ Новая",
+                    onAction = {
                         studioEditingTopic = null
                         studioEditingCategory = null
                         studioInitialTab = 1
                         showStudio = true
-                    }
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Новая категория")
-                }
+                    },
+                    modifier = Modifier.gutter()
+                )
             }
-
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(
-                    items = uiState.domainMastery,
-                    key = { it.category.id },
-                    contentType = { "domain_row" }
-                ) { mastery ->
+            items(
+                items = uiState.domainMastery,
+                key = { it.category.id },
+                contentType = { "domain_row" }
+            ) { mastery ->
+                Box(Modifier.gutter()) {
                     DomainSummaryRow(
                         mastery = mastery,
                         onClick = { onStartCategoryDrill(mastery.category.id) },
@@ -332,7 +324,6 @@ fun TracksScreen(
                         }
                     )
                 }
-                item(key = "cats_spacer", contentType = "spacer") { Spacer(Modifier.height(10.dp)) }
             }
         }
     }
@@ -412,36 +403,9 @@ private fun TierSectionHeader(title: String) {
 }
 
 @Composable
-private fun TopicMapRow(
-    topics: List<TopicMasteryState>,
-    onSelect: (TopicMasteryState) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        topics.chunked(2).forEach { pair ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                pair.forEach { state ->
-                    TopicMapNodeCard(
-                        state = state,
-                        onClick = { onSelect(state) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (pair.size == 1) {
-                    Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TopicMapNodeCard(
+private fun TopicListRow(
     state: TopicMasteryState,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    onClick: () -> Unit
 ) {
     val statusColor = when (state.health) {
         TopicHealth.STRONG -> MaterialTheme.colorScheme.secondary
@@ -455,48 +419,66 @@ private fun TopicMapNodeCard(
         TopicHealth.REVIEW_DUE -> Icons.Rounded.Refresh
         TopicHealth.UNEXPLORED -> Icons.Rounded.Explore
     }
-
     Surface(
         onClick = onClick,
-        modifier = modifier.testTag("topic_node_${state.topic.id}"),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = androidx.compose.ui.graphics.Color.Transparent,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("topic_node_${state.topic.id}")
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MonoBadge(
+                        text = if (state.topic.isCustom) "${state.topic.categoryShortCode} • AI" else state.topic.categoryShortCode,
+                        accent = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Icon(statusIcon, contentDescription = null, tint = statusColor, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = state.health.labelRu,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = statusColor
+                    )
+                }
                 Text(
-                    text = if (state.topic.isCustom) "${state.topic.categoryShortCode} • AI" else state.topic.categoryShortCode,
-                    style = MaterialTheme.typography.labelSmall,
+                    text = state.topic.titleRu,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (state.attempts > 0) {
+                    LinearProgressIndicator(
+                        progress = { (state.masteredQuestions.toFloat() / state.totalQuestions.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(99.dp)),
+                        color = statusColor,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        strokeCap = StrokeCap.Round,
+                        gapSize = 0.dp,
+                        drawStopIndicator = {}
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = if (state.attempts > 0) "${state.accuracyPercent}%" else "${state.totalQuestions}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (state.attempts > 0) statusColor else MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = if (state.attempts > 0) "${state.masteredQuestions}/${state.totalQuestions}" else "кейсов",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Icon(
-                    imageVector = statusIcon,
-                    contentDescription = state.health.labelRu,
-                    tint = statusColor,
-                    modifier = Modifier.size(16.dp)
-                )
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = state.topic.titleRu,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = if (state.attempts > 0) "${state.accuracyPercent}% • ${state.masteredQuestions}/${state.totalQuestions}"
-                else "Кейсов: ${state.totalQuestions}",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (state.attempts > 0) statusColor else MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }

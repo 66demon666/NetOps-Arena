@@ -101,17 +101,19 @@ class IpCidrCalculator {
     }
 
     fun summarizeCidrs(cidrs: List<Pair<String, Int>>): String {
+        // Compare as unsigned 32-bit values: signed Int ordering puts 128.0.0.0+ before 10.x.
+        fun u(v: Int): Long = v.toLong() and 0xFFFFFFFFL
         val networks = cidrs.mapNotNull { (ip, p) ->
-            parseIpToInt(ip)?.let { it and prefixToMaskInt(p) }
+            parseIpToInt(ip)?.let { u(it and prefixToMaskInt(p)) }
         }
         val broadcasts = cidrs.mapNotNull { (ip, p) ->
-            parseIpToInt(ip)?.let { (it and prefixToMaskInt(p)) or prefixToMaskInt(p).inv() }
+            parseIpToInt(ip)?.let { u((it and prefixToMaskInt(p)) or prefixToMaskInt(p).inv()) }
         }
         val minIp = networks.minOrNull() ?: return "0.0.0.0/0"
         val maxIp = broadcasts.maxOrNull() ?: return "0.0.0.0/0"
-        val diff = minIp xor maxIp
+        val diff = (minIp xor maxIp).toInt()
         val commonPrefix = if (diff == 0) 32 else Integer.numberOfLeadingZeros(diff)
-        val summaryNet = minIp and prefixToMaskInt(commonPrefix)
+        val summaryNet = minIp.toInt() and prefixToMaskInt(commonPrefix)
         return "${intToIp(summaryNet)}/$commonPrefix"
     }
 }
