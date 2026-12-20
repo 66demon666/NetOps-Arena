@@ -457,7 +457,10 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
             topicId = topicId,
             articles = articles,
             progress = progress,
-            ownTaskCounts = uiState.allEditableQuestions.filter { it.lessonStepKey.isNotBlank() }.groupingBy { it.lessonStepKey }.eachCount()
+            ownTaskCounts = uiState.allEditableQuestions.filter { it.lessonStepKey.isNotBlank() }.groupingBy { it.lessonStepKey }.eachCount() +
+                (com.example.data.content.course.CourseBank.forTopic(topicId)?.let { c ->
+                    c.sections.indices.associate { "${c.articleId}#$it" to 3 }
+                } ?: emptyMap())
         )
     }
     val openStep = course.steps.firstOrNull { it.key == openStepKey }
@@ -491,6 +494,7 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
         onEditTopic = { showTopicEditor = true },
         onTopicHistory = { viewModel.openRevisions(ContentKind.TOPIC, topicId, topic.topic.titleRu) },
         topicTaskCount = uiState.allEditableQuestions.count { it.topicId == topicId },
+        hasOfflineTasks = com.example.data.content.course.CourseBank.forTopic(topicId) != null,
         onGenerateTasks = { withLesson, start ->
             viewModel.generateTopicTasks(topicId, count = 4, withLesson = withLesson, startAfter = start)
         },

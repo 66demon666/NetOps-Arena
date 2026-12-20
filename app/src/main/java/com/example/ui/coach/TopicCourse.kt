@@ -59,8 +59,12 @@ object CourseBuilder {
         progress: Map<String, Progress>,
         ownTaskCounts: Map<String, Int>
     ): TopicCourse {
-        val theory = articles.filter { it.topicId == topicId && it.section != ManualSection.GUIDE }
+        val allTheory = articles.filter { it.topicId == topicId && it.section != ManualSection.GUIDE }
             .ifEmpty { articles.filter { it.topicId == topicId } }
+        // Sectioned lessons (built-in courses, AI-written lessons) form the course; short reference
+        // articles join only when a topic has nothing sectioned yet.
+        val theory = allTheory.filter { it.sections.isNotEmpty() }.ifEmpty { allTheory }
+            .sortedBy { if (it.id.startsWith("course_")) 0 else 1 } // built-in course first, own lessons after
         val raw = mutableListOf<CourseStep>()
         theory.forEach { art ->
             if (art.sections.isEmpty()) {

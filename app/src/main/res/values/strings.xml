@@ -999,4 +999,5 @@
     <string name="tracks_uroven_3_sovremennyy_stek">Уровень 3 • Современный стек</string>
     <string name="tracks_vse">Все</string>
     <string name="tracks_wire_lab_bity_paketa">Wire Lab: биты пакета</string>
+    <string name="topic_practice_offline_caption">В банке %1$s задач + новые задачи из курса темы при каждом запуске (без ИИ)</string>
 </resources>

@@ -2688,8 +2688,10 @@ class NetOpsViewModel(
                 repository.buildQuestionSet(GameMode.TRACK_DRILL, focusTopicId = topicId, difficulty = QuizDifficulty.ADAPTIVE, count = 6)
             } else {
                 val own = repository.questionsForStep(step.key)
+                // Built-in course steps generate fresh offline tasks from their facts every time.
+                val facts = com.example.data.content.course.FactTaskGenerator.forStep(step.key, count = 3)
                 when {
-                    own.isNotEmpty() -> own.shuffled().take(4)
+                    own.isNotEmpty() || facts.isNotEmpty() -> (own.shuffled().take(2) + facts).shuffled().take(4)
                     state.aiConfig.isConfigured -> generateStepTasks(topic, step) ?: return@launch
                     else -> repository.buildQuestionSet(GameMode.TRACK_DRILL, focusTopicId = topicId, difficulty = QuizDifficulty.ADAPTIVE, count = 3)
                 }
