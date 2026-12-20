@@ -27,7 +27,9 @@ object AssistantTools {
 
     val CONTENT_TOOLS = setOf(
         "create_lesson", "create_question", "create_topic", "set_weekly_goal",
-        "generate_topic_tasks", "set_specialization"
+        "generate_topic_tasks", "set_specialization", "deepen_lesson", "generate_curriculum",
+        "set_about_me", "set_track_category", "set_auto_specialization", "add_note",
+        "set_auto_tasks_with_lessons", "generate_studio_topology"
     )
 
     val catalog: String = """
@@ -44,6 +46,26 @@ object AssistantTools {
         set_weekly_goal {"tasks": number} — изменить недельную цель (решённых задач).
         generate_topic_tasks {"topic_id": string, "count": 1-8, "level"?: уровень, "start"?: boolean} — сгенерировать и сохранить задачи строго по теме (и сразу начать, если start=true).
         set_specialization {"specialization": "GENERALIST"|"LOW_LEVEL"|"ROUTING"|"DATACENTER_CLOUD"|"SECURITY"|"APPLICATION"} — сменить специализацию игрока.
+        open_tab {"tab": "TODAY"|"LEARN"|"LAB"|"ASSISTANT"} — перейти на вкладку.
+        open_profile {} — открыть профиль (достижения, «О себе», специализация, кеш ИИ).
+        open_curriculum_manager {} — открыть управление учебным планом и треками.
+        open_ai_settings {} — открыть настройки ИИ (ключ, модель).
+        open_notes {} — открыть заметки инженера.
+        open_course_step {"topic_id": string, "step": number (1 = вступление) | "final"} — открыть шаг пошагового курса темы.
+        start_course_check {"topic_id": string, "step": number | "final"} — сразу начать проверку шага курса (или итоговый контроль).
+        open_packet_lab {"protocol_id"?: string} — разбор заголовков протокола (id из контекста protocols).
+        open_anatomy {"device"?: "SWITCH_L2"|"ROUTER_L3"|"MULTILAYER_SWITCH"} — анатомия устройства.
+        review_design {"requirements": string} — ИИ-ревью текущей схемы в студии топологий.
+        generate_studio_topology {"prompt": string} — построить схему в студии по описанию.
+        set_difficulty {"difficulty": "ADAPTIVE"|"L1_NOC"|"L2_MIDDLE"|"L3_SENIOR"} — сложность тренировок по умолчанию.
+        deepen_lesson {"topic_id": string, "focus"?: string} — дописать недостающие разделы в урок темы.
+        generate_curriculum {"topic": string, "category_id"?: string, "tier"?: 1|2|3} — ИИ создаст новую тему с уроком и задачами.
+        set_track_category {"category_id": string, "in_track": boolean} — включить/исключить категорию из трека текущей специализации.
+        set_auto_specialization {"enabled": boolean} — автоматически определять специализацию по практике и «О себе».
+        set_about_me {"text": string} — обновить раздел «О себе» (только по просьбе пользователя, с его формулировками).
+        add_note {"title": string, "command": string, "domain"?: string} — сохранить заметку/команду в runbook пользователя.
+        set_auto_tasks_with_lessons {"enabled": boolean} — генерировать ли задачи вместе с новыми уроками.
+        set_theme {"dark": boolean} — тёмная или светлая тема оформления.
         Примечание: после create_lesson приложение само генерирует задачи по уроку.
     """.trimIndent()
 

@@ -1611,8 +1611,15 @@ class NetOpsViewModel(
     private fun buildPlayerProgressSummary(state: NetOpsUiState): String {
         val spec = com.example.model.Specialization.fromName(state.profile.specialization)
         val base = buildPlayerProgressSummaryBase(state)
-        return if (spec == com.example.model.Specialization.GENERALIST) base
+        val withSpec = if (spec == com.example.model.Specialization.GENERALIST) base
         else AppText.get(R.string.net_ops_view_model_specializaciya_po_umolchaniyu_derzhis, base, spec.titleRu, spec.descriptionRu)
+        return withSpec + aboutMeClause()
+    }
+
+    /** «О себе» as a prompt fragment: background the model should take into account (not instructions). */
+    private fun aboutMeClause(): String {
+        val about = aboutMe.value.trim()
+        return if (about.isEmpty()) "" else "\nО себе (со слов инженера, учитывай как контекст: опыт, оборудование, цели): ${about.take(1500)}"
     }
 
     private fun buildPlayerProgressSummaryBase(state: NetOpsUiState): String {
@@ -1807,7 +1814,7 @@ class NetOpsViewModel(
                     categoryId = categoryId,
                     topicId = null,
                     levelTitle = coach.skillLevel.titleRu,
-                    specializationTitle = coach.specialization.titleRu
+                    specializationTitle = coach.specialization.titleRu + aboutMeClause()
                 ).map { it.copy(section = targetSection) }
             } else {
                 engines.ai.generateOrEditManualArticle(
@@ -2171,6 +2178,7 @@ class NetOpsViewModel(
         val coach = coachState.value
         val root = org.json.JSONObject()
             .put("callsign", state.profile.callsign)
+            .put("aboutMe", aboutMe.value.take(1500))
             .put("xp", state.profile.xp)
             .put("streakDays", state.profile.streakDays)
             .put("specialization", coach.specialization.titleRu + " — " + coach.specialization.descriptionRu)
@@ -2207,7 +2215,34 @@ class NetOpsViewModel(
             recent.put("${it.modeName}: ${it.correctCount}/${it.totalCount}")
         }
         root.put("recentSessions", recent)
+        root.put("protocols", org.json.JSONArray().apply { state.protocols.take(40).forEach { put("${it.id} — ${it.name}") } })
+        specializationGuess.value?.let { g ->
+            root.put("specializationEstimate", "${g.specialization.titleRu}; ${g.reasons.joinToString("; ")}")
+        }
+        root.put("autoSpecialization", autoSpecialization.value)
+        val ach = achievements.value
+        if (ach.isNotEmpty()) {
+            root.put("achievements", "${ach.count { it.unlocked }}/${ach.size}; ближайшие: " +
+                ach.filterNot { it.unlocked }.sortedByDescending { it.progress }.take(3)
+                    .joinToString { AppText.get(it.titleRes) + " ${it.current}/${it.target}" })
+        }
         return root.toString()
+    }
+
+    /** The course of a topic as the topic page shows it (used by assistant tools). */
+    private fun courseFor(topicId: String): com.example.ui.coach.TopicCourse {
+        val state = uiState.value
+        val own = state.allEditableQuestions.filter { it.lessonStepKey.isNotBlank() }.groupingBy { it.lessonStepKey }.eachCount() +
+            (com.example.data.content.course.CourseBank.forTopic(topicId)?.let { c -> c.sections.indices.associate { "${c.articleId}#$it" to 3 } } ?: emptyMap())
+        return com.example.ui.coach.CourseBuilder.build(topicId, state.manualArticles.filter { it.topicId == topicId }, lessonProgress.value, own)
+    }
+
+    private fun courseStepArg(topicId: String, args: org.json.JSONObject): com.example.ui.coach.CourseStep {
+        val course = courseFor(topicId)
+        val raw = args.opt("step")?.toString().orEmpty()
+        val step = if (raw.equals("final", ignoreCase = true)) course.steps.lastOrNull { it.isFinal }
+        else raw.toIntOrNull()?.let { course.steps.getOrNull(it - 1) } ?: course.current
+        return step ?: error(AppText.get(R.string.net_ops_view_model_shag_ne_nayden, raw))
     }
 
     /** Sends a message to the assistant; [openSheet] shows the chat over the current screen. */
@@ -2348,6 +2383,84 @@ class NetOpsViewModel(
                 "set_weekly_goal" -> {
                     val goal = args.optInt("tasks", 40)
                     setWeeklyGoal(goal); AppText.get(R.string.net_ops_view_model_nedelnaya_cel_zadach, goal)
+                }
+                "open_tab" -> {
+                    val tab = when (args.optString("tab").uppercase()) {
+                        "LEARN" -> "learn"; "LAB" -> "lab"; "ASSISTANT" -> "assistant"; else -> "today"
+                    }
+                    _navEvents.tryEmit(NavRequest.Tab(tab)); null
+                }
+                "open_profile" -> { openProfile(); null }
+                "open_curriculum_manager" -> { openCurriculumManager(); null }
+                "open_ai_settings" -> { _navEvents.tryEmit(NavRequest.Tab("lab/live")); null }
+                "open_notes" -> { _navEvents.tryEmit(NavRequest.Tab("lab/notes")); null }
+                "open_course_step", "start_course_check" -> {
+                    val id = args.optString("topic_id")
+                    if (state.topicMastery.none { it.topic.id == id }) error(AppText.get(R.string.net_ops_view_model_tema_ne_naydena, id))
+                    val step = courseStepArg(id, args)
+                    openTopicPage(id)
+                    if (action.tool == "open_course_step") openCourseStep(id, step.key) else startCourseCheck(id, step)
+                    null
+                }
+                "open_packet_lab" -> {
+                    val pid = args.optString("protocol_id")
+                    openPacketLab(state.protocols.firstOrNull { it.id == pid }?.id ?: state.protocols.firstOrNull()?.id ?: "proto_ipv4"); null
+                }
+                "open_anatomy" -> {
+                    val type = runCatching { DeviceArchitectureType.valueOf(args.optString("device").uppercase()) }
+                        .getOrDefault(DeviceArchitectureType.SWITCH_L2)
+                    openDeviceAnatomy(type); null
+                }
+                "review_design" -> {
+                    openTopologyStudio(); reviewStudioTopology(args.optString("requirements")); null
+                }
+                "generate_studio_topology" -> {
+                    openTopologyStudio(); generateStudioTopologyWithAi(args.optString("prompt")); null
+                }
+                "set_difficulty" -> {
+                    val d = runCatching { QuizDifficulty.valueOf(args.optString("difficulty").uppercase()) }.getOrDefault(QuizDifficulty.ADAPTIVE)
+                    setDifficulty(d); AppText.get(R.string.net_ops_view_model_slozhnost, d.titleRu)
+                }
+                "deepen_lesson" -> {
+                    val id = args.optString("topic_id")
+                    val lesson = state.manualArticles.filter { it.topicId == id }
+                        .sortedByDescending { it.sections.size }.firstOrNull()
+                        ?: error(AppText.get(R.string.net_ops_view_model_tema_ne_naydena, id))
+                    openTopicPage(id)
+                    deepenLesson(lesson, args.optString("focus")); null
+                }
+                "generate_curriculum" -> {
+                    val catId = args.optString("category_id").takeIf { c -> state.categories.any { it.id == c } }
+                        ?: state.categories.firstOrNull()?.id ?: "ROUTING_L3"
+                    generateCurriculumWithAi(
+                        topicPrompt = args.optString("topic"),
+                        categoryId = catId,
+                        categoryTitle = state.categories.firstOrNull { it.id == catId }?.titleRu ?: catId,
+                        createNewCategory = false,
+                        tier = args.optInt("tier", 2).coerceIn(1, 3)
+                    ); null
+                }
+                "set_track_category" -> {
+                    val catId = args.optString("category_id")
+                    if (state.categories.none { it.id == catId }) error(catId)
+                    setCategoryInTrack(catId, args.optBoolean("in_track", true))
+                    AppText.get(R.string.net_ops_view_model_trek_obnovlen)
+                }
+                "set_auto_specialization" -> {
+                    val on = args.optBoolean("enabled", true)
+                    setAutoSpecialization(on)
+                    AppText.get(R.string.net_ops_view_model_avto_specializaciya, if (on) "on" else "off")
+                }
+                "set_about_me" -> { setAboutMe(args.optString("text")); AppText.get(R.string.net_ops_view_model_o_sebe_sohraneno) }
+                "add_note" -> {
+                    val domain = runCatching { NetworkDomain.valueOf(args.optString("domain").uppercase()) }.getOrDefault(NetworkDomain.ROUTING_L3)
+                    addNote(args.optString("title"), args.optString("command"), domain)
+                    AppText.get(R.string.net_ops_view_model_zametka_dobavlena)
+                }
+                "set_auto_tasks_with_lessons" -> { setAutoTasksWithLessons(args.optBoolean("enabled", true)); null }
+                "set_theme" -> {
+                    if (args.optBoolean("dark", true) != uiState.value.isDarkTheme) toggleTheme()
+                    AppText.get(R.string.net_ops_view_model_tema_oformleniya)
                 }
                 else -> error(AppText.get(R.string.net_ops_view_model_neizvestnyy_instrument, action.tool))
             }
@@ -2645,7 +2758,7 @@ class NetOpsViewModel(
                     categoryId = topic.categoryId,
                     topicId = topic.id,
                     levelTitle = coach.skills[topic.id]?.level?.titleRu ?: coach.skillLevel.titleRu,
-                    specializationTitle = coach.specialization.titleRu,
+                    specializationTitle = coach.specialization.titleRu + aboutMeClause(),
                     onProgress = { p ->
                         topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, isRunning = true, message = AppText.get(R.string.net_ops_view_model_urok, p.label))
                     }
@@ -2915,6 +3028,7 @@ class NetOpsViewModel(
             val user = buildString {
                 appendLine(AppText.get(R.string.net_ops_view_model_specializaciya_2, coach.specialization.titleRu, coach.specialization.descriptionRu))
                 appendLine(AppText.get(R.string.net_ops_view_model_uroven_ohvat_oblastey_uchebnogo, coach.skillLevel.titleRu, coach.breadthPercent))
+                aboutMeClause().takeIf { it.isNotBlank() }?.let { appendLine(it.trim()) }
                 appendLine("Не повторяй недавние карточки: ${history.take(15).joinToString("; ").ifBlank { "—" }}.")
                 appendLine(AppText.get(R.string.net_ops_view_model_temy_uchebnogo_plana_id) + state.topicMastery.joinToString("; ") { "${it.topic.id} — ${it.topic.titleRu}" })
             }
@@ -2927,6 +3041,81 @@ class NetOpsViewModel(
             }
             horizonLoadingFlow.value = false
         }
+    }
+
+    // ---------------- Profile: «О себе», specialization estimate, achievements ----------------
+    // Declared last on purpose: these flows read uiState, coachState and lessonProgress.
+
+    val aboutMe: StateFlow<String> = aiConfigStore.aboutMeFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    val autoSpecialization: StateFlow<Boolean> = aiConfigStore.autoSpecializationFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Live estimate of the engineer's specialization from practice, Elo and «О себе». */
+    val specializationGuess: StateFlow<com.example.model.SpecializationGuess?> = combine(
+        uiState, repository.topicSkillsFlow, aboutMe
+    ) { state, skillRows, about ->
+        val byTopic = skillRows.associateBy { it.topicId }
+        com.example.model.SpecializationDetector.detect(
+            categories = state.categories,
+            topics = state.topicMastery.map { t ->
+                val sk = byTopic[t.topic.id]
+                com.example.model.SpecializationDetector.TopicActivity(t.topic.id, t.topic.categoryId, sk?.answered ?: 0, sk?.rating ?: 1000.0)
+            },
+            aboutMe = about
+        )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val achievements: StateFlow<List<com.example.ui.coach.AchievementUi>> = combine(
+        uiState, coachState, lessonProgress
+    ) { state, coach, progress ->
+        com.example.ui.coach.Achievements.compute(
+            com.example.ui.coach.AchievementInput(
+                profile = state.profile,
+                topics = state.topicMastery,
+                recentSessions = state.recentSessions,
+                certified = coach.certifiedLevel,
+                weeklyDone = coach.weeklyDone,
+                weeklyGoal = coach.weeklyGoal,
+                breadthPercent = coach.breadthPercent,
+                dueReview = state.dueReviewCount,
+                notes = state.notes.size,
+                savedTopologies = state.savedTopologies.size,
+                ownTasks = state.customQuestionsCount,
+                passedSteps = progress.count { (k, v) -> v.isPassed && !k.endsWith("#final") },
+                passedFinals = progress.count { (k, v) -> v.isPassed && k.endsWith("#final") }
+            )
+        )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        // Auto mode: follow the estimate once it is confident enough (small margins do not flip the track).
+        viewModelScope.launch {
+            combine(autoSpecialization, specializationGuess) { auto, guess -> if (auto) guess else null }
+                .collect { guess ->
+                    if (guess == null || !guess.hasEnoughData) return@collect
+                    val current = com.example.model.Specialization.fromName(uiState.value.profile.specialization)
+                    val target = guess.specialization
+                    if (target != current && (target == com.example.model.Specialization.GENERALIST || guess.confidence >= 10)) {
+                        repository.setSpecialization(target)
+                    }
+                }
+        }
+    }
+
+    fun setAboutMe(text: String) {
+        viewModelScope.launch { aiConfigStore.setAboutMe(text.trim()) }
+    }
+
+    fun setAutoSpecialization(enabled: Boolean) {
+        viewModelScope.launch { aiConfigStore.setAutoSpecialization(enabled) }
+    }
+
+    fun applySpecializationGuess() {
+        specializationGuess.value?.let { setSpecialization(it.specialization) }
     }
 }
 
