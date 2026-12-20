@@ -200,6 +200,20 @@ enum class Specialization(
             return (defaults + add) - remove
         }
 
+        private val KEYWORDS: Map<Specialization, List<String>> = mapOf(
+            LOW_LEVEL to listOf("vlan", "stp", "lacp", "mtu", "ethernet", "коммутац", "switch", "asic", "трансив", "sfp", "оптик", "кабел", "phy", "l2", "mac", "qos", "буфер"),
+            ROUTING to listOf("ospf", "bgp", "is-is", "isis", "маршрут", "routing", "ecmp", "mpls", "rib", "fib", "cidr", "vlsm", "ipv6", "subnet", "подсет", "транспорт", "провайдер", "пиринг"),
+            DATACENTER_CLOUD to listOf("vxlan", "evpn", "clos", "цод", "фабрик", "fabric", "kubernetes", "k8s", "cni", "облак", "cloud", "overlay", "underlay", "spine", "leaf", "srv6", "aws", "azure"),
+            SECURITY to listOf("vpn", "ipsec", "wireguard", "firewall", "межсетев", "802.1x", "nac", "rpki", "urpf", "ddos", "безопас", "security", "acl", "zero trust", "атак", "шифр"),
+            APPLICATION to listOf("tcp", "udp", "tls", "quic", "http", "dns", "dnssec", "балансир", "load balanc", "прилож", "cdn", "api", "grpc", "smtp", "nginx", "envoy")
+        )
+
+        /** Specializations whose vocabulary appears in [text] (title, subtitle, topic names of an AI category). */
+        fun inferTags(text: String): Set<String> {
+            val low = text.lowercase()
+            return KEYWORDS.filter { (_, words) -> words.any { it in low } }.keys.map { it.name }.toSet()
+        }
+
         fun toggleToken(csv: String, spec: Specialization, inTrack: Boolean, defaultIn: Boolean): String {
             val tokens = csv.split(',').map { it.trim() }.filter { it.isNotEmpty() && it != spec.name && it != "!${spec.name}" }
             val extra = when {

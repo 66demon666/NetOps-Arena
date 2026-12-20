@@ -33,7 +33,7 @@ object AssistantTools {
     val catalog: String = """
         open_topic {"topic_id": string} — открыть страницу темы (теория + практика).
         start_practice {"topic_id"?: string, "mode"?: "TRACK_DRILL"|"INCIDENT_LAB"|"PACKET_PATH"|"TOPOLOGY_LAB"|"SUBNET_BLITZ"|"PROTOCOL_BLITZ"|"HARDCORE_LAB", "level"?: "JUNIOR"|"MIDDLE"|"SENIOR"|"ARCHITECT"} — запустить тренировку из встроенного банка.
-        start_ai_quiz {"focus": string, "level": уровень} — квиз, который ты (ИИ) сгенерируешь по фокусу.
+        start_ai_quiz {"focus": string, "level": уровень, "topic_id"?: string} — квиз, который ты (ИИ) сгенерируешь по фокусу; с topic_id задачи привязываются к теме.
         start_live_incident {"focus": string, "level": уровень} — живой сетевой инцидент с CLI.
         start_topology_mission {"requirements": string, "level": уровень, "from_scratch": boolean} — задача на построение/доработку топологии по ТЗ.
         start_level_exam {"level": уровень} — экзамен на подтверждение уровня.

@@ -44,7 +44,7 @@ object QuizPrompts {
         ТВОЯ СВОБОДА
         • Тема — отправная точка, а не рамка. Можешь взять смежный угол, краевой случай или ошибку, которую реально видел в проде.
         • Сам выбирай вендора и ОС (Linux/iproute2, Cisco IOS-XE/NX-OS, Junos, Arista EOS, FRR, MikroTik и т. д.), жанр (инцидент, ревью конфига, дамп пакета, расчёт, проектное решение, post-change проверка) и подачу.
-        • Сам решай, какие типы задач взять и в какой пропорции. Квот нет: все задачи могут быть одного типа, если так лучше раскрывается тема. Только не повторяй одну и ту же идею дважды.
+        • Сам решай пропорции типов задач, но набор должен быть разнообразным: если задач 3 и больше — минимум два разных типа и разные жанры; никакие две задачи не проверяют один и тот же факт и не похожи формулировкой.
         • Сам определяй размерность: сколько пар, шагов, допустимых вариантов ответа, насколько длинный сценарий.
         • Любые артефакты уместны: вывод CLI, syslog, tcpdump/Wireshark, hex, diff конфигов, метрики, цитаты из RFC.
         • Предпочитай задачи на понимание («почему», «что произойдёт дальше», «где сломалось»), а не на заучивание констант. Избегай банальностей вроде «какой порт у HTTP».
@@ -67,9 +67,17 @@ object QuizPrompts {
         difficulty: QuizDifficulty,
         focusLabel: String,
         playerContextSummary: String,
-        angle: String? = null
+        angle: String? = null,
+        avoidTitles: List<String> = emptyList()
     ): String = buildString {
         appendLine("Составь ровно $count задач.")
+        if (count >= 3) {
+            val angles = CREATIVE_ANGLES.shuffled().take(count.coerceAtMost(4))
+            appendLine("Разнообразие обязательно: используй минимум ${if (count >= 4) 3 else 2} разных типа задач; жанры возьми разные, например: ${angles.joinToString("; ")}.")
+        }
+        if (avoidTitles.isNotEmpty()) {
+            appendLine("Эти задачи уже есть в банке — не повторяй их идеи и формулировки: ${avoidTitles.take(40).joinToString(" | ")}.")
+        }
         appendLine("Отправная тема: \"$focusLabel\".")
         appendLine("Ориентир по сложности: ${difficulty.titleRu} (${difficulty.descriptionRu}).")
         appendLine("Контекст игрока (подстройся под пробелы, но не будь буквален): $playerContextSummary.")

@@ -655,6 +655,56 @@ class NetOpsRepository(
         return byKeyword ?: mergedTopics.firstOrNull { it.domain == question.domain } ?: mergedTopics.firstOrNull()
     }
 
+    /**
+     * Puts freshly generated AI tasks into the same classification as built-in ones: a real topic
+     * (forced or best-matching, preferring the player's track) and a difficulty level, so Elo,
+     * specializations and level filters apply even when the tasks are not cached.
+     * Also drops tasks that repeat an existing title or each other.
+     */
+    suspend fun classifyAiQuestions(
+        questions: List<ChallengeQuestion>,
+        focusHint: String,
+        forcedTopicId: String? = null,
+        difficultyLevel: Int? = null
+    ): List<ChallengeQuestion> = withContext(Dispatchers.IO) {
+        if (questions.isEmpty()) return@withContext questions
+        val categories = mergeCategories(dao.getCustomCategoriesOnce())
+        val mergedTopics = mergeTopics(dao.getCustomTopicsOnce(), categories)
+        val trackIds = Specialization.fromName(dao.getProfileOnce()?.specialization)
+            .takeIf { it != Specialization.GENERALIST }?.trackCategoryIds(categories).orEmpty()
+        val forced = forcedTopicId?.let { id -> mergedTopics.firstOrNull { it.id == id } }
+        val known = existingTitleKeys()
+        val seen = mutableSetOf<String>()
+        val classified = questions.mapNotNull { q ->
+            val key = normalizeTitleKey(q.title)
+            if (!seen.add(key)) return@mapNotNull null
+            val topic = forced ?: resolveBestTopic(q, focusHint, mergedTopics, trackIds)
+            q.copy(
+                topicId = topic?.id ?: q.topicId,
+                categoryId = topic?.categoryId ?: q.categoryId,
+                domain = topic?.domain ?: q.domain,
+                difficulty = difficultyLevel?.coerceIn(1, 3) ?: q.difficulty
+            )
+        }
+        // Prefer genuinely new tasks, but never return an empty set because of repeats.
+        val fresh = classified.filter { normalizeTitleKey(it.title) !in known }
+        if (fresh.size >= (classified.size + 1) / 2) fresh else classified
+    }
+
+    private suspend fun existingTitleKeys(): Set<String> {
+        val keys = mutableSetOf<String>()
+        ChallengeBank.allQuestions.forEach { keys += normalizeTitleKey(it.title) }
+        dao.getCustomQuestionsOnce().filter { !it.isDeleted }.forEach { keys += normalizeTitleKey(it.title) }
+        return keys
+    }
+
+    /** Titles of tasks the player already has for a topic (or overall), passed to the model to avoid repeats. */
+    suspend fun knownTaskTitles(topicId: String?, limit: Int = 30): List<String> = withContext(Dispatchers.IO) {
+        val custom = dao.getCustomQuestionsOnce().filter { !it.isDeleted && (topicId == null || it.topicId == topicId) }.map { it.title }
+        val builtIn = ChallengeBank.allQuestions.filter { topicId != null && it.topicId == topicId }.map { it.title }
+        (custom.reversed() + builtIn).distinct().take(limit)
+    }
+
     suspend fun cacheAiQuestions(
         questions: List<ChallengeQuestion>,
         prefs: AiCachePrefs,
@@ -774,10 +824,16 @@ class NetOpsRepository(
     }
 
     /** A brand-new custom category joins the player's current track (unless generalist). */
-    private suspend fun newCategoryTrackCsv(categoryId: String): String {
+    /**
+     * Track tags of a new (AI/imported) category: the specializations its own vocabulary points to,
+     * plus the player's current track so freshly requested material is never lost from view.
+     */
+    private suspend fun newCategoryTrackCsv(categoryId: String, describingText: String = ""): String {
         if (categoryId in builtInCategoryIds) return ""
         val spec = Specialization.fromName(dao.getProfileOnce()?.specialization)
-        return if (spec == Specialization.GENERALIST) "" else spec.name
+        val tags = Specialization.inferTags(describingText).toMutableSet()
+        if (spec != Specialization.GENERALIST) tags += spec.name
+        return tags.sorted().joinToString(",")
     }
 
     /** Adds or removes a category from a specialization's track (works for built-in and custom). */
@@ -881,7 +937,10 @@ class NetOpsRepository(
                     sourceLabel = cat.sourceLabel,
                     isDeleted = false,
                     // AI/imported categories land in the player's current track.
-                    trackTagsCsv = existing?.trackTagsCsv ?: newCategoryTrackCsv(cat.id)
+                    trackTagsCsv = existing?.trackTagsCsv ?: newCategoryTrackCsv(
+                        cat.id,
+                        listOf(cat.titleRu, cat.subtitleRu, cat.shortCode, pack.topic.titleRu, pack.topic.descriptionRu).joinToString(" ")
+                    )
                 )
             )
         }
