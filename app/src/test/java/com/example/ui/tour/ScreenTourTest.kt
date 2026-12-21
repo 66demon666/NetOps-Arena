@@ -99,9 +99,12 @@ class ScreenTourTest {
         shot("01_today")
         tab("learn"); shot("02_learn")
         tab("lab"); shot("03_lab")
-        tab("assistant"); shot("04_assistant")
         tab("today")
         rule.mainClock.autoAdvance = true
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("today_more_toggle"))
+        rule.onNodeWithTag("today_more_toggle").performClick()
+        rule.waitForIdle()
         rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
             .performScrollToNode(androidx.compose.ui.test.hasTestTag("warmup_card"))
         rule.waitForIdle()
