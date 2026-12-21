@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -163,7 +164,14 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         val activePacketLab = uiState.packetLabProtocolId
         val activeAnatomyType = uiState.deviceAnatomyType
 
+        val aiSettingsOpen by viewModel.isAiSettingsOpen.collectAsStateWithLifecycle()
+        // Keeps the current tab, its back stack and scroll while a full-screen page covers the shell.
+        val shellState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+
         when {
+            aiSettingsOpen -> {
+                AiConnectionScreen(uiState = uiState, viewModel = viewModel)
+            }
             uiState.isProfileOpen -> {
                 val achievements by viewModel.achievements.collectAsStateWithLifecycle()
                 val aboutMe by viewModel.aboutMe.collectAsStateWithLifecycle()
@@ -182,7 +190,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                     onClearAiCache = viewModel::clearAiCachedQuestions,
                     onOpenQuestionBank = { viewModel.closeProfile(); viewModel.openQuizManager() },
-                    onOpenAiSettings = { viewModel.closeProfile(); viewModel.openAiConnectionSettings() },
+                    onOpenAiSettings = viewModel::openAiConnectionSettings,
                     achievements = achievements,
                     aboutMe = aboutMe,
                     onSaveAboutMe = viewModel::setAboutMe,
@@ -228,7 +236,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
                     onClearTopologyMissionError = viewModel::clearTopologyMissionError,
                     onCreateTaskFromStudio = viewModel::createTopologyTaskFromStudio,
-                    onOpenApiSettings = viewModel::closeTopologyStudio,
+                    onOpenApiSettings = viewModel::openAiConnectionSettings,
                     designReview = coach.designReview,
                     onRunDesignReview = viewModel::reviewStudioTopology,
                     onClearDesignReview = viewModel::clearDesignReview
@@ -371,11 +379,13 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 TopicPageHost(uiState = uiState, coach = coach, viewModel = viewModel)
             }
             else -> {
-                NetOpsMainShell(
-                    uiState = uiState,
-                    coach = coach,
-                    viewModel = viewModel
-                )
+                shellState.SaveableStateProvider("main_shell") {
+                    NetOpsMainShell(
+                        uiState = uiState,
+                        coach = coach,
+                        viewModel = viewModel
+                    )
+                }
             }
         }
 
@@ -386,7 +396,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 aiConfigured = uiState.aiConfig.isConfigured,
                 onSend = { viewModel.askAssistant(it) },
                 onRunAction = viewModel::runAssistantAction,
-                onOpenAiSettings = { viewModel.setAssistantSheet(false) },
+                onOpenAiSettings = viewModel::openAiConnectionSettings,
                 onDismiss = { viewModel.setAssistantSheet(false) }
             )
         }
@@ -567,6 +577,38 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
     }
 }
 
+/** AI provider, key and model, opened above any screen. */
+@Composable
+private fun AiConnectionScreen(uiState: NetOpsUiState, viewModel: NetOpsViewModel) {
+    androidx.activity.compose.BackHandler { viewModel.closeAiConnectionSettings() }
+    Scaffold(
+        modifier = Modifier.fillMaxSize().testTag("ai_connection_screen"),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.safeDrawing
+    ) { inner ->
+        Column(Modifier.fillMaxSize().padding(inner)) {
+            ScreenTopBar(
+                title = stringResource(R.string.workshop_ai_open),
+                onBack = viewModel::closeAiConnectionSettings,
+                backTag = "ai_connection_back",
+                applyStatusBarInsets = false
+            )
+            LiveSimLobbyScreen(
+                uiState = uiState,
+                onSelectDifficulty = {},
+                onSaveAiConfig = viewModel::saveAiConfig,
+                onTestAiConnection = viewModel::testAiConnection,
+                onStartSimulation = { _, _ -> },
+                onStartAiQuiz = { _, _ -> },
+                modifier = Modifier.weight(1f),
+                modelList = viewModel.modelList.collectAsStateWithLifecycle().value,
+                onLoadModels = { cfg -> viewModel.loadAiModels(cfg) },
+                connectionOnly = true
+            )
+        }
+    }
+}
+
 @Composable
 private fun NetOpsMainShell(
     uiState: NetOpsUiState,
@@ -588,6 +630,8 @@ private fun NetOpsMainShell(
     }
 
     LaunchedEffect(Unit) {
+        // The graph is set on the first layout pass; navigating before that would crash.
+        navController.currentBackStackEntryFlow.first()
         viewModel.navEvents.collect { req ->
             when (req) {
                 is NavRequest.Tab -> {
@@ -608,7 +652,7 @@ private fun NetOpsMainShell(
         )
     }
 
-    val openAiSettings: () -> Unit = { navController.navigate("lab/live") { launchSingleTop = true } }
+    val openAiSettings: () -> Unit = viewModel::openAiConnectionSettings
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 680.dp
