@@ -11,6 +11,7 @@ import com.example.model.CompetencyProfile
 import com.example.model.DomainMastery
 import com.example.model.GameMode
 import com.example.model.NetworkDomain
+import com.example.model.LevelPolicy
 import com.example.model.QuizDifficulty
 import com.example.model.TopicHealth
 import com.example.model.TopicMasteryState
@@ -73,11 +74,8 @@ class ModularQuizEngine(
         difficulty: QuizDifficulty
     ): Int {
         if (correctCount <= 0) return 0
-        val diffBonus = when (difficulty) {
-            QuizDifficulty.L3_SENIOR -> 1.25f
-            QuizDifficulty.L2_MIDDLE -> 1.1f
-            else -> 1.0f
-        }
+        val diffBonus = if (difficulty == QuizDifficulty.ADAPTIVE) 1.1f
+        else LevelPolicy.forDifficulty(difficulty).xpMultiplier
         val baseXp = correctCount * 30 + maxCombo * 10
         return (baseXp * mode.xpMultiplier * diffBonus).toInt().coerceAtLeast(20)
     }
@@ -134,7 +132,7 @@ class ModularQuizEngine(
             return curated + subnet
         }
 
-        val pool = when {
+        val rawPool = when {
             // Topic practice stays strictly on the topic; neighbours are used only if it has no tasks at all.
             focusTopicId != null -> {
                 val direct = allQuestions.filter { it.topicId == focusTopicId }
@@ -163,6 +161,14 @@ class ModularQuizEngine(
             mode == GameMode.PROTOCOL_BLITZ -> allQuestions.filter { it.modeTag == GameMode.PROTOCOL_BLITZ }
             else -> allQuestions
         }.ifEmpty { allQuestions }
+
+        // A fixed level is a hard window, not just an ordering: Junior never gets Senior tasks and
+        // Senior never gets warm-ups, unless the pool is too small to fill the session.
+        val pool = if (difficulty == QuizDifficulty.ADAPTIVE) rawPool else {
+            val policy = LevelPolicy.forDifficulty(difficulty)
+            rawPool.filter { it.difficulty in policy.difficulties }.takeIf { it.size >= count }
+                ?: rawPool.filter { it.difficulty in policy.fallbackDifficulties }.ifEmpty { rawPool }
+        }
 
         val targetDiff = when (difficulty) {
             QuizDifficulty.L1_NOC -> 1

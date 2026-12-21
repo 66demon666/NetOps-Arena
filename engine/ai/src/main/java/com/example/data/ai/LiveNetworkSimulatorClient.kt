@@ -361,11 +361,17 @@ class LiveNetworkSimulatorClient(
             QuizDifficulty.L3_SENIOR -> "L3 (Senior Architect)"
             QuizDifficulty.ADAPTIVE -> "L2-L3 (Практический инжиниринг)"
         }
+        val topologyLevelRules = when (difficulty) {
+            QuizDifficulty.L1_NOC -> "Junior: 3–5 узлов, одно требование связности или изоляции, подсказка hintRu обязательна."
+            QuizDifficulty.L2_MIDDLE -> "Middle: 5–8 узлов, 2–3 требования (связность + изоляция или резервирование N+1)."
+            QuizDifficulty.L3_SENIOR -> "Senior: 7–12 узлов, 3–5 требований (N+1, бюджет метрики, обязательный транзит через FW, параметры конфигурации), hintRu пустой."
+            QuizDifficulty.ADAPTIVE -> ""
+        }
         val userPrompt = topologyEngine.buildTopologyChallengePromptTemplate(
             requirementsPrompt = cleanPrompt,
             buildFromScratch = buildFromScratch,
             difficultyBadge = diffBadge
-        )
+        ) + if (topologyLevelRules.isNotBlank()) "\nМасштаб по уровню: $topologyLevelRules" else ""
 
         callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = CREATIVE_TEMPERATURE)
             .fold(
@@ -1108,6 +1114,8 @@ class LiveNetworkSimulatorClient(
         Ты — симулятор реальной продакшн-сети "Живая сеть" (NOC Lab) для сетевого инженера.
         Твоя задача — моделировать поведение настоящих сетевых устройств (Linux iproute2/netfilter, Cisco IOS/NX-OS, FRR/BGP/OSPF, VXLAN/EVPN, Cilium eBPF, WireGuard, DNS/QUIC) и отвечать реалистичным выводом терминала на русском/техническом CLI.
         Учитывай уровень: ${difficulty.titleRu} и профиль игрока ($playerContextSummary). Фокус: $focusLabel.
+        ${QuizPrompts.levelRubric(difficulty)?.let { "Правила уровня для инцидента и вывода CLI:\n$it" } ?: ""}
+        ${if (difficulty == QuizDifficulty.L3_SENIOR) "Senior: в suggestedCommands не подсказывай путь к причине — давай только общие команды осмотра." else ""}
         Всегда отвечай валидным JSON-объектом без лишнего текста до и после JSON.
         Поле status в topology может быть только: "OK", "SUSPECT" или "FAIL".
     """.trimIndent()

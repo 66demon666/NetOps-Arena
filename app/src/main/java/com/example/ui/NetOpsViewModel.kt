@@ -525,7 +525,7 @@ class NetOpsViewModel(
         viewModelScope.launch {
             val result = engines.ai.generateAiQuizSession(
                 config = config,
-                difficulty = difficulty,
+                difficulty = concreteDifficulty(difficulty, topicId),
                 focusLabel = cleanFocus,
                 playerContextSummary = playerContext,
                 count = 4,
@@ -537,7 +537,7 @@ class NetOpsViewModel(
                         questions = raw,
                         focusHint = cleanFocus,
                         forcedTopicId = topicId,
-                        difficultyLevel = difficulty.levelOrNull()
+                        difficultyLevel = concreteDifficulty(difficulty, topicId).levelOrNull()
                     )
                     val effectiveQuestions = if (
                         cachePrefs.cacheAiQuizzes && cachePrefs.cacheMode == AiCacheMode.ALL_GENERATED
@@ -597,14 +597,14 @@ class NetOpsViewModel(
             var res = engines.ai.generateTopologyChallenge(
                 config = config,
                 requirementsPrompt = cleanPrompt,
-                difficulty = difficulty,
+                difficulty = concreteDifficulty(difficulty),
                 buildFromScratch = buildFromScratch
             )
             if (res.getOrNull()?.let(::isSolvable) == false) {
                 res = engines.ai.generateTopologyChallenge(
                     config = config,
                     requirementsPrompt = cleanPrompt + "\nВАЖНО: исходная схема НЕ должна удовлетворять требованиям — игрок должен её исправить.",
-                    difficulty = difficulty,
+                    difficulty = concreteDifficulty(difficulty),
                     buildFromScratch = buildFromScratch
                 )
                 if (res.getOrNull()?.let(::isSolvable) == false) {
@@ -1337,7 +1337,7 @@ class NetOpsViewModel(
 
         val playerContext = buildPlayerProgressSummary(state)
         liveSimFlow.value = LiveSimSessionState(
-            difficulty = difficulty,
+            difficulty = concreteDifficulty(difficulty),
             focusLabel = focusLabel,
             isLoading = true
         )
@@ -1345,7 +1345,7 @@ class NetOpsViewModel(
         viewModelScope.launch {
             val res = engines.ai.startIncidentSimulation(
                 config = config,
-                difficulty = difficulty,
+                difficulty = concreteDifficulty(difficulty),
                 focusLabel = focusLabel,
                 playerContextSummary = playerContext
             )
@@ -1646,6 +1646,18 @@ class NetOpsViewModel(
         }
     }
 
+    /** ADAPTIVE means "my level": AI content gets the player's measured level (per topic when known). */
+    private fun concreteDifficulty(difficulty: QuizDifficulty, topicId: String? = null): QuizDifficulty {
+        if (difficulty != QuizDifficulty.ADAPTIVE) return difficulty
+        val coach = coachState.value
+        val level = topicId?.let { coach.skills[it]?.takeIf { s -> s.answered > 0 }?.level } ?: coach.skillLevel
+        return level.toQuizDifficulty()
+    }
+
+    /** Level line for lesson prompts: the title plus what that level means for the text. */
+    private fun lessonLevel(level: com.example.model.EngineerLevel): String =
+        level.titleRu + ". " + com.example.model.LevelPolicy.of(level).lessonRubricRu
+
     private fun buildPlayerProgressSummary(state: NetOpsUiState): String {
         val spec = com.example.model.Specialization.fromName(state.profile.specialization)
         val base = buildPlayerProgressSummaryBase(state)
@@ -1851,7 +1863,7 @@ class NetOpsViewModel(
                     domain = domain,
                     categoryId = categoryId,
                     topicId = null,
-                    levelTitle = coach.skillLevel.titleRu,
+                    levelTitle = lessonLevel(coach.skillLevel),
                     specializationTitle = coach.specialization.titleRu + aboutMeClause()
                 ).map { it.copy(section = targetSection) }
             } else {
@@ -2795,7 +2807,7 @@ class NetOpsViewModel(
                     domain = topic.domain,
                     categoryId = topic.categoryId,
                     topicId = topic.id,
-                    levelTitle = coach.skills[topic.id]?.level?.titleRu ?: coach.skillLevel.titleRu,
+                    levelTitle = lessonLevel(coach.skills[topic.id]?.level ?: coach.skillLevel),
                     specializationTitle = coach.specialization.titleRu + aboutMeClause(),
                     onProgress = { p ->
                         topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, isRunning = true, message = AppText.get(R.string.net_ops_view_model_urok, p.label))
@@ -2820,13 +2832,13 @@ class NetOpsViewModel(
             }
             engines.ai.generateAiQuizSession(
                 config = config,
-                difficulty = difficulty,
+                difficulty = concreteDifficulty(difficulty, topic.id),
                 focusLabel = focus,
                 playerContextSummary = buildPlayerProgressSummary(state),
                 count = count,
                 avoidTitles = repository.knownTaskTitles(topic.id)
             ).onSuccess { raw ->
-                val generated = repository.classifyAiQuestions(raw, topic.titleRu, topic.id, difficulty.levelOrNull())
+                val generated = repository.classifyAiQuestions(raw, topic.titleRu, topic.id, concreteDifficulty(difficulty, topic.id).levelOrNull())
                 val bound = generated.map { q ->
                     q.copy(
                         id = "q_ai_${topic.id.take(24)}_${java.util.UUID.randomUUID().toString().take(6)}",
@@ -3014,7 +3026,7 @@ class NetOpsViewModel(
             lessonWriter.deepen(
                 config = config,
                 article = article,
-                levelTitle = article.topicId?.let { coach.skills[it]?.level?.titleRu } ?: coach.skillLevel.titleRu,
+                levelTitle = lessonLevel(article.topicId?.let { coach.skills[it]?.level } ?: coach.skillLevel),
                 focus = focus,
                 onProgress = { p ->
                     topicGenFlow.value = com.example.ui.coach.TopicGenUiState(key, isRunning = true, message = p.label)
