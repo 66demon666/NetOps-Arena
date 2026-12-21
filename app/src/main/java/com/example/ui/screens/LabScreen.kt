@@ -17,6 +17,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.automirrored.rounded.AltRoute
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.EditNote
@@ -68,11 +74,22 @@ fun LabScreen(
     onOpenNotes: () -> Unit,
     onOpenQuestionBank: () -> Unit,
     onOpenAiCache: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onStartMode: (com.example.model.GameMode) -> Unit = {},
+    onStartIncidents: () -> Unit = {},
+    onSelectDifficulty: (com.example.model.QuizDifficulty) -> Unit = {},
+    onStartAiQuiz: (String, com.example.model.QuizDifficulty) -> Unit = { _, _ -> },
+    onClearAiQuizError: () -> Unit = {},
+    onStartAiTopologyChallenge: (String, com.example.model.QuizDifficulty, Boolean) -> Unit = { _, _, _ -> },
+    onClearTopologyMissionError: () -> Unit = {},
+    onOpenAiSettings: () -> Unit = {}
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
+    var showAiQuiz by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showTopoMission by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val ai = uiState.aiConfig.isConfigured
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -86,6 +103,33 @@ fun LabScreen(
                 title = stringResource(R.string.main_activity_laboratoriya),
                 subtitle = stringResource(R.string.lab_interaktivnye_instrumenty_vse_soderzhimoe)
             )
+        }
+        // Practice modes moved here from «Сегодня»: the home screen follows the plan, this is free practice.
+        item(key = "lab_practice") {
+            Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle(stringResource(R.string.lab_practice_title), caption = stringResource(R.string.lab_practice_caption))
+                com.example.ui.components.DifficultySelector(uiState.selectedDifficulty, onSelectDifficulty, tagPrefix = "arena_diff")
+                ListGroup {
+                    ListRow(
+                        stringResource(R.string.today_incidenty),
+                        subtitle = if (ai) stringResource(R.string.lab_incidents_ai) else stringResource(R.string.today_cli_logi_i_pervoprichina),
+                        icon = Icons.Rounded.Terminal, accent = tertiary,
+                        tag = "start_incident_lab", onClick = onStartIncidents
+                    )
+                    ListDivider()
+                    ListRow(stringResource(R.string.today_kviz_ot_ii), subtitle = stringResource(R.string.today_unikalnye_zadachi_po_lyuboy), icon = Icons.Rounded.Quiz, accent = secondary, tag = "open_ai_quiz_banner", onClick = { onClearAiQuizError(); showAiQuiz = true })
+                    ListDivider()
+                    ListRow(stringResource(R.string.today_topologii), subtitle = stringResource(R.string.today_sborka_i_nastroyka_shem), icon = Icons.Rounded.Hub, accent = primary, tag = "start_topology_lab", onClick = { onClearTopologyMissionError(); showTopoMission = true })
+                    ListDivider()
+                    ListRow(stringResource(R.string.today_trassirovka), subtitle = stringResource(R.string.today_nayti_gde_lomaetsya_put), icon = Icons.AutoMirrored.Rounded.AltRoute, accent = secondary, tag = "start_packet_path", onClick = { onStartMode(com.example.model.GameMode.PACKET_PATH) })
+                    ListDivider()
+                    ListRow(stringResource(R.string.today_cidr_blic), subtitle = stringResource(R.string.today_podseti_i_maski), icon = Icons.Rounded.Calculate, accent = tertiary, tag = "start_subnet_blitz", onClick = { onStartMode(com.example.model.GameMode.SUBNET_BLITZ) })
+                    ListDivider()
+                    ListRow(stringResource(R.string.today_rfc_stek), subtitle = stringResource(R.string.today_protokoly_porty_zagolovki), icon = Icons.Rounded.School, accent = primary, tag = "start_protocol_blitz", onClick = { onStartMode(com.example.model.GameMode.PROTOCOL_BLITZ) })
+                    ListDivider()
+                    ListRow("Hardcore Lab", subtitle = stringResource(R.string.today_senior_keysy_bez_podskazok), icon = Icons.Rounded.Bolt, accent = tertiary, tag = "start_hardcore_lab", onClick = { onStartMode(com.example.model.GameMode.HARDCORE_LAB) })
+                }
+            }
         }
         item {
             Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -150,6 +194,26 @@ fun LabScreen(
                 }
             }
         }
+    }
+
+    if (showAiQuiz) {
+        AiQuizLauncherDialog(
+            uiState = uiState,
+            onDismiss = { showAiQuiz = false },
+            onSelectDifficulty = onSelectDifficulty,
+            onStart = { f, d -> onStartAiQuiz(f, d) },
+            onOpenApiSettings = { showAiQuiz = false; onOpenAiSettings() }
+        )
+    }
+    if (showTopoMission) {
+        com.example.ui.components.TopologyMissionLauncherDialog(
+            uiState = uiState,
+            onDismiss = { showTopoMission = false },
+            onSelectDifficulty = onSelectDifficulty,
+            onStartAiMission = onStartAiTopologyChallenge,
+            onStartBuiltInLab = { onStartMode(com.example.model.GameMode.TOPOLOGY_LAB) },
+            onOpenApiSettings = { showTopoMission = false; onOpenAiSettings() }
+        )
     }
 }
 

@@ -704,7 +704,6 @@ private fun NetOpsMainShell(
                                 uiState = uiState,
                                 coach = coach,
                                 onRunPlanItem = { item -> runPlanItem(item, uiState, coach, viewModel, openAiSettings) },
-                                onStartMode = { mode -> viewModel.startSession(mode) },
                                 onStartExam = viewModel::startLevelExam,
                                 onSelectDifficulty = viewModel::setDifficulty,
                                 onSetWeeklyGoal = viewModel::setWeeklyGoal,
@@ -712,11 +711,8 @@ private fun NetOpsMainShell(
                                 onAskAssistant = { viewModel.askAssistant(it, openSheet = true) },
                                 onOpenProfile = viewModel::openProfile,
                                 onToggleTheme = viewModel::toggleTheme,
-                                onStartAiQuiz = { focus, diff -> viewModel.startAiQuiz(focusLabel = focus, difficulty = diff) },
-                                onClearAiQuizError = viewModel::clearAiQuizError,
-                                onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
-                                onClearTopologyMissionError = viewModel::clearTopologyMissionError,
-                                onOpenAiSettings = openAiSettings,
+                                subnetEngine = viewModel.engines.subnet,
+                                onOpenTopic = viewModel::openTopicPage,
                                 onEnsureAiHorizon = { viewModel.ensureAiHorizon() },
                                 onRefreshHorizon = { viewModel.ensureAiHorizon(force = true) },
                                 onManagePlan = viewModel::openCurriculumManager
@@ -734,6 +730,14 @@ private fun NetOpsMainShell(
                             var showAiCache by remember { mutableStateOf(false) }
                             LabScreen(
                                 uiState = uiState,
+                                onStartMode = { mode -> viewModel.startSession(mode) },
+                                onStartIncidents = { viewModel.startIncidentPractice() },
+                                onSelectDifficulty = viewModel::setDifficulty,
+                                onStartAiQuiz = { focus, diff -> viewModel.startAiQuiz(focusLabel = focus, difficulty = diff) },
+                                onClearAiQuizError = viewModel::clearAiQuizError,
+                                onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
+                                onClearTopologyMissionError = viewModel::clearTopologyMissionError,
+                                onOpenAiSettings = openAiSettings,
                                 onOpenLive = openAiSettings,
                                 onOpenStudio = viewModel::openTopologyStudio,
                                 onOpenWireLab = { viewModel.openPacketLab() },
@@ -813,17 +817,12 @@ private fun runPlanItem(
     openAiSettings: () -> Unit
 ) {
     when (item.kind) {
-        com.example.ui.coach.PlanKind.DAILY -> viewModel.startSession(GameMode.DAILY_INCIDENT)
+        com.example.ui.coach.PlanKind.DAILY -> viewModel.startDailyDuty()
         com.example.ui.coach.PlanKind.WEAK_TOPIC, com.example.ui.coach.PlanKind.NEW_AREA ->
             item.topicId?.let { viewModel.openTopicPage(it) }
         com.example.ui.coach.PlanKind.REVIEW -> viewModel.startSession(GameMode.TRACK_DRILL)
         com.example.ui.coach.PlanKind.EXAM -> item.level?.let { viewModel.startLevelExam(it) }
-        com.example.ui.coach.PlanKind.LIVE -> {
-            if (uiState.aiConfig.isConfigured) {
-                val focus = uiState.topicMastery.firstOrNull { it.topic.id == item.topicId }?.topic?.titleRu ?: AppText.get(R.string.main_activity_adaptivno)
-                viewModel.startLiveSimulation(uiState.selectedDifficulty, focus)
-            } else openAiSettings()
-        }
+        com.example.ui.coach.PlanKind.LIVE -> viewModel.startIncidentPractice(item.topicId)
         com.example.ui.coach.PlanKind.HORIZON -> viewModel.askAssistant(coach.horizonCard.aiPrompt, openSheet = true)
     }
 }
