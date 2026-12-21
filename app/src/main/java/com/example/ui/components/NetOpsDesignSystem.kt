@@ -656,8 +656,7 @@ fun TopologyMissionLauncherDialog(
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
-                enabled = !uiState.isGeneratingTopologyMission
+                onClick = onDismiss
             ) {
                 Text(stringResource(R.string.manual_anatomy_embed_section_otmena))
             }

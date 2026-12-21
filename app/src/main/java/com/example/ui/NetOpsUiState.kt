@@ -183,6 +183,7 @@ data class NetOpsUiState(
     val savedTopologies: List<SavedTopologyEntity> = emptyList(),
     val isGeneratingStudioTopology: Boolean = false,
     val studioStatusMessage: String? = null,
+    val canUndoStudioReplace: Boolean = false,
     val isProfileOpen: Boolean = false,
     val deviceAnatomyType: DeviceArchitectureType? = null,
     val competencyProfile: CompetencyProfile = CompetencyProfile(),

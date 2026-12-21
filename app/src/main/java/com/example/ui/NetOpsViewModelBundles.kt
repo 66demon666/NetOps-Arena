@@ -155,7 +155,9 @@ internal data class StudioBundle(
     val graph: TopologyGraph = defaultStudioTopology(),
     val selectedNodeId: String? = null,
     val isGenerating: Boolean = false,
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
+    /** Scheme replaced by the last AI generation, import or load, kept for "undo". */
+    val replacedGraph: TopologyGraph? = null
 )
 
 internal data class StudioAndEditorsBundle(

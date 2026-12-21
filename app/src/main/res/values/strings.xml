@@ -1113,6 +1113,8 @@
     <string name="topo_cycles_no">нет</string>
     <string name="err_topic_gen">Не удалось сгенерировать тему</string>
     <string name="err_topology_gen">Не удалось сгенерировать топологию</string>
+    <string name="studio_undo_replace">Вернуть прежнюю схему</string>
+    <string name="ai_http_not_allowed">адрес начинается с http://, а приложение подключается только по https://. Для локального сервера (Ollama, LM Studio) включите HTTPS или поставьте перед ним прокси с сертификатом.</string>
     <string name="err_bad_json">Неверный JSON</string>
     <string name="topic_interview_request">Задай мне 3 вопроса по теме «%1$s» уровня %2$s, по одному, и оценивай ответы.</string>
     <string name="horizon_ask_more">Расскажи подробнее про «%1$s» для сетевого инженера.</string>

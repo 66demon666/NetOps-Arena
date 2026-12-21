@@ -224,6 +224,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onDeleteSavedTopology = viewModel::deleteSavedTopology,
                     onClearStatus = viewModel::clearStudioStatus,
                     onExit = viewModel::closeTopologyStudio,
+                    onUndoReplace = viewModel::undoStudioReplace,
                     onSelectDifficulty = viewModel::setDifficulty,
                     onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
                     onClearTopologyMissionError = viewModel::clearTopologyMissionError,

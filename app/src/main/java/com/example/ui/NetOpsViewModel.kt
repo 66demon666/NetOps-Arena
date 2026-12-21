@@ -104,6 +104,25 @@ class NetOpsViewModel(
     private val articleEditorFlow = MutableStateFlow(ArticleEditorBundle())
     private val quizEditorFlow = MutableStateFlow(QuizEditorBundle())
 
+    /** Running AI requests that can be cancelled; cancelling the coroutine also closes the HTTP call. */
+    private enum class AiRequest { LIVE_SIM, QUIZ, TOPOLOGY_MISSION, QUIZ_EDITOR, ASSISTANT, DESIGN_REVIEW }
+    private val aiJobs = HashMap<AiRequest, kotlinx.coroutines.Job>()
+
+    private fun launchAi(kind: AiRequest, block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
+        aiJobs[kind]?.cancel()
+        aiJobs[kind] = viewModelScope.launch(block = block)
+    }
+
+    private fun cancelAi(kind: AiRequest) {
+        aiJobs.remove(kind)?.cancel()
+    }
+
+    /** The player started something else: a quiz or mission still being generated must not replace it later. */
+    private fun cancelPendingLaunches() {
+        if (aiQuizStatusFlow.value.first) clearAiQuizError()
+        if (topologyMissionStatusFlow.value.first) clearTopologyMissionError()
+    }
+
     init {
         viewModelScope.launch {
             repository.ensureProfileInitialized()
@@ -381,6 +400,7 @@ class NetOpsViewModel(
             savedTopologies = aux.savedTopologies,
             isGeneratingStudioTopology = ctrl.aiStudio.studio.isGenerating,
             studioStatusMessage = ctrl.aiStudio.studio.statusMessage,
+            canUndoStudioReplace = ctrl.aiStudio.studio.replacedGraph != null,
             isProfileOpen = ctrl.flags.isProfileOpen,
             deviceAnatomyType = ctrl.flags.deviceAnatomyType,
             competencyProfile = curr.competencyProfile,
@@ -475,6 +495,7 @@ class NetOpsViewModel(
         }
 
         val stateSnap = uiState.value
+        cancelPendingLaunches()
         viewModelScope.launch {
             val count = when {
                 focusTopicId != null -> 4
@@ -522,6 +543,8 @@ class NetOpsViewModel(
         /** Called instead of showing an error (e.g. daily duty falls back to built-in incidents). */
         onFailureFallback: (() -> Unit)? = null
     ) {
+        if (aiQuizStatusFlow.value.first) return
+        cancelPendingLaunches()
         val stateSnap = uiState.value
         val config = stateSnap.aiConfig
         if (!config.isConfigured) {
@@ -533,7 +556,7 @@ class NetOpsViewModel(
         val cachePrefs = stateSnap.aiCachePrefs
         aiQuizStatusFlow.value = true to null
 
-        viewModelScope.launch {
+        launchAi(AiRequest.QUIZ) {
             val result = engines.ai.generateAiQuizSession(
                 config = config,
                 difficulty = concreteDifficulty(difficulty, topicId),
@@ -634,8 +657,10 @@ class NetOpsViewModel(
         )
     }
 
+    /** Hides the launcher error and cancels the generation if it is still running. */
     fun clearAiQuizError() {
-        aiQuizStatusFlow.update { it.first to null }
+        cancelAi(AiRequest.QUIZ)
+        aiQuizStatusFlow.value = false to null
     }
 
     fun startAiTopologyChallenge(
@@ -643,6 +668,8 @@ class NetOpsViewModel(
         difficulty: QuizDifficulty = selectedDifficultyFlow.value,
         buildFromScratch: Boolean = true
     ) {
+        if (topologyMissionStatusFlow.value.first) return
+        cancelPendingLaunches()
         val stateSnap = uiState.value
         val config = stateSnap.aiConfig
         if (!config.isConfigured) {
@@ -655,7 +682,7 @@ class NetOpsViewModel(
         val cachePrefs = stateSnap.aiCachePrefs
         topologyMissionStatusFlow.value = true to null
 
-        viewModelScope.launch {
+        launchAi(AiRequest.TOPOLOGY_MISSION) {
             // A generated task must have something to do: checks exist and the starting scheme fails them.
             fun isSolvable(q: ChallengeQuestion): Boolean {
                 val objective = q.topologyObjective ?: return false
@@ -712,8 +739,10 @@ class NetOpsViewModel(
         }
     }
 
+    /** Hides the launcher error and cancels the generation if it is still running. */
     fun clearTopologyMissionError() {
-        topologyMissionStatusFlow.update { it.first to null }
+        cancelAi(AiRequest.TOPOLOGY_MISSION)
+        topologyMissionStatusFlow.value = false to null
     }
 
     fun createTopologyTaskFromStudio(
@@ -977,6 +1006,7 @@ class NetOpsViewModel(
             curriculumStatusFlow.value = false to AppText.get(R.string.net_ops_view_model_vvedite_temu_ili_protokol)
             return
         }
+        if (curriculumStatusFlow.value.first) return
         val config = uiState.value.aiConfig
         curriculumStatusFlow.value = true to AppText.get(R.string.net_ops_view_model_generiruem_temu_razdel_spravki)
 
@@ -1378,6 +1408,10 @@ class NetOpsViewModel(
     fun testAiConnection(config: AiConfig) {
         viewModelScope.launch {
             aiConfigStore.saveConfig(config)
+            if (config.baseUrl.trim().startsWith("http://", ignoreCase = true)) {
+                aiTestStatusFlow.value = false to AppText.get(R.string.ai_test_error, AppText.get(R.string.ai_http_not_allowed))
+                return@launch
+            }
             aiTestStatusFlow.value = true to AppText.get(R.string.net_ops_view_model_proveryaem_podklyuchenie)
             val result = engines.ai.testConnection(config)
             aiTestStatusFlow.value = false to result.fold(
@@ -1410,7 +1444,7 @@ class NetOpsViewModel(
             isLoading = true
         )
 
-        viewModelScope.launch {
+        launchAi(AiRequest.LIVE_SIM) {
             val res = engines.ai.startIncidentSimulation(
                 config = config,
                 difficulty = concreteDifficulty(difficulty),
@@ -1426,7 +1460,8 @@ class NetOpsViewModel(
                         eventNote = payload.networkEventNote
                     )
                     liveSimFlow.value = LiveSimSessionState(
-                        difficulty = difficulty,
+                        // The resolved level, not "adaptive": prompts and XP of the next turns depend on it.
+                        difficulty = concreteDifficulty(difficulty),
                         focusLabel = focusLabel,
                         incidentTitle = payload.incidentTitle,
                         alertSummary = payload.alertSummary,
@@ -1468,7 +1503,7 @@ class NetOpsViewModel(
 
         liveSimFlow.update { it?.copy(isLoading = true, errorMessage = null) }
 
-        viewModelScope.launch {
+        launchAi(AiRequest.LIVE_SIM) {
             val baseAction = if (requestFinalPostMortem) {
                 AppText.get(R.string.net_ops_view_model_zavershit_tiket_i_vydat)
             } else {
@@ -1476,7 +1511,7 @@ class NetOpsViewModel(
             }
             // The model only knows the scheme it drew: tell it what the engineer changed on the canvas.
             val edited = currentSim.topologyGraph
-            val actionText = if (edited != null && edited != currentSim.aiTopologyGraph) {
+            val actionText = if (edited != null && edited.withoutLayout() != currentSim.aiTopologyGraph?.withoutLayout()) {
                 baseAction + "\n\n[Engineer edited the diagram on the bench, current state (JSON): " +
                     engines.topology.exportJson(edited) + "]"
             } else baseAction
@@ -1561,6 +1596,9 @@ class NetOpsViewModel(
         }
     }
 
+    /** Dragging a node is not a network change, so positions are ignored when diagrams are compared. */
+    private fun TopologyGraph.withoutLayout(): TopologyGraph = copy(nodes = nodes.map { it.copy(x = 0f, y = 0f) })
+
     fun updateLiveSimTopology(updated: TopologyGraph) {
         liveSimFlow.update { it?.copy(topologyGraph = updated) }
     }
@@ -1573,6 +1611,7 @@ class NetOpsViewModel(
     }
 
     fun closeLiveSim() {
+        cancelAi(AiRequest.LIVE_SIM)
         liveSimFlow.value = null
     }
 
@@ -1610,13 +1649,22 @@ class NetOpsViewModel(
         }
     }
 
+    /** Brings back the scheme that the last AI generation, import or load replaced. */
+    fun undoStudioReplace() {
+        studioStateFlow.update {
+            val previous = it.replacedGraph ?: return@update it
+            it.copy(graph = previous, replacedGraph = null, selectedNodeId = previous.nodes.firstOrNull()?.id, statusMessage = null)
+        }
+    }
+
     fun clearStudioStatus() {
-        studioStateFlow.update { it.copy(statusMessage = null) }
+        studioStateFlow.update { it.copy(statusMessage = null, replacedGraph = null) }
     }
 
     fun generateStudioTopologyWithAi(prompt: String) {
         val clean = prompt.trim()
         if (clean.isEmpty()) return
+        if (studioStateFlow.value.isGenerating) return
         val config = uiState.value.aiConfig
         studioStateFlow.update { it.copy(isGenerating = true, statusMessage = AppText.get(R.string.net_ops_view_model_model_stroit_2d_topologiyu)) }
         viewModelScope.launch {
@@ -1626,6 +1674,7 @@ class NetOpsViewModel(
                     studioStateFlow.update {
                         it.copy(
                             graph = graph,
+                            replacedGraph = it.graph,
                             selectedNodeId = graph.nodes.firstOrNull()?.id,
                             isGenerating = false,
                             statusMessage = AppText.get(R.string.net_ops_view_model_topologiya_narisovana_uzlov, graph.title, graph.nodes.size)
@@ -1654,6 +1703,7 @@ class NetOpsViewModel(
                     studioStateFlow.update {
                         it.copy(
                             graph = graph,
+                            replacedGraph = it.graph,
                             selectedNodeId = graph.nodes.firstOrNull()?.id,
                             statusMessage = AppText.get(R.string.net_ops_view_model_zagruzhena_shema_uzlov_linkov, graph.title, graph.nodes.size, graph.links.size)
                         )
@@ -1695,6 +1745,7 @@ class NetOpsViewModel(
                     studioStateFlow.update {
                         it.copy(
                             graph = graph,
+                            replacedGraph = it.graph,
                             selectedNodeId = graph.nodes.firstOrNull()?.id,
                             statusMessage = AppText.get(R.string.net_ops_view_model_otkryta_sohranennaya_shema, graph.title)
                         )
@@ -1958,6 +2009,7 @@ class NetOpsViewModel(
             }
             return
         }
+        if (articleEditorFlow.value.isAiGenerating) return
         articleEditorFlow.update { it.copy(isAiGenerating = true, aiError = null) }
         viewModelScope.launch {
             val coach = coachState.value
@@ -2064,6 +2116,7 @@ class NetOpsViewModel(
     }
 
     fun closeQuizManager() {
+        cancelAi(AiRequest.QUIZ_EDITOR)
         quizEditorFlow.update { it.copy(isOpen = false, isAiGenerating = false, aiError = null, aiDraft = null) }
     }
 
@@ -2109,7 +2162,7 @@ class NetOpsViewModel(
             return
         }
         quizEditorFlow.update { it.copy(isAiGenerating = true, aiError = null) }
-        viewModelScope.launch {
+        launchAi(AiRequest.QUIZ_EDITOR) {
             val res = engines.ai.generateOrEditSingleQuestion(
                 config = config,
                 instructionPrompt = instructionPrompt,
@@ -2428,7 +2481,7 @@ class NetOpsViewModel(
         }
         val context = buildAssistantContext()
         val screen = screenContextLabel
-        viewModelScope.launch {
+        launchAi(AiRequest.ASSISTANT) {
             val result = assistantAgent.reply(config, history, context, screen)
             assistantFlow.update { st ->
                 val msg = result.fold(
@@ -2441,6 +2494,7 @@ class NetOpsViewModel(
     }
 
     fun clearAssistantChat() {
+        cancelAi(AiRequest.ASSISTANT)
         assistantFlow.update { com.example.ui.coach.AssistantUiState(sheetOpen = it.sheetOpen) }
     }
 
@@ -2719,6 +2773,7 @@ class NetOpsViewModel(
             return
         }
         val template = existing ?: uiState.value.protocols.firstOrNull() ?: return
+        if (labAiFlow.value.isRunning) return
         labAiFlow.value = com.example.ui.coach.LabAiUiState(isRunning = true)
         viewModelScope.launch {
             val raw = engines.ai.llm.transformContentJson(
@@ -2759,6 +2814,7 @@ class NetOpsViewModel(
         }
         val arch = uiState.value.anatomyArchitectures.firstOrNull { it.type == archType } ?: return
         val template = existing ?: arch.scenarios.firstOrNull() ?: return
+        if (labAiFlow.value.isRunning) return
         labAiFlow.value = com.example.ui.coach.LabAiUiState(isRunning = true)
         viewModelScope.launch {
             val raw = engines.ai.llm.transformContentJson(
@@ -2800,7 +2856,7 @@ class NetOpsViewModel(
         }
         val graph = uiState.value.studioTopology
         designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(isRunning = true)
-        viewModelScope.launch {
+        launchAi(AiRequest.DESIGN_REVIEW) {
             val graphJson = engines.topology.exportJson(graph)
             val level = coachState.value.skillLevel.titleRu
             // The same scheme with the same requirements gets the cached verdict instead of a new paid call.
@@ -2808,7 +2864,7 @@ class NetOpsViewModel(
             val store = aiConfigStore.readCache(com.example.ui.coach.AiResultCodec.REVIEWS)
             com.example.ui.coach.AiResultCodec.findReview(store, key)?.let { cached ->
                 designReviewFlow.value = com.example.ui.coach.DesignReviewUiState(review = cached)
-                return@launch
+                return@launchAi
             }
             engines.ai.llm.reviewTopologyDesign(
                 config,
@@ -2827,7 +2883,10 @@ class NetOpsViewModel(
         }
     }
 
-    fun clearDesignReview() { designReviewFlow.value = com.example.ui.coach.DesignReviewUiState() }
+    fun clearDesignReview() {
+        cancelAi(AiRequest.DESIGN_REVIEW)
+        designReviewFlow.value = com.example.ui.coach.DesignReviewUiState()
+    }
 
     // ---------------- Content history ----------------
 

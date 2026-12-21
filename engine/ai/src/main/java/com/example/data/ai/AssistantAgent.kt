@@ -108,11 +108,17 @@ class AssistantAgent(private val client: LiveNetworkSimulatorClient) {
         screenContext: String
     ): Result<AssistantReply> {
         val system = AssistantTools.systemPrompt(playerContext, screenContext)
-        return client.completeJson(config, system, LiveNetworkSimulatorClient.trimHistory(history))
+        return client.completeJson(config, system, trimChat(history))
             .mapCatching { parse(it) }
     }
 
     companion object {
+        private const val MAX_CHAT_MESSAGES = 16
+
+        /** The latest messages, starting with a question: providers expect the user to open the dialogue. */
+        internal fun trimChat(history: List<SimTurnMessage>): List<SimTurnMessage> =
+            history.takeLast(MAX_CHAT_MESSAGES).dropWhile { it.role == "model" }
+
         fun parse(raw: String): AssistantReply {
             val root = runCatching { JSONObject(raw) }.getOrElse {
                 return AssistantReply(raw.trim(), emptyList(), raw)

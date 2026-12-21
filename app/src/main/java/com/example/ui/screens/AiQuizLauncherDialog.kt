@@ -227,8 +227,7 @@ internal fun AiQuizLauncherDialog(
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
-                enabled = !uiState.isGeneratingAiQuiz
+                onClick = onDismiss
             ) {
                 Text(stringResource(R.string.manual_anatomy_embed_section_otmena))
             }

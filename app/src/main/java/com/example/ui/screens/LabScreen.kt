@@ -137,7 +137,7 @@ fun LabScreen(
                         ) { Text(stringResource(R.string.today_start)) }
                     }
                     ListDivider()
-                    ListRow(stringResource(R.string.today_kviz_ot_ii), subtitle = stringResource(R.string.today_unikalnye_zadachi_po_lyuboy), icon = Icons.Rounded.Quiz, accent = secondary, tag = "open_ai_quiz_banner", onClick = { onClearAiQuizError(); showAiQuiz = true })
+                    ListRow(stringResource(R.string.today_kviz_ot_ii), subtitle = stringResource(R.string.today_unikalnye_zadachi_po_lyuboy), icon = Icons.Rounded.Quiz, accent = secondary, tag = "open_ai_quiz_banner", onClick = { if (!uiState.isGeneratingAiQuiz) onClearAiQuizError(); showAiQuiz = true })
                     ListDivider()
                     ListRow(stringResource(R.string.practice_hardcore_title), subtitle = stringResource(R.string.today_senior_keysy_bez_podskazok), icon = Icons.Rounded.Bolt, accent = tertiary, tag = "start_hardcore_lab", onClick = { onStartMode(com.example.model.GameMode.HARDCORE_LAB) })
                 }
@@ -165,7 +165,7 @@ fun LabScreen(
             Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(stringResource(R.string.practice_schemes_title))
                 ListGroup {
-                    ListRow(stringResource(R.string.today_topologii), subtitle = stringResource(R.string.today_sborka_i_nastroyka_shem), icon = Icons.Rounded.Hub, accent = primary, tag = "start_topology_lab", onClick = { onClearTopologyMissionError(); showTopoMission = true })
+                    ListRow(stringResource(R.string.today_topologii), subtitle = stringResource(R.string.today_sborka_i_nastroyka_shem), icon = Icons.Rounded.Hub, accent = primary, tag = "start_topology_lab", onClick = { if (!uiState.isGeneratingTopologyMission) onClearTopologyMissionError(); showTopoMission = true })
                     ListDivider()
                     ListRow(
                         stringResource(R.string.lab_studiya_topologiy), subtitle = stringResource(R.string.lab_redaktor_shem_generaciya_po),
@@ -227,7 +227,7 @@ fun LabScreen(
     if (showAiQuiz) {
         AiQuizLauncherDialog(
             uiState = uiState,
-            onDismiss = { showAiQuiz = false },
+            onDismiss = { if (uiState.isGeneratingAiQuiz) onClearAiQuizError(); showAiQuiz = false },
             onSelectDifficulty = onSelectDifficulty,
             onStart = { f, d -> onStartAiQuiz(f, d) },
             onOpenApiSettings = { showAiQuiz = false; onOpenAiSettings() }
@@ -236,7 +236,7 @@ fun LabScreen(
     if (showTopoMission) {
         com.example.ui.components.TopologyMissionLauncherDialog(
             uiState = uiState,
-            onDismiss = { showTopoMission = false },
+            onDismiss = { if (uiState.isGeneratingTopologyMission) onClearTopologyMissionError(); showTopoMission = false },
             onSelectDifficulty = onSelectDifficulty,
             onStartAiMission = onStartAiTopologyChallenge,
             onStartBuiltInLab = { onStartMode(com.example.model.GameMode.TOPOLOGY_LAB) },
