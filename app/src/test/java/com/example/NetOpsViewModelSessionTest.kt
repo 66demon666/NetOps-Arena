@@ -88,4 +88,40 @@ class NetOpsViewModelSessionTest {
         assertEquals("solved counted once", total, state.profile.totalSolved)
         assertEquals("xp awarded once", finished.activeSession!!.earnedXp, state.profile.xp)
     }
+
+    @Test
+    fun `a failed save keeps the last step open for a retry`() {
+        vm.startSession(GameMode.SUBNET_BLITZ)
+        val total = await { vm.uiState.first { it.activeSession != null }.activeSession!!.questions.size }
+        repeat(total) { idx ->
+            val q = await { vm.uiState.first { it.activeSession?.currentIndex == idx }.activeSession!!.currentQuestion!! }
+            if (q.challengeType == com.example.model.ChallengeType.MATCH_PAIRS) {
+                q.matchPairs.indices.forEach { vm.assignMatchRight(it) }
+                vm.submitMatchPairs()
+            } else {
+                vm.updateExactInput("x")
+                vm.submitExactInput()
+            }
+            await { vm.uiState.first { it.activeSession?.isRevealed == true } }
+            if (idx < total - 1) vm.nextQuestion()
+        }
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_history BEFORE INSERT ON engineer_profile BEGIN SELECT RAISE(ABORT, 'disk full'); END"
+        )
+        vm.nextQuestion()
+        val failed = await { vm.uiState.first { it.activeSession?.finishError != null } }.activeSession!!
+        org.junit.Assert.assertFalse(failed.isFinished)
+
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_history")
+        vm.nextQuestion()
+        await { vm.uiState.first { it.activeSession?.isFinished == true } }
+    }
+
+    @Test
+    fun `a bookmark on an unanswered task is not a due review`() {
+        val q = com.example.data.content.ChallengeBank.allQuestions.first()
+        vm.toggleBookmark(q)
+        val state = await { vm.uiState.first { q.id in it.bookmarkedQuestionIds } }
+        assertEquals(0, state.dueReviewCount)
+    }
 }

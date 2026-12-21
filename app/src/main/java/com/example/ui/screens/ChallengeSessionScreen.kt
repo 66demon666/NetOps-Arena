@@ -343,6 +343,17 @@ fun ChallengeSessionScreen(
                 }
             }
 
+            session.finishError?.let { message ->
+                Text(
+                    text = message,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier
+                        .gutter()
+                        .testTag("session_finish_error")
+                )
+            }
+
             SessionActionBar(
                 session = session,
                 question = question,

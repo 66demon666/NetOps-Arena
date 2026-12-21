@@ -77,16 +77,9 @@ class LiveNetworkSimulatorClient(
             return history.take(2) + history.takeLast(MAX_HISTORY_MESSAGES - 2)
         }
 
-        private val CHANGE_COMMAND = Regex(
-            "(conf(ig(ure)?)?\\s+t|\\bset\\b|^\\s*no\\s|\\bip\\s+(route|addr|link|rule)|ifconfig|route\\s+(add|del)|iptables|nft\\b|sysctl|systemctl|" +
-                "\\bmtu\\b|vlan|shutdown|interface|router\\s|neighbor|allowed-ips|wg\\s+set|kubectl\\s+(apply|patch|edit|delete|rollout|scale)|" +
-                "\\bclear\\b|reload|restart|\\benable\\b|\\bdisable\\b|commit|write\\s|Engineer edited the diagram)",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)
-        )
-
         /** True when the engineer actually changed something (config command or canvas edit), in history or now. */
         fun engineerMadeChange(history: List<SimTurnMessage>, current: String): Boolean =
-            (history.filter { it.role == "user" }.map { it.rawText } + current).any { CHANGE_COMMAND.containsMatchIn(it) }
+            (history.filter { it.role == "user" }.map { it.rawText } + current).any(EngineerCommandClassifier::isChange)
 
         const val DEFAULT_TEMPERATURE = 0.45
         /** Content generation benefits from more varied sampling than the deterministic simulator. */
@@ -691,7 +684,7 @@ class LiveNetworkSimulatorClient(
                                     }
                                 }
                             }
-                            if (pairs.size >= 2) {
+                            if (areValidPairs(pairs)) {
                                 add(
                                     ChallengeQuestion(
                                         id = "gen_ai_mp_${i}_$stamp",
@@ -727,7 +720,7 @@ class LiveNetworkSimulatorClient(
                                     for (k in 0 until orderArr.length()) add(orderArr.optInt(k))
                                 }
                             }
-                            if (opts.size >= 3 && order.size == opts.size && order.all { it in opts.indices } && order.distinct().size == opts.size) {
+                            if (isValidSequence(opts, order)) {
                                 add(
                                     ChallengeQuestion(
                                         id = "gen_ai_ord_${i}_$stamp",

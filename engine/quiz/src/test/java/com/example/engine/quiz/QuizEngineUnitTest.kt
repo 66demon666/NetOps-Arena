@@ -86,4 +86,34 @@ class QuizEngineUnitTest {
                 engine.calculateSessionXp(GameMode.TRACK_DRILL, 3, 0, QuizDifficulty.L1_NOC)
         )
     }
+
+    @Test
+    fun rightColumnIsNeverAlreadyMatched() {
+        val quiz = ModularQuizEngine()
+        for (n in 2..5) repeat(200) { i ->
+            val order = quiz.shuffledRightIndices("q_$i", n)
+            org.junit.Assert.assertEquals((0 until n).toList(), order.sorted())
+            org.junit.Assert.assertNotEquals((0 until n).toList(), order)
+        }
+    }
+
+    @Test
+    fun typographyOfAnAnswerDoesNotMatter() {
+        val quiz = ModularQuizEngine()
+        org.junit.Assert.assertTrue(quiz.evaluateExactInput(" Allowed\u2013IPs. ", listOf("allowed-ips")))
+        org.junit.Assert.assertFalse(quiz.evaluateExactInput(".", listOf("10.0.0.1")))
+    }
+
+    @Test
+    fun streakSurvivesFlyingWest() {
+        org.junit.Assert.assertEquals(7, ModularQuizEngine().computeUpdatedStreak(lastPlayedEpochDay = 101, currentStreak = 7, todayEpochDay = 100))
+    }
+
+    @Test
+    fun dayRollsOverAtLocalMidnight() {
+        val msk = java.util.TimeZone.getTimeZone("GMT+03:00")
+        val midnightMsk = 20_000L * 86_400_000L - 3 * 3_600_000L
+        org.junit.Assert.assertEquals(19_999L, com.example.model.localEpochDay(midnightMsk - 1, msk))
+        org.junit.Assert.assertEquals(20_000L, com.example.model.localEpochDay(midnightMsk, msk))
+    }
 }

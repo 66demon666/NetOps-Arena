@@ -104,7 +104,8 @@ class NetOpsRepository(
 
     val savedTopologiesFlow: Flow<List<SavedTopologyEntity>> = dao.observeSavedTopologies()
 
-    fun currentEpochDay(): Long = System.currentTimeMillis() / 86_400_000L
+    /** The player's calendar day: streaks and the daily set roll over at local midnight, not at 00:00 UTC. */
+    fun currentEpochDay(): Long = com.example.model.localEpochDay()
 
     suspend fun ensureProfileInitialized() = withContext(Dispatchers.IO) {
         if (dao.getProfileOnce() == null) {
@@ -536,7 +537,8 @@ class NetOpsRepository(
     }
 
     fun toProgressRecords(progressList: List<QuestionProgressEntity>): Map<String, TopicProgressRecord> =
-        progressList.associate { entity ->
+        // A bookmark on a task that was never answered also creates a row; it is not an attempt.
+        progressList.filter { it.attempts > 0 }.associate { entity ->
             entity.questionId to TopicProgressRecord(
                 questionId = entity.questionId,
                 attempts = entity.attempts,

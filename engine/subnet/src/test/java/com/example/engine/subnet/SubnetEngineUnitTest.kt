@@ -64,4 +64,29 @@ class SubnetEngineUnitTest {
             engine.summarizeCidrs(listOf("192.168.0.0" to 24, "192.168.1.0" to 24))
         )
     }
+
+    @Test
+    fun interfaceAddressIsAlwaysAssignable() {
+        val calc = IpCidrCalculator()
+        org.junit.Assert.assertEquals("10.1.1.9", calc.usableHostNear("10.1.1.8", 29))
+        org.junit.Assert.assertEquals("10.1.1.14", calc.usableHostNear("10.1.1.15", 29))
+        org.junit.Assert.assertEquals("10.1.1.10", calc.usableHostNear("10.1.1.10", 29))
+        val onInterface = Regex("inet (\\S+)/(\\d+) brd")
+        for (seed in 0L until 500L) SubnetQuizGenerator(calc).generateSession(5, seed = seed).forEach { q ->
+            val m = onInterface.find(q.cliOutput.orEmpty()) ?: return@forEach
+            val res = calc.calculate(m.groupValues[1], m.groupValues[2].toInt())
+            org.junit.Assert.assertNotEquals(res.networkAddress, m.groupValues[1])
+            org.junit.Assert.assertNotEquals(res.broadcastAddress, m.groupValues[1])
+        }
+    }
+
+    @Test
+    fun addressParsingAndNotes() {
+        val calc = IpCidrCalculator()
+        listOf("+1.2.3.4", "010.0.0.1", "1..2.3", "1.2.3").forEach { org.junit.Assert.assertNull(it, calc.parseIpToInt(it)) }
+        org.junit.Assert.assertNotNull(calc.parseIpToInt("0.0.0.0"))
+        mapOf("127.0.0.1" to "Loopback", "224.0.0.5" to "Multicast", "203.0.113.7" to "Documentation", "8.8.8.8" to "Public").forEach { (ip, note) ->
+            org.junit.Assert.assertTrue(ip, calc.calculate(ip, 24).ipClassNote.contains(note))
+        }
+    }
 }

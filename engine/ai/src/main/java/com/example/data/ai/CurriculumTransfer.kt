@@ -441,13 +441,13 @@ Return a STRICTLY valid JSON object with no text before or after it (all human-r
 
         val validatedType = when (rawType) {
             "EXACT_INPUT" -> if (expectedList.isNotEmpty()) ChallengeType.EXACT_INPUT else null
-            "MATCH_PAIRS" -> if (pairLefts.size >= 2 && pairLefts.size == pairRights.size) ChallengeType.MATCH_PAIRS else null
-            "ORDERED_SEQUENCE" -> if (optionsList.size >= 3 && orderList.size == optionsList.size) ChallengeType.ORDERED_SEQUENCE else null
+            "MATCH_PAIRS" -> if (areValidPairs(pairLefts.zip(pairRights))) ChallengeType.MATCH_PAIRS else null
+            "ORDERED_SEQUENCE" -> if (isValidSequence(optionsList, orderList)) ChallengeType.ORDERED_SEQUENCE else null
             "TOPOLOGY_BUILD" -> if (hasValidTopology) ChallengeType.TOPOLOGY_BUILD else null
             else -> when {
-                pairLefts.size >= 2 -> ChallengeType.MATCH_PAIRS
+                areValidPairs(pairLefts.zip(pairRights)) -> ChallengeType.MATCH_PAIRS
                 expectedList.isNotEmpty() -> ChallengeType.EXACT_INPUT
-                optionsList.size >= 3 && orderList.size == optionsList.size -> ChallengeType.ORDERED_SEQUENCE
+                isValidSequence(optionsList, orderList) -> ChallengeType.ORDERED_SEQUENCE
                 hasValidTopology -> ChallengeType.TOPOLOGY_BUILD
                 else -> null
             }
@@ -508,7 +508,7 @@ Return a STRICTLY valid JSON object with no text before or after it (all human-r
         if (arr == null) return emptyList()
         return buildList {
             for (i in 0 until arr.length()) {
-                add(arr.optInt(i))
+                add(arr.optInt(i, -1))
             }
         }
     }

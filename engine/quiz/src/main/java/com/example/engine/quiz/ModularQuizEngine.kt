@@ -2,6 +2,7 @@ package com.example.engine.quiz
 
 import com.example.engine.subnet.ModularSubnetEngine
 import com.example.engine.subnet.SubnetEngineContract
+import com.example.model.AnswerNormalizer
 import com.example.model.CategoryInfo
 import com.example.model.ChallengeQuestion
 import com.example.model.ChallengeType
@@ -26,7 +27,7 @@ class ModularQuizEngine(
 ) : QuizEngineContract {
 
     override fun normalizeAnswer(raw: String): String {
-        return raw.trim().lowercase().replace(WHITESPACE_REGEX, " ")
+        return AnswerNormalizer.normalize(raw)
     }
 
     override fun evaluateExactInput(input: String, expectedAnswers: List<String>): Boolean {
@@ -49,7 +50,10 @@ class ModularQuizEngine(
 
     override fun shuffledRightIndices(questionId: String, pairCount: Int): List<Int> {
         if (pairCount <= 0) return emptyList()
-        return (0 until pairCount).shuffled(Random(questionId.hashCode()))
+        val shuffled = (0 until pairCount).shuffled(Random(questionId.hashCode()))
+        // An unshuffled column would show every pair already matched.
+        val alreadySolved = pairCount > 1 && shuffled.indices.all { shuffled[it] == it }
+        return if (alreadySolved) shuffled.drop(1) + shuffled.first() else shuffled
     }
 
     override fun evaluateFaultHop(selectedIndex: Int?, faultHopIndex: Int): Boolean {
@@ -94,7 +98,8 @@ class ModularQuizEngine(
     ): Int {
         return when {
             lastPlayedEpochDay == 0L -> 1
-            lastPlayedEpochDay == todayEpochDay -> currentStreak.coerceAtLeast(1)
+            // "Later than today" happens after flying west or a clock change: the streak is not lost.
+            lastPlayedEpochDay >= todayEpochDay -> currentStreak.coerceAtLeast(1)
             lastPlayedEpochDay == todayEpochDay - 1L -> currentStreak + 1
             else -> 1
         }
@@ -613,7 +618,6 @@ class ModularQuizEngine(
     }
 
     companion object {
-        private val WHITESPACE_REGEX = Regex("\\s+")
         /** Attempted items per axis after which the axis score is fully trusted. */
         private const val AXIS_CONFIDENCE_ATTEMPTS = 8f
         private const val DAILY_BONUS_XP = 50
