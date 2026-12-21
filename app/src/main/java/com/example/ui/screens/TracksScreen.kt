@@ -48,7 +48,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.FilledTonalIconButton
-import com.example.ui.components.ChipStrip
+import com.example.ui.components.FilterDropdown
 import com.example.ui.components.InfoNote
 import com.example.ui.components.ListDivider
 import com.example.ui.components.ListGroup
@@ -219,32 +219,35 @@ fun TracksScreen(
                 )
             }
             item(key = "tracks_filters", contentType = "filters") {
-                ChipStrip {
-                    if (specialization != com.example.model.Specialization.GENERALIST) {
-                        item {
-                            FilterChip(
-                                selected = onlyTrack,
-                                onClick = { onlyTrack = !onlyTrack },
-                                label = { Text(stringResource(R.string.tracks_moy_trek, specialization.titleRu)) },
-                                modifier = Modifier.testTag("tracks_only_my_track")
-                            )
-                        }
-                    }
-                    item {
-                        FilterChip(
-                            selected = filterHealth == null,
-                            onClick = { filterHealth = null },
-                            label = { Text(stringResource(R.string.tracks_vse)) }
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = filterHealth == TopicHealth.REVIEW_DUE,
-                            onClick = { filterHealth = if (filterHealth == TopicHealth.REVIEW_DUE) null else TopicHealth.REVIEW_DUE },
-                            label = { Text(stringResource(R.string.tracks_povtor, uiState.reviewDueCount)) }
-                        )
-                    }
+                val hasTrack = specialization != com.example.model.Specialization.GENERALIST
+                val opts = buildList {
+                    add(stringResource(R.string.tracks_vse))
+                    if (hasTrack) add(stringResource(R.string.tracks_moy_trek, specialization.titleRu))
+                    add(stringResource(R.string.tracks_povtor, uiState.reviewDueCount))
                 }
+                val tagList = buildList<String?> {
+                    add(null); if (hasTrack) add("tracks_only_my_track"); add(null)
+                }
+                val reviewIdx = opts.size - 1
+                val selectedIdx = when {
+                    filterHealth == TopicHealth.REVIEW_DUE -> reviewIdx
+                    hasTrack && onlyTrack -> 1
+                    else -> 0
+                }
+                FilterDropdown(
+                    label = stringResource(R.string.tracks_filter_label),
+                    options = opts,
+                    selectedIndex = selectedIdx,
+                    tags = tagList,
+                    onSelect = { idx ->
+                        when {
+                            idx == reviewIdx -> { filterHealth = TopicHealth.REVIEW_DUE; onlyTrack = false }
+                            hasTrack && idx == 1 -> { filterHealth = null; onlyTrack = true }
+                            else -> { filterHealth = null; onlyTrack = false }
+                        }
+                    },
+                    modifier = Modifier.gutter()
+                )
             }
             listOf(
                 Triple(1, AppText.get(R.string.tracks_uroven_1_fundament), tier1),

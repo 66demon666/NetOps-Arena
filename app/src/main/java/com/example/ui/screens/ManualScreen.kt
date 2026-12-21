@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import com.example.ui.components.ChipFlow
+import com.example.ui.components.FilterDropdown
 import com.example.R
 
 import androidx.compose.ui.res.stringResource
@@ -559,54 +560,31 @@ private fun ArticlesBrowserTab(
                     .testTag("manual_search_input")
             )
 
-            if (isTheoryMode) {
-                Spacer(Modifier.height(10.dp))
-                ChipFlow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = theorySubFilter == null,
-                        onClick = { onTheorySubFilterChange(null) },
-                        label = { Text(stringResource(R.string.manual_vse, uiState.manualArticles.count { it.section != ManualSection.GUIDE })) },
-                        modifier = Modifier.testTag("theory_filter_all")
-                    )
-                    FilterChip(
-                        selected = theorySubFilter == ManualSection.THEORY_NETWORK,
-                        onClick = { onTheorySubFilterChange(ManualSection.THEORY_NETWORK) },
-                        label = { Text(stringResource(R.string.manual_seti_l1_l7)) },
-                        modifier = Modifier.testTag("theory_filter_network")
-                    )
-                    FilterChip(
-                        selected = theorySubFilter == ManualSection.THEORY_DEVICE,
-                        onClick = { onTheorySubFilterChange(ManualSection.THEORY_DEVICE) },
-                        label = { Text(stringResource(R.string.manual_ustroystva_i_asic)) },
-                        modifier = Modifier.testTag("theory_filter_device")
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (isTheoryMode) {
+                    val subs = listOf<ManualSection?>(null, ManualSection.THEORY_NETWORK, ManualSection.THEORY_DEVICE)
+                    FilterDropdown(
+                        label = stringResource(R.string.manual_filter_kind),
+                        options = listOf(
+                            stringResource(R.string.manual_vse, uiState.manualArticles.count { it.section != ManualSection.GUIDE }),
+                            stringResource(R.string.manual_seti_l1_l7),
+                            stringResource(R.string.manual_ustroystva_i_asic)
+                        ),
+                        selectedIndex = subs.indexOf(theorySubFilter).coerceAtLeast(0),
+                        tags = listOf("theory_filter_all", "theory_filter_network", "theory_filter_device"),
+                        onSelect = { onTheorySubFilterChange(subs[it]) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            ChipFlow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = selectedCategoryId == null,
-                    onClick = { selectedCategoryId = null },
-                    label = { Text(stringResource(R.string.manual_domeny_vse, baseSectionArticles.size)) }
+                val cats = uiState.categories
+                FilterDropdown(
+                    label = stringResource(R.string.manual_filter_domain),
+                    options = listOf(stringResource(R.string.manual_domeny_vse, baseSectionArticles.size)) + cats.map { it.titleRu },
+                    selectedIndex = (cats.indexOfFirst { it.id == selectedCategoryId } + 1).coerceAtLeast(0),
+                    onSelect = { idx -> selectedCategoryId = if (idx == 0) null else cats[idx - 1].id },
+                    modifier = Modifier.weight(1f)
                 )
-                uiState.categories.forEach { cat ->
-                    FilterChip(
-                        selected = selectedCategoryId == cat.id,
-                        onClick = {
-                            selectedCategoryId = if (selectedCategoryId == cat.id) null else cat.id
-                        },
-                        label = { Text(cat.shortCode) }
-                    )
-                }
             }
         }
 
@@ -723,7 +701,7 @@ private fun ManualArticleCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        modifier = Modifier,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -752,32 +730,6 @@ private fun ManualArticleCard(
                                     text = if (article.isOverridden) stringResource(R.string.manual_izm) else article.sourceLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        if (hasInlineAnatomy) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.manual_asic_shema),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        if (article.sources.isNotEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.manual_istochn, article.sources.size),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }

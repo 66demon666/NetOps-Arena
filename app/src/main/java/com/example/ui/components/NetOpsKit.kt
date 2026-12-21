@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -732,4 +733,47 @@ fun AiInstructionDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.manual_anatomy_embed_section_otmena)) } }
     )
+}
+
+
+/**
+ * One compact button that opens a menu, replacing rows of filter chips.
+ * [options] are menu labels; [tags] optionally gives a test tag per option.
+ */
+@Composable
+fun FilterDropdown(
+    label: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    tags: List<String?> = emptyList(),
+    tag: String? = null
+) {
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    Box(modifier) {
+        androidx.compose.material3.OutlinedButton(
+            onClick = { open = true },
+            modifier = if (tag != null) Modifier.testTag(tag) else Modifier
+        ) {
+            Text(
+                text = if (selectedIndex in options.indices) "$label: ${options[selectedIndex]}" else label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.Rounded.ArrowDropDown,
+                contentDescription = null
+            )
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEachIndexed { i, o ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(o) },
+                    onClick = { open = false; onSelect(i) },
+                    modifier = tags.getOrNull(i)?.let { Modifier.testTag(it) } ?: Modifier
+                )
+            }
+        }
+    }
 }
