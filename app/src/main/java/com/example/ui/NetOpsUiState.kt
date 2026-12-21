@@ -85,6 +85,8 @@ data class ActiveSessionState(
     val activeTopologyGraph: TopologyGraph? = null,
     val selectedTopologyNodeId: String? = null,
     val topologyEvaluation: TopologyEvaluation? = null,
+    /** The player opened the answer-format hint of the current task: a correct answer raises the rating less. */
+    val hintUsed: Boolean = false,
     val lastAnswerCorrect: Boolean = false,
     val isRevealed: Boolean = false,
     val correctCount: Int = 0,
@@ -134,7 +136,8 @@ data class LiveSimSessionState(
     val postMortemVerdict: String = "",
     val awardedXp: Int = 0,
     /** Graph as the model last described it: player edits since then are sent with the next command. */
-    val aiTopologyGraph: TopologyGraph? = null
+    val aiTopologyGraph: TopologyGraph? = null,
+    val startedAtMillis: Long = System.currentTimeMillis()
 )
 
 @Immutable

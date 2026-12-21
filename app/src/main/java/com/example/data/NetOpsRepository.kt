@@ -107,7 +107,14 @@ class NetOpsRepository(
     /** The player's calendar day: streaks and the daily set roll over at local midnight, not at 00:00 UTC. */
     fun currentEpochDay(): Long = com.example.model.localEpochDay()
 
-    suspend fun ensureProfileInitialized() = withContext(Dispatchers.IO) {
+    /** One database transaction on the IO dispatcher: a read-modify-write cannot be interleaved or half-stored. */
+    private suspend fun <T> atomic(block: suspend () -> T): T = withContext(Dispatchers.IO) {
+        val result = java.util.concurrent.atomic.AtomicReference<T>()
+        dao.inTransaction { result.set(block()) }
+        result.get()
+    }
+
+    suspend fun ensureProfileInitialized() = atomic {
         if (dao.getProfileOnce() == null) {
             dao.upsertProfile(
                 EngineerProfileEntity(
@@ -845,8 +852,8 @@ class NetOpsRepository(
     }
 
     /** Adds or removes a category from a specialization's track (works for built-in and custom). */
-    suspend fun setCategoryInTrack(categoryId: String, spec: Specialization, inTrack: Boolean) = withContext(Dispatchers.IO) {
-        if (spec == Specialization.GENERALIST) return@withContext
+    suspend fun setCategoryInTrack(categoryId: String, spec: Specialization, inTrack: Boolean) = atomic {
+        if (spec == Specialization.GENERALIST) return@atomic
         val builtIn = NetworkDomain.entries.firstOrNull { it.name == categoryId }
         val existing = dao.getCustomCategoriesOnce().firstOrNull { it.id == categoryId }
         val defaultIn = builtIn != null && spec.name in Specialization.defaultTagsFor(builtIn)
@@ -863,7 +870,7 @@ class NetOpsRepository(
         )
     }
 
-    suspend fun deleteCustomCategory(categoryId: String) = withContext(Dispatchers.IO) {
+    suspend fun deleteCustomCategory(categoryId: String) = atomic {
         snapshotBefore(ContentKind.CATEGORY, categoryId, "Удаление")
         val builtIn = NetworkDomain.entries.firstOrNull { it.name == categoryId }
         if (builtIn != null) {
@@ -888,12 +895,12 @@ class NetOpsRepository(
         }
     }
 
-    suspend fun saveCustomTopic(topic: CustomTopicEntity) = withContext(Dispatchers.IO) {
+    suspend fun saveCustomTopic(topic: CustomTopicEntity) = atomic {
         snapshotBefore(ContentKind.TOPIC, topic.id, originOf(topic.sourceLabel))
         dao.upsertCustomTopic(topic.copy(isDeleted = false))
     }
 
-    suspend fun deleteCustomTopic(topicId: String) = withContext(Dispatchers.IO) {
+    suspend fun deleteCustomTopic(topicId: String) = atomic {
         snapshotBefore(ContentKind.TOPIC, topicId, "Удаление")
         val builtIn = TopicMapBank.findTopic(topicId)
         if (builtIn != null) {
@@ -924,7 +931,7 @@ class NetOpsRepository(
         }
     }
 
-    suspend fun restoreAllCurriculumBuiltIns() = withContext(Dispatchers.IO) {
+    suspend fun restoreAllCurriculumBuiltIns() = atomic {
         if (builtInCategoryIds.isNotEmpty()) {
             dao.deleteCustomCategoriesByIds(builtInCategoryIds.toList())
         }
@@ -933,8 +940,16 @@ class NetOpsRepository(
         }
     }
 
-    suspend fun importCurriculumPack(pack: ImportedCurriculumPackDto) = withContext(Dispatchers.IO) {
-        pack.category?.let { cat ->
+    /**
+     * Stores an imported or generated pack in one transaction and returns how many tasks were added.
+     * Built-in categories, topics and articles are never replaced (a hidden one becomes visible again);
+     * the player's own items are snapshotted first; tasks the topic already has are skipped.
+     */
+    suspend fun importCurriculumPack(pack: ImportedCurriculumPackDto): Int = atomic {
+        val origin = originOf(pack.topic.sourceLabel)
+        pack.category?.takeIf { it.id in builtInCategoryIds }?.let { unhideBuiltInCategory(it.id) }
+        pack.category?.takeIf { it.id !in builtInCategoryIds }?.let { cat ->
+            snapshotBefore(ContentKind.CATEGORY, cat.id, origin)
             val existing = dao.getCustomCategoriesOnce().firstOrNull { it.id == cat.id }
             dao.upsertCustomCategory(
                 CustomCategoryEntity(
@@ -952,23 +967,30 @@ class NetOpsRepository(
                 )
             )
         }
-        dao.upsertCustomTopic(
-            CustomTopicEntity(
-                id = pack.topic.id,
-                categoryId = pack.topic.categoryId,
-                tier = pack.topic.tier,
-                titleRu = pack.topic.titleRu,
-                shortLabel = pack.topic.shortLabel,
-                descriptionRu = pack.topic.descriptionRu,
-                prerequisitesCsv = pack.topic.prerequisitesCsv,
-                linkedProtocolId = pack.topic.linkedProtocolId,
-                sourceLabel = pack.topic.sourceLabel,
-                isDeleted = false
+        if (pack.topic.id in builtInTopicIds) {
+            unhideBuiltInTopic(pack.topic.id)
+        } else {
+            snapshotBefore(ContentKind.TOPIC, pack.topic.id, origin)
+            dao.upsertCustomTopic(
+                CustomTopicEntity(
+                    id = pack.topic.id,
+                    categoryId = pack.topic.categoryId,
+                    tier = pack.topic.tier,
+                    titleRu = pack.topic.titleRu,
+                    shortLabel = pack.topic.shortLabel,
+                    descriptionRu = pack.topic.descriptionRu,
+                    prerequisitesCsv = pack.topic.prerequisitesCsv,
+                    linkedProtocolId = pack.topic.linkedProtocolId,
+                    sourceLabel = pack.topic.sourceLabel,
+                    isDeleted = false
+                )
             )
-        )
-        if (pack.questions.isNotEmpty()) {
+        }
+        val known = knownTaskKeys(pack.topic.id)
+        val newQuestions = pack.questions.filter { known.add(taskKey(it.title, it.scenario)) }
+        if (newQuestions.isNotEmpty()) {
             dao.upsertCustomQuestions(
-                pack.questions.map { q ->
+                newQuestions.map { q ->
                     CustomQuestionEntity(
                         id = q.id,
                         categoryId = q.categoryId,
@@ -993,9 +1015,12 @@ class NetOpsRepository(
             )
         }
         pack.article?.let { art ->
+            // An article for a built-in lesson is added next to it instead of replacing it.
+            val articleId = if (art.id in builtInArticleIds) "${art.id}_import" else art.id
+            snapshotBefore(ContentKind.ARTICLE, articleId, origin)
             dao.upsertCustomArticle(
                 CustomArticleEntity(
-                    id = art.id,
+                    id = articleId,
                     categoryId = art.categoryId,
                     topicId = art.topicId,
                     sectionName = art.sectionName,
@@ -1010,19 +1035,41 @@ class NetOpsRepository(
                 )
             )
         }
+        newQuestions.size
     }
 
-    suspend fun saveCustomQuestion(question: CustomQuestionEntity) = withContext(Dispatchers.IO) {
+    private fun taskKey(title: String, scenario: String): String = normalizeTitleKey(title) + "|" + normalizeTitleKey(scenario)
+
+    private suspend fun knownTaskKeys(topicId: String): MutableSet<String> {
+        val keys = HashSet<String>()
+        ChallengeBank.allQuestions.forEach { if (it.topicId == topicId) keys += taskKey(it.title, it.scenario) }
+        dao.getCustomQuestionsOnce().forEach { if (!it.isDeleted && it.topicId == topicId) keys += taskKey(it.title, it.scenario) }
+        return keys
+    }
+
+    private suspend fun unhideBuiltInCategory(categoryId: String) {
+        if (dao.getCustomCategoriesOnce().none { it.id == categoryId && it.isDeleted }) return
+        snapshotBefore(ContentKind.CATEGORY, categoryId, "Импорт")
+        dao.deleteCustomCategory(categoryId)
+    }
+
+    private suspend fun unhideBuiltInTopic(topicId: String) {
+        if (dao.getCustomTopicsOnce().none { it.id == topicId && it.isDeleted }) return
+        snapshotBefore(ContentKind.TOPIC, topicId, "Импорт")
+        dao.deleteCustomTopic(topicId)
+    }
+
+    suspend fun saveCustomQuestion(question: CustomQuestionEntity) = atomic {
         snapshotBefore(ContentKind.QUESTION, question.id, originOf(question.sourceLabel))
         dao.upsertCustomQuestions(listOf(question))
     }
 
-    suspend fun saveEditedQuestion(question: ChallengeQuestion) = withContext(Dispatchers.IO) {
+    suspend fun saveEditedQuestion(question: ChallengeQuestion) = atomic {
         snapshotBefore(ContentKind.QUESTION, question.id, originOf(question.sourceLabel))
         dao.upsertCustomQuestions(listOf(questionToEntity(question, isDeleted = false)))
     }
 
-    suspend fun deleteOrHideQuestion(questionId: String) = withContext(Dispatchers.IO) {
+    suspend fun deleteOrHideQuestion(questionId: String) = atomic {
         snapshotBefore(ContentKind.QUESTION, questionId, "Удаление")
         val builtIn = builtInQuestionById[questionId]
         if (builtIn != null) {
@@ -1044,17 +1091,17 @@ class NetOpsRepository(
         }
     }
 
-    suspend fun saveCustomArticle(article: CustomArticleEntity) = withContext(Dispatchers.IO) {
+    suspend fun saveCustomArticle(article: CustomArticleEntity) = atomic {
         snapshotBefore(ContentKind.ARTICLE, article.id, originOf(article.sourceLabel))
         dao.upsertCustomArticle(article.copy(isDeleted = false))
     }
 
-    suspend fun saveManualArticle(article: ManualArticle) = withContext(Dispatchers.IO) {
+    suspend fun saveManualArticle(article: ManualArticle) = atomic {
         snapshotBefore(ContentKind.ARTICLE, article.id, originOf(article.sourceLabel))
         dao.upsertCustomArticle(articleToEntity(article, isDeleted = false))
     }
 
-    suspend fun deleteOrHideArticle(articleId: String) = withContext(Dispatchers.IO) {
+    suspend fun deleteOrHideArticle(articleId: String) = atomic {
         snapshotBefore(ContentKind.ARTICLE, articleId, "Удаление")
         val builtIn = builtInArticleById[articleId]
         if (builtIn != null) {
@@ -1244,35 +1291,51 @@ class NetOpsRepository(
         dao.deleteSavedTopology(id)
     }
 
-    suspend fun recordAnswer(question: ChallengeQuestion, isCorrect: Boolean) = withContext(Dispatchers.IO) {
-        updateTopicSkill(question, isCorrect)
-        if (question.id.startsWith("gen_")) return@withContext
-        val existing = dao.getQuestionProgressOnce(question.id)
+    /**
+     * Stores one answer: the topic rating and the review schedule.
+     * [countsForSkill] is false when this answer already moved the rating (the task was saved to the bank afterwards).
+     */
+    suspend fun recordAnswer(
+        question: ChallengeQuestion,
+        isCorrect: Boolean,
+        hintUsed: Boolean = false,
+        countsForSkill: Boolean = true
+    ) = atomic {
         val now = System.currentTimeMillis()
-        val newAttempts = (existing?.attempts ?: 0) + 1
-        val newCorrect = (existing?.correctCount ?: 0) + if (isCorrect) 1 else 0
-        val intervalMillis = engines.quiz.nextReviewIntervalMillis(isCorrect, newCorrect)
+        val existing = dao.getQuestionProgressOnce(question.id)
+        // Repeating a task ahead of its schedule is allowed but neither raises the rating nor delays the review further.
+        val isDue = existing == null || existing.attempts == 0 || !existing.lastResultCorrect || now >= existing.nextReviewAtMillis
+        if (countsForSkill) {
+            val weight = AdaptiveSkill.gainWeight(solvedBefore = (existing?.correctCount ?: 0) > 0, isReviewDue = isDue, hintUsed = hintUsed)
+            updateTopicSkill(question, isCorrect, weight)
+        }
+        if (question.id.startsWith("gen_")) return@atomic
+        val base = existing ?: QuestionProgressEntity(questionId = question.id, domainName = question.categoryId)
+        val streak = when {
+            !isCorrect -> 0
+            isDue -> base.correctStreak + 1
+            else -> base.correctStreak
+        }
         dao.upsertQuestionProgress(
-            QuestionProgressEntity(
-                questionId = question.id,
+            base.copy(
                 domainName = question.categoryId,
-                attempts = newAttempts,
-                correctCount = newCorrect,
+                attempts = base.attempts + 1,
+                correctCount = base.correctCount + if (isCorrect) 1 else 0,
                 lastResultCorrect = isCorrect,
-                nextReviewAtMillis = now + intervalMillis,
-                isBookmarked = existing?.isBookmarked ?: false
+                nextReviewAtMillis = now + engines.quiz.nextReviewIntervalMillis(isCorrect, streak),
+                correctStreak = streak
             )
         )
     }
 
     // ==================== ADAPTIVE SKILL, LEVELS, GOALS ====================
 
-    private suspend fun updateTopicSkill(question: ChallengeQuestion, isCorrect: Boolean) {
+    private suspend fun updateTopicSkill(question: ChallengeQuestion, isCorrect: Boolean, gainWeight: Double) {
         val topicId = question.topicId.ifBlank { return }
         val current = dao.getTopicSkillOnce(topicId) ?: TopicSkillEntity(topicId = topicId)
         dao.upsertTopicSkill(
             current.copy(
-                rating = AdaptiveSkill.updatedRating(current.rating, question.difficulty, isCorrect, current.answered),
+                rating = AdaptiveSkill.updatedRating(current.rating, question.difficulty, isCorrect, current.answered, gainWeight),
                 answered = current.answered + 1,
                 correct = current.correct + if (isCorrect) 1 else 0,
                 updatedAtMillis = System.currentTimeMillis()
@@ -1281,7 +1344,7 @@ class NetOpsRepository(
     }
 
     /** Records that the player passed the exam for [level] (never lowers an existing certification). */
-    suspend fun certifyLevel(level: EngineerLevel) = withContext(Dispatchers.IO) {
+    suspend fun certifyLevel(level: EngineerLevel) = atomic {
         val current = dao.getProfileOnce() ?: EngineerProfileEntity()
         if (level.ordinal > current.certifiedLevel) {
             dao.upsertProfile(current.copy(certifiedLevel = level.ordinal))
@@ -1292,14 +1355,14 @@ class NetOpsRepository(
 
     val lessonProgressFlow: Flow<List<com.example.data.local.LessonProgressEntity>> = dao.observeLessonProgress()
 
-    suspend fun markStepRead(stepKey: String, topicId: String) = withContext(Dispatchers.IO) {
+    suspend fun markStepRead(stepKey: String, topicId: String) = atomic {
         val cur = dao.getLessonProgress(stepKey) ?: com.example.data.local.LessonProgressEntity(stepKey, topicId)
         if (!cur.isRead) dao.upsertLessonProgress(cur.copy(isRead = true, updatedAtMillis = System.currentTimeMillis()))
     }
 
     /** Stores a step check result; a step stays passed once passed, best score is kept. */
     suspend fun recordStepCheck(stepKey: String, topicId: String, correct: Int, total: Int, passed: Boolean) =
-        withContext(Dispatchers.IO) {
+        atomic {
             val cur = dao.getLessonProgress(stepKey) ?: com.example.data.local.LessonProgressEntity(stepKey, topicId)
             val better = total > 0 && correct.toDouble() / total >= (if (cur.bestTotal > 0) cur.bestCorrect.toDouble() / cur.bestTotal else -1.0)
             dao.upsertLessonProgress(
@@ -1319,12 +1382,12 @@ class NetOpsRepository(
         mergeQuestions(dao.getCustomQuestionsOnce(), cats).filter { it.lessonStepKey == stepKey }
     }
 
-    suspend fun setSpecialization(spec: com.example.model.Specialization) = withContext(Dispatchers.IO) {
+    suspend fun setSpecialization(spec: com.example.model.Specialization) = atomic {
         val current = dao.getProfileOnce() ?: EngineerProfileEntity()
         dao.upsertProfile(current.copy(specialization = spec.name))
     }
 
-    suspend fun setWeeklyGoal(goal: Int) = withContext(Dispatchers.IO) {
+    suspend fun setWeeklyGoal(goal: Int) = atomic {
         val current = dao.getProfileOnce() ?: EngineerProfileEntity()
         dao.upsertProfile(current.copy(weeklyGoal = goal.coerceIn(5, 500)))
     }
@@ -1359,9 +1422,9 @@ class NetOpsRepository(
         withContext(Dispatchers.IO) { dao.getRevisions(kind.name, itemId) }
 
     /** Rolls an item back to a stored revision; the current state is snapshotted first so rollback is undoable. */
-    suspend fun restoreRevision(revisionId: Long): Boolean = withContext(Dispatchers.IO) {
-        val rev = dao.getRevision(revisionId) ?: return@withContext false
-        val kind = runCatching { ContentKind.valueOf(rev.kind) }.getOrNull() ?: return@withContext false
+    suspend fun restoreRevision(revisionId: Long): Boolean = atomic {
+        val rev = dao.getRevision(revisionId) ?: return@atomic false
+        val kind = runCatching { ContentKind.valueOf(rev.kind) }.getOrNull() ?: return@atomic false
         snapshotBefore(kind, rev.itemId, "Откат")
         val empty = rev.snapshotJson.isBlank()
         when (kind) {
@@ -1381,20 +1444,11 @@ class NetOpsRepository(
         true
     }
 
-    suspend fun toggleBookmark(question: ChallengeQuestion) = withContext(Dispatchers.IO) {
-        if (question.id.startsWith("gen_")) return@withContext
+    suspend fun toggleBookmark(question: ChallengeQuestion) = atomic {
+        if (question.id.startsWith("gen_")) return@atomic
         val existing = dao.getQuestionProgressOnce(question.id)
-        dao.upsertQuestionProgress(
-            QuestionProgressEntity(
-                questionId = question.id,
-                domainName = question.categoryId,
-                attempts = existing?.attempts ?: 0,
-                correctCount = existing?.correctCount ?: 0,
-                lastResultCorrect = existing?.lastResultCorrect ?: false,
-                nextReviewAtMillis = existing?.nextReviewAtMillis ?: 0L,
-                isBookmarked = !(existing?.isBookmarked ?: false)
-            )
-        )
+            ?: QuestionProgressEntity(questionId = question.id, domainName = question.categoryId)
+        dao.upsertQuestionProgress(existing.copy(isBookmarked = !existing.isBookmarked))
     }
 
     suspend fun completeSession(
@@ -1405,7 +1459,7 @@ class NetOpsRepository(
         maxCombo: Int,
         durationSec: Int,
         difficulty: QuizDifficulty = QuizDifficulty.ADAPTIVE
-    ): Int = withContext(Dispatchers.IO) {
+    ): Int = atomic {
         val current = dao.getProfileOnce() ?: EngineerProfileEntity()
         val today = currentEpochDay()
         val xpEarned = engines.quiz.calculateSessionXp(
@@ -1459,8 +1513,9 @@ class NetOpsRepository(
         topicLabel: String,
         xpEarned: Int,
         correctCount: Int,
-        totalCount: Int
-    ) = withContext(Dispatchers.IO) {
+        totalCount: Int,
+        durationSec: Int
+    ) = atomic {
         val effectiveXp = engines.quiz.calculateLabXp(correctCount, xpEarned)
         val current = dao.getProfileOnce() ?: EngineerProfileEntity()
         val today = currentEpochDay()
@@ -1487,7 +1542,7 @@ class NetOpsRepository(
                 xpEarned = effectiveXp,
                 correctCount = correctCount,
                 totalCount = totalCount,
-                durationSec = 45
+                durationSec = durationSec.coerceIn(0, MAX_LAB_SECONDS)
             )
         )
     }
@@ -1495,18 +1550,20 @@ class NetOpsRepository(
     suspend fun awardSimulatorXp(
         topicLabel: String,
         xpEarned: Int,
-        solvedCleanly: Boolean
+        solvedCleanly: Boolean,
+        durationSec: Int
     ) {
         awardLabXp(
             modeTitle = "Живая сеть (AI)",
             topicLabel = topicLabel,
             xpEarned = xpEarned,
             correctCount = if (solvedCleanly) 1 else 0,
-            totalCount = 1
+            totalCount = 1,
+            durationSec = durationSec
         )
     }
 
-    suspend fun updateCallsign(newCallsign: String) = withContext(Dispatchers.IO) {
+    suspend fun updateCallsign(newCallsign: String) = atomic {
         val clean = newCallsign.trim().take(24).ifEmpty { "NetOps-01" }
         val current = dao.getProfileOnce() ?: EngineerProfileEntity()
         dao.upsertProfile(current.copy(callsign = clean))
@@ -1537,7 +1594,7 @@ class NetOpsRepository(
         dao.deleteNoteById(noteId)
     }
 
-    suspend fun resetAllProgress() = withContext(Dispatchers.IO) {
+    suspend fun resetAllProgress() = atomic {
         dao.clearQuestionProgress()
         dao.clearSessionHistory()
         dao.clearTopicSkills()
@@ -1600,6 +1657,9 @@ class NetOpsRepository(
     }
 
     companion object {
+        /** A lab left open overnight is not a day of practice. */
+        private const val MAX_LAB_SECONDS = 3 * 60 * 60
+
         const val LAB_KIND_PROTOCOL = "PROTOCOL"
         const val LAB_KIND_ANATOMY_SCENARIO = "ANATOMY_SCENARIO"
     }

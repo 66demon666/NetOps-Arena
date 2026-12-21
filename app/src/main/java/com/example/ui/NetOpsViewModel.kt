@@ -474,7 +474,8 @@ class NetOpsViewModel(
             }
             val currentSession = activeSessionFlow.value
             if (currentSession != null && currentSession.isRevealed && currentSession.currentQuestion?.id == saved.id) {
-                repository.recordAnswer(saved, currentSession.lastAnswerCorrect)
+                // The rating already moved when the answer was given; only the review schedule is new.
+                repository.recordAnswer(saved, currentSession.lastAnswerCorrect, countsForSkill = false)
             }
         }
     }
@@ -806,7 +807,18 @@ class NetOpsViewModel(
 
     // ==================== PACKET LAB, DEVICE ANATOMY & MANUAL FOCUS ====================
 
+    private var labRoundStartedAt = System.currentTimeMillis()
+
+    /** Seconds since the lab was opened or since its previous round was scored. */
+    private fun finishLabRound(): Int {
+        val now = System.currentTimeMillis()
+        return secondsBetween(labRoundStartedAt, now).also { labRoundStartedAt = now }
+    }
+
+    private fun secondsBetween(fromMillis: Long, toMillis: Long): Int = ((toMillis - fromMillis) / 1000L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+
     fun openPacketLab(protocolId: String = "proto_ipv4") {
+        labRoundStartedAt = System.currentTimeMillis()
         packetLabFlow.value = protocolId
     }
 
@@ -815,6 +827,7 @@ class NetOpsViewModel(
     }
 
     fun openDeviceAnatomy(type: DeviceArchitectureType = DeviceArchitectureType.SWITCH_L2) {
+        labRoundStartedAt = System.currentTimeMillis()
         deviceAnatomyFlow.value = type
     }
 
@@ -827,13 +840,15 @@ class NetOpsViewModel(
         xpEarned: Int,
         isCorrect: Boolean
     ) {
+        val spentSec = finishLabRound()
         viewModelScope.launch {
             repository.awardLabXp(
                 modeTitle = AppText.get(R.string.lab_anatomiya_ustroystv),
                 topicLabel = scenarioTitle,
                 xpEarned = if (isCorrect) xpEarned else 0,
                 correctCount = if (isCorrect) 1 else 0,
-                totalCount = 1
+                totalCount = 1,
+                durationSec = spentSec
             )
         }
     }
@@ -859,13 +874,15 @@ class NetOpsViewModel(
         totalCount: Int,
         xpEarned: Int
     ) {
+        val spentSec = finishLabRound()
         viewModelScope.launch {
             repository.awardLabXp(
                 modeTitle = AppText.get(R.string.net_ops_view_model_anatomiya_paketov),
                 topicLabel = protocolName,
                 xpEarned = xpEarned,
                 correctCount = correctCount,
-                totalCount = totalCount
+                totalCount = totalCount,
+                durationSec = spentSec
             )
         }
     }
@@ -1022,12 +1039,11 @@ class NetOpsViewModel(
                 targetCategoryTitle = categoryTitle,
                 createNewCategory = createNewCategory,
                 tier = tier
-            )
+            ).mapCatching { pack -> pack to repository.importCurriculumPack(pack) }
             res.fold(
-                onSuccess = { pack ->
-                    repository.importCurriculumPack(pack)
+                onSuccess = { (pack, added) ->
                     curriculumStatusFlow.value = false to
-                        AppText.get(R.string.net_ops_view_model_dobavleno_keysov_razdel_v, pack.topic.titleRu, pack.questions.size)
+                        AppText.get(R.string.net_ops_view_model_dobavleno_keysov_razdel_v, pack.topic.titleRu, added)
                 },
                 onFailure = { err ->
                     curriculumStatusFlow.value = false to
@@ -1052,12 +1068,11 @@ class NetOpsViewModel(
                     fallbackCategoryId = fallbackCategoryId,
                     sourceLabel = "JSON Import"
                 )
-            }
+            }.mapCatching { pack -> pack to repository.importCurriculumPack(pack) }
             res.fold(
-                onSuccess = { pack ->
-                    repository.importCurriculumPack(pack)
+                onSuccess = { (pack, added) ->
                     curriculumStatusFlow.value = false to
-                        AppText.get(R.string.net_ops_view_model_importirovano_keysov_spravka, pack.topic.titleRu, pack.questions.size)
+                        AppText.get(R.string.net_ops_view_model_importirovano_keysov_spravka, pack.topic.titleRu, added)
                 },
                 onFailure = { err ->
                     curriculumStatusFlow.value = false to (err.message ?: AppText.get(R.string.net_ops_view_model_nekorrektnyy_json))
@@ -1072,6 +1087,10 @@ class NetOpsViewModel(
         val current = activeSessionFlow.value ?: return
         if (current.isRevealed || current.isFinished) return
         activeSessionFlow.value = current.copy(exactInputText = text)
+    }
+
+    fun openAnswerHint() {
+        activeSessionFlow.update { if (it == null || it.isRevealed || it.isFinished) it else it.copy(hintUsed = true) }
     }
 
     fun submitExactInput() {
@@ -1335,9 +1354,9 @@ class NetOpsViewModel(
                         questions = session.questions.map { q -> if (q.id == question.id) cached else q }
                     )
                 }
-                repository.recordAnswer(cached, true)
+                repository.recordAnswer(cached, true, hintUsed = state.hintUsed)
             } else {
-                repository.recordAnswer(question, isCorrect)
+                repository.recordAnswer(question, isCorrect, hintUsed = state.hintUsed)
             }
         }
     }
@@ -1352,6 +1371,7 @@ class NetOpsViewModel(
             activeSessionFlow.value = current.copy(
                 currentIndex = nextIdx,
                 exactInputText = "",
+                hintUsed = false,
                 orderedSelection = emptyList(),
                 matchPairsSelection = emptyMap(),
                 activeMatchLeftIndex = 0,
@@ -1567,7 +1587,8 @@ class NetOpsViewModel(
                             repository.awardSimulatorXp(
                                 topicLabel = currentSim.focusLabel,
                                 xpEarned = base,
-                                solvedCleanly = true
+                                solvedCleanly = true,
+                                durationSec = secondsBetween(currentSim.startedAtMillis, System.currentTimeMillis())
                             )
                             base
                         }
@@ -1575,7 +1596,8 @@ class NetOpsViewModel(
                             repository.awardSimulatorXp(
                                 topicLabel = currentSim.focusLabel,
                                 xpEarned = 0,
-                                solvedCleanly = false
+                                solvedCleanly = false,
+                                durationSec = secondsBetween(currentSim.startedAtMillis, System.currentTimeMillis())
                             )
                             0
                         }
@@ -2833,6 +2855,7 @@ class NetOpsViewModel(
             parsed.onSuccess { proto ->
                 repository.saveProtocolBlueprint(proto)
                 labAiFlow.value = com.example.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_protokol_sohranen, proto.name))
+                labRoundStartedAt = System.currentTimeMillis()
                 packetLabFlow.value = proto.id
             }.onFailure {
                 labAiFlow.value = com.example.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message), isError = true)

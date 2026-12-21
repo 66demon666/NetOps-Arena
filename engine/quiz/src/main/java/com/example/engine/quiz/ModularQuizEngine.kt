@@ -60,12 +60,16 @@ class ModularQuizEngine(
         return selectedIndex != null && selectedIndex == faultHopIndex
     }
 
-    override fun nextReviewIntervalMillis(isCorrect: Boolean, newCorrectCount: Int): Long {
-        return when {
-            !isCorrect -> 5 * 60 * 1000L
-            newCorrectCount == 1 -> 24 * 60 * 60 * 1000L
-            else -> 3L * 24 * 60 * 60 * 1000L
+    override fun nextReviewIntervalMillis(isCorrect: Boolean, correctStreak: Int): Long {
+        if (!isCorrect) return 5 * 60 * 1000L
+        val days = when {
+            correctStreak <= 1 -> 1L
+            correctStreak == 2 -> 3L
+            correctStreak == 3 -> 7L
+            correctStreak == 4 -> 16L
+            else -> 35L
         }
+        return days * 24 * 60 * 60 * 1000L
     }
 
     /**

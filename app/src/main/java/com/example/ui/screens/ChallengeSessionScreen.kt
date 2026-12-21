@@ -151,7 +151,8 @@ fun ChallengeSessionScreen(
     onAddTopologyNode: (label: String, type: TopologyNodeType) -> Unit = { _, _ -> },
     onDeleteTopologyNode: (nodeId: String) -> Unit = {},
     /** Opens the AI mentor over the session with a prompt about the current case. */
-    onAskAssistant: ((String) -> Unit)? = null
+    onAskAssistant: ((String) -> Unit)? = null,
+    onOpenHint: () -> Unit = {}
 ) {
     BackHandler { onExit() }
 
@@ -262,6 +263,8 @@ fun ChallengeSessionScreen(
                                     value = session.exactInputText,
                                     hint = com.example.ui.HintSanitizer.safe(question.inputHint, question.expectedAnswers),
                                     hintMode = hintMode,
+                                    hintOpened = session.hintUsed,
+                                    onOpenHint = onOpenHint,
                                     expectedAnswers = question.expectedAnswers,
                                     isRevealed = session.isRevealed,
                                     isCorrect = session.lastAnswerCorrect,
@@ -1150,13 +1153,14 @@ private fun ExactInputAnswerSection(
     value: String,
     hint: String,
     hintMode: com.example.model.HintMode,
+    hintOpened: Boolean,
+    onOpenHint: () -> Unit,
     expectedAnswers: List<String>,
     isRevealed: Boolean,
     isCorrect: Boolean,
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit
 ) {
-    var hintOpened by remember(hint) { mutableStateOf(false) }
     val visibleHint = when (hintMode) {
         com.example.model.HintMode.SHOWN -> hint
         com.example.model.HintMode.ON_REQUEST -> if (hintOpened) hint else ""
@@ -1187,7 +1191,7 @@ private fun ExactInputAnswerSection(
         if (!isRevealed && hint.isNotBlank()) {
             when (hintMode) {
                 com.example.model.HintMode.ON_REQUEST -> if (!hintOpened) {
-                    TextButton(onClick = { hintOpened = true }, modifier = Modifier.testTag("exact_hint_button")) {
+                    TextButton(onClick = onOpenHint, modifier = Modifier.testTag("exact_hint_button")) {
                         Text(stringResource(R.string.challenge_session_hint_request))
                     }
                 } else {

@@ -23,7 +23,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ContentRevisionEntity::class,
         LessonProgressEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = true
 )
 abstract class NetOpsDatabase : RoomDatabase() {
@@ -251,6 +251,14 @@ abstract class NetOpsDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE question_progress ADD COLUMN correctStreak INTEGER NOT NULL DEFAULT 0")
+                // The old schedule never went past its second interval, so nobody starts further than that.
+                db.execSQL("UPDATE question_progress SET correctStreak = MIN(correctCount, 2) WHERE lastResultCorrect = 1")
+            }
+        }
+
         fun getInstance(context: Context): NetOpsDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -270,7 +278,8 @@ abstract class NetOpsDatabase : RoomDatabase() {
                         MIGRATION_9_10,
                         MIGRATION_10_11,
                         MIGRATION_11_12,
-                        MIGRATION_12_13
+                        MIGRATION_12_13,
+                        MIGRATION_13_14
                     )
                     .build()
                     .also { INSTANCE = it }

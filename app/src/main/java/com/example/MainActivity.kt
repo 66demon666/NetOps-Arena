@@ -310,6 +310,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     quizEngine = viewModel.engines.quiz,
                     onUpdateExactInput = viewModel::updateExactInput,
                     onSubmitExactInput = viewModel::submitExactInput,
+                    onOpenHint = viewModel::openAnswerHint,
                     onToggleSequenceOption = viewModel::toggleSequenceOption,
                     onResetSequence = viewModel::resetSequence,
                     onSubmitSequence = viewModel::submitSequence,

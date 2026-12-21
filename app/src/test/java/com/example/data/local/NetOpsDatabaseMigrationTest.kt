@@ -129,7 +129,23 @@ class NetOpsDatabaseMigrationTest {
         migrated.query("SELECT COUNT(*) FROM lesson_progress").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
 
+    @Test
+    fun migrate13To14_seedsReviewStreak() {
+        helper.createDatabase(DB14, 13).use { db ->
+            listOf("('a', 'd', 9, 7, 1, 5, 0)", "('b', 'd', 3, 1, 1, 5, 1)", "('c', 'd', 4, 3, 0, 5, 0)").forEach {
+                db.execSQL("INSERT INTO question_progress (questionId, domainName, attempts, correctCount, lastResultCorrect, nextReviewAtMillis, isBookmarked) VALUES $it")
+            }
+        }
+        val migrated = helper.runMigrationsAndValidate(DB14, 14, true, NetOpsDatabase.MIGRATION_13_14)
+        migrated.query("SELECT correctStreak, attempts, isBookmarked FROM question_progress ORDER BY questionId").use { c ->
+            c.moveToNext(); assertEquals(2, c.getInt(0)); assertEquals(9, c.getInt(1))
+            c.moveToNext(); assertEquals(1, c.getInt(0)); assertEquals(1, c.getInt(2))
+            c.moveToNext(); assertEquals(0, c.getInt(0))
+        }
+    }
+
     private companion object {
+        const val DB14 = "migration-test-14.db"
         const val DB13 = "migration-test-13.db"
         const val DB12 = "migration-test-12.db"
         const val DB11 = "migration-test-11.db"

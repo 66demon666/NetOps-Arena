@@ -23,7 +23,8 @@ interface QuizEngineContract {
     fun shuffledRightIndices(questionId: String, pairCount: Int): List<Int>
     fun evaluateFaultHop(selectedIndex: Int?, faultHopIndex: Int): Boolean
 
-    fun nextReviewIntervalMillis(isCorrect: Boolean, newCorrectCount: Int): Long
+    /** Delay before the next review after [correctStreak] successful reviews in a row (this answer included). */
+    fun nextReviewIntervalMillis(isCorrect: Boolean, correctStreak: Int): Long
     fun calculateSessionXp(
         mode: GameMode,
         correctCount: Int,
