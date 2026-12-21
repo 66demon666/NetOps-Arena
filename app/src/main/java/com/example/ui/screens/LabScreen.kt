@@ -73,6 +73,7 @@ fun LabScreen(
     onOpenCidr: () -> Unit,
     onOpenQuestionBank: () -> Unit,
     onOpenAiCache: () -> Unit,
+    onOpenWorkshop: () -> Unit = {},
     modifier: Modifier = Modifier,
     onStartMode: (com.example.model.GameMode) -> Unit = {},
     onStartIncidents: () -> Unit = {},
@@ -173,6 +174,17 @@ fun LabScreen(
                     ListRow(
                         stringResource(R.string.main_activity_cidr_kalkulyator), subtitle = stringResource(R.string.lab_podseti_maski_diapazony),
                         icon = Icons.Rounded.Calculate, accent = tertiary, tag = "lab_cidr", onClick = onOpenCidr
+                    )
+                }
+            }
+        }
+        item(key = "practice_workshop") {
+            Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle(stringResource(R.string.workshop_title), caption = stringResource(R.string.workshop_subtitle))
+                ListGroup {
+                    ListRow(
+                        stringResource(R.string.workshop_title), subtitle = stringResource(R.string.workshop_where),
+                        icon = Icons.Rounded.EditNote, accent = primary, tag = "open_workshop", onClick = onOpenWorkshop
                     )
                 }
             }

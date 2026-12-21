@@ -189,7 +189,8 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     autoSpecialization = autoSpec,
                     onSetAutoSpecialization = viewModel::setAutoSpecialization,
                     onApplySpecializationGuess = viewModel::applySpecializationGuess,
-                    onClose = viewModel::closeProfile
+                    onClose = viewModel::closeProfile,
+                    initialSection = viewModel.profileSection.collectAsStateWithLifecycle().value
                 )
             }
             uiState.isQuizManagerOpen -> {
@@ -749,7 +750,8 @@ private fun NetOpsMainShell(
                                 onOpenAnatomy = { viewModel.openDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) },
                                 onOpenCidr = { navController.navigate("lab/cidr") },
                                 onOpenQuestionBank = viewModel::openQuizManager,
-                                onOpenAiCache = { showAiCache = true }
+                                onOpenAiCache = { showAiCache = true },
+                                onOpenWorkshop = { viewModel.openProfile(3) }
                             )
                             if (showAiCache) {
                                 AiCacheSettingsDialog(
