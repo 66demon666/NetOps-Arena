@@ -317,11 +317,14 @@ fun TopicScreen(
                             )
                         }
                         if (topicTaskCount > 0 || hasOfflineTasks) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                EngineerLevel.entries.filter { it != EngineerLevel.ARCHITECT }.forEach { lv ->
-                                    AssistChip(onClick = { onPractice(lv) }, label = { Text(stringResource(R.string.topic_tema_na, lv.titleRu)) })
-                                }
-                            }
+                            val levels = EngineerLevel.entries.filter { it != EngineerLevel.ARCHITECT }
+                            com.example.ui.components.FilterDropdown(
+                                label = stringResource(R.string.topic_level_label),
+                                options = levels.map { it.titleRu },
+                                selectedIndex = -1,
+                                onSelect = { onPractice(levels[it]) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                         ListGroup {
                             if (aiConfigured) {
@@ -360,19 +363,17 @@ fun TopicScreen(
                 item(key = "mentor") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionTitle(title = stringResource(R.string.topic_razobrat_s_nastavnikom))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(
+                        ListGroup {
+                            val prompts = listOf(
                                 stringResource(R.string.topic_obyasni_prosche_s_analogiey) to stringResource(R.string.topic_obyasni_temu_prostymi_slovami, t.titleRu),
                                 stringResource(R.string.topic_voprosy_kak_na_sobesedovanii) to "Задай мне 3 вопроса по теме «${t.titleRu}» уровня ${skill?.level?.titleRu ?: "Junior"}, по одному, и оценивай ответы.",
                                 stringResource(R.string.topic_tipichnye_oshibki_v_prode) to stringResource(R.string.topic_kakie_tipichnye_oshibki_i, t.titleRu),
                                 stringResource(R.string.topic_sdelay_zadachi_slozhnee) to stringResource(R.string.topic_sozday_2_zadachi_po, t.id),
                                 stringResource(R.string.topic_chto_izuchit_ryadom) to stringResource(R.string.topic_kakie_smezhnye_temy_i, t.titleRu)
-                            ).forEach { (label, prompt) ->
-                                AssistChip(
-                                    onClick = { onAsk(prompt) },
-                                    label = { Text(label) },
-                                    leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp)) }
-                                )
+                            )
+                            prompts.forEachIndexed { pi, (label, prompt) ->
+                                if (pi > 0) ListDivider()
+                                ListRow(label, icon = Icons.Rounded.AutoAwesome, onClick = { onAsk(prompt) })
                             }
                         }
                     }
