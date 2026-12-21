@@ -71,7 +71,6 @@ fun LabScreen(
     onOpenWireLab: () -> Unit,
     onOpenAnatomy: () -> Unit,
     onOpenCidr: () -> Unit,
-    onOpenNotes: () -> Unit,
     onOpenQuestionBank: () -> Unit,
     onOpenAiCache: () -> Unit,
     modifier: Modifier = Modifier,
