@@ -114,12 +114,13 @@ enum class TopDestination(
     val route: String,
     val label: String,
     val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector
+    val unselectedIcon: ImageVector,
+    val inNav: Boolean = true
 ) {
     TODAY("today", AppText.get(R.string.main_activity_segodnya), Icons.Rounded.Today, Icons.Outlined.Today),
     LEARN("learn", AppText.get(R.string.main_activity_obuchenie), Icons.Rounded.School, Icons.Outlined.School),
     LAB("lab", AppText.get(R.string.main_activity_laboratoriya), Icons.Rounded.Science, Icons.Outlined.Science),
-    ASSISTANT("assistant", AppText.get(R.string.main_activity_assistent), Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome)
+    ASSISTANT("assistant", AppText.get(R.string.main_activity_assistent), Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome, inNav = false)
 }
 
 class MainActivity : ComponentActivity() {
@@ -179,6 +180,8 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     },
                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                     onClearAiCache = viewModel::clearAiCachedQuestions,
+                    onOpenQuestionBank = { viewModel.closeProfile(); viewModel.openQuizManager() },
+                    onOpenAiSettings = { viewModel.closeProfile(); viewModel.openAiConnectionSettings() },
                     achievements = achievements,
                     aboutMe = aboutMe,
                     onSaveAboutMe = viewModel::setAboutMe,
@@ -600,6 +603,9 @@ private fun NetOpsMainShell(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 680.dp
 
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.example.ui.components.LocalAskAi provides { viewModel.setAssistantSheet(true) }
+        ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
@@ -615,7 +621,7 @@ private fun NetOpsMainShell(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             tonalElevation = 0.dp
                         ) {
-                            TopDestination.entries.forEach { dest ->
+                            TopDestination.entries.filter { it.inNav }.forEach { dest ->
                                 val selected = currentTab == dest
                                 NavigationBarItem(
                                     selected = selected,
@@ -650,18 +656,6 @@ private fun NetOpsMainShell(
                 }
                 }
             },
-            floatingActionButton = {
-                // Contextual mentor on dashboards (Learn has its own "+" FAB and per-topic AI chips).
-                if (currentTab == TopDestination.TODAY || currentTab == TopDestination.LAB) {
-                    SmallFloatingActionButton(
-                        onClick = { viewModel.setAssistantSheet(true) },
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.testTag("ask_ai_fab")
-                    ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.main_activity_sprosit_ii))
-                    }
-                }
-            }
         ) { innerPadding ->
             Row(
                 modifier = Modifier
@@ -673,7 +667,7 @@ private fun NetOpsMainShell(
                         modifier = Modifier.fillMaxHeight(),
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                     ) {
-                        TopDestination.entries.forEach { dest ->
+                        TopDestination.entries.filter { it.inNav }.forEach { dest ->
                             val selected = currentTab == dest
                             NavigationRailItem(
                                 selected = selected,
@@ -817,6 +811,7 @@ private fun NetOpsMainShell(
                     }
                 }
             }
+        }
         }
     }
 }

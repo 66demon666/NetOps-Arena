@@ -85,6 +85,8 @@ fun ProfileScreen(
     onOpenRecommendedTopic: (String) -> Unit = {},
     onSaveAiCachePrefs: (AiCachePrefs) -> Unit = {},
     onClearAiCache: () -> Unit = {},
+    onOpenQuestionBank: () -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
     achievements: List<com.example.ui.coach.AchievementUi> = emptyList(),
     aboutMe: String = "",
     onSaveAboutMe: (String) -> Unit = {},
@@ -521,6 +523,28 @@ fun ProfileScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Workshop: authoring tools live here, away from the learner's daily flow.
+                item(key = "profile_workshop", contentType = "workshop") {
+                    BlueprintCollapsibleCard(
+                        title = stringResource(R.string.workshop_title),
+                        subtitle = stringResource(R.string.workshop_subtitle),
+                        icon = Icons.Rounded.Storage,
+                        initiallyExpanded = false,
+                        testTag = "profile_workshop_collapsible"
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = onOpenQuestionBank,
+                                modifier = Modifier.fillMaxWidth().testTag("arena_open_quiz_manager")
+                            ) { Text(stringResource(R.string.workshop_bank_open)) }
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = onOpenAiSettings,
+                                modifier = Modifier.fillMaxWidth().testTag("lab_ai_settings")
+                            ) { Text(stringResource(R.string.workshop_ai_open)) }
                         }
                     }
                 }

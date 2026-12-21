@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="practice_title">Практика</string>
+    <string name="practice_subtitle">Выберите цель, а не режим</string>
+    <string name="practice_quick_title">Быстрая тренировка</string>
+    <string name="practice_quick_caption">Короткие серии на 5 минут</string>
+    <string name="practice_incidents_title">Инциденты</string>
+    <string name="practice_schemes_title">Схемы</string>
+    <string name="practice_hood_title">Под капотом</string>
+    <string name="practice_tools_title">Инструменты</string>
+    <string name="practice_hood_wire">Заголовки пакетов</string>
+    <string name="practice_hardcore_title">Без подсказок</string>
+    <string name="workshop_title">Мастерская</string>
+    <string name="workshop_subtitle">Правка задач и уроков, настройки ИИ</string>
+    <string name="workshop_bank_open">Открыть банк задач</string>
+    <string name="workshop_ai_open">Подключение ИИ</string>
+</resources>
