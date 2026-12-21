@@ -50,7 +50,6 @@ object AssistantTools {
         open_profile {} — открыть профиль (достижения, «О себе», специализация, кеш ИИ).
         open_curriculum_manager {} — открыть управление учебным планом и треками.
         open_ai_settings {} — открыть настройки ИИ (ключ, модель).
-        open_notes {} — открыть заметки инженера.
         open_course_step {"topic_id": string, "step": number (1 = вступление) | "final"} — открыть шаг пошагового курса темы.
         start_course_check {"topic_id": string, "step": number | "final"} — сразу начать проверку шага курса (или итоговый контроль).
         open_packet_lab {"protocol_id"?: string} — разбор заголовков протокола (id из контекста protocols).
