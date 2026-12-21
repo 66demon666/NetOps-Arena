@@ -272,9 +272,13 @@ class LiveNetworkSimulatorClient(
         val systemPrompt = buildSystemPrompt(difficulty, focusLabel, playerContextSummary)
         val instructionSuffix = if (requestFinalPostMortem) {
             """
-            Инженер завершает тикет и просит финальный разбор.
+            Инженер СДАЁТ тикет и просит финальный разбор. Сдача — это не решение.
+            Поставь incidentResolved: true ТОЛЬКО если первопричина уже была фактически устранена командами
+            инженера в истории выше (конфигурацией или правкой схемы), и сеть сейчас работает. Если исправления
+            не было, оно неполное или ты сомневаешься — incidentResolved: false.
             Оцени все его команды и гипотезу/исправления, раскрой истинную первопричину сбоя и укажи что сделано хорошо или ошибочно.
-            Верни строгий JSON со всеми полями, в postMortemVerdict напиши подробный разбор.
+            Верни строгий JSON: {"incidentTitle": "...", "alertSummary": "...", "terminalOutput": "", "networkEventNote": "",
+            "topology": [], "suggestedCommands": [], "incidentResolved": false, "postMortemVerdict": "подробный разбор: первопричина, что сделано верно, что пропущено, как надо было"}
             """.trimIndent()
         } else {
             """

@@ -63,4 +63,16 @@ class TopologyEngineUnitTest {
         assertFalse(eval.hasLoop)
         assertEquals(listOf("c", "fw", "s"), eval.activePathNodeIds)
     }
+
+    @Test
+    fun `objective without checks is never passed`() {
+        val g = TopologyGraph(
+            id = "g", title = "t",
+            nodes = listOf(TopologyNodeSpec("a", "A", type = TopologyNodeType.CLIENT, x = 0.1f, y = 0.5f)),
+            links = emptyList()
+        )
+        val eval = engine.evaluateObjective(g, TopologyObjective())
+        assertFalse(eval.passed)
+        assertTrue(eval.failedChecks.isNotEmpty())
+    }
 }
