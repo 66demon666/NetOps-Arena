@@ -141,4 +141,28 @@ class DeepenedCompetencyTest {
         assertEquals("t_weak", profile.recommendedTopicId)
         assertTrue(profile.overallIndex in 1..100)
     }
+
+    @Test
+    fun indexIgnoresXpAndBankSize() {
+        val cat = CategoryInfo(id = "ROUTING_L3", titleRu = "R", shortCode = "R", subtitleRu = "R", builtInDomain = NetworkDomain.ROUTING_L3)
+        val topic = TopicNode(id = "t1", domain = NetworkDomain.ROUTING_L3, tier = 1, titleRu = "T", shortLabel = "T", descriptionRu = "d")
+        fun q(id: String) = ChallengeQuestion(
+            id = id, domain = NetworkDomain.ROUTING_L3, categoryId = "ROUTING_L3", topicId = "t1",
+            modeTag = GameMode.INCIDENT_LAB, difficulty = 2, challengeType = ChallengeType.EXACT_INPUT,
+            title = id, scenario = "s", expectedAnswers = listOf("a"), postMortem = "pm", standardRef = ""
+        )
+        val now = 1_000_000_000L
+        val progress = mapOf("q0" to TopicProgressRecord("q0", 1, 1, true, now + 86_400_000L))
+        fun index(bank: Int, xp: Int) = engine.computeCompetencyProfile(
+            categories = listOf(cat), topics = listOf(topic),
+            allQuestions = (0 until bank).map { q("q$it") },
+            progressById = progress, profileXp = xp, nowMillis = now
+        )
+        assertEquals(index(1, 0).overallIndex, index(1, 3000).overallIndex)
+        // Ten more unattempted tasks in the bank must not lower the measured axis scores.
+        assertEquals(
+            index(1, 0).axes.first { it.axis == CompetencyAxis.DIAGNOSTICS_CLI }.scorePercent,
+            index(11, 0).axes.first { it.axis == CompetencyAxis.DIAGNOSTICS_CLI }.scorePercent
+        )
+    }
 }

@@ -353,7 +353,7 @@ class SubnetEngineTest {
 
     @Test
     fun `ai quiz mode templates and device configs preserve zero choice and cloud-only policies`() {
-        assertEquals(1.5f, GameMode.AI_QUIZ.xpMultiplier, 0.01f)
+        assertEquals(1.0f, GameMode.AI_QUIZ.xpMultiplier, 0.01f)
         val prompt = CurriculumTransfer.buildExternalAiPromptTemplate("EVPN VXLAN", "OVERLAY_CLOUD")
         assertTrue(prompt.contains("EXACT_INPUT"))
         assertTrue(prompt.contains("MATCH_PAIRS"))

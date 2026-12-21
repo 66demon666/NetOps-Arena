@@ -215,7 +215,25 @@ enum class Specialization(
         fun matchedKeywords(text: String): Map<Specialization, List<String>> {
             val low = text.lowercase()
             if (low.isBlank()) return emptyMap()
-            return KEYWORDS.mapValues { (_, words) -> words.filter { it in low } }.filterValues { it.isNotEmpty() }
+            return KEYWORDS.mapValues { (_, words) -> words.filter { containsWord(low, it) } }.filterValues { it.isNotEmpty() }
+        }
+
+        /**
+         * Word-start match; short Latin tokens ("mac", "api", "nac", "l2") must also end at a word boundary,
+         * so they do not fire inside "machine", "capital" or "finance". Long/Russian stems match as prefixes.
+         */
+        internal fun containsWord(lowText: String, word: String): Boolean {
+            val exactEnd = word.length <= 4 && word.all { it.isLetterOrDigit() && it.code < 128 }
+            var from = 0
+            while (true) {
+                val i = lowText.indexOf(word, from)
+                if (i < 0) return false
+                val startOk = i == 0 || !lowText[i - 1].isLetterOrDigit()
+                val end = i + word.length
+                val endOk = !exactEnd || end >= lowText.length || !lowText[end].isLetterOrDigit()
+                if (startOk && endOk) return true
+                from = i + 1
+            }
         }
 
         fun toggleToken(csv: String, spec: Specialization, inTrack: Boolean, defaultIn: Boolean): String {

@@ -77,7 +77,10 @@ class ModularQuizEngine(
         val diffBonus = if (difficulty == QuizDifficulty.ADAPTIVE) 1.1f
         else LevelPolicy.forDifficulty(difficulty).xpMultiplier
         val baseXp = correctCount * 30 + maxCombo * 10
-        return (baseXp * mode.xpMultiplier * diffBonus).toInt().coerceAtLeast(20)
+        // Mode multipliers are flat (1.0): the reward must not steer players toward the "richest" mode.
+        // The daily shift gets a fixed bonus instead of doubling every task.
+        val dailyBonus = if (mode == GameMode.DAILY_INCIDENT) DAILY_BONUS_XP else 0
+        return ((baseXp * mode.xpMultiplier * diffBonus).toInt() + dailyBonus).coerceAtLeast(20)
     }
 
     override fun calculateLabXp(correctCount: Int, requestedXp: Int): Int {
@@ -123,7 +126,16 @@ class ModularQuizEngine(
 
         if (mode == GameMode.DAILY_INCIDENT) {
             val rng = Random(todayEpochDay)
-            val curated = allQuestions.shuffled(rng).take((count - 1).coerceAtLeast(1))
+            val want = (count - 1).coerceAtLeast(1)
+            // Personal daily mix: up to 2 weak/due items, 1 unseen, the rest random (still seeded by the day).
+            val due = allQuestions.filter { q ->
+                val p = progressById[q.id]
+                p != null && (!p.lastResultCorrect || p.nextReviewAtMillis <= nowMillis)
+            }.shuffled(rng).take(2.coerceAtMost(want))
+            val unseen = allQuestions.filter { progressById[it.id] == null && it !in due }
+                .shuffled(rng).take(1.coerceAtMost((want - due.size).coerceAtLeast(0)))
+            val chosen = due + unseen
+            val curated = chosen + allQuestions.filter { it !in chosen }.shuffled(rng).take((want - chosen.size).coerceAtLeast(0))
             val subnet = subnetEngine.generateSubnetBlitzSession(
                 count = 1,
                 difficulty = difficulty,
@@ -462,10 +474,11 @@ class ModularQuizEngine(
         )
 
         val axes = listOf(cliAxis, topoAxis, protoAxis, resAxis)
-        val xpBonus = ((profileXp.coerceAtMost(3000) / 3000f) * 10f).roundToInt()
+        // XP is a reward, not a measurement: it no longer feeds the index (it could be farmed on easy tasks).
         val overallIndex = if (accDen > 0f) {
-            val axisAvg = axes.map { it.scorePercent }.average().toFloat()
-            (axisAvg * 0.72f + topicCoveragePercent * 0.18f + xpBonus).roundToInt().coerceIn(0, 100)
+            val measured = axes.filter { it.attemptedCount > 0 }
+            val axisAvg = measured.map { it.scorePercent }.average().toFloat()
+            (axisAvg * 0.82f + topicCoveragePercent * 0.18f).roundToInt().coerceIn(0, 100)
         } else 0
 
         val readinessTier = when {
@@ -532,17 +545,19 @@ class ModularQuizEngine(
         if (questions.isEmpty()) {
             return CompetencyAxisScore(axis, 0, 0, 0, emptyHint)
         }
-        var totalWeight = 0f
+        // Score the player on what they actually attempted: the size of the question bank (which grows with
+        // AI-generated tasks) must not lower the result. Confidence grows with the number of attempted items.
+        var attemptedWeight = 0f
         var earnedWeight = 0f
         var attempted = 0
         var mastered = 0
 
         questions.forEach { q ->
-            val w = questionWeight(q)
-            totalWeight += w
             val p = progressById[q.id]
             if (p != null && p.attempts > 0) {
+                val w = questionWeight(q)
                 attempted++
+                attemptedWeight += w
                 val acc = (p.correctCount.toFloat() / p.attempts).coerceIn(0f, 1f)
                 val retention = retentionFactor(p, nowMillis)
                 if (p.lastResultCorrect && p.correctCount > 0) {
@@ -554,13 +569,10 @@ class ModularQuizEngine(
             }
         }
 
-        // Balance both mastery depth over the whole pool and immediate performance on attempted items
-        val coverageRatio = if (totalWeight > 0f) (earnedWeight / totalWeight).coerceIn(0f, 1f) else 0f
-        val attemptedEfficiency = if (attempted > 0) {
-            (mastered.toFloat() / attempted).coerceIn(0f, 1f)
-        } else 0f
+        val quality = if (attemptedWeight > 0f) (earnedWeight / attemptedWeight).coerceIn(0f, 1f) else 0f
+        val confidence = (attempted.toFloat() / AXIS_CONFIDENCE_ATTEMPTS).coerceIn(0f, 1f)
         val score = if (attempted == 0) 0 else {
-            ((coverageRatio * 0.65f + attemptedEfficiency * 0.35f) * 100f).roundToInt().coerceIn(0, 100)
+            (quality * (0.6f + 0.4f * confidence) * 100f).roundToInt().coerceIn(0, 100)
         }
 
         val detail = if (attempted == 0) {
@@ -602,5 +614,8 @@ class ModularQuizEngine(
 
     companion object {
         private val WHITESPACE_REGEX = Regex("\\s+")
+        /** Attempted items per axis after which the axis score is fully trusted. */
+        private const val AXIS_CONFIDENCE_ATTEMPTS = 8f
+        private const val DAILY_BONUS_XP = 50
     }
 }

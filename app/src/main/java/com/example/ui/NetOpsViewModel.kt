@@ -243,6 +243,7 @@ class NetOpsViewModel(
             reviewDueCount = reviewCount,
             bookmarkedQuestionIds = bookmarks,
             dueReviewCount = dueReviews,
+            unresolvedMistakeIds = progressList.filter { it.attempts > 0 && !it.lastResultCorrect }.map { it.questionId },
             dailyCompletedToday = profile.dailyCompletedEpochDay == today,
             competencyProfile = competency
         )
@@ -347,6 +348,7 @@ class NetOpsViewModel(
             reviewDueCount = curr.reviewDueCount,
             bookmarkedQuestionIds = curr.bookmarkedQuestionIds,
             dueReviewCount = curr.dueReviewCount,
+            unresolvedMistakeIds = curr.unresolvedMistakeIds,
             dailyCompletedToday = curr.dailyCompletedToday,
             recentSessions = aux.sessions,
             notes = aux.notes,
@@ -1747,7 +1749,30 @@ class NetOpsViewModel(
         return AppText.get(R.string.net_ops_view_model_rang_xp, state.rank.titleRu, state.profile.xp) +
             "Сильные темы: ${strong.ifBlank { "пока нет" }}; " +
             "Слабые/повтор: ${weak.ifBlank { "нет" }}; " +
-            "Новые: ${unexplored.ifBlank { "нет" }}"
+            "Новые: ${unexplored.ifBlank { "нет" }}" +
+            richPlayerContext(state)
+    }
+
+    /**
+     * Extra signals for AI prompts: measured level, per-topic rating/accuracy and the questions the player
+     * currently gets wrong (what they answered is not stored, so only the task and its correct idea are named).
+     */
+    private fun richPlayerContext(state: NetOpsUiState): String {
+        val coach = coachState.value
+        val titles = state.topicMastery.associate { it.topic.id to it.topic.shortLabel }
+        val skills = coach.skills.values.filter { it.answered >= 2 }
+            .sortedBy { it.rating }
+            .take(6)
+            .joinToString { "${titles[it.topicId] ?: it.topicId}: ${it.rating.toInt()} (${it.correct}/${it.answered})" }
+        val byId = state.allEditableQuestions.associateBy { it.id }
+        val mistakes = state.unresolvedMistakeIds.mapNotNull { byId[it] }
+            .take(6)
+            .joinToString("; ") { "«${it.title.take(60)}»" + (it.standardRef.takeIf { r -> r.isNotBlank() }?.let { r -> " [$r]" } ?: "") }
+        return buildString {
+            append("\nУровень по навыку: ${coach.skillLevel.titleRu} (рейтинг ${coach.globalRating.toInt()}), сертифицирован: ${coach.certifiedLevel.titleRu}.")
+            if (skills.isNotBlank()) append("\nРейтинг слабейших тем (рейтинг, верно/всего): $skills.")
+            if (mistakes.isNotBlank()) append("\nСейчас ошибается в задачах: $mistakes. Построй задачи так, чтобы закрыть эти пробелы другим углом, не повторяя формулировки.")
+        }
     }
 
     fun toggleBookmark(question: ChallengeQuestion) {

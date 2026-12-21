@@ -101,7 +101,7 @@
     <string name="challenge_session_zadacha_v_baze">Задача в базе</string>
     <string name="challenge_session_zadanie">Задание</string>
     <string name="challenge_session_zavershit_smenu">Завершить смену</string>
-    <string name="coach_models_5_keysov_x2_xp">5 кейсов • x2 XP</string>
+    <string name="coach_models_5_keysov_x2_xp">5 кейсов: слабые места, повтор и новое</string>
     <string name="coach_models_8_zadach_urovnya">8 задач уровня %1$s</string>
     <string name="coach_models_dezhurstvo_dnya">Дежурство дня</string>
     <string name="coach_models_ekzamen_na">Экзамен на %1$s</string>
@@ -274,7 +274,7 @@
     <string name="live_sim_incident_ustranen_xp">Инцидент устранен! (+%1$s XP)</string>
     <string name="live_sim_itogovyy_razbor_neyroseti_xp">Итоговый разбор нейросети (+%1$s XP)</string>
     <string name="live_sim_klyuch_sohranyaetsya_lokalno_v">Ключ сохраняется локально в зашифрованном хранилище устройства</string>
-    <string name="live_sim_kviz_s_neyrosetyu_x1">Квиз с нейросетью (x1.5 XP)</string>
+    <string name="live_sim_kviz_s_neyrosetyu_x1">Квиз с нейросетью</string>
     <string name="live_sim_model">Модель</string>
     <string name="live_sim_napr_bgp_evpn_type">Напр.: BGP EVPN Type-5 и MTU mismatch</string>
     <string name="live_sim_nastroyki_neyroseti">Настройки нейросети</string>
@@ -967,7 +967,7 @@
     <string name="track_studio_v">В </string>
     <string name="track_studio_vruchnuyu">Вручную</string>
     <string name="track_studio_zakryt">Закрыть</string>
-    <string name="tracks_ai_kviz_po_teme">AI Квиз по теме (x1.5 XP)</string>
+    <string name="tracks_ai_kviz_po_teme">AI Квиз по теме</string>
     <string name="tracks_izmenit">Изменить</string>
     <string name="tracks_karta_kompetenciy">Темы и навыки</string>
     <string name="tracks_kategorii">Категории · %1$s</string>

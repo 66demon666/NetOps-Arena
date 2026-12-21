@@ -117,6 +117,7 @@ internal data class ComputedCurriculumBundle(
     val reviewDueCount: Int,
     val bookmarkedQuestionIds: Set<String>,
     val dueReviewCount: Int,
+    val unresolvedMistakeIds: List<String> = emptyList(),
     val dailyCompletedToday: Boolean,
     val competencyProfile: CompetencyProfile
 )
