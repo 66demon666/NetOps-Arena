@@ -2514,7 +2514,6 @@ class NetOpsViewModel(
                 "open_profile" -> { openProfile(); null }
                 "open_curriculum_manager" -> { openCurriculumManager(); null }
                 "open_ai_settings" -> { _navEvents.tryEmit(NavRequest.Tab("lab/live")); null }
-                "open_notes" -> { _navEvents.tryEmit(NavRequest.Tab("lab/notes")); null }
                 "open_course_step", "start_course_check" -> {
                     val id = args.optString("topic_id")
                     if (state.topicMastery.none { it.topic.id == id }) error(AppText.get(R.string.net_ops_view_model_tema_ne_naydena, id))
@@ -2573,11 +2572,6 @@ class NetOpsViewModel(
                     AppText.get(R.string.net_ops_view_model_avto_specializaciya, if (on) "on" else "off")
                 }
                 "set_about_me" -> { setAboutMe(args.optString("text")); AppText.get(R.string.net_ops_view_model_o_sebe_sohraneno) }
-                "add_note" -> {
-                    val domain = runCatching { NetworkDomain.valueOf(args.optString("domain").uppercase()) }.getOrDefault(NetworkDomain.ROUTING_L3)
-                    addNote(args.optString("title"), args.optString("command"), domain)
-                    AppText.get(R.string.net_ops_view_model_zametka_dobavlena)
-                }
                 "set_auto_tasks_with_lessons" -> { setAutoTasksWithLessons(args.optBoolean("enabled", true)); null }
                 "set_theme" -> {
                     if (args.optBoolean("dark", true) != uiState.value.isDarkTheme) toggleTheme()

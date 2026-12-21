@@ -170,19 +170,6 @@ fun ManualScreen(
                         Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.manual_dobavit_temu_ili_gayd))
                     }
                 }
-                3 -> {
-                    FloatingActionButton(
-                        onClick = {
-                            editingNote = null
-                            showNoteDialog = true
-                        },
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.testTag("add_note_fab")
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.manual_dobavit_zametku))
-                    }
-                }
             }
         }
     ) { innerPadding ->
@@ -210,8 +197,7 @@ fun ManualScreen(
             val manualTabs = listOf(
                 stringResource(R.string.manual_teoriya) to "manual_tab_theory",
                 stringResource(R.string.manual_gaydy) to "manual_tab_guides",
-                "CIDR" to "manual_tab_cidr",
-                stringResource(R.string.manual_zametki) to "manual_tab_notes"
+                "CIDR" to "manual_tab_cidr"
             )
             PrimaryTabRow(
                 selectedTabIndex = selectedTab,
@@ -262,18 +248,10 @@ fun ManualScreen(
                     onDeleteOrHideArticle = onDeleteOrHideArticle,
                     onRestoreAllArticles = onRestoreAllArticles
                 )
-                2 -> CidrCalculatorTab(
+                else -> CidrCalculatorTab(
                     uiState = uiState,
                     onIpChange = onIpChange,
                     onPrefixChange = onPrefixChange
-                )
-                else -> EngineerNotesTab(
-                    notes = uiState.notes,
-                    onEditNote = { note ->
-                        editingNote = note
-                        showNoteDialog = true
-                    },
-                    onDeleteNote = onDeleteNote
                 )
             }
         }

@@ -592,7 +592,6 @@ private fun NetOpsMainShell(
             when {
                 currentRoute == "lab/live" -> AppText.get(R.string.main_activity_laboratoriya_zhivaya_set_nastroyki)
                 currentRoute == "lab/cidr" -> AppText.get(R.string.main_activity_laboratoriya_cidr_kalkulyator)
-                currentRoute == "lab/notes" -> AppText.get(R.string.main_activity_laboratoriya_zametki)
                 else -> currentTab.label
             }
         )
@@ -749,7 +748,6 @@ private fun NetOpsMainShell(
                                 onOpenWireLab = { viewModel.openPacketLab() },
                                 onOpenAnatomy = { viewModel.openDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) },
                                 onOpenCidr = { navController.navigate("lab/cidr") },
-                                onOpenNotes = { navController.navigate("lab/notes") },
                                 onOpenQuestionBank = viewModel::openQuizManager,
                                 onOpenAiCache = { showAiCache = true }
                             )
@@ -790,12 +788,6 @@ private fun NetOpsMainShell(
                             Column(Modifier.fillMaxSize()) {
                                 ScreenTopBar(title = stringResource(R.string.main_activity_cidr_kalkulyator), onBack = { navController.popBackStack() }, applyStatusBarInsets = false)
                                 Box(Modifier.weight(1f)) { ManualTab(uiState, viewModel, initialTab = 2) }
-                            }
-                        }
-                        composable("lab/notes") {
-                            Column(Modifier.fillMaxSize()) {
-                                ScreenTopBar(title = stringResource(R.string.main_activity_zametki_inzhenera), onBack = { navController.popBackStack() }, applyStatusBarInsets = false)
-                                Box(Modifier.weight(1f)) { ManualTab(uiState, viewModel, initialTab = 3) }
                             }
                         }
                         composable(TopDestination.ASSISTANT.route) {
