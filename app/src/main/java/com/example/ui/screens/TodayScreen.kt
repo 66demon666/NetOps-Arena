@@ -204,8 +204,10 @@ fun TodayScreen(
             }
         }
         if (showMore) {
-            item(key = "podcast") {
-                CommutePodcastCard(onStart = onStartCommutePodcast, modifier = Modifier.gutter())
+            if (com.example.podcast.PODCAST_ENABLED) {
+                item(key = "podcast") {
+                    CommutePodcastCard(onStart = onStartCommutePodcast, modifier = Modifier.gutter())
+                }
             }
             item(key = "warmup") {
                 WarmupSection(
