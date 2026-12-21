@@ -810,16 +810,18 @@ private fun ManualArticleReader(
                     }
 
                     Spacer(Modifier.height(12.dp))
-                    ManualAnatomyEmbedSection(
-                        article = article,
-                        isAiConfigured = isAiConfigured,
-                        isGeneratingThisArticle = isGeneratingAnatomy,
-                        anatomyError = anatomyError,
-                        onGenerateWithAi = onGenerateAnatomy,
-                        onClearCustomAnatomy = onClearCustomAnatomy,
-                        onOpenFullAnatomyLab = onOpenFullAnatomyLab,
-                        onClearError = onClearAnatomyError
-                    )
+                    if (!article.anatomyScenarioId.isNullOrBlank() || article.anatomyEmbedJson.isNotBlank()) {
+                        ManualAnatomyEmbedSection(
+                            article = article,
+                            isAiConfigured = isAiConfigured,
+                            isGeneratingThisArticle = isGeneratingAnatomy,
+                            anatomyError = anatomyError,
+                            onGenerateWithAi = onGenerateAnatomy,
+                            onClearCustomAnatomy = onClearCustomAnatomy,
+                            onOpenFullAnatomyLab = onOpenFullAnatomyLab,
+                            onClearError = onClearAnatomyError
+                        )
+                    }
 
                     if (article.sources.isNotEmpty()) {
                         Spacer(Modifier.height(12.dp))
