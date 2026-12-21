@@ -78,7 +78,11 @@ data class TopologyLinkSpec(
     val toId: String,
     val label: String = "10G",
     val cost: Int = 10,
-    val status: TopologyLinkStatus = TopologyLinkStatus.UP
+    val status: TopologyLinkStatus = TopologyLinkStatus.UP,
+    /** Interface name on the [fromId] side, e.g. "Gi0/1". Blank = not set (see [withAutoPorts]). */
+    val fromPort: String = "",
+    /** Interface name on the [toId] side. */
+    val toPort: String = ""
 ) {
     val isActive: Boolean
         get() = status == TopologyLinkStatus.UP || status == TopologyLinkStatus.DEGRADED
@@ -203,3 +207,53 @@ data class TopologyEvaluation(
     val activePathNodeIds: List<String>,
     val hasLoop: Boolean
 )
+
+/** Interface-name prefix that a device of this type typically uses for a link of the given speed label. */
+fun TopologyNodeType.portPrefix(speedLabel: String = ""): String {
+    val up = speedLabel.uppercase()
+    return when (this) {
+        TopologyNodeType.SERVER, TopologyNodeType.CLIENT -> "eth"
+        TopologyNodeType.CLOUD -> "wan"
+        TopologyNodeType.FIREWALL -> "port"
+        TopologyNodeType.ROUTER, TopologyNodeType.SWITCH -> when {
+            "400G" in up -> "Hu0/"
+            "100G" in up -> "Hu0/"
+            "40G" in up -> "Fo0/"
+            "25G" in up -> "Twe0/"
+            "10G" in up -> "Te0/"
+            "1G" in up && this == TopologyNodeType.ROUTER -> "Gi0/"
+            else -> "Gi0/"
+        }
+    }
+}
+
+/**
+ * Returns a graph in which every link has interface names on both ends. Existing (non-blank) names
+ * are kept; missing ones get the next free port of that device, numbered from 0 (eth0, Gi0/0, ...).
+ */
+fun TopologyGraph.withAutoPorts(): TopologyGraph {
+    if (links.none { it.fromPort.isBlank() || it.toPort.isBlank() }) return this
+    val nodeById = nodes.associateBy { it.id }
+    val used = HashMap<String, MutableSet<String>>()
+    links.forEach { l ->
+        if (l.fromPort.isNotBlank()) used.getOrPut(l.fromId) { mutableSetOf() }.add(l.fromPort)
+        if (l.toPort.isNotBlank()) used.getOrPut(l.toId) { mutableSetOf() }.add(l.toPort)
+    }
+    fun next(nodeId: String, label: String): String {
+        val type = nodeById[nodeId]?.type ?: TopologyNodeType.ROUTER
+        val prefix = type.portPrefix(label)
+        val taken = used.getOrPut(nodeId) { mutableSetOf() }
+        var i = 0
+        while ("$prefix$i" in taken) i++
+        return "$prefix$i".also { taken.add(it) }
+    }
+    return copy(
+        links = links.map { l ->
+            if (l.fromPort.isNotBlank() && l.toPort.isNotBlank()) l
+            else l.copy(
+                fromPort = l.fromPort.ifBlank { next(l.fromId, l.label) },
+                toPort = l.toPort.ifBlank { next(l.toId, l.label) }
+            )
+        }
+    )
+}
