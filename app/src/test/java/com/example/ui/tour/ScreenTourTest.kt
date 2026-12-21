@@ -106,7 +106,7 @@ class ScreenTourTest {
         rule.onNodeWithTag("today_more_toggle").performClick()
         rule.waitForIdle()
         rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
-            .performScrollToNode(androidx.compose.ui.test.hasTestTag("warmup_card"))
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("horizon_open_all"))
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
         shot("05_today_warmup")

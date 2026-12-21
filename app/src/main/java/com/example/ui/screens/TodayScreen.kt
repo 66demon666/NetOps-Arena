@@ -209,14 +209,6 @@ fun TodayScreen(
                     CommutePodcastCard(onStart = onStartCommutePodcast, modifier = Modifier.gutter())
                 }
             }
-            item(key = "warmup") {
-                WarmupSection(
-                    subnet = subnetEngine,
-                    preferTopicIds = coach.plan.mapNotNull { it.topicId },
-                    onOpenTopic = onOpenTopic,
-                    modifier = Modifier.gutter()
-                )
-            }
             item(key = "horizon") {
                 HorizonCardView(
                     coach = coach,
