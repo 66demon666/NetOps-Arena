@@ -149,12 +149,18 @@ fun ScreenTopBar(
             if (actions != null || askAi != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (askAi != null) {
-                        androidx.compose.material3.IconButton(onClick = askAi, modifier = Modifier.testTag("ask_ai_button")) {
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = askAi,
+                            modifier = Modifier.testTag("ask_ai_button"),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
+                        ) {
                             androidx.compose.material3.Icon(
                                 androidx.compose.material.icons.Icons.Rounded.AutoAwesome,
-                                contentDescription = com.example.ui.text.AppText.get(com.example.R.string.main_activity_sprosit_ii),
-                                tint = MaterialTheme.colorScheme.primary
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
                             )
+                            Spacer(Modifier.size(6.dp))
+                            Text(com.example.ui.text.AppText.get(com.example.R.string.header_ai_label))
                         }
                     }
                     if (actions != null) actions()
