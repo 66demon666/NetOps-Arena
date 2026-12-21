@@ -18,7 +18,7 @@
     <string name="today_continue">Продолжить</string>
     <string name="today_start">Начать</string>
     <string name="today_more_today">Ещё на сегодня</string>
-    <string name="today_more">Ещё: подкаст, разминка, кругозор</string>
+    <string name="today_more">Ещё: кругозор</string>
     <string name="today_less">Свернуть</string>
     <string name="session_more">Ещё</string>
     <string name="learn_tab_topics">Темы</string>
