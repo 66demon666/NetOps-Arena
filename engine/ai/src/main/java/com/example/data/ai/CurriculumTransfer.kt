@@ -181,6 +181,69 @@ object CurriculumTransfer {
 }
     """.trimIndent()
 
+    /**
+     * Ready-to-fill JSON skeleton for the manual import button: a topic, a short article and one
+     * question of each supported text-based type. Replace the placeholder values and import.
+     */
+    fun buildJsonTemplate(categoryId: String): String = """
+{
+  "topic": {
+    "categoryId": "${'$'}categoryId",
+    "tier": 2,
+    "titleRu": "Название темы",
+    "shortLabel": "Коротко",
+    "descriptionRu": "Одно-два предложения: о чём тема и зачем она инженеру"
+  },
+  "article": {
+    "section": "THEORY_NETWORK",
+    "title": "Заголовок статьи справочника",
+    "summary": "Краткое описание статьи",
+    "cliSnippet": "show ip route",
+    "keyPoints": ["Ключевой факт 1", "Ключевой факт 2"],
+    "sources": ["RFC XXXX"]
+  },
+  "questions": [
+    {
+      "id": "q_1",
+      "challengeType": "EXACT_INPUT",
+      "difficulty": 2,
+      "title": "Заголовок задачи",
+      "scenario": "Условие: что нужно ввести",
+      "cliOutput": "фрагмент вывода оборудования (можно оставить пустым)",
+      "expectedAnswers": ["правильный ответ", "допустимая запись ответа"],
+      "inputHint": "формат ответа",
+      "postMortem": "Разбор: почему ответ именно такой",
+      "standardRef": "RFC XXXX"
+    },
+    {
+      "id": "q_2",
+      "challengeType": "MATCH_PAIRS",
+      "difficulty": 2,
+      "title": "Сопоставление",
+      "scenario": "Соедините элементы",
+      "pairs": [
+        {"left": "Элемент 1", "right": "Значение 1"},
+        {"left": "Элемент 2", "right": "Значение 2"},
+        {"left": "Элемент 3", "right": "Значение 3"}
+      ],
+      "postMortem": "Разбор пар",
+      "standardRef": "RFC XXXX"
+    },
+    {
+      "id": "q_3",
+      "challengeType": "ORDERED_SEQUENCE",
+      "difficulty": 2,
+      "title": "Порядок шагов",
+      "scenario": "Выстройте шаги по порядку",
+      "options": ["Шаг C", "Шаг A", "Шаг B"],
+      "correctOrderIndices": [1, 2, 0],
+      "postMortem": "Пояснение последовательности",
+      "standardRef": "RFC XXXX"
+    }
+  ]
+}
+    """.trimIndent()
+
     fun parseCurriculumPackJson(
         rawText: String,
         fallbackCategoryId: String = "ROUTING_L3",
