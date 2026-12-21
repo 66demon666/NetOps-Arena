@@ -509,7 +509,11 @@ class NetOpsViewModel(
     fun startAiQuiz(
         focusLabel: String = AppText.get(R.string.ai_quiz_launcher_dialog_adaptivno_po_slabym_temam),
         difficulty: QuizDifficulty = selectedDifficultyFlow.value,
-        topicId: String? = null
+        topicId: String? = null,
+        mode: GameMode = GameMode.AI_QUIZ,
+        count: Int = 4,
+        /** Called instead of showing an error (e.g. daily duty falls back to built-in incidents). */
+        onFailureFallback: (() -> Unit)? = null
     ) {
         val stateSnap = uiState.value
         val config = stateSnap.aiConfig
@@ -528,7 +532,7 @@ class NetOpsViewModel(
                 difficulty = concreteDifficulty(difficulty, topicId),
                 focusLabel = cleanFocus,
                 playerContextSummary = playerContext,
-                count = 4,
+                count = count,
                 avoidTitles = repository.knownTaskTitles(topicId)
             )
             result.fold(
@@ -549,9 +553,10 @@ class NetOpsViewModel(
                     aiQuizStatusFlow.value = false to null
                     val firstTopo = effectiveQuestions.firstOrNull()?.topologyGraph?.let { engines.topology.autoLayout(it) }
                     activeSessionFlow.value = ActiveSessionState(
-                        mode = GameMode.AI_QUIZ,
+                        mode = mode,
                         difficulty = difficulty,
-                        domainLabel = AppText.get(R.string.net_ops_view_model_ai_kviz, cleanFocus),
+                        domainLabel = if (mode == GameMode.DAILY_INCIDENT) AppText.get(R.string.net_ops_view_model_daily_ai_label)
+                        else AppText.get(R.string.net_ops_view_model_ai_kviz, cleanFocus),
                         focusTopicId = topicId,
                         questions = effectiveQuestions,
                         activeTopologyGraph = firstTopo,
@@ -560,10 +565,66 @@ class NetOpsViewModel(
                     )
                 },
                 onFailure = { err ->
-                    aiQuizStatusFlow.value = false to (err.message ?: AppText.get(R.string.net_ops_view_model_oshibka_generacii_ai_kviza))
+                    if (onFailureFallback != null) {
+                        aiQuizStatusFlow.value = false to null
+                        onFailureFallback()
+                    } else {
+                        aiQuizStatusFlow.value = false to (err.message ?: AppText.get(R.string.net_ops_view_model_oshibka_generacii_ai_kviza))
+                    }
                 }
             )
         }
+    }
+
+    /** Topic the coach would practise now: weakest, else the next one of the track. */
+    private fun coachFocusTopic(): com.example.model.TopicNode? {
+        val state = uiState.value
+        val id = coachState.value.plan.firstOrNull { it.topicId != null && it.kind != com.example.ui.coach.PlanKind.HORIZON }?.topicId
+        return state.topicMastery.firstOrNull { it.topic.id == id }?.topic
+    }
+
+    /**
+     * Incidents: with AI an interactive "Живая сеть" incident on the coach's focus topic,
+     * offline the built-in incident cases.
+     */
+    fun startIncidentPractice(topicId: String? = null) {
+        val state = uiState.value
+        if (state.aiConfig.isConfigured) {
+            val topic = topicId?.let { id -> state.topicMastery.firstOrNull { it.topic.id == id }?.topic } ?: coachFocusTopic()
+            val focus = topic?.let { "${it.titleRu} (${it.categoryTitle})" }
+                ?: coachState.value.specialization.takeIf { it != com.example.model.Specialization.GENERALIST }?.titleRu
+                ?: AppText.get(R.string.main_activity_adaptivno)
+            startLiveSimulation(selectedDifficultyFlow.value, focus)
+        } else {
+            startSession(GameMode.INCIDENT_LAB, focusTopicId = topicId)
+        }
+    }
+
+    /**
+     * Daily duty: with AI five fresh incident tickets for the player's track and level (x2 XP, keeps the
+     * streak); without AI or on any AI error, the built-in daily set.
+     */
+    fun startDailyDuty() {
+        val state = uiState.value
+        if (!state.aiConfig.isConfigured) {
+            startSession(GameMode.DAILY_INCIDENT)
+            return
+        }
+        val coach = coachState.value
+        val topics = coach.plan.mapNotNull { it.topicId }.distinct()
+            .mapNotNull { id -> state.topicMastery.firstOrNull { it.topic.id == id }?.topic?.titleRu }
+        val focus = AppText.get(
+            R.string.net_ops_view_model_daily_ai_focus,
+            coach.specialization.titleRu,
+            topics.ifEmpty { listOf(AppText.get(R.string.main_activity_adaptivno)) }.joinToString(", ")
+        )
+        startAiQuiz(
+            focusLabel = focus,
+            difficulty = selectedDifficultyFlow.value,
+            mode = GameMode.DAILY_INCIDENT,
+            count = 5,
+            onFailureFallback = { startSession(GameMode.DAILY_INCIDENT) }
+        )
     }
 
     fun clearAiQuizError() {

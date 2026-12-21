@@ -54,7 +54,8 @@ class CoachPlannerTest {
         assertTrue(newArea.topicId in setOf("vlan", "wg"))
         // Skill reached Middle while certified is Junior -> exam offered.
         assertEquals(EngineerLevel.MIDDLE, plan.first { it.kind == PlanKind.EXAM }.level)
-        assertTrue(PlanKind.LIVE !in kinds) // no AI configured
+        // Incidents are always in the plan: offline cases without AI (live AI incident with it).
+        assertEquals(1, kinds.count { it == PlanKind.LIVE })
         assertEquals(PlanKind.HORIZON, kinds.last())
     }
 
