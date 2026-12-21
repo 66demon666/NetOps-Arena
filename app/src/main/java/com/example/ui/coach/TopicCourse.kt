@@ -24,7 +24,7 @@ data class CourseStep(
     val ownTaskCount: Int = 0,
     val bestScore: String? = null
 ) {
-    val readMinutes: Int get() = (body.split(Regex("\\s+")).count { it.isNotBlank() } / 180).coerceAtLeast(1)
+    val readMinutes: Int get() = (com.example.ui.components.MarkdownLite.wordCount(body) / 180).coerceAtLeast(1)
 }
 
 @Immutable

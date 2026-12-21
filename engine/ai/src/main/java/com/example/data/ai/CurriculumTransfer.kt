@@ -513,9 +513,11 @@ Return a STRICTLY valid JSON object with no text before or after it (all human-r
         }
     }
 
+    private val nonSlugChars = Regex("[^a-z0-9]+")
+
     fun slugify(input: String): String {
         val clean = input.lowercase(Locale.US)
-            .replace(Regex("[^a-z0-9]+"), "_")
+            .replace(nonSlugChars, "_")
             .trim('_')
         return clean.ifBlank { "custom" }.take(24)
     }

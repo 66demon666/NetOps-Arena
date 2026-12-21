@@ -155,24 +155,24 @@ object FactTaskGenerator {
         random: Random,
         stepKey: String
     ): List<ChallengeQuestion> {
-        val candidates = mutableListOf<ChallengeQuestion>()
-        sections.shuffled(random).forEach { sec ->
-            sec.values.shuffled(random).forEach { candidates += valueTask(course, sec, it, random, stepKey) }
-            sec.sequences.forEach { candidates += sequenceTask(course, sec, it, random, stepKey) }
-            val own = sec.pairs
-            if (own.size + pairPool.size >= 3) {
-                val picked = (own.shuffled(random) + (pairPool - own.toSet()).shuffled(random)).distinctBy { it.left }.take(4)
-                if (picked.size >= 3) candidates += pairsTask(course, sec, picked, random, stepKey)
-            }
-        }
+        // Candidates are only recipes: a track drill asks every topic for one task, so building all of them is wasted work.
+        val values = sections.flatMap { sec -> sec.values.map { v -> { valueTask(course, sec, v, random, stepKey) } } }
+        val sequences = sections.flatMap { sec -> sec.sequences.map { q -> { sequenceTask(course, sec, q, random, stepKey) } } }
+        val pairs = sections
+            .filter { sec -> (sec.pairs + pairPool).distinctBy { it.left }.size >= 3 }
+            .map { sec -> { pairsTask(course, sec, pickPairs(sec.pairs, pairPool, random), random, stepKey) } }
         // Interleave task types for variety, then cap.
-        val byType = candidates.shuffled(random).groupBy { it.challengeType }.values.map { it.toMutableList() }
+        val byType = listOf(values, sequences, pairs).filter { it.isNotEmpty() }.map { it.shuffled(random).toMutableList() }
         val out = mutableListOf<ChallengeQuestion>()
         while (out.size < count && byType.any { it.isNotEmpty() }) {
-            byType.shuffled(random).forEach { if (it.isNotEmpty() && out.size < count) out += it.removeAt(0) }
+            byType.shuffled(random).forEach { if (it.isNotEmpty() && out.size < count) out += it.removeAt(0).invoke() }
         }
         return out
     }
+
+    /** Up to four pairs, the section's own first. */
+    private fun pickPairs(own: List<CourseFactPair>, pool: List<CourseFactPair>, random: Random): List<CourseFactPair> =
+        (own.shuffled(random) + (pool - own.toSet()).shuffled(random)).distinctBy { it.left }.take(4)
 
     private fun id(random: Random) = "gen_fact_" + random.nextLong().toULong().toString(36)
 

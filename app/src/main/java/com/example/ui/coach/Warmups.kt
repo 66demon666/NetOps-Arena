@@ -42,10 +42,11 @@ sealed interface Warmup {
 enum class CidrField { NETWORK, BROADCAST, HOSTS, MASK }
 
 object Warmups {
+    private val whitespace = Regex("\\s+")
 
     /** Loose comparison: case, spaces and a trailing dot do not matter. */
     fun matches(input: String, answers: List<String>): Boolean {
-        fun norm(s: String) = s.trim().lowercase().replace(Regex("\\s+"), " ").trimEnd('.')
+        fun norm(s: String) = s.trim().lowercase().replace(whitespace, " ").trimEnd('.')
         val n = norm(input)
         return n.isNotEmpty() && answers.any { norm(it) == n }
     }

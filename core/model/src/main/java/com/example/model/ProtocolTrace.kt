@@ -70,8 +70,10 @@ object ProtocolStepper {
         return after.filter { (k, v) -> before[k] != v }.keys
     }
 
+    private val whitespace = Regex("\\s+")
+
     fun normalize(raw: String): String =
-        raw.trim().lowercase().replace('-', ' ').replace('_', ' ').replace(Regex("\\s+"), " ")
+        raw.trim().lowercase().replace('-', ' ').replace('_', ' ').replace(whitespace, " ")
 
     fun isCorrect(input: String, answers: List<String>): Boolean {
         val n = normalize(input)

@@ -16,6 +16,8 @@ interface PacketDissectEngineContract {
 
 class ModularPacketDissectEngine : PacketDissectEngineContract {
 
+    private val whitespace = Regex("\\s+")
+
     override fun evaluateTapField(
         challenge: PacketDissectChallenge,
         selectedFieldId: String?
@@ -28,10 +30,10 @@ class ModularPacketDissectEngine : PacketDissectEngineContract {
         challenge: PacketDissectChallenge,
         rawInput: String
     ): Boolean {
-        val normalized = rawInput.trim().lowercase().replace(Regex("\\s+"), " ")
+        val normalized = rawInput.trim().lowercase().replace(whitespace, " ")
         if (normalized.isBlank()) return false
         return challenge.expectedAnswers.any {
-            it.trim().lowercase().replace(Regex("\\s+"), " ") == normalized
+            it.trim().lowercase().replace(whitespace, " ") == normalized
         }
     }
 

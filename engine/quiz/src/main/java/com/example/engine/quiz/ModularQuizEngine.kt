@@ -132,10 +132,11 @@ class ModularQuizEngine(
                 val p = progressById[q.id]
                 p != null && (!p.lastResultCorrect || p.nextReviewAtMillis <= nowMillis)
             }.shuffled(rng).take(2.coerceAtMost(want))
-            val unseen = allQuestions.filter { progressById[it.id] == null && it !in due }
+            val unseen = allQuestions.filter { progressById[it.id] == null }
                 .shuffled(rng).take(1.coerceAtMost((want - due.size).coerceAtLeast(0)))
             val chosen = due + unseen
-            val curated = chosen + allQuestions.filter { it !in chosen }.shuffled(rng).take((want - chosen.size).coerceAtLeast(0))
+            val chosenIds = chosen.mapTo(HashSet()) { it.id }
+            val curated = chosen + allQuestions.filter { it.id !in chosenIds }.shuffled(rng).take((want - chosen.size).coerceAtLeast(0))
             val subnet = subnetEngine.generateSubnetBlitzSession(
                 count = 1,
                 difficulty = difficulty,

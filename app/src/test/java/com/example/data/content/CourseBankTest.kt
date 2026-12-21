@@ -54,4 +54,12 @@ class CourseBankTest {
             assertEquals(q.matchPairs.size, q.matchPairs.map { it.first }.toSet().size)
         }
     }
+
+    @Test
+    fun `one task per topic still varies in type and content`() {
+        val tasks = (1..40).flatMap { FactTaskGenerator.forTopic("top_bgp_ops", count = 1, random = Random(it)) }
+        assertEquals(40, tasks.size)
+        assertTrue(tasks.map { it.challengeType }.toSet().size >= 2)
+        assertTrue(tasks.map { it.scenario + it.options + it.matchPairs }.toSet().size > 10)
+    }
 }
