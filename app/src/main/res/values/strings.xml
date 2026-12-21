@@ -1065,6 +1065,4 @@
     <string name="net_ops_view_model_slozhnost">Сложность: %1$s</string>
     <string name="net_ops_view_model_trek_obnovlen">Трек обновлён</string>
     <string name="net_ops_view_model_tema_oformleniya">Тема оформления переключена</string>
-    <string name="net_ops_view_model_topo_trivial">Исходная схема уже удовлетворяет всем требованиям — задача некорректна и не засчитывается</string>
-    <string name="net_ops_view_model_topo_ai_trivial">ИИ дважды прислал задачу без решения (исходная схема уже подходит или нет проверок). Попробуйте другое ТЗ.</string>
 </resources>
