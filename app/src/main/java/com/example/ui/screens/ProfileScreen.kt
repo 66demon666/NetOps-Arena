@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.example.ui.screens
 
 import com.example.R
@@ -102,6 +104,7 @@ fun ProfileScreen(
     }
 
     var showEditCallsign by remember { mutableStateOf(false) }
+    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var showResetDialog by remember { mutableStateOf(false) }
 
     val profile = uiState.profile
@@ -224,6 +227,29 @@ fun ProfileScreen(
                     }
                 }
 
+                item(key = "profile_sections", contentType = "sections") {
+                    val labels = listOf(
+                        stringResource(R.string.profile_sec_progress),
+                        stringResource(R.string.profile_sec_achievements),
+                        stringResource(R.string.profile_sec_settings),
+                        stringResource(R.string.workshop_title)
+                    )
+                    androidx.compose.material3.PrimaryTabRow(
+                        selectedTabIndex = section,
+                        containerColor = MaterialTheme.colorScheme.background
+                    ) {
+                        labels.forEachIndexed { idx, label ->
+                            androidx.compose.material3.Tab(
+                                selected = section == idx,
+                                onClick = { section = idx },
+                                text = { Text(label, maxLines = 1) },
+                                modifier = Modifier.testTag("profile_section_$idx")
+                            )
+                        }
+                    }
+                }
+
+                if (section == 2) {
                 item(key = "profile_about_me", contentType = "about") {
                     var draft by remember(aboutMe) { mutableStateOf(aboutMe) }
                     BlueprintCollapsibleCard(
@@ -258,7 +284,9 @@ fun ProfileScreen(
                         }
                     }
                 }
+                }
 
+                if (section == 2) {
                 item(key = "profile_specialization", contentType = "specialization") {
                     val current = com.example.model.Specialization.fromName(profile.specialization)
                     val guess = specializationGuess
@@ -311,8 +339,10 @@ fun ProfileScreen(
                         }
                     }
                 }
+                }
 
                 // Deepened Engineering Competency Assessment
+                if (section == 0) {
                 item(key = "profile_competency_assessment", contentType = "competency") {
                     val comp = uiState.competencyProfile
                     val indexAccent = when {
@@ -399,8 +429,10 @@ fun ProfileScreen(
                         }
                     }
                 }
+                }
 
                 // Dual-Mode Radar Chart (4 Engineering Axes / Domain Mastery)
+                if (section == 0) {
                 item(key = "profile_radar", contentType = "radar") {
                     BlueprintCollapsibleCard(
                         title = stringResource(R.string.profile_radar_kompetenciy_i_domenov),
@@ -416,8 +448,10 @@ fun ProfileScreen(
                         )
                     }
                 }
+                }
 
                 // Strong & Weak Topics Summary
+                if (section == 0) {
                 item(key = "profile_topics_analysis", contentType = "analysis") {
                     val strong = uiState.topicMastery.filter { it.health == com.example.model.TopicHealth.STRONG }
                     val weak = uiState.topicMastery.filter {
@@ -447,8 +481,10 @@ fun ProfileScreen(
                         )
                     }
                 }
+                }
 
                 // Achievements (data-driven, with progress)
+                if (section == 1) {
                 item(key = "profile_achievements", contentType = "achievements") {
                     val unlockedCount = achievements.count { it.unlocked }
                     BlueprintCollapsibleCard(
@@ -475,9 +511,11 @@ fun ProfileScreen(
                         }
                     }
                 }
+                }
 
                 // Recent Sessions
                 if (uiState.recentSessions.isNotEmpty()) {
+                if (section == 0) {
                     item(key = "profile_recent_sessions", contentType = "recent_session") {
                         BlueprintCollapsibleCard(
                             title = stringResource(R.string.profile_poslednie_smeny),
@@ -526,8 +564,10 @@ fun ProfileScreen(
                         }
                     }
                 }
+                }
 
                 // Workshop: authoring tools live here, away from the learner's daily flow.
+                if (section == 3) {
                 item(key = "profile_workshop", contentType = "workshop") {
                     BlueprintCollapsibleCard(
                         title = stringResource(R.string.workshop_title),
@@ -548,8 +588,10 @@ fun ProfileScreen(
                         }
                     }
                 }
+                }
 
                 // Configurable AI Cache Settings
+                if (section == 3) {
                 item(key = "profile_ai_cache", contentType = "ai_cache") {
                     BlueprintCollapsibleCard(
                         title = stringResource(R.string.net_ops_design_system_keshirovanie_zadach_ii_v),
@@ -568,8 +610,10 @@ fun ProfileScreen(
                         )
                     }
                 }
+                }
 
                 // Appearance & Material You 3
+                if (section == 2) {
                 item(key = "profile_appearance", contentType = "appearance") {
                     BlueprintCollapsibleCard(
                         title = stringResource(R.string.profile_oformlenie_material_you_3),
@@ -605,7 +649,9 @@ fun ProfileScreen(
                         }
                     }
                 }
+                }
 
+                if (section == 2) {
                 item(key = "profile_reset", contentType = "reset") {
                     OutlinedButton(
                         onClick = { showResetDialog = true },
@@ -621,6 +667,7 @@ fun ProfileScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.profile_sbrosit_lokalnyy_progress))
                     }
+                }
                 }
 
                 item(key = "profile_spacer", contentType = "spacer") { Spacer(Modifier.height(10.dp)) }
