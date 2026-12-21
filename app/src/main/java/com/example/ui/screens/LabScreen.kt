@@ -110,11 +110,30 @@ fun LabScreen(
                 SectionTitle(stringResource(R.string.practice_quick_title), caption = stringResource(R.string.practice_quick_caption))
                 com.example.ui.components.DifficultySelector(uiState.selectedDifficulty, onSelectDifficulty, tagPrefix = "arena_diff")
                 ListGroup {
-                    ListRow(stringResource(R.string.today_cidr_blic), subtitle = stringResource(R.string.today_podseti_i_maski), icon = Icons.Rounded.Calculate, accent = tertiary, tag = "start_subnet_blitz", onClick = { onStartMode(com.example.model.GameMode.SUBNET_BLITZ) })
-                    ListDivider()
-                    ListRow(stringResource(R.string.today_rfc_stek), subtitle = stringResource(R.string.today_protokoly_porty_zagolovki), icon = Icons.Rounded.School, accent = primary, tag = "start_protocol_blitz", onClick = { onStartMode(com.example.model.GameMode.PROTOCOL_BLITZ) })
-                    ListDivider()
-                    ListRow(stringResource(R.string.today_trassirovka), subtitle = stringResource(R.string.today_nayti_gde_lomaetsya_put), icon = Icons.AutoMirrored.Rounded.AltRoute, accent = secondary, tag = "start_packet_path", onClick = { onStartMode(com.example.model.GameMode.PACKET_PATH) })
+                    val kinds = listOf(
+                        com.example.model.GameMode.SUBNET_BLITZ to stringResource(R.string.today_cidr_blic),
+                        com.example.model.GameMode.PROTOCOL_BLITZ to stringResource(R.string.today_rfc_stek),
+                        com.example.model.GameMode.PACKET_PATH to stringResource(R.string.today_trassirovka)
+                    )
+                    var kindIndex by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+                    androidx.compose.foundation.layout.Row(
+                        Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        com.example.ui.components.FilterDropdown(
+                            label = stringResource(R.string.practice_drill_kind),
+                            options = kinds.map { it.second },
+                            selectedIndex = kindIndex,
+                            onSelect = { kindIndex = it },
+                            modifier = Modifier.weight(1f),
+                            tag = "practice_kind"
+                        )
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = { onStartMode(kinds[kindIndex].first) },
+                            modifier = Modifier.testTag("start_practice")
+                        ) { Text(stringResource(R.string.today_start)) }
+                    }
                     ListDivider()
                     ListRow(stringResource(R.string.today_kviz_ot_ii), subtitle = stringResource(R.string.today_unikalnye_zadachi_po_lyuboy), icon = Icons.Rounded.Quiz, accent = secondary, tag = "open_ai_quiz_banner", onClick = { onClearAiQuizError(); showAiQuiz = true })
                     ListDivider()

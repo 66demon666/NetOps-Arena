@@ -3,7 +3,8 @@
     <string name="practice_title">Практика</string>
     <string name="practice_subtitle">Выберите цель, а не режим</string>
     <string name="practice_quick_title">Быстрая тренировка</string>
-    <string name="practice_quick_caption">Короткие серии на 5 минут</string>
+    <string name="practice_quick_caption">Короткие серии на 5 минут: тренировка, квиз от ИИ, без подсказок</string>
+    <string name="practice_drill_kind">Тип тренировки</string>
     <string name="practice_incidents_title">Инциденты</string>
     <string name="practice_schemes_title">Схемы</string>
     <string name="practice_hood_title">Под капотом</string>
