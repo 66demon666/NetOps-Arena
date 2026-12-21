@@ -505,7 +505,7 @@
     <string name="net_ops_view_model_proverka_shaga">Проверка шага: %1$s</string>
     <string name="net_ops_view_model_proveryaem_podklyuchenie">Проверяем подключение...</string>
     <string name="net_ops_view_model_pustoy_zagolovok">Пустой заголовок</string>
-    <string name="net_ops_view_model_rang_xp">Rank: %1$s, XP: %2$s; </string>
+    <string name="net_ops_view_model_rang_xp" translatable="false">Rank: %1$s, XP: %2$s; </string>
     <string name="net_ops_view_model_razbor_ne_ukazan">Разбор не указан</string>
     <string name="net_ops_view_model_razdel_spravochnika_dlya_n"># Раздел справочника для «%1$s»\n# Дополните примерами CLI и дампов при необходимости</string>
     <string name="net_ops_view_model_scenariy_prohozhdeniya_paketa_cherez">сценарий прохождения пакета через внутренние блоки устройства (%1$s) с шагами, таблицами железа и проверочным вопросом</string>
@@ -513,19 +513,19 @@
     <string name="net_ops_view_model_sgeneriruy_incident_dlya_fokusa">Сгенерируй инцидент для фокуса: %1$s</string>
     <string name="net_ops_view_model_snachala_nastroyte_api_klyuch">Сначала настройте API-ключ и модель во вкладке «Сеть AI».</string>
     <string name="net_ops_view_model_specializaciya">Специализация: %1$s</string>
-    <string name="net_ops_view_model_specializaciya_2">Specialization: %1$s (%2$s).</string>
-    <string name="net_ops_view_model_specializaciya_po_umolchaniyu_derzhis">%1$s Specialization: %2$s (%3$s) — by default stay within its areas.</string>
+    <string name="net_ops_view_model_specializaciya_2" translatable="false">Specialization: %1$s (%2$s).</string>
+    <string name="net_ops_view_model_specializaciya_po_umolchaniyu_derzhis" translatable="false">%1$s Specialization: %2$s (%3$s) — by default stay within its areas.</string>
     <string name="net_ops_view_model_standartnaya_kategoriya_vosstanovlena">Стандартная категория восстановлена</string>
     <string name="net_ops_view_model_standartnaya_tema_vosstanovlena">Стандартная тема восстановлена</string>
     <string name="net_ops_view_model_standartnye_kategorii_i_temy">Стандартные категории и темы восстановлены</string>
-    <string name="net_ops_view_model_tema">Topic "%1$s" (%2$s). %3$s. </string>
+    <string name="net_ops_view_model_tema" translatable="false">Topic "%1$s" (%2$s). %3$s. </string>
     <string name="net_ops_view_model_tema_dobavlena_v_uchebnyy">Тема добавлена в учебный план</string>
     <string name="net_ops_view_model_tema_i_razdel_spravki">Тема «%1$s» и раздел Справки сохранены</string>
     <string name="net_ops_view_model_tema_ne_naydena">Тема %1$s не найдена</string>
     <string name="net_ops_view_model_tema_ne_naydena_2">Тема не найдена</string>
     <string name="net_ops_view_model_tema_prover_ponimanie_odnogo">Тема «%1$s». Проверь понимание ОДНОГО шага урока «%2$s». </string>
     <string name="net_ops_view_model_tema_udalena_skryta">Тема удалена / скрыта</string>
-    <string name="net_ops_view_model_temy_uchebnogo_plana_id">Curriculum topics (id — title): </string>
+    <string name="net_ops_view_model_temy_uchebnogo_plana_id" translatable="false">Curriculum topics (id — title): </string>
     <string name="net_ops_view_model_topologiya_narisovana_uzlov">Топология «%1$s» нарисована (%2$s узлов)</string>
     <string name="net_ops_view_model_topologiya_sohranena_v_biblioteku">Топология «%1$s» сохранена в библиотеку</string>
     <string name="net_ops_view_model_topologiya_udalena">Топология удалена</string>
@@ -536,15 +536,15 @@
     <string name="net_ops_view_model_urok_ne_sozdan">Урок не создан: %1$s</string>
     <string name="net_ops_view_model_urok_sohranen_v_spravochnik">Урок сохранён в справочник темы</string>
     <string name="net_ops_view_model_urok_sohranen_zadachi_po">Урок сохранён, задачи по нему генерируются</string>
-    <string name="net_ops_view_model_uroven_ohvat_oblastey_uchebnogo">Level: %1$s. Curriculum area coverage: %2$s%%.</string>
-    <string name="net_ops_view_model_vse_zadachi_strogo_po">Every task must stay STRICTLY on this topic, no drifting into neighbouring ones. </string>
+    <string name="net_ops_view_model_uroven_ohvat_oblastey_uchebnogo" translatable="false">Level: %1$s. Curriculum area coverage: %2$s%%.</string>
+    <string name="net_ops_view_model_vse_zadachi_strogo_po" translatable="false">Every task must stay STRICTLY on this topic, no drifting into neighbouring ones. </string>
     <string name="net_ops_view_model_vstavte_json_otvet_ot">Вставьте JSON-ответ от нейросети</string>
     <string name="net_ops_view_model_vvedite_temu_ili_protokol">Введите тему или протокол для генерации</string>
     <string name="net_ops_view_model_zadach_dobavleno_v_temu">%1$s задач добавлено в тему «%2$s»</string>
     <string name="net_ops_view_model_zadacha">Задача: %1$s</string>
     <string name="net_ops_view_model_zadacha_dobavlena_v_bank">Задача «%1$s» добавлена в банк квизов и задач</string>
     <string name="net_ops_view_model_zadacha_dobavlena_v_bank_2">Задача добавлена в банк</string>
-    <string name="net_ops_view_model_zadachi_dolzhny_proveryat_ponimanie">Tasks must check understanding of the lesson "%1$s": %2$s </string>
+    <string name="net_ops_view_model_zadachi_dolzhny_proveryat_ponimanie" translatable="false">Tasks must check understanding of the lesson "%1$s": %2$s </string>
     <string name="net_ops_view_model_zadachi_ne_sozdany">Задачи не созданы: %1$s</string>
     <string name="net_ops_view_model_zadachi_strogo_po_etomu">Задачи строго по этому тексту, без материала из других шагов: %1$s</string>
     <string name="net_ops_view_model_zagruzhena_shema_uzlov_linkov">Загружена схема «%1$s» (%2$s узлов, %3$s линков)</string>
@@ -1114,4 +1114,6 @@
     <string name="err_topic_gen">Не удалось сгенерировать тему</string>
     <string name="err_topology_gen">Не удалось сгенерировать топологию</string>
     <string name="err_bad_json">Неверный JSON</string>
+    <string name="topic_interview_request">Задай мне 3 вопроса по теме «%1$s» уровня %2$s, по одному, и оценивай ответы.</string>
+    <string name="horizon_ask_more">Расскажи подробнее про «%1$s» для сетевого инженера.</string>
 </resources>

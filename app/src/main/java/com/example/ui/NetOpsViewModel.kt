@@ -3156,7 +3156,7 @@ class NetOpsViewModel(
             summary = o.getString("summary"),
             whyItMatters = o.getString("whyItMatters"),
             relatedTopicId = o.optString("relatedTopicId").takeIf { it.isNotBlank() && uiState.value.topicMastery.any { t -> t.topic.id == it } },
-            aiPrompt = o.optString("aiPrompt").ifBlank { "Tell me more about \"${o.getString("title")}\" for a network engineer." }
+            aiPrompt = o.optString("aiPrompt").ifBlank { AppText.get(R.string.horizon_ask_more, o.getString("title")) }
         )
     }.getOrNull()
 
