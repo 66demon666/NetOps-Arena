@@ -36,6 +36,7 @@ object QuizPrompts {
         • EXACT_INPUT - the engineer types the answer by hand. Fields: "expectedAnswers" [strings], "inputHint" (answer format without revealing the answer), "cliOutput" (optional).
         • MATCH_PAIRS - one-to-one matching. Fields: "pairs" [{"left","right"}], 3-6 pairs, all "right" values distinct and unambiguously tied to their "left".
         • ORDERED_SEQUENCE - put steps in order. Fields: "options" [3-8 steps in arbitrary order], "correctOrderIndices" [a permutation of the indices of options in the correct order].
+        • SUBNET_CALC - any IPv4 calculation. Fields: "ip", "prefix" (0..32), "ask" (NETWORK|BROADCAST|FIRST_HOST|LAST_HOST|MASK|WILDCARD|HOSTS). Do NOT write the answer: the app computes it. Describe the situation and the question in "scenario" without revealing the answer.
         • TOPOLOGY_FAULT_TAP - find the faulty node on a packet's path. Fields: "topologyHops" [{"label","role","status":"OK|SUSPECT|FAIL"}] (3-8 hops), "faultHopIndex" (index of the guilty hop), "cliOutput" (optional).
     """.trimIndent()
 
@@ -62,7 +63,8 @@ object QuizPrompts {
         6. Re-check all calculations before answering: masks, ranges, metrics, step order, indices.
         7. $LANGUAGE_RULE
         8. In postMortem explain why the answer is correct and which mistake is typical.
-        9. Solve each task step by step privately first, and only then write the answer and indices. The app independently solves EXACT_INPUT without seeing your answer and rejects the task on a mismatch.
+        9. Any IPv4 calculation (network address, broadcast, mask, number of hosts) must use the SUBNET_CALC type, not EXACT_INPUT: code does the arithmetic, not you.
+        10. Solve each task step by step privately first, and only then write the answer and indices. The app independently solves EXACT_INPUT without seeing your answer and rejects the task on a mismatch.
 
         ${AiLanguage.directive(language)}
     """.trimIndent()

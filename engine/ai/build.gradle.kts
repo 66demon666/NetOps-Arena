@@ -19,6 +19,7 @@ android {
 dependencies {
   implementation(project(":core:model"))
   implementation(project(":engine:topology"))
+  implementation(project(":engine:subnet"))
   implementation(project(":engine:anatomy"))
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.compose.runtime)
