@@ -232,8 +232,7 @@ fun ProfileScreen(
                     val labels = listOf(
                         stringResource(R.string.profile_sec_progress),
                         stringResource(R.string.profile_sec_achievements),
-                        stringResource(R.string.profile_sec_settings),
-                        stringResource(R.string.workshop_title)
+                        stringResource(R.string.profile_sec_settings)
                     )
                     androidx.compose.material3.PrimaryTabRow(
                         selectedTabIndex = section,
@@ -563,52 +562,6 @@ fun ProfileScreen(
                                 }
                             }
                         }
-                    }
-                }
-                }
-
-                // Workshop: authoring tools live here, away from the learner's daily flow.
-                if (section == 3) {
-                item(key = "profile_workshop", contentType = "workshop") {
-                    BlueprintCollapsibleCard(
-                        title = stringResource(R.string.workshop_title),
-                        subtitle = stringResource(R.string.workshop_subtitle),
-                        icon = Icons.Rounded.Storage,
-                        initiallyExpanded = false,
-                        testTag = "profile_workshop_collapsible"
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            androidx.compose.material3.OutlinedButton(
-                                onClick = onOpenQuestionBank,
-                                modifier = Modifier.fillMaxWidth().testTag("arena_open_quiz_manager")
-                            ) { Text(stringResource(R.string.workshop_bank_open)) }
-                            androidx.compose.material3.OutlinedButton(
-                                onClick = onOpenAiSettings,
-                                modifier = Modifier.fillMaxWidth().testTag("lab_ai_settings")
-                            ) { Text(stringResource(R.string.workshop_ai_open)) }
-                        }
-                    }
-                }
-                }
-
-                // Configurable AI Cache Settings
-                if (section == 3) {
-                item(key = "profile_ai_cache", contentType = "ai_cache") {
-                    BlueprintCollapsibleCard(
-                        title = stringResource(R.string.net_ops_design_system_keshirovanie_zadach_ii_v),
-                        subtitle = uiState.aiCachePrefs.cacheMode.titleRu,
-                        badgeText = stringResource(R.string.net_ops_design_system_v_baze, uiState.aiCachedQuestionsCount),
-                        icon = Icons.Rounded.Storage,
-                        accent = MaterialTheme.colorScheme.secondary,
-                        initiallyExpanded = false,
-                        testTag = "profile_ai_cache_collapsible"
-                    ) {
-                        AiCacheSettingsCard(
-                            prefs = uiState.aiCachePrefs,
-                            cachedCount = uiState.aiCachedQuestionsCount,
-                            onUpdatePrefs = onSaveAiCachePrefs,
-                            onClearCache = onClearAiCache
-                        )
                     }
                 }
                 }

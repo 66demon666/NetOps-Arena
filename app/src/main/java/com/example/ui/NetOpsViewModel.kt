@@ -96,6 +96,8 @@ class NetOpsViewModel(
     private val studioStateFlow = MutableStateFlow(StudioBundle())
     private val isProfileOpenFlow = MutableStateFlow(false)
     private val profileSectionFlow = MutableStateFlow(0)
+    private val workshopOpenFlow = MutableStateFlow(false)
+    val isWorkshopOpen: kotlinx.coroutines.flow.StateFlow<Boolean> = workshopOpenFlow
     /** Section the profile opens on: 0 progress, 1 achievements, 2 settings, 3 workshop. */
     val profileSection: kotlinx.coroutines.flow.StateFlow<Int> = profileSectionFlow
     private val articleAnatomyFlow = MutableStateFlow<Pair<String?, String?>>(null to null)
@@ -1838,8 +1840,12 @@ class NetOpsViewModel(
     }
 
     fun openAiConnectionSettings() {
+        workshopOpenFlow.value = false
         _navEvents.tryEmit(NavRequest.Tab("lab/live"))
     }
+
+    fun openWorkshop() { workshopOpenFlow.value = true }
+    fun closeWorkshop() { workshopOpenFlow.value = false }
 
     fun closeProfile() {
         isProfileOpenFlow.value = false

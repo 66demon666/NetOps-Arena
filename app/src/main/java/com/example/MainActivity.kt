@@ -74,6 +74,7 @@ import com.example.ui.NetOpsViewModelFactory
 import com.example.ui.screens.ChallengeSessionScreen
 import com.example.ui.screens.DeviceAnatomyScreen
 import com.example.ui.screens.LiveNetworkSessionOverlay
+import com.example.ui.screens.WorkshopScreen
 import com.example.ui.screens.LiveSimLobbyScreen
 import com.example.ui.screens.ManualScreen
 import com.example.ui.screens.PacketLabScreen
@@ -345,6 +346,18 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
             }
             coach.isCurriculumManagerOpen -> {
                 CurriculumManagerHost(uiState = uiState, coach = coach, viewModel = viewModel)
+            }
+            viewModel.isWorkshopOpen.collectAsStateWithLifecycle().value -> {
+                WorkshopScreen(
+                    uiState = uiState,
+                    onClose = viewModel::closeWorkshop,
+                    onOpenQuestionBank = viewModel::openQuizManager,
+                    onOpenCurriculum = viewModel::openCurriculumManager,
+                    onOpenStudio = viewModel::openTopologyStudio,
+                    onOpenAiSettings = viewModel::openAiConnectionSettings,
+                    onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
+                    onClearAiCache = viewModel::clearAiCachedQuestions
+                )
             }
             coach.isHorizonOpen -> {
                 HorizonScreen(
@@ -753,7 +766,7 @@ private fun NetOpsMainShell(
                                 onOpenCidr = { navController.navigate("lab/cidr") },
                                 onOpenQuestionBank = viewModel::openQuizManager,
                                 onOpenAiCache = { showAiCache = true },
-                                onOpenWorkshop = { viewModel.openProfile(3) }
+                                onOpenWorkshop = viewModel::openWorkshop
                             )
                             if (showAiCache) {
                                 AiCacheSettingsDialog(
