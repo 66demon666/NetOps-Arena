@@ -14,7 +14,9 @@ class AdaptiveSkillTest {
     @Test
     fun strongPlayerGetsHardTasks() {
         assertEquals(3, AdaptiveSkill.targetDifficulty(1500.0))
-        assertEquals(2, AdaptiveSkill.targetDifficulty(1300.0))
+        // Level thresholds line up with task difficulties: Middle gets 2, Senior gets 3.
+        assertEquals(2, AdaptiveSkill.targetDifficulty(1150.0))
+        assertEquals(3, AdaptiveSkill.targetDifficulty(1300.0))
     }
 
     @Test

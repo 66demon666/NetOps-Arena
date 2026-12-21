@@ -70,12 +70,28 @@ class LiveNetworkSimulatorClient(
 
         fun trimHistory(history: List<SimTurnMessage>): List<SimTurnMessage> {
             if (history.size <= MAX_HISTORY_MESSAGES) return history
-            return listOf(history.first()) + history.takeLast(MAX_HISTORY_MESSAGES - 1)
+            // Keep the opening request AND the first model reply: it carries the incident's fixed "hiddenState".
+            return history.take(2) + history.takeLast(MAX_HISTORY_MESSAGES - 2)
         }
+
+        private val CHANGE_COMMAND = Regex(
+            "(conf(ig(ure)?)?\\s+t|\\bset\\b|^\\s*no\\s|\\bip\\s+(route|addr|link|rule)|ifconfig|route\\s+(add|del)|iptables|nft\\b|sysctl|systemctl|" +
+                "\\bmtu\\b|vlan|shutdown|interface|router\\s|neighbor|allowed-ips|wg\\s+set|kubectl\\s+(apply|patch|edit|delete|rollout|scale)|" +
+                "\\bclear\\b|reload|restart|\\benable\\b|\\bdisable\\b|commit|write\\s|Инженер изменил схему)",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)
+        )
+
+        /** True when the engineer actually changed something (config command or canvas edit), in history or now. */
+        fun engineerMadeChange(history: List<SimTurnMessage>, current: String): Boolean =
+            (history.filter { it.role == "user" }.map { it.rawText } + current).any { CHANGE_COMMAND.containsMatchIn(it) }
 
         const val DEFAULT_TEMPERATURE = 0.45
         /** Content generation benefits from more varied sampling than the deterministic simulator. */
         const val CREATIVE_TEMPERATURE = 0.9
+        /** Tasks with computed answers (masks, indices, metrics) need a calmer sampling than free-form content. */
+        const val TASK_TEMPERATURE = 0.65
+        /** Independent solving pass: as deterministic as possible. */
+        const val VERIFY_TEMPERATURE = 0.1
     }
 
     /**
@@ -251,9 +267,11 @@ class LiveNetworkSimulatorClient(
                 ]
               },
               "suggestedCommands": ["show ip bgp summary", "ping -c 3 10.90.0.10", "mtr -rn 10.90.0.10", "ip route get 10.90.0.10"],
+              "hiddenState": {"rootCause": "истинная первопричина (одно-два предложения)", "faultyDevice": "id/имя узла", "expectedFix": "какая правка устраняет сбой", "falseTrails": ["ложный след 1"]},
               "incidentResolved": false,
               "postMortemVerdict": ""
             }
+            hiddenState зафиксируй сейчас и не меняй до конца сессии: он скрыт от инженера, но на нём держится вся последующая симуляция.
         """.trimIndent()
 
         callLlm(config, systemPrompt, listOf(SimTurnMessage("user", userStartPrompt)))
@@ -305,6 +323,12 @@ class LiveNetworkSimulatorClient(
         val fullHistory = trimHistory(history) + SimTurnMessage("user", instructionSuffix)
         callLlm(config, systemPrompt, fullHistory)
             .map { raw -> parseSimPayload(raw, fallbackTitle = "Живая сеть") }
+            .map { payload ->
+                // The model must not declare victory for a network the engineer never touched.
+                if (payload.incidentResolved && !requestFinalPostMortem && !engineerMadeChange(history, commandOrAction)) {
+                    payload.copy(incidentResolved = false)
+                } else payload
+            }
     }
 
     suspend fun generateAiQuizSession(
@@ -330,11 +354,43 @@ class LiveNetworkSimulatorClient(
             avoidTitles = avoidTitles
         )
 
-        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = CREATIVE_TEMPERATURE)
+        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = TASK_TEMPERATURE)
             .fold(
-                onSuccess = { raw -> parseAiQuizQuestions(raw, modelLabel = config.modelName) },
+                onSuccess = { raw ->
+                    parseAiQuizQuestions(raw, modelLabel = config.modelName).mapCatching { list -> verifyQuestions(config, list) }
+                },
                 onFailure = { Result.failure(it) }
             )
+    }
+
+    /**
+     * Second pass for EXACT_INPUT tasks: the model solves each task WITHOUT seeing the expected answer. A task whose
+     * independent solution does not match any expected answer is dropped (the author's answer key is probably wrong).
+     * If the verifier itself fails (network, parse), the task is kept, so verification never blocks generation.
+     * Throws only when every task was rejected.
+     */
+    internal suspend fun verifyQuestions(config: AiConfig, questions: List<ChallengeQuestion>): List<ChallengeQuestion> {
+        val kept = questions.filter { q ->
+            if (q.challengeType != ChallengeType.EXACT_INPUT || q.expectedAnswers.isEmpty()) return@filter true
+            val solved = solveExactInput(config, q) ?: return@filter true
+            QuizVerifier.matches(solved, q.expectedAnswers)
+        }
+        if (kept.isEmpty() && questions.isNotEmpty()) {
+            error("Проверка ответов ИИ отклонила все задачи (ответ не сошёлся при независимом решении). Попробуйте ещё раз.")
+        }
+        return kept
+    }
+
+    private suspend fun solveExactInput(config: AiConfig, q: ChallengeQuestion): String? {
+        val system = "Ты — сетевой инженер. Реши задачу и верни JSON {\"answer\": \"...\"} с единственным точным ответом в формате, который просит условие. Без пояснений."
+        val user = buildString {
+            appendLine("Задача: ${q.title}")
+            appendLine(q.scenario)
+            q.cliOutput?.takeIf { it.isNotBlank() }?.let { appendLine("Вывод:\n$it") }
+            if (q.inputHint.isNotBlank()) appendLine("Формат ответа: ${q.inputHint}")
+        }
+        val raw = callLlm(config, system, listOf(SimTurnMessage("user", user)), temperature = VERIFY_TEMPERATURE).getOrNull() ?: return null
+        return runCatching { JSONObject(extractJsonObject(raw)).optString("answer") }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     suspend fun generateTopologyChallenge(
@@ -906,6 +962,8 @@ class LiveNetworkSimulatorClient(
             - domain: ${domain.name}
             - challengeType: ${effectiveType.name}
             - difficulty: ${difficulty.coerceIn(1, 3)}
+            Правила уровня (обязательны):
+            ${com.example.model.LevelPolicy.of(when (difficulty.coerceIn(1, 3)) { 1 -> com.example.model.EngineerLevel.JUNIOR; 2 -> com.example.model.EngineerLevel.MIDDLE; else -> com.example.model.EngineerLevel.SENIOR }).taskRubricRu}
             Верни ровно 1 задачу в JSON {"questions": [ ... ]}.
         """.trimIndent()
 
@@ -1116,6 +1174,7 @@ class LiveNetworkSimulatorClient(
         Учитывай уровень: ${difficulty.titleRu} и профиль игрока ($playerContextSummary). Фокус: $focusLabel.
         ${QuizPrompts.levelRubric(difficulty)?.let { "Правила уровня для инцидента и вывода CLI:\n$it" } ?: ""}
         ${if (difficulty == QuizDifficulty.L3_SENIOR) "Senior: в suggestedCommands не подсказывай путь к причине — давай только общие команды осмотра." else ""}
+        Первый твой ответ в истории содержит hiddenState (скрытая первопричина). Он неизменен: не придумывай другую причину, не «чини» сеть сам; состояние меняется только командами инженера, а выводы show/ping/логи должны быть согласованы с hiddenState и с уже выполненными правками.
         Всегда отвечай валидным JSON-объектом без лишнего текста до и после JSON.
         Поле status в topology может быть только: "OK", "SUSPECT" или "FAIL".
     """.trimIndent()

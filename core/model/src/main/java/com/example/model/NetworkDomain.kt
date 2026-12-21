@@ -87,48 +87,48 @@ enum class GameMode(
 ) {
     DAILY_INCIDENT(
         titleRu = "Дежурный инцидент дня",
-        subtitleRu = "5 актуальных кейсов • x2 XP",
-        xpMultiplier = 2.0f
+        subtitleRu = "5 кейсов: слабые места, повтор и новое • +50 XP за серию",
+        xpMultiplier = 1.0f
     ),
     AI_QUIZ(
         titleRu = "Квиз с нейросетью",
-        subtitleRu = "ИИ генерирует уникальные CLI/пары/семы • x1.5 XP",
-        xpMultiplier = 1.5f
+        subtitleRu = "ИИ генерирует уникальные CLI/пары/семы",
+        xpMultiplier = 1.0f
     ),
     HARDCORE_LAB(
         titleRu = "Senior Hardcore Lab",
         subtitleRu = "Без угадывания: CLI-ввод, пары RFC, порядок, графы",
-        xpMultiplier = 1.8f
+        xpMultiplier = 1.0f
     ),
     INCIDENT_LAB(
         titleRu = "Инциденты NOC",
         subtitleRu = "Разбор CLI-логов, CLI-ввод и поиск первопричины",
-        xpMultiplier = 1.4f
+        xpMultiplier = 1.0f
     ),
     PACKET_PATH(
         titleRu = "Трассировка пакета",
         subtitleRu = "Укажи сбойный узел прямо на схеме",
-        xpMultiplier = 1.35f
+        xpMultiplier = 1.0f
     ),
     TOPOLOGY_LAB(
         titleRu = "Топологические задачи",
         subtitleRu = "Сборка, резервирование N+1 и настройка устройств",
-        xpMultiplier = 1.65f
+        xpMultiplier = 1.0f
     ),
     SUBNET_BLITZ(
         titleRu = "Калькулятор-блиц",
         subtitleRu = "LPM, Route Summarization, VLSM и ручной расчёт",
-        xpMultiplier = 1.3f
+        xpMultiplier = 1.0f
     ),
     PROTOCOL_BLITZ(
         titleRu = "Квиз: Стандарты и RFC",
         subtitleRu = "Сопоставление протоколов, портов, флагов и ввод",
-        xpMultiplier = 1.15f
+        xpMultiplier = 1.0f
     ),
     TRACK_DRILL(
         titleRu = "Квиз по слабым темам",
         subtitleRu = "Прицельное повторение и закрытие пробелов",
-        xpMultiplier = 1.35f
+        xpMultiplier = 1.0f
     )
 }
 

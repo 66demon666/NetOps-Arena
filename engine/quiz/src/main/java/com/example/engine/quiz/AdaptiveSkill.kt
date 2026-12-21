@@ -12,7 +12,12 @@ object AdaptiveSkill {
     const val START_RATING = 1000.0
     const val TARGET_SUCCESS = 0.7
 
-    fun taskRating(difficulty: Int): Double = 1000.0 + 150.0 * (difficulty.coerceIn(1, 3) - 1)
+    /**
+     * Task ratings sit ~147 points below the level thresholds (Junior 1000, Middle 1150, Senior 1300), because
+     * a ~70% expected success is reached at taskRating + 147. So a player exactly at a level's threshold is
+     * served that level's tasks: Junior → 1, Middle → 2, Senior → 3.
+     */
+    fun taskRating(difficulty: Int): Double = 850.0 + 150.0 * (difficulty.coerceIn(1, 3) - 1)
 
     fun expectedSuccess(playerRating: Double, difficulty: Int): Double =
         1.0 / (1.0 + 10.0.pow((taskRating(difficulty) - playerRating) / 400.0))

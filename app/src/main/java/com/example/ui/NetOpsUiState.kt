@@ -151,6 +151,8 @@ data class NetOpsUiState(
     val reviewDueCount: Int = 0,
     val bookmarkedQuestionIds: Set<String> = emptySet(),
     val dueReviewCount: Int = 0,
+    /** Questions whose last answer was wrong (most recently stored first is not tracked; order is arbitrary). */
+    val unresolvedMistakeIds: List<String> = emptyList(),
     val dailyCompletedToday: Boolean = false,
     val recentSessions: List<SessionHistoryEntity> = emptyList(),
     val notes: List<EngineerNoteEntity> = emptyList(),
