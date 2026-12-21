@@ -99,4 +99,24 @@ class TopologyEngineUnitTest {
         val again = engine.fromJson(engine.exportJson(g)).getOrThrow()
         assertEquals(g.links.map { it.fromPort to it.toPort }, again.links.map { it.fromPort to it.toPort })
     }
+
+    private fun ring(vararg links: TopologyLinkSpec) = TopologyGraph(
+        id = "ring", title = "Ring",
+        nodes = listOf("a", "r1", "r2", "b", "stub").map { TopologyNodeSpec(it, it, type = TopologyNodeType.ROUTER) },
+        links = links.toList()
+    )
+
+    @Test
+    fun `redundancy ignores stub links and survives repeated link ids`() {
+        val redundant = listOf(
+            TopologyLinkSpec("x", "a", "r1"), TopologyLinkSpec("x", "r1", "b"),
+            TopologyLinkSpec("x", "a", "r2"), TopologyLinkSpec("x", "r2", "b"),
+            TopologyLinkSpec("s", "b", "stub")
+        )
+        assertTrue(engine.hasSingleLinkRedundancy(ring(*redundant.toTypedArray()), "a", "b"))
+        assertFalse("the stub itself hangs on one link", engine.hasSingleLinkRedundancy(ring(*redundant.toTypedArray()), "a", "stub"))
+        assertFalse(engine.hasSingleLinkRedundancy(ring(*redundant.drop(1).toTypedArray()), "a", "b"))
+        val parallel = ring(TopologyLinkSpec("1", "a", "b"), TopologyLinkSpec("2", "b", "a"))
+        assertTrue("two parallel links back each other up", engine.hasSingleLinkRedundancy(parallel, "a", "b"))
+    }
 }

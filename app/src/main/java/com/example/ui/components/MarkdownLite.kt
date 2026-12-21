@@ -49,6 +49,9 @@ sealed interface MdBlock {
 enum class CalloutKind { NOTE, TIP, WARN, KEY, TLDR }
 
 object MarkdownLite {
+    private val calloutMarker = Regex("""^\[!(\w+)]\s*""")
+    private val tableDivider = Regex(":?-{2,}:?")
+    private val whitespace = Regex("\\s+")
     private val numbered = Regex("^\\s*\\d+[.)]\\s+")
     private val bullet = Regex("^\\s*[-*•]\\s+")
 
@@ -85,7 +88,7 @@ object MarkdownLite {
                     }
                     i--
                     var body = quote.toString().trim()
-                    val marker = Regex("""^\[!(\w+)]\s*""").find(body)
+                    val marker = calloutMarker.find(body)
                     val kind = when (marker?.groupValues?.get(1)?.uppercase()) {
                         "TIP" -> CalloutKind.TIP
                         "WARN", "WARNING", "CAUTION" -> CalloutKind.WARN
@@ -105,13 +108,13 @@ object MarkdownLite {
                     val rows = mutableListOf<List<String>>()
                     while (i < lines.size && lines[i].trim().startsWith("|")) {
                         val cells = lines[i].trim().trim('|').split('|').map { it.trim() }
-                        if (!cells.all { it.matches(Regex(":?-{2,}:?")) }) rows += cells
+                        if (!cells.all { it.matches(tableDivider) }) rows += cells
                         i++
                     }
                     i--
                     if (rows.isNotEmpty()) blocks += MdBlock.Table(rows.first(), rows.drop(1))
                 }
-                bullet.containsMatchIn(line) && bullet.find(line)!!.range.first == 0 -> {
+                bullet.find(line)?.range?.first == 0 -> {
                     flushPara()
                     val items = mutableListOf<String>()
                     while (i < lines.size && bullet.find(lines[i])?.range?.first == 0) {
@@ -158,7 +161,7 @@ object MarkdownLite {
         }
     }
 
-    fun wordCount(text: String): Int = text.split(Regex("\\s+")).count { it.isNotBlank() }
+    fun wordCount(text: String): Int = text.split(whitespace).count { it.isNotBlank() }
 }
 
 /**

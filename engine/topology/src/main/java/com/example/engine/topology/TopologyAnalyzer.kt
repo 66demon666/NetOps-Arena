@@ -103,14 +103,14 @@ class TopologyAnalyzer {
     }
 
     fun hasSingleLinkRedundancy(graph: TopologyGraph, sourceId: String, targetId: String): Boolean {
-        if (!isReachable(graph, sourceId, targetId)) return false
-        val activeLinks = graph.links.filter { it.isActive }
-        if (activeLinks.size < 2) return false
-
-        return activeLinks.all { cutLink ->
-            val cutGraph = graph.copy(links = graph.links.filterNot { it.id == cutLink.id })
-            isReachable(cutGraph, sourceId, targetId)
-        }
+        val path = shortestPathWithCost(graph, sourceId, targetId)?.first ?: return false
+        val hops = path.zipWithNext { a, b -> setOf(a, b) }.toSet()
+        // Only a link of the current path can break the connection. Links are cut by position, one at a time:
+        // AI-made and imported diagrams may repeat link ids.
+        if (hops.isEmpty()) return false
+        return graph.links.indices
+            .filter { graph.links[it].isActive && setOf(graph.links[it].fromId, graph.links[it].toId) in hops }
+            .all { cut -> isReachable(graph.copy(links = graph.links.filterIndexed { i, _ -> i != cut }), sourceId, targetId) }
     }
 
     fun mustPassThrough(

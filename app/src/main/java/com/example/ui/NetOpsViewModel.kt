@@ -72,10 +72,13 @@ import com.example.ui.coach.toQuizDifficulty
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class NetOpsViewModel(
     private val repository: NetOpsRepository,
     private val aiConfigStore: AiConfigStore,
@@ -189,16 +192,24 @@ class NetOpsViewModel(
         )
     }.flowOn(Dispatchers.Default)
 
+    /** The current study day; emits again when the day changes while the app stays open. */
+    private val studyDayFlow = flow {
+        while (true) {
+            emit(repository.currentEpochDay())
+            kotlinx.coroutines.delay(DAY_CHECK_INTERVAL_MS)
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
     // 1b) SM-2 mastery + 4-axis competency. Recomputes when the profile or progress changes,
     //     reusing the already merged content.
     private val computedCurriculumFlow = combine(
-        repository.profileFlow,
-        repository.progressListFlow,
-        mergedContentFlow
-    ) { profile, progressList, content ->
+        repository.profileFlow.distinctUntilChanged(),
+        repository.progressListFlow.distinctUntilChanged(),
+        mergedContentFlow,
+        studyDayFlow
+    ) { profile, progressList, content, today ->
         val progressRecords = repository.toProgressRecords(progressList)
         val now = System.currentTimeMillis()
-        val today = repository.currentEpochDay()
 
         val masteryList = engines.quiz.computeDomainMastery(
             categories = content.categories,
@@ -2326,9 +2337,9 @@ class NetOpsViewModel(
     val coachState: StateFlow<com.example.ui.coach.CoachState> = combine(
         uiState,
         repository.topicSkillsFlow,
-        repository.sessionsSinceFlow(weekStartMillis()),
+        studyDayFlow.flatMapLatest { day -> repository.sessionsSinceFlow(weekStartMillis()).map { day to it } },
         coachUiFlow
-    ) { state, skillRows, weekSessions, ui ->
+    ) { state, skillRows, (today, weekSessions), ui ->
         val skills = skillRows.associate {
             it.topicId to com.example.model.TopicSkill(it.topicId, it.rating, it.answered, it.correct)
         }
@@ -2340,7 +2351,6 @@ class NetOpsViewModel(
         val (topicPage, horizonOpen, assistant) = ui.first
         val (review, labAi, revisions) = ui.second
         val extras = ui.third
-        val today = repository.currentEpochDay()
         val aiHorizon = if (extras.horizonCache.first == today) parseHorizonCard(extras.horizonCache.second) else null
         val horizon = aiHorizon ?: com.example.data.content.HorizonBank.cardForDay(today)
         val specialization = com.example.model.Specialization.fromName(state.profile.specialization)
@@ -3390,6 +3400,8 @@ class NetOpsViewModel(
         specializationGuess.value?.let { setSpecialization(it.specialization) }
     }
 }
+
+private const val DAY_CHECK_INTERVAL_MS = 60_000L
 
 /** Navigation requests the ViewModel cannot perform itself. */
 sealed interface NavRequest {

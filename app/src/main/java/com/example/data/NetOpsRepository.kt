@@ -641,7 +641,7 @@ class NetOpsRepository(
     // ==================== CONFIGURABLE AI QUIZ & TOPOLOGY TASK CACHING ====================
 
     private fun normalizeTitleKey(title: String): String =
-        title.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+        title.trim().lowercase(Locale.ROOT).replace(WHITESPACE, " ")
 
     private fun resolveBestTopic(
         question: ChallengeQuestion,
@@ -1662,5 +1662,6 @@ class NetOpsRepository(
 
         const val LAB_KIND_PROTOCOL = "PROTOCOL"
         const val LAB_KIND_ANATOMY_SCENARIO = "ANATOMY_SCENARIO"
+        private val WHITESPACE = Regex("\\s+")
     }
 }

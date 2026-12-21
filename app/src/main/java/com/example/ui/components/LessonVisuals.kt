@@ -48,6 +48,9 @@ import kotlin.math.max
  * ```bars      label: value [unit]
  */
 object LessonVisuals {
+    private val arrow = Regex("""^(.+?)\s*(-->|->)\s*(.+?)\s*(?::\s*(.*))?$""")
+    private val digits = Regex("\\d+")
+    private val number = Regex("""-?\d+(?:[.,]\d+)?""")
     val KINDS = setOf("sequence", "flow", "packet", "stack", "bars")
 
     data class SeqStep(val from: String, val to: String, val label: String, val dashed: Boolean, val note: Boolean = false)
@@ -55,7 +58,6 @@ object LessonVisuals {
     fun parseSequence(lines: List<String>): Pair<List<String>, List<SeqStep>> {
         val actors = mutableListOf<String>()
         val steps = mutableListOf<SeqStep>()
-        val arrow = Regex("""^(.+?)\s*(-->|->)\s*(.+?)\s*(?::\s*(.*))?$""")
         lines.map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
             if (line.startsWith("note:", ignoreCase = true)) {
                 steps += SeqStep("", "", line.substringAfter(':').trim(), dashed = false, note = true)
@@ -77,7 +79,7 @@ object LessonVisuals {
     fun parsePacket(lines: List<String>): List<Field> = lines.mapNotNull { line ->
         val parts = line.split(':', '|').map { it.trim() }
         if (parts.size < 2) return@mapNotNull null
-        val bits = Regex("\\d+").find(parts[1])?.value?.toIntOrNull() ?: return@mapNotNull null
+        val bits = digits.find(parts[1])?.value?.toIntOrNull() ?: return@mapNotNull null
         Field(parts[0], bits.coerceIn(1, 4096))
     }
 
@@ -101,7 +103,7 @@ object LessonVisuals {
     fun parseBars(lines: List<String>): List<Bar> = lines.mapNotNull { line ->
         val label = line.substringBefore(':').trim()
         val rest = line.substringAfter(':', "").trim()
-        val num = Regex("""-?\d+(?:[.,]\d+)?""").find(rest) ?: return@mapNotNull null
+        val num = number.find(rest) ?: return@mapNotNull null
         val value = num.value.replace(',', '.').toDoubleOrNull() ?: return@mapNotNull null
         Bar(label, value, rest.substring(num.range.last + 1).trim())
     }.take(12)
