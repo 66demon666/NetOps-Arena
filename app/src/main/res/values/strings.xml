@@ -741,9 +741,9 @@
     <string name="today_do">До %1$s: %2$s%% • %3$s</string>
     <string name="today_esche_ne_praktikovalis">Ещё не практиковались:</string>
     <string name="today_incidenty">Инциденты</string>
-    <string name="today_krugozor">Кругозор</string>
-    <string name="today_krugozor_dnya">Кругозор дня</string>
-    <string name="today_krugozor_dnya_podobran_ii">Кругозор дня • подобран ИИ</string>
+    <string name="today_krugozor">Ещё по теме</string>
+    <string name="today_krugozor_dnya">Ещё по теме на сегодня</string>
+    <string name="today_krugozor_dnya_podobran_ii">Ещё по теме • подобрано ИИ</string>
     <string name="today_kviz_ot_ii">Квиз от ИИ</string>
     <string name="today_nayti_gde_lomaetsya_put">Найти, где ломается путь</string>
     <string name="today_ohvat">охват %1$s%%</string>
@@ -969,7 +969,7 @@
     <string name="track_studio_zakryt">Закрыть</string>
     <string name="tracks_ai_kviz_po_teme">AI Квиз по теме (x1.5 XP)</string>
     <string name="tracks_izmenit">Изменить</string>
-    <string name="tracks_karta_kompetenciy">Карта компетенций</string>
+    <string name="tracks_karta_kompetenciy">Темы и навыки</string>
     <string name="tracks_kategorii">Категории · %1$s</string>
     <string name="tracks_kategorii_2">Категории</string>
     <string name="tracks_keysov">кейсов</string>

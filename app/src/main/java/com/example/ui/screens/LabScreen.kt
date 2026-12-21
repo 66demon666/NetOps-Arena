@@ -223,19 +223,16 @@ fun LearnScreen(
             eyebrow = stringResource(R.string.lab_trek, specializationTitle),
             title = stringResource(R.string.main_activity_obuchenie),
             actions = {
-                androidx.compose.material3.FilledTonalButton(
+                androidx.compose.material3.IconButton(
                     onClick = onManagePlan,
-                    modifier = Modifier
-                        .padding(end = 8.dp)
-                        .testTag("learn_manage_plan")
+                    modifier = Modifier.testTag("learn_manage_plan")
                 ) {
-                    androidx.compose.material3.Icon(Icons.Rounded.Tune, null, Modifier.padding(end = 6.dp))
-                    Text(stringResource(R.string.lab_plan))
+                    androidx.compose.material3.Icon(Icons.Rounded.Tune, stringResource(R.string.lab_plan))
                 }
             }
         )
         PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.curriculum_manager_uchebnyy_plan)) }, modifier = Modifier.testTag("learn_tab_plan"))
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.learn_tab_topics)) }, modifier = Modifier.testTag("learn_tab_plan"))
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.lab_spravochnik)) }, modifier = Modifier.testTag("learn_tab_manual"))
         }
         Column(Modifier.weight(1f)) {

@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -415,29 +416,43 @@ private fun SessionHud(
                 MonoBadge(text = "x${session.currentCombo}", accent = AmberTertiary)
                 Spacer(Modifier.width(4.dp))
             }
-            if (showCacheButton) {
-                IconButton(
-                    onClick = onCache,
-                    enabled = !isCached,
-                    modifier = Modifier.testTag("cache_question_button")
-                ) {
-                    Icon(
-                        imageVector = if (isCached) Icons.Rounded.CheckCircle else Icons.Rounded.Storage,
-                        contentDescription = if (isCached) stringResource(R.string.challenge_session_zadacha_v_baze) else stringResource(R.string.challenge_session_sohranit_zadachu_v_bazu),
-                        tint = if (isCached) EmeraldSecondary else MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-            if (showBookmark) {
-                IconButton(
-                    onClick = onToggleBookmark,
-                    modifier = Modifier.testTag("bookmark_question_button")
-                ) {
-                    Icon(
-                        imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                        contentDescription = stringResource(R.string.challenge_session_v_zakladki),
-                        tint = if (isBookmarked) AmberTertiary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            if (showCacheButton || showBookmark) {
+                var menuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("session_more_button")) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.session_more))
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        if (showBookmark) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(stringResource(R.string.challenge_session_v_zakladki)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                        contentDescription = null,
+                                        tint = if (isBookmarked) AmberTertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                onClick = { menuOpen = false; onToggleBookmark() },
+                                modifier = Modifier.testTag("bookmark_question_button")
+                            )
+                        }
+                        if (showCacheButton) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(if (isCached) stringResource(R.string.challenge_session_zadacha_v_baze) else stringResource(R.string.challenge_session_sohranit_zadachu_v_bazu)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (isCached) Icons.Rounded.CheckCircle else Icons.Rounded.Storage,
+                                        contentDescription = null,
+                                        tint = if (isCached) EmeraldSecondary else MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                enabled = !isCached,
+                                onClick = { menuOpen = false; onCache() },
+                                modifier = Modifier.testTag("cache_question_button")
+                            )
+                        }
+                    }
                 }
             }
         }

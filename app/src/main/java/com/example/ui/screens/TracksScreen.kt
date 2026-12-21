@@ -239,30 +239,9 @@ fun TracksScreen(
                     }
                     item {
                         FilterChip(
-                            selected = filterHealth == TopicHealth.WEAK,
-                            onClick = { filterHealth = if (filterHealth == TopicHealth.WEAK) null else TopicHealth.WEAK },
-                            label = { Text(stringResource(R.string.tracks_slabye, uiState.weakTopicsCount)) }
-                        )
-                    }
-                    item {
-                        FilterChip(
                             selected = filterHealth == TopicHealth.REVIEW_DUE,
                             onClick = { filterHealth = if (filterHealth == TopicHealth.REVIEW_DUE) null else TopicHealth.REVIEW_DUE },
                             label = { Text(stringResource(R.string.tracks_povtor, uiState.reviewDueCount)) }
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = filterHealth == TopicHealth.STRONG,
-                            onClick = { filterHealth = if (filterHealth == TopicHealth.STRONG) null else TopicHealth.STRONG },
-                            label = { Text(stringResource(R.string.tracks_silnye, uiState.strongTopicsCount)) }
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = filterHealth == TopicHealth.UNEXPLORED,
-                            onClick = { filterHealth = if (filterHealth == TopicHealth.UNEXPLORED) null else TopicHealth.UNEXPLORED },
-                            label = { Text(stringResource(R.string.tracks_novye)) }
                         )
                     }
                 }
