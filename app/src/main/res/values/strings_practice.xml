@@ -21,4 +21,5 @@
     <string name="today_less">Свернуть</string>
     <string name="session_more">Ещё</string>
     <string name="learn_tab_topics">Темы</string>
+    <string name="workshop_where">Править задачи и уроки, история, кэш и подключение ИИ</string>
 </resources>

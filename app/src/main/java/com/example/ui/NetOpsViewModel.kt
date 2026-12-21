@@ -95,6 +95,9 @@ class NetOpsViewModel(
     private val calcStateFlow = MutableStateFlow("10.24.18.67" to 26)
     private val studioStateFlow = MutableStateFlow(StudioBundle())
     private val isProfileOpenFlow = MutableStateFlow(false)
+    private val profileSectionFlow = MutableStateFlow(0)
+    /** Section the profile opens on: 0 progress, 1 achievements, 2 settings, 3 workshop. */
+    val profileSection: kotlinx.coroutines.flow.StateFlow<Int> = profileSectionFlow
     private val articleAnatomyFlow = MutableStateFlow<Pair<String?, String?>>(null to null)
     private val articleEditorFlow = MutableStateFlow(ArticleEditorBundle())
     private val quizEditorFlow = MutableStateFlow(QuizEditorBundle())
@@ -1804,7 +1807,8 @@ class NetOpsViewModel(
         }
     }
 
-    fun openProfile() {
+    fun openProfile(section: Int = 0) {
+        profileSectionFlow.value = section
         isProfileOpenFlow.value = true
     }
 

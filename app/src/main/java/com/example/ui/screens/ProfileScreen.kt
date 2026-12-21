@@ -97,6 +97,7 @@ fun ProfileScreen(
     onSetAutoSpecialization: (Boolean) -> Unit = {},
     onApplySpecializationGuess: () -> Unit = {},
     onClose: (() -> Unit)? = null,
+    initialSection: Int = 0,
     modifier: Modifier = Modifier
 ) {
     if (onClose != null) {
@@ -104,7 +105,7 @@ fun ProfileScreen(
     }
 
     var showEditCallsign by remember { mutableStateOf(false) }
-    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    var section by androidx.compose.runtime.saveable.rememberSaveable(initialSection) { mutableStateOf(initialSection) }
     var showResetDialog by remember { mutableStateOf(false) }
 
     val profile = uiState.profile
