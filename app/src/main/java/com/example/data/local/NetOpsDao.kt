@@ -4,10 +4,15 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface NetOpsDao {
+    /** Runs [block] as one transaction: either all of its writes are stored or none. */
+    @Transaction
+    suspend fun inTransaction(block: suspend () -> Unit) = block()
+
     @Query("SELECT * FROM engineer_profile WHERE id = 1")
     fun observeProfile(): Flow<EngineerProfileEntity?>
 

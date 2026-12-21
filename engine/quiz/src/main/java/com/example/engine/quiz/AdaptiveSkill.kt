@@ -29,10 +29,32 @@ object AdaptiveSkill {
         else -> 20.0
     }
 
-    fun updatedRating(playerRating: Double, difficulty: Int, correct: Boolean, answered: Int): Double {
+    /**
+     * [gainWeight] scales only a rise of the rating (see [gainWeight]); a wrong answer always counts in full.
+     */
+    fun updatedRating(
+        playerRating: Double,
+        difficulty: Int,
+        correct: Boolean,
+        answered: Int,
+        gainWeight: Double = 1.0
+    ): Double {
         val expected = expectedSuccess(playerRating, difficulty)
-        val score = if (correct) 1.0 else 0.0
-        return (playerRating + kFactor(answered) * (score - expected)).coerceIn(600.0, 2200.0)
+        val delta = kFactor(answered) * ((if (correct) 1.0 else 0.0) - expected)
+        return (playerRating + if (correct) delta * gainWeight else delta).coerceIn(600.0, 2200.0)
+    }
+
+    /**
+     * How much a correct answer proves: the first solution counts in full, a scheduled review or a corrected
+     * mistake by half, solving the same task again before its review is due not at all. A hint halves the result.
+     */
+    fun gainWeight(solvedBefore: Boolean, isReviewDue: Boolean, hintUsed: Boolean): Double {
+        val novelty = when {
+            !solvedBefore -> 1.0
+            isReviewDue -> 0.5
+            else -> 0.0
+        }
+        return if (hintUsed) novelty / 2 else novelty
     }
 
     /** Difficulty 1..3 whose expected success is closest to [TARGET_SUCCESS]. */

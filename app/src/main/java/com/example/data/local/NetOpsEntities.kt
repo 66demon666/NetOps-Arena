@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -30,7 +31,9 @@ data class QuestionProgressEntity(
     val correctCount: Int = 0,
     val lastResultCorrect: Boolean = false,
     val nextReviewAtMillis: Long = 0L,
-    val isBookmarked: Boolean = false
+    val isBookmarked: Boolean = false,
+    /** Successful reviews in a row; the review interval grows with it. */
+    @ColumnInfo(defaultValue = "0") val correctStreak: Int = 0
 )
 
 @Entity(tableName = "session_history")

@@ -170,12 +170,14 @@ class ExampleRobolectricTest {
                     topicLabel = "IPv4",
                     xpEarned = 100,
                     correctCount = 0,
-                    totalCount = 3
+                    totalCount = 3,
+                    durationSec = 60
                 )
                 repo.awardSimulatorXp(
                     topicLabel = "BGP Incident",
                     xpEarned = 140,
-                    solvedCleanly = false
+                    solvedCleanly = false,
+                    durationSec = 60
                 )
 
                 val profile = db.netOpsDao().getProfileOnce()!!
