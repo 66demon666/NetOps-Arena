@@ -188,7 +188,7 @@ object CurriculumTransfer {
     fun buildJsonTemplate(categoryId: String): String = """
 {
   "topic": {
-    "categoryId": "${'$'}categoryId",
+    "categoryId": "$categoryId",
     "tier": 2,
     "titleRu": "Название темы",
     "shortLabel": "Коротко",
