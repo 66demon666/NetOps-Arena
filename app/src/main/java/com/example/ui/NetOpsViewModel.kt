@@ -2500,6 +2500,7 @@ class NetOpsViewModel(
                     setWeeklyGoal(goal); AppText.get(R.string.net_ops_view_model_nedelnaya_cel_zadach, goal)
                 }
                 "start_podcast" -> {
+                    if (!com.example.podcast.PODCAST_ENABLED) error(AppText.get(R.string.podcast_empty))
                     val id = args.optString("topic_id")
                     val episodes = if (id.isNotBlank()) podcastForTopic(id) else podcastForCommute(args.optInt("minutes", 20).coerceIn(5, 90))
                     if (episodes.isEmpty()) error(AppText.get(R.string.podcast_empty))

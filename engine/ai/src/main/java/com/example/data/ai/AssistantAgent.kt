@@ -66,7 +66,6 @@ object AssistantTools {
         add_note {"title": string, "command": string, "domain"?: string} — сохранить заметку/команду в runbook пользователя.
         set_auto_tasks_with_lessons {"enabled": boolean} — генерировать ли задачи вместе с новыми уроками.
         set_theme {"dark": boolean} — тёмная или светлая тема оформления.
-        start_podcast {"minutes"?: number, "topic_id"?: string} — включить теорию голосом («подкаст в дорогу»): непрочитанные шаги плана на N минут или курс одной темы.
         Примечание: после create_lesson приложение само генерирует задачи по уроку.
         Правила визуализаций в уроках и в твоих ответах (приложение рисует их из блоков кода):
         ${LessonVisualSpec.RULE}

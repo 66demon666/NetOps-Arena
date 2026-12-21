@@ -492,7 +492,7 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
             onOpenStep = { viewModel.openCourseStep(topicId, it.key) },
             onCheck = { viewModel.startCourseCheck(topicId, openStep) },
             onAsk = { viewModel.askAssistant(it, openSheet = true) },
-            onListen = { startPodcast(viewModel.podcastForTopic(topicId, fromKey = openStep.key)) }
+            onListen = if (com.example.podcast.PODCAST_ENABLED) ({ startPodcast(viewModel.podcastForTopic(topicId, fromKey = openStep.key)) }) else null
         )
         return
     }
