@@ -57,7 +57,8 @@ data class SimStepPayload(
 )
 
 class LiveNetworkSimulatorClient(
-    private val topologyEngine: TopologyEngineContract = ModularTopologyEngine()
+    private val topologyEngine: TopologyEngineContract = ModularTopologyEngine(),
+    private val subnetEngine: com.example.engine.subnet.SubnetEngineContract = com.example.engine.subnet.ModularSubnetEngine()
 ) {
 
     private val http = LlmHttp()
@@ -371,7 +372,8 @@ class LiveNetworkSimulatorClient(
      */
     internal suspend fun verifyQuestions(config: AiConfig, questions: List<ChallengeQuestion>): List<ChallengeQuestion> {
         val kept = questions.filter { q ->
-            if (q.challengeType != ChallengeType.EXACT_INPUT || q.expectedAnswers.isEmpty()) return@filter true
+            // Engine-computed answers (SUBNET_CALC) are exact by construction; the model must not second-guess them.
+            if (q.challengeType != ChallengeType.EXACT_INPUT || q.expectedAnswers.isEmpty() || q.id.startsWith("gen_ai_calc_")) return@filter true
             val solved = solveExactInput(config, q) ?: return@filter true
             QuizVerifier.matches(solved, q.expectedAnswers)
         }
@@ -641,6 +643,29 @@ class LiveNetworkSimulatorClient(
                                         cliOutput = cli,
                                         topologyHops = hops,
                                         faultHopIndex = faultIdx,
+                                        postMortem = postMortem,
+                                        standardRef = stdRef,
+                                        sourceLabel = "AI ($modelLabel)"
+                                    )
+                                )
+                            }
+                        }
+                        "SUBNET_CALC" -> {
+                            // The model only picks the inputs; the answer is computed by the app's subnet engine.
+                            SubnetCalcTask.build(obj, subnetEngine)?.let { calc ->
+                                add(
+                                    ChallengeQuestion(
+                                        id = "gen_ai_calc_${i}_$stamp",
+                                        domain = domain,
+                                        topicId = "ai_dynamic",
+                                        modeTag = GameMode.AI_QUIZ,
+                                        difficulty = diff,
+                                        challengeType = ChallengeType.EXACT_INPUT,
+                                        title = title,
+                                        scenario = scenario,
+                                        cliOutput = cli,
+                                        expectedAnswers = calc.answers,
+                                        inputHint = calc.hint,
                                         postMortem = postMortem,
                                         standardRef = stdRef,
                                         sourceLabel = "AI ($modelLabel)"
