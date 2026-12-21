@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -238,7 +240,7 @@ private fun PacketDiagram(fields: List<LessonVisuals.Field>) {
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(f.name, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
-                            Text("${f.bits} бит", style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFontFamily)
+                            Text(stringResource(R.string.bits_count, f.bits), style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFontFamily)
                         }
                     }
                 }

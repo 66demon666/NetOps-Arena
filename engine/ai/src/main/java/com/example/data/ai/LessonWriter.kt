@@ -1,5 +1,6 @@
 package com.example.data.ai
 
+import com.example.model.AiLanguage
 import com.example.model.LessonSection
 import com.example.model.ManualArticle
 import com.example.model.ManualSection
@@ -17,15 +18,28 @@ import org.json.JSONObject
  */
 class LessonWriter(private val client: LiveNetworkSimulatorClient) {
 
-    data class Progress(val step: Int, val total: Int, val label: String)
+    enum class Stage { PLAN, FIND_GAPS, SECTION, SOURCES }
 
-    private val authorRules = """
-        Ты — ведущий сетевой инженер и автор учебных курсов. Пишешь по-русски, технически точно, для практиков.
-        Правила точности:
-        • Только проверяемые факты. Если не уверен в детали (номер RFC, значение таймера, синтаксис команды) — не выдумывай: опиши механизм словами.
-        • Команды CLI всегда помечай платформой (Cisco IOS-XE, NX-OS, Junos, Arista EOS, Linux/iproute2, FRR) и приводи только существующие.
-        • Не путай понятия и уровни модели OSI; объясняй «почему», а не только «что».
-        • Термины на английском давай в скобках при первом упоминании.
+    /** Language-neutral progress: the UI turns [stage] (+ [index]/[count]/[detail]) into a localized label. */
+    data class Progress(
+        val step: Int,
+        val total: Int,
+        val stage: Stage,
+        val index: Int = 0,
+        val count: Int = 0,
+        val detail: String = ""
+    )
+
+    /** Built per call so the output language follows the current app locale. */
+    private val authorRules: String
+        get() = """
+        You are a leading network engineer and author of training courses. You write technically precisely, for practitioners.
+        Accuracy rules:
+        - Only verifiable facts. If you are unsure of a detail (RFC number, timer value, command syntax) do not invent it: describe the mechanism in words.
+        - Always label CLI commands with their platform (Cisco IOS-XE, NX-OS, Junos, Arista EOS, Linux/iproute2, FRR) and give only commands that exist.
+        - Do not mix up concepts and OSI layers; explain "why", not only "what".
+        - Give English terms in parentheses at their first mention when the output language is not English.
+        ${AiLanguage.directive()}
     """.trimIndent()
 
     suspend fun write(
@@ -40,7 +54,7 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
         extraInstruction: String = "",
         onProgress: (Progress) -> Unit = {}
     ): Result<ManualArticle> = runCatching {
-        onProgress(Progress(1, 3, "Составляю план урока"))
+        onProgress(Progress(1, 3, Stage.PLAN))
         val plan = JSONObject(
             client.completeJson(
                 config,
@@ -54,17 +68,17 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
             .map { it.optString("title").trim() to it.optString("goal").trim() }
             .filter { it.first.isNotBlank() }
             .take(10)
-        require(outline.size >= 3) { "ИИ вернул слишком короткий план урока" }
+        require(outline.size >= 3) { "The AI returned a lesson plan that is too short" }
 
         val total = outline.size + 2
         val sections = mutableListOf<LessonSection>()
         outline.forEachIndexed { i, (secTitle, goal) ->
-            onProgress(Progress(i + 2, total, "Пишу раздел ${i + 1}/${outline.size}: $secTitle"))
+            onProgress(Progress(i + 2, total, Stage.SECTION, i + 1, outline.size, secTitle))
             val body = writeSection(config, title, topicDescription, levelTitle, outline.map { it.first }, secTitle, goal, sections)
             sections += LessonSection(secTitle, body)
         }
 
-        onProgress(Progress(total, total, "Проверяю источники"))
+        onProgress(Progress(total, total, Stage.SOURCES))
         val sources = checkSources(config, title, plan.optJSONArray("sources").toStrings())
 
         ManualArticle(
@@ -79,7 +93,7 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
             keyPoints = plan.optJSONArray("keyPoints").toStrings(),
             sources = sources,
             isCustom = true,
-            sourceLabel = "AI урок (${config.modelName})",
+            sourceLabel = "AI lesson (${config.modelName})",
             sections = sections
         )
     }
@@ -92,19 +106,19 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
         focus: String,
         onProgress: (Progress) -> Unit = {}
     ): Result<ManualArticle> = runCatching {
-        onProgress(Progress(1, 3, "Ищу пробелы в уроке"))
+        onProgress(Progress(1, 3, Stage.FIND_GAPS))
         val existingTitles = article.sections.map { it.title }
         val gapPrompt = buildString {
-            appendLine("Урок «${article.title}». Вступление: ${article.summary.take(1200)}")
-            if (article.keyPoints.isNotEmpty()) appendLine("Ключевые факты: ${article.keyPoints.joinToString("; ").take(1200)}")
-            appendLine("Уже есть разделы: ${existingTitles.ifEmpty { listOf("—") }.joinToString("; ")}")
-            appendLine("Уровень читателя: $levelTitle.")
-            appendLine("Пожелание: ${focus.ifBlank { "сделать урок исчерпывающим для практикующего инженера" }}")
+            appendLine("Lesson \"${article.title}\". Introduction: ${article.summary.take(1200)}")
+            if (article.keyPoints.isNotEmpty()) appendLine("Key facts: ${article.keyPoints.joinToString("; ").take(1200)}")
+            appendLine("Existing sections: ${existingTitles.ifEmpty { listOf("-") }.joinToString("; ")}")
+            appendLine("Reader level: $levelTitle.")
+            appendLine("Request: ${focus.ifBlank { "make the lesson exhaustive for a practising engineer" }}")
             appendLine()
             append(
-                """Назови 3–6 НЕДОСТАЮЩИХ разделов (не повторяй существующие): механизмы, пограничные случаи, сравнения,
-                |типичные ошибки и диагностика, дизайн-рекомендации, практические примеры. Ответ JSON:
-                |{"sections":[{"title":"...","goal":"что читатель должен понять"}], "keyPoints":["новые ключевые факты"], "sources":["..."]}""".trimMargin()
+                """Name 3-6 MISSING sections (do not repeat existing ones): mechanisms, edge cases, comparisons,
+                |typical mistakes and diagnostics, design recommendations, practical examples. Reply JSON:
+                |{"sections":[{"title":"...","goal":"what the reader must understand"}], "keyPoints":["new key facts"], "sources":["..."]}""".trimMargin()
             )
         }
         val gaps = JSONObject(client.completeJson(config, authorRules, listOf(SimTurnMessage("user", gapPrompt))).getOrThrow())
@@ -112,19 +126,19 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
             .map { it.optString("title").trim() to it.optString("goal").trim() }
             .filter { it.first.isNotBlank() && it.first !in existingTitles }
             .take(6)
-        require(outline.isNotEmpty()) { "ИИ не нашёл, что добавить" }
+        require(outline.isNotEmpty()) { "The AI found nothing to add" }
 
         val total = outline.size + 2
         val sections = article.sections.toMutableList()
         val allTitles = existingTitles + outline.map { it.first }
         outline.forEachIndexed { i, (secTitle, goal) ->
-            onProgress(Progress(i + 2, total, "Пишу раздел ${i + 1}/${outline.size}: $secTitle"))
+            onProgress(Progress(i + 2, total, Stage.SECTION, i + 1, outline.size, secTitle))
             sections += LessonSection(
                 secTitle,
                 writeSection(config, article.title, article.summary, levelTitle, allTitles, secTitle, goal, sections)
             )
         }
-        onProgress(Progress(total, total, "Проверяю источники"))
+        onProgress(Progress(total, total, Stage.SOURCES))
         val sources = checkSources(config, article.title, (article.sources + gaps.optJSONArray("sources").toStrings()).distinct())
         article.copy(
             sections = sections,
@@ -141,19 +155,19 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
         specializationTitle: String,
         extraInstruction: String
     ) = """
-        Спланируй ИСЧЕРПЫВАЮЩИЙ урок по теме «$topicTitle». Описание темы: $topicDescription.
-        Читатель: уровень $levelTitle, специализация «$specializationTitle». ${extraInstruction.ifBlank { "" }}
-        Урок должен закрывать тему целиком: зачем это нужно и какую проблему решает; как устроено (механизм по шагам,
-        форматы/состояния/таймеры/алгоритмы); варианты и сравнения; дизайн и лучшие практики; типичные ошибки и
-        их симптомы; диагностика и траблшутинг; связь с соседними темами.
-        Ответ JSON:
+        Plan an EXHAUSTIVE lesson on the topic "$topicTitle". Topic description: $topicDescription.
+        Reader: level $levelTitle, specialization "$specializationTitle". ${extraInstruction.ifBlank { "" }}
+        The lesson must cover the whole topic: why it is needed and which problem it solves; how it works (the mechanism
+        step by step, formats/states/timers/algorithms); variants and comparisons; design and best practices; typical mistakes
+        and their symptoms; diagnostics and troubleshooting; links to neighbouring topics.
+        Reply JSON:
         {
-          "title": "заголовок урока",
-          "intro": "вступление 4–6 предложений: что это, зачем, что читатель узнает",
-          "sections": [{"title": "раздел", "goal": "что именно объяснить в разделе"}],   // 6–9 разделов в логическом порядке
-          "keyPoints": ["8–12 ключевых фактов, каждый — законченная мысль с конкретикой"],
-          "diagnostics": "команды диагностики с пометкой платформы и комментарием к каждой (#)",
-          "sources": ["точные названия стандартов, RFC (номер + название), документации вендоров"]
+          "title": "lesson title",
+          "intro": "introduction of 4-6 sentences: what it is, why, what the reader will learn",
+          "sections": [{"title": "section", "goal": "what exactly to explain in the section"}],   // 6-9 sections in logical order
+          "keyPoints": ["8-12 key facts, each a complete thought with specifics"],
+          "diagnostics": "diagnostic commands labelled with the platform and a comment for each (#)",
+          "sources": ["exact names of standards, RFCs (number + title), vendor documentation"]
         }
     """.trimIndent()
 
@@ -168,35 +182,35 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
         written: List<LessonSection>
     ): String {
         val prompt = buildString {
-            appendLine("Урок «$lessonTitle». Вступление: ${intro.take(800)}")
-            appendLine("План урока: ${outline.joinToString(" → ")}")
+            appendLine("Lesson \"$lessonTitle\". Introduction: ${intro.take(800)}")
+            appendLine("Lesson outline: ${outline.joinToString(" -> ")}")
             if (written.isNotEmpty()) {
-                appendLine("Уже написано (не повторяй): ${written.joinToString("; ") { "${it.title}: ${it.body.take(160).replace('\n', ' ')}…" }}")
+                appendLine("Already written (do not repeat): ${written.joinToString("; ") { "${it.title}: ${it.body.take(160).replace('\n', ' ')}..." }}")
             }
-            appendLine("Уровень читателя: $levelTitle.")
+            appendLine("Reader level: $levelTitle.")
             appendLine()
-            appendLine("Напиши раздел «$sectionTitle». Цель раздела: ${goal.ifBlank { sectionTitle }}.")
-            appendLine("Объём 300–700 слов. Формат — лёгкий markdown:")
-            appendLine("• подзаголовки строкой «### …»; абзацы по 2–4 предложения — текст читают с телефона;")
-            appendLine("• списки «- …» и пошаговые «1. …»; важные термины **жирным**;")
-            appendLine("• примеры конфигов/выводов в блоках ```bash / ```cisco и т.п. с первой строкой-комментарием о платформе;")
-            appendLine("• сравнения — таблицей «| A | B |» (не больше 4 колонок);")
-            appendLine("• выноски: «> [!KEY] главное», «> [!TIP] совет», «> [!WARN] типичная ошибка» — 1–3 на раздел.")
+            appendLine("Write the section \"$sectionTitle\". Section goal: ${goal.ifBlank { sectionTitle }}.")
+            appendLine("Length 300-700 words. Format - light markdown:")
+            appendLine("- subheadings as lines \"### ...\"; paragraphs of 2-4 sentences - people read on a phone;")
+            appendLine("- lists \"- ...\" and numbered steps \"1. ...\"; important terms in **bold**;")
+            appendLine("- config/output examples in ```bash / ```cisco etc. blocks with a first-line comment naming the platform;")
+            appendLine("- comparisons as a table \"| A | B |\" (at most 4 columns);")
+            appendLine("- callouts: \"> [!KEY] key point\", \"> [!TIP] tip\", \"> [!WARN] typical mistake\" - 1-3 per section.")
             appendLine(LessonVisualSpec.RULE)
-            appendLine("Дай конкретику: числа, поля заголовков, состояния, таймеры, реальные симптомы в выводе команд.")
-            append("""Ответ JSON: {"body": "текст раздела"}""")
+            appendLine("Be concrete: numbers, header fields, states, timers, real symptoms in command output.")
+            append("""Reply JSON: {"body": "section text"}""")
         }
         val raw = client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt)), temperature = 0.6).getOrThrow()
-        return JSONObject(raw).optString("body").trim().ifBlank { error("Пустой раздел «$sectionTitle»") }
+        return JSONObject(raw).optString("body").trim().ifBlank { error("Empty section \"$sectionTitle\"") }
     }
 
     private suspend fun checkSources(config: AiConfig, lessonTitle: String, candidates: List<String>): List<String> {
         if (candidates.isEmpty()) return emptyList()
         val prompt = """
-            Урок «$lessonTitle». Кандидаты в источники:
+            Lesson "$lessonTitle". Source candidates:
             ${candidates.joinToString("\n") { "- $it" }}
-            Оставь только те, что действительно существуют И относятся к теме урока. Исправь неточные названия RFC.
-            Удали сомнительные. Ответ JSON: {"sources": ["..."]}
+            Keep only those that really exist AND relate to the lesson topic. Fix inexact RFC titles.
+            Remove doubtful ones. Reply JSON: {"sources": ["..."]}
         """.trimIndent()
         return client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt)), temperature = 0.1)
             .mapCatching { JSONObject(it).optJSONArray("sources").toStrings() }
@@ -213,12 +227,12 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
 /** Visual blocks the app draws natively (keep in sync with LessonVisuals in the app). */
 object LessonVisualSpec {
     val RULE: String = """
-        • ОБЯЗАТЕЛЬНО хотя бы одна визуализация в разделе, где она уместна (приложение рисует их само):
-          ```sequence — обмен сообщениями, строки «A -> B: сообщение», ответ «B --> A: ответ», «note: пояснение» (до 5 участников);
-          ```flow — алгоритм/состояния, по шагу на строку или «A -> B -> C», решение — строка с «?» в начале;
-          ```packet — заголовок протокола, строки «Поле: биты» в порядке следования (упаковка по 32 бита);
-          ```stack — инкапсуляция от внешнего заголовка к внутреннему: «Ethernet | IP | UDP | VXLAN | Inner Ethernet»;
-          ```bars — сравнение чисел, строки «метка: число единица».
-        Не рисуй ASCII-схемы — используй эти блоки.
+        - AT LEAST ONE visualisation per section where it fits (the app draws them itself):
+          ```sequence - message exchange, lines "A -> B: message", reply "B --> A: reply", "note: remark" (up to 5 participants);
+          ```flow - algorithm/states, one step per line or "A -> B -> C", a decision is a line starting with "?";
+          ```packet - protocol header, lines "Field: bits" in wire order (packed in 32-bit words);
+          ```stack - encapsulation from the outer to the inner header: "Ethernet | IP | UDP | VXLAN | Inner Ethernet";
+          ```bars - comparing numbers, lines "label: number unit".
+        Do not draw ASCII diagrams - use these blocks.
     """.trimIndent()
 }

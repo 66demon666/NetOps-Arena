@@ -11,11 +11,10 @@ class QuizPromptsTest {
     @Test
     fun `system prompt grants freedom and states only technical constraints`() {
         val sys = QuizPrompts.quizSystemPrompt()
-        assertTrue(sys.contains("СВОБОДА"))
-        assertTrue(sys.contains("набор должен быть разнообразным"))
+        assertTrue(sys.contains("YOUR FREEDOM"))
+        assertTrue(sys.contains("keep the set varied"))
         // The old rigid wording must be gone.
-        assertFalse(sys.contains("СТРОГО ЗАПРЕЩЕНО"))
-        assertFalse(sys.contains("минимум один"))
+        assertFalse(sys.contains("STRICTLY FORBIDDEN"))
         // Every supported type and every domain is advertised to the model.
         listOf("EXACT_INPUT", "MATCH_PAIRS", "ORDERED_SEQUENCE", "TOPOLOGY_FAULT_TAP").forEach {
             assertTrue(it, sys.contains(it))
@@ -25,12 +24,24 @@ class QuizPromptsTest {
 
     @Test
     fun `user prompt carries count topic level and optional angle`() {
-        val p = QuizPrompts.quizUserPrompt(5, QuizDifficulty.L2_MIDDLE, "BGP", "слабо знает ECMP", angle = "ревью конфига")
-        assertTrue(p.contains("ровно 5"))
+        val p = QuizPrompts.quizUserPrompt(5, QuizDifficulty.L2_MIDDLE, "BGP", "weak at ECMP", angle = "config review")
+        assertTrue(p.contains("exactly 5"))
         assertTrue(p.contains("BGP"))
         assertTrue(p.contains("ECMP"))
-        assertTrue(p.contains("ревью конфига"))
+        assertTrue(p.contains("config review"))
         val noAngle = QuizPrompts.quizUserPrompt(3, QuizDifficulty.L1_NOC, "VLAN", "-")
-        assertFalse(noAngle.contains("жанра"))
+        assertFalse(noAngle.contains("start from the genre"))
+    }
+
+    @Test
+    fun `output language follows the requested language and prompts carry no Cyrillic`() {
+        val de = QuizPrompts.quizSystemPrompt("German")
+        assertTrue(de.contains("in German"))
+        assertFalse(QuizPrompts.quizSystemPrompt("Japanese").contains("in German"))
+        for (p in listOf(de, QuizPrompts.singleQuestionSystemPrompt("French"), QuizPrompts.topologyBuildSystemPrompt("Spanish"),
+            com.example.data.ai.AssistantTools.systemPrompt("{}", "screen", "Korean"))) {
+            assertFalse("prompt must be language-neutral English", p.any { it in '\u0400'..'\u04FF' })
+        }
+        assertTrue(com.example.model.AiLanguage.nameOf(java.util.Locale("ru")) == "Russian")
     }
 }

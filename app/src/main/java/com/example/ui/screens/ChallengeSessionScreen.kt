@@ -359,7 +359,7 @@ fun ChallengeSessionScreen(
                     {
                         val answer = when (question.challengeType) {
                             ChallengeType.EXACT_INPUT -> AppText.get(R.string.challenge_session_moy_otvet, session.exactInputText)
-                            else -> "я ответил ${if (session.lastAnswerCorrect) "верно" else "неверно"}"
+                            else -> AppText.get(if (session.lastAnswerCorrect) R.string.answer_given_correct else R.string.answer_given_wrong)
                         }
                         ask(
                             AppText.get(R.string.challenge_session_razberi_keys_tema_uslovie, question.title, question.topicId, question.scenario.take(600)) +

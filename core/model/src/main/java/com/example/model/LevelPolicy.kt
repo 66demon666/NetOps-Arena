@@ -21,63 +21,63 @@ data class LevelPolicy(
     val suggestedCommands: Boolean,
     val xpMultiplier: Float,
     /** Rules for AI-generated tasks and incidents of this level. */
-    val taskRubricRu: String,
+    val taskRubric: String,
     /** Rules for AI-written lessons for this level. */
-    val lessonRubricRu: String
+    val lessonRubric: String
 ) {
     companion object {
         private val JUNIOR = LevelPolicy(
             level = EngineerLevel.JUNIOR,
             difficulties = 1..1, fallbackDifficulties = 1..2, targetDifficulty = 1, factMaxLevel = 1,
             hints = HintMode.SHOWN, suggestedCommands = true, xpMultiplier = 1.0f,
-            taskRubricRu = """
-                Уровень Junior: ровно одна неисправность с явными симптомами; вывод CLI короткий (до 15 строк),
-                ключевая строка в нём есть и читается без экспертного опыта; базовые команды одного вендора;
-                термины кратко поясняются в сценарии; без ловушек и ложных следов; у EXACT_INPUT обязательно inputHint с форматом.
+            taskRubric = """
+                Junior level: exactly one fault with obvious symptoms; short CLI output (up to 15 lines) whose key line is
+                readable without expert experience; basic commands of a single vendor; terms are briefly explained in the
+                scenario; no traps or false trails; EXACT_INPUT must have an inputHint describing the answer format.
             """.trimIndent(),
-            lessonRubricRu = """
-                Читатель — Junior: объясняй с нуля, через аналогии и пошаговые примеры; каждый новый термин поясняй;
-                одна-две базовые команды с разбором вывода; меньше внутренностей реализации, больше «зачем» и «как проверить».
+            lessonRubric = """
+                Reader is a Junior: explain from scratch with analogies and step-by-step examples; define every new term;
+                one or two basic commands with a walk-through of their output; less implementation internals, more "why" and "how to verify".
             """.trimIndent()
         )
         private val MIDDLE = LevelPolicy(
             level = EngineerLevel.MIDDLE,
             difficulties = 1..3, fallbackDifficulties = 1..3, targetDifficulty = 2, factMaxLevel = 2,
             hints = HintMode.ON_REQUEST, suggestedCommands = true, xpMultiplier = 1.15f,
-            taskRubricRu = """
-                Уровень Middle: одна первопричина плюс один отвлекающий симптом; нужно сопоставить два источника
-                (лог и show-вывод, дамп и таблицу); вывод CLI реалистичный, с лишними строками; допускается второй вендор;
-                ответ требует понимания механизма, а не только знания команды; inputHint — только если формат неочевиден.
+            taskRubric = """
+                Middle level: one root cause plus one distracting symptom; the player must correlate two sources
+                (log and show output, dump and table); realistic CLI output with extra lines; a second vendor is allowed;
+                the answer requires understanding the mechanism, not just knowing a command; inputHint only if the format is not obvious.
             """.trimIndent(),
-            lessonRubricRu = """
-                Читатель — Middle: механизмы и состояния протокола, типовые сбои и их диагностика по логам,
-                сравнение вендоров, таблицы «симптом → причина → проверка».
+            lessonRubric = """
+                Reader is a Middle engineer: protocol mechanisms and states, typical failures and log-based diagnosis,
+                vendor comparisons, "symptom -> cause -> check" tables.
             """.trimIndent()
         )
         private val SENIOR = LevelPolicy(
             level = EngineerLevel.SENIOR,
             difficulties = 2..3, fallbackDifficulties = 1..3, targetDifficulty = 3, factMaxLevel = 3,
             hints = HintMode.NONE, suggestedCommands = false, xpMultiplier = 1.35f,
-            taskRubricRu = """
-                Уровень Senior: многошаговый инцидент — каскад или две связанные причины; шумные логи и ложный след;
-                несколько вендоров и уровней стека (L2→L3→приложение); ответ — точная команда, значение или порядок действий;
-                без подсказок формата; ограничения продакшна (окно работ, SLA, риск изменения).
+            taskRubric = """
+                Senior level: a multi-step incident - a cascade or two related causes; noisy logs and a false trail;
+                several vendors and stack layers (L2 -> L3 -> application); the answer is an exact command, value or order of actions;
+                no format hints; production constraints (change window, SLA, change risk).
             """.trimIndent(),
-            lessonRubricRu = """
-                Читатель — Senior: внутренности реализации (FIB/ASIC, таймеры, state machine), граничные случаи,
-                масштаб и производительность, разбор реальных аварий, компромиссы настроек.
+            lessonRubric = """
+                Reader is a Senior engineer: implementation internals (FIB/ASIC, timers, state machines), edge cases,
+                scale and performance, real outage analyses, configuration trade-offs.
             """.trimIndent()
         )
         private val ARCHITECT = SENIOR.copy(
             level = EngineerLevel.ARCHITECT,
             difficulties = 3..3, fallbackDifficulties = 2..3, xpMultiplier = 1.5f,
-            taskRubricRu = SENIOR.taskRubricRu + "\n" + """
-                Уровень Architect: вдобавок — проектные решения: выбор между вариантами с обоснованием,
-                отказоустойчивость, рост в 10 раз, стоимость и операционная сложность, неоднозначные требования.
+            taskRubric = SENIOR.taskRubric + "\n" + """
+                Architect level: in addition - design decisions: choosing between options with justification,
+                fault tolerance, 10x growth, cost and operational complexity, ambiguous requirements.
             """.trimIndent(),
-            lessonRubricRu = """
-                Читатель — Architect: проектирование и компромиссы, референсные архитектуры, отказоустойчивость,
-                масштабирование, миграции, критерии выбора технологий.
+            lessonRubric = """
+                Reader is an Architect: design and trade-offs, reference architectures, fault tolerance,
+                scaling, migrations, technology selection criteria.
             """.trimIndent()
         )
 

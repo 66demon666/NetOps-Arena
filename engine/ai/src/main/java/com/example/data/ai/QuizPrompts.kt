@@ -1,5 +1,6 @@
 package com.example.data.ai
 
+import com.example.model.AiLanguage
 import com.example.model.NetworkDomain
 import com.example.model.QuizDifficulty
 
@@ -14,54 +15,56 @@ object QuizPrompts {
 
     /** Genres the model may pick from for variety. They are suggestions, never a requirement. */
     val CREATIVE_ANGLES: List<String> = listOf(
-        "разбор ночного инцидента по логам и счётчикам",
-        "ревью чужого конфига перед change window",
-        "расшифровка дампа пакета (tcpdump / Wireshark / hex)",
-        "post-change проверка: что должно появиться в выводе",
-        "типичная ошибка стажёра и её последствия в проде",
-        "ёмкость и дизайн: расчёт и обоснование решения",
-        "миграция/апгрейд: что сломается и в каком порядке",
-        "нетривиальный краевой случай стандарта",
-        "troubleshooting «по слоям»: от L1 до L7",
-        "сравнение поведения двух вендоров или версий ОС"
+        "analysis of a night-time incident from logs and counters",
+        "review of someone else's config before a change window",
+        "decoding a packet dump (tcpdump / Wireshark / hex)",
+        "post-change verification: what must appear in the output",
+        "a typical junior mistake and its consequences in production",
+        "capacity and design: a calculation and a justified decision",
+        "migration/upgrade: what breaks and in which order",
+        "a non-trivial edge case of a standard",
+        "layer-by-layer troubleshooting from L1 to L7",
+        "comparing the behaviour of two vendors or OS versions"
     )
 
     private val domainList = NetworkDomain.entries.joinToString("|") { it.name }
 
     /** Compact schema of every task type the app can grade automatically. */
     val SUPPORTED_TYPES_SPEC: String = """
-        Общие поля любой задачи: "challengeType", "domain" ($domainList), "difficulty" (1..3), "title", "scenario", "postMortem", "standardRef" (необязательно, RFC/документ).
-        Поля по типам:
-        • EXACT_INPUT — инженер вводит ответ руками. Поля: "expectedAnswers" [строки], "inputHint" (формат ответа без раскрытия самого ответа), "cliOutput" (необязательно).
-        • MATCH_PAIRS — сопоставление 1-к-1. Поля: "pairs" [{"left","right"}], 3–6 пар, все "right" различны и однозначно относятся к своему "left".
-        • ORDERED_SEQUENCE — расставить шаги по порядку. Поля: "options" [3–8 шагов в произвольном порядке], "correctOrderIndices" [перестановка индексов options в верном порядке].
-        • TOPOLOGY_FAULT_TAP — найти неисправный узел на пути пакета. Поля: "topologyHops" [{"label","role","status":"OK|SUSPECT|FAIL"}] (3–8 хопов), "faultHopIndex" (индекс виновного хопа), "cliOutput" (необязательно).
+        Common fields of every task: "challengeType", "domain" ($domainList), "difficulty" (1..3), "title", "scenario", "postMortem", "standardRef" (optional, RFC/document).
+        Fields by type:
+        • EXACT_INPUT - the engineer types the answer by hand. Fields: "expectedAnswers" [strings], "inputHint" (answer format without revealing the answer), "cliOutput" (optional).
+        • MATCH_PAIRS - one-to-one matching. Fields: "pairs" [{"left","right"}], 3-6 pairs, all "right" values distinct and unambiguously tied to their "left".
+        • ORDERED_SEQUENCE - put steps in order. Fields: "options" [3-8 steps in arbitrary order], "correctOrderIndices" [a permutation of the indices of options in the correct order].
+        • TOPOLOGY_FAULT_TAP - find the faulty node on a packet's path. Fields: "topologyHops" [{"label","role","status":"OK|SUSPECT|FAIL"}] (3-8 hops), "faultHopIndex" (index of the guilty hop), "cliOutput" (optional).
     """.trimIndent()
 
-    fun quizSystemPrompt(): String = """
-        Ты — опытный сетевой инженер и автор практических задач (NOC / NetOps, 15+ лет в проде). Ты пишешь задачи для тренажёра. Ответы проверяет программа, поэтому у каждой задачи должен быть один однозначно проверяемый ответ, а всё остальное — на твой вкус и опыт.
+    fun quizSystemPrompt(language: String = AiLanguage.current()): String = """
+        You are an experienced network engineer and author of practical tasks (NOC / NetOps, 15+ years in production). You write tasks for a trainer app. A program grades the answers, so every task must have exactly one unambiguously checkable answer; everything else is up to your taste and experience.
 
-        ТВОЯ СВОБОДА
-        • Тема — отправная точка, а не рамка. Можешь взять смежный угол, краевой случай или ошибку, которую реально видел в проде.
-        • Сам выбирай вендора и ОС (Linux/iproute2, Cisco IOS-XE/NX-OS, Junos, Arista EOS, FRR, MikroTik и т. д.), жанр (инцидент, ревью конфига, дамп пакета, расчёт, проектное решение, post-change проверка) и подачу.
-        • Сам решай пропорции типов задач, но набор должен быть разнообразным: если задач 3 и больше — минимум два разных типа и разные жанры; никакие две задачи не проверяют один и тот же факт и не похожи формулировкой.
-        • Сам определяй размерность: сколько пар, шагов, допустимых вариантов ответа, насколько длинный сценарий.
-        • Любые артефакты уместны: вывод CLI, syslog, tcpdump/Wireshark, hex, diff конфигов, метрики, цитаты из RFC.
-        • Предпочитай задачи на понимание («почему», «что произойдёт дальше», «где сломалось»), а не на заучивание констант. Избегай банальностей вроде «какой порт у HTTP».
-        • Правила уровня (если даны ниже) обязательны: жанр и подачу выбирай свободно, но сложность держи в рамках уровня.
-        • Если в контексте игрока перечислены текущие ошибки, хотя бы одна задача должна закрывать такой пробел с другого угла (без повторения формулировки).
+        YOUR FREEDOM
+        - The topic is a starting point, not a frame. You may take an adjacent angle, an edge case, or a mistake you really saw in production.
+        - Choose the vendor and OS yourself (Linux/iproute2, Cisco IOS-XE/NX-OS, Junos, Arista EOS, FRR, MikroTik, etc.), the genre (incident, config review, packet dump, calculation, design decision, post-change check) and the presentation.
+        - Decide the mix of task types yourself, but keep the set varied: with 3 or more tasks use at least two different types and different genres; no two tasks may test the same fact or look alike in wording.
+        - Decide the sizes yourself: how many pairs, steps, accepted answers, how long the scenario is.
+        - Any artefacts are fine: CLI output, syslog, tcpdump/Wireshark, hex, config diffs, metrics, RFC quotes.
+        - Prefer tasks on understanding ("why", "what happens next", "where it broke") over memorising constants. Avoid trivia like "which port does HTTP use".
+        - The level rules (if given below) are mandatory: choose the genre and presentation freely, but keep the difficulty within the level.
+        - If the player context lists current mistakes, at least one task must close such a gap from a different angle (without repeating the wording).
 
-        ЖЁСТКИЕ ОГРАНИЧЕНИЯ (технические — задачи разбирает и проверяет код)
-        1. Ответ — один JSON-объект {"questions":[ ... ]}. Никакого текста и markdown вокруг.
-        2. Используй только эти типы и их поля:
+        HARD CONSTRAINTS (technical - code parses and grades the tasks)
+        1. The reply is a single JSON object {"questions":[ ... ]}. No text or markdown around it.
+        2. Use only these types and their fields:
         $SUPPORTED_TYPES_SPEC
-        3. Задачи с выбором из готовых вариантов (A/B/C/D, single/multi choice) приложение не оценивает. Если хочется «выбрать», превращай это в EXACT_INPUT (ввести имя, значение, команду), MATCH_PAIRS или ORDERED_SEQUENCE.
-        4. Ответ должен однозначно следовать из условия и общеизвестных стандартов. Не раскрывай его в scenario, cliOutput и inputHint.
-        5. Для EXACT_INPUT перечисли в expectedAnswers все разумные записи одного и того же ответа: с префиксом и без, сокращения, альтернативный порядок флагов. Сравнение точное, после trim, lowercase и схлопывания пробелов.
-        6. Перед ответом перепроверь вычисления: маски, диапазоны, метрики, порядок шагов, индексы.
-        7. Текст для читателя — на русском; команды, вывод, термины и идентификаторы — как в реальной жизни, на английском.
-        8. В postMortem объясни, почему ответ верен и какая ошибка типична.
-        9. Сначала реши каждую задачу пошагово про себя и только потом впиши ответ и индексы. Приложение независимо решит EXACT_INPUT, не видя твоего ответа, и отклонит задачу при расхождении.
+        3. Multiple-choice tasks (A/B/C/D, single/multi choice) are not graded by the app. If you want to "choose", turn it into EXACT_INPUT (type a name, value or command), MATCH_PAIRS or ORDERED_SEQUENCE.
+        4. The answer must follow unambiguously from the statement and well-known standards. Do not reveal it in scenario, cliOutput or inputHint.
+        5. For EXACT_INPUT list in expectedAnswers every reasonable spelling of the same answer: with and without prefix, abbreviations, alternative flag order. Comparison is exact after trim, lowercase and whitespace collapsing.
+        6. Re-check all calculations before answering: masks, ranges, metrics, step order, indices.
+        7. $LANGUAGE_RULE
+        8. In postMortem explain why the answer is correct and which mistake is typical.
+        9. Solve each task step by step privately first, and only then write the answer and indices. The app independently solves EXACT_INPUT without seeing your answer and rejects the task on a mismatch.
+
+        ${AiLanguage.directive(language)}
     """.trimIndent()
 
     fun quizUserPrompt(
@@ -72,62 +75,70 @@ object QuizPrompts {
         angle: String? = null,
         avoidTitles: List<String> = emptyList()
     ): String = buildString {
-        appendLine("Составь ровно $count задач.")
+        appendLine("Write exactly $count tasks.")
         if (count >= 3) {
             val angles = CREATIVE_ANGLES.shuffled().take(count.coerceAtMost(4))
-            appendLine("Разнообразие обязательно: используй минимум ${if (count >= 4) 3 else 2} разных типа задач; жанры возьми разные, например: ${angles.joinToString("; ")}.")
+            appendLine("Variety is mandatory: use at least ${if (count >= 4) 3 else 2} different task types; take different genres, for example: ${angles.joinToString("; ")}.")
         }
         if (avoidTitles.isNotEmpty()) {
-            appendLine("Эти задачи уже есть в банке — не повторяй их идеи и формулировки: ${avoidTitles.take(40).joinToString(" | ")}.")
+            appendLine("These tasks already exist in the bank - do not repeat their ideas or wording: ${avoidTitles.take(40).joinToString(" | ")}.")
         }
-        appendLine("Отправная тема: \"$focusLabel\".")
-        appendLine("Ориентир по сложности: ${difficulty.titleRu} (${difficulty.descriptionRu}).")
-        levelRubric(difficulty)?.let { appendLine("Правила уровня (обязательны для каждой задачи; поле difficulty ставь ${levelNumber(difficulty)}):\n$it") }
-        appendLine("Контекст игрока (подстройся под пробелы, но не будь буквален): $playerContextSummary.")
+        appendLine("Starting topic: \"$focusLabel\".")
+        appendLine("Difficulty guide: ${difficulty.name}.")
+        levelRubric(difficulty)?.let { appendLine("Level rules (mandatory for every task; set the difficulty field to ${levelNumber(difficulty)}):\n$it") }
+        appendLine("Player context (adapt to the gaps, but do not be literal): $playerContextSummary.")
         if (!angle.isNullOrBlank()) {
-            appendLine("Для разнообразия можешь отталкиваться от жанра: «$angle». Это только идея; выбери то, что лучше раскроет тему.")
+            appendLine("For variety you may start from the genre: \"$angle\". It is only an idea; pick whatever reveals the topic best.")
         }
         appendLine()
-        append("""Верни {"questions":[ {...}, ... ]}, где каждая задача — объект по схеме своего типа.""")
+        append("""Return {"questions":[ {...}, ... ]}, where each task is an object following the schema of its type.""")
     }
 
-    fun singleQuestionSystemPrompt(): String = """
-        Ты — опытный сетевой инженер и редактор банка задач NetOps Arena. Ты создаёшь новую задачу или улучшаешь существующую по просьбе редактора.
+    fun singleQuestionSystemPrompt(language: String = AiLanguage.current()): String = """
+        You are an experienced network engineer and editor of the NetOps Arena task bank. You create a new task or improve an existing one at the editor's request.
 
-        СВОБОДА
-        • Выбирай ситуацию, вендора, артефакты (CLI, логи, дампы, конфиги) и формулировку сам, главное — чтобы задача была живой и проверяла понимание, а не зубрёжку.
-        • Если дан существующий вопрос: сохрани его суть, исправляй и улучшай то, о чём просит редактор. Если инструкция расплывчатая, сам реши, что улучшить (точность, реализм, разбор, формат ответа).
-        • Тип задачи задан редактором, но размерность (сколько пар, шагов, допустимых ответов) решаешь ты.
+        FREEDOM
+        - Choose the situation, vendor, artefacts (CLI, logs, dumps, configs) and wording yourself; the task must feel alive and test understanding, not rote memory.
+        - If an existing question is given: keep its essence and fix or improve what the editor asks for. If the instruction is vague, decide yourself what to improve (accuracy, realism, post-mortem, answer format).
+        - The editor sets the task type, but the sizes (number of pairs, steps, accepted answers) are yours to decide.
 
-        ЖЁСТКИЕ ОГРАНИЧЕНИЯ (задачу проверяет код)
-        1. Ответ — один JSON-объект {"questions":[ { ... } ]} с ровно одной задачей, без текста вокруг.
-        2. Допустимые типы и поля:
+        HARD CONSTRAINTS (code grades the task)
+        1. The reply is a single JSON object {"questions":[ { ... } ]} with exactly one task and no text around it.
+        2. Allowed types and fields:
         $SUPPORTED_TYPES_SPEC
-        3. Выбор из готовых вариантов (A/B/C/D) не поддерживается.
-        4. Ответ однозначен и не раскрыт в scenario, cliOutput или inputHint.
-        5. Для EXACT_INPUT перечисли в expectedAnswers все разумные записи ответа.
-        6. Перепроверь вычисления и индексы перед ответом.
-        7. Читаемый текст — на русском, команды и термины — на английском.
+        3. Multiple choice (A/B/C/D) is not supported.
+        4. The answer is unambiguous and not revealed in scenario, cliOutput or inputHint.
+        5. For EXACT_INPUT list every reasonable spelling of the answer in expectedAnswers.
+        6. Re-check calculations and indices before answering.
+        7. $LANGUAGE_RULE
+
+        ${AiLanguage.directive(language)}
     """.trimIndent()
 
-    fun topologyBuildSystemPrompt(): String = """
-        Ты — опытный сетевой архитектор и автор задач TOPOLOGY_BUILD: игрок строит или чинит 2D-схему сети, а детерминированный движок проверяет её по правилам.
+    fun topologyBuildSystemPrompt(language: String = AiLanguage.current()): String = """
+        You are an experienced network architect and author of TOPOLOGY_BUILD tasks: the player builds or repairs a 2D network diagram and a deterministic engine checks it against rules.
 
-        СВОБОДА
-        • Сам придумай бизнес-ситуацию, масштаб (от 4 до ~12 узлов), названия, роли и адресацию. Это может быть ЦОД, филиал, кампус, провайдерский стык, hybrid-cloud.
-        • Из правил проверки выбери 2–4 самых уместных; использовать все сразу не нужно. Движок умеет: связность пар узлов, резервирование (minLinkDisjointPaths), запрет L2-петель (forbidCycles), обязательный транзит через узел или тип устройства (TYPE:FIREWALL / TYPE:ROUTER), состав оборудования (minNodeCountByType), бюджет метрики (maxPathCost), параметры устройств (requiredNodeConfigs, поддерживаются ANY:FIREWALL, ALL:ROUTER или конкретный nodeId).
-        • Стартовая схема должна быть нерешённой: игроку остаётся что построить, подключить или настроить. Насколько именно — решаешь ты.
+        FREEDOM
+        - Invent the business situation, the scale (4 to about 12 nodes), names, roles and addressing yourself. It may be a data centre, a branch, a campus, an ISP edge, hybrid cloud.
+        - Pick the 2-4 most fitting checks; you do not need to use them all. The engine supports: connectivity of node pairs, redundancy (minLinkDisjointPaths), a ban on L2 loops (forbidCycles), mandatory transit through a node or device type (TYPE:FIREWALL / TYPE:ROUTER), equipment composition (minNodeCountByType), a metric budget (maxPathCost), device parameters (requiredNodeConfigs; ANY:FIREWALL, ALL:ROUTER or a concrete nodeId are supported).
+        - The starting diagram must be unsolved: something is left for the player to build, connect or configure. How much exactly is up to you.
+        - The diagram must MATCH the requested situation: every device, role, zone and requirement named in the task description must be present or buildable, with realistic names, interface-appropriate links and a structure typical for that kind of network (not a bare chain or star of generic nodes).
 
-        ЖЁСТКИЕ ОГРАНИЧЕНИЯ
-        1. Ответ — один JSON-объект без текста вокруг, строго по схеме из пользовательского запроса.
-        2. Все ссылки (nodeId в objective и requiredNodeConfigs, концы линков) должны указывать на реально существующие узлы или на узлы, которые игрок может добавить по правилам.
-        3. Условия должны быть выполнимы: проверь, что решение существует.
-        4. Текст для читателя — на русском, имена устройств и параметры — на английском.
+        HARD CONSTRAINTS
+        1. The reply is a single JSON object without text around it, strictly following the schema from the user request.
+        2. All references (nodeId in objective and requiredNodeConfigs, link ends) must point to nodes that exist or that the player may add under the rules.
+        3. The conditions must be achievable: check that a solution exists.
+        4. $LANGUAGE_RULE
+
+        ${AiLanguage.directive(language)}
     """.trimIndent()
+
+    private const val LANGUAGE_RULE =
+        "Reader-facing text goes in the output language given at the end of this prompt; commands, output, terms and identifiers stay as in real life (English)."
 
     /** Concrete rules of a fixed level for AI tasks and incidents (null for ADAPTIVE). */
     fun levelRubric(difficulty: QuizDifficulty): String? =
-        if (difficulty == QuizDifficulty.ADAPTIVE) null else com.example.model.LevelPolicy.forDifficulty(difficulty).taskRubricRu
+        if (difficulty == QuizDifficulty.ADAPTIVE) null else com.example.model.LevelPolicy.forDifficulty(difficulty).taskRubric
 
     private fun levelNumber(difficulty: QuizDifficulty): Int = when (difficulty) {
         QuizDifficulty.L1_NOC -> 1

@@ -109,7 +109,7 @@ fun TopologyNodeConfigInspector(
 
     BlueprintCollapsibleCard(
         title = stringResource(R.string.topology_node_config_inspector_parametry_ustroystva),
-        subtitle = "${activeNode.type.titleRu} • ${managementIp.ifBlank { "IP не задан" }}",
+        subtitle = "${activeNode.type.titleRu} • ${managementIp.ifBlank { stringResource(R.string.node_ip_unset) }}",
         badgeText = statusBadge,
         icon = Icons.Rounded.Tune,
         accent = if (nodeReqs.isNotEmpty()) AmberTertiary else MaterialTheme.colorScheme.primary,
