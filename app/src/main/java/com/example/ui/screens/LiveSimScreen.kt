@@ -124,7 +124,8 @@ fun LiveSimLobbyScreen(
     onClearAiCache: () -> Unit = {},
     modifier: Modifier = Modifier,
     modelList: com.example.ui.coach.ModelListUi = com.example.ui.coach.ModelListUi(),
-    onLoadModels: (AiConfig) -> Unit = {}
+    onLoadModels: (AiConfig) -> Unit = {},
+    connectionOnly: Boolean = false
 ) {
     val savedConfig = uiState.aiConfig
     var provider by remember(savedConfig.provider) { mutableStateOf(savedConfig.provider) }
@@ -132,7 +133,7 @@ fun LiveSimLobbyScreen(
     var modelName by remember(savedConfig.modelName) { mutableStateOf(savedConfig.modelName) }
     var baseUrl by remember(savedConfig.baseUrl) { mutableStateOf(savedConfig.baseUrl) }
     var showKey by remember { mutableStateOf(false) }
-    var showConfigPanel by remember(savedConfig.isConfigured) { mutableStateOf(!savedConfig.isConfigured) }
+    var showConfigPanel by remember(savedConfig.isConfigured) { mutableStateOf(connectionOnly || !savedConfig.isConfigured) }
 
     val draftConfig = AiConfig(
         provider = provider,
@@ -159,7 +160,7 @@ fun LiveSimLobbyScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item(key = "sim_header", contentType = "header") {
+        if (!connectionOnly) item(key = "sim_header", contentType = "header") {
             BlueprintScreenHeader(
                 eyebrow = stringResource(R.string.live_sim_neyroset_kvizy_topologii),
                 title = stringResource(R.string.live_sim_set_ai),
@@ -390,6 +391,8 @@ fun LiveSimLobbyScreen(
                 }
             }
         }
+
+        if (connectionOnly) return@LazyColumn
 
         // Configurable AI Cache Card
         item(key = "sim_ai_cache", contentType = "cache_prefs") {

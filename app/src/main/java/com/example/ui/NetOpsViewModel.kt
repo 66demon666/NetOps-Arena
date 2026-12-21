@@ -65,6 +65,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import com.example.ui.coach.toQuizDifficulty
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -98,6 +99,8 @@ class NetOpsViewModel(
     private val profileSectionFlow = MutableStateFlow(0)
     private val workshopOpenFlow = MutableStateFlow(false)
     val isWorkshopOpen: kotlinx.coroutines.flow.StateFlow<Boolean> = workshopOpenFlow
+    private val aiSettingsOpenFlow = MutableStateFlow(false)
+    val isAiSettingsOpen: kotlinx.coroutines.flow.StateFlow<Boolean> = aiSettingsOpenFlow
     /** Section the profile opens on: 0 progress, 1 achievements, 2 settings, 3 workshop. */
     val profileSection: kotlinx.coroutines.flow.StateFlow<Int> = profileSectionFlow
     private val articleAnatomyFlow = MutableStateFlow<Pair<String?, String?>>(null to null)
@@ -1846,9 +1849,27 @@ class NetOpsViewModel(
         isProfileOpenFlow.value = true
     }
 
+    /** Opens the AI connection form above the current screen; closing it returns to that screen. */
     fun openAiConnectionSettings() {
-        workshopOpenFlow.value = false
-        _navEvents.tryEmit(NavRequest.Tab("lab/live"))
+        setAssistantSheet(false)
+        aiSettingsOpenFlow.value = true
+    }
+
+    fun closeAiConnectionSettings() { aiSettingsOpenFlow.value = false }
+
+    /** Closes the full-screen pages covering the tabs, then asks the app shell to open [route]. */
+    internal fun navigateInShell(route: String) {
+        closeAiConnectionSettings()
+        closeProfile()
+        closeQuizManager()
+        closeTopologyStudio()
+        closePacketLab()
+        closeDeviceAnatomy()
+        closeCurriculumManager()
+        closeWorkshop()
+        closeHorizon()
+        closeTopicPage()
+        _navEvents.trySend(NavRequest.Tab(route))
     }
 
     fun openWorkshop() { workshopOpenFlow.value = true }
@@ -2173,8 +2194,9 @@ class NetOpsViewModel(
     private val assistantAgent by lazy { com.example.data.ai.AssistantAgent(engines.ai.llm) }
 
     /** One-shot navigation requests (assistant tools, plan items) consumed by the app shell. */
-    private val _navEvents = kotlinx.coroutines.flow.MutableSharedFlow<NavRequest>(extraBufferCapacity = 4)
-    val navEvents: kotlinx.coroutines.flow.SharedFlow<NavRequest> = _navEvents
+    // A channel, not a SharedFlow: the shell may not be on screen yet, and the request must wait for it.
+    private val _navEvents = kotlinx.coroutines.channels.Channel<NavRequest>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    val navEvents: kotlinx.coroutines.flow.Flow<NavRequest> = _navEvents.receiveAsFlow()
 
     private fun weekStartMillis(): Long {
         val cal = java.util.Calendar.getInstance()
@@ -2508,8 +2530,8 @@ class NetOpsViewModel(
                         "ANATOMY" -> openDeviceAnatomy()
                         "QUESTION_BANK" -> openQuizManager()
                         "HORIZON" -> openHorizon()
-                        "CIDR" -> _navEvents.tryEmit(NavRequest.Tab("lab/cidr"))
-                        else -> _navEvents.tryEmit(NavRequest.Tab("lab/live"))
+                        "CIDR" -> navigateInShell("lab/cidr")
+                        else -> navigateInShell("lab/live")
                     }; null
                 }
                 "create_lesson" -> {
@@ -2545,11 +2567,11 @@ class NetOpsViewModel(
                     val tab = when (args.optString("tab").uppercase()) {
                         "LEARN" -> "learn"; "LAB" -> "lab"; "ASSISTANT" -> "assistant"; else -> "today"
                     }
-                    _navEvents.tryEmit(NavRequest.Tab(tab)); null
+                    navigateInShell(tab); null
                 }
                 "open_profile" -> { openProfile(); null }
                 "open_curriculum_manager" -> { openCurriculumManager(); null }
-                "open_ai_settings" -> { _navEvents.tryEmit(NavRequest.Tab("lab/live")); null }
+                "open_ai_settings" -> { openAiConnectionSettings(); null }
                 "open_course_step", "start_course_check" -> {
                     val id = args.optString("topic_id")
                     if (state.topicMastery.none { it.topic.id == id }) error(AppText.get(R.string.net_ops_view_model_tema_ne_naydena, id))
