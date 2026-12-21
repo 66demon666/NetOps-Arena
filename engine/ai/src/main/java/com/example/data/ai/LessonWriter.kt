@@ -177,10 +177,12 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
             appendLine()
             appendLine("Напиши раздел «$sectionTitle». Цель раздела: ${goal.ifBlank { sectionTitle }}.")
             appendLine("Объём 300–700 слов. Формат — лёгкий markdown:")
-            appendLine("• подзаголовки строкой «### …»; абзацы по 2–5 предложений;")
+            appendLine("• подзаголовки строкой «### …»; абзацы по 2–4 предложения — текст читают с телефона;")
             appendLine("• списки «- …» и пошаговые «1. …»; важные термины **жирным**;")
-            appendLine("• примеры конфигов/выводов в блоках ``` с первой строкой-комментарием о платформе;")
-            appendLine("• сравнения — таблицей «| A | B |» (не больше 4 колонок).")
+            appendLine("• примеры конфигов/выводов в блоках ```bash / ```cisco и т.п. с первой строкой-комментарием о платформе;")
+            appendLine("• сравнения — таблицей «| A | B |» (не больше 4 колонок);")
+            appendLine("• выноски: «> [!KEY] главное», «> [!TIP] совет», «> [!WARN] типичная ошибка» — 1–3 на раздел.")
+            appendLine(LessonVisualSpec.RULE)
             appendLine("Дай конкретику: числа, поля заголовков, состояния, таймеры, реальные симптомы в выводе команд.")
             append("""Ответ JSON: {"body": "текст раздела"}""")
         }
@@ -206,4 +208,17 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
 
     private fun JSONArray?.toStrings(): List<String> =
         if (this == null) emptyList() else (0 until length()).mapNotNull { optString(it).trim().takeIf { s -> s.isNotBlank() } }
+}
+
+/** Visual blocks the app draws natively (keep in sync with LessonVisuals in the app). */
+object LessonVisualSpec {
+    val RULE: String = """
+        • ОБЯЗАТЕЛЬНО хотя бы одна визуализация в разделе, где она уместна (приложение рисует их само):
+          ```sequence — обмен сообщениями, строки «A -> B: сообщение», ответ «B --> A: ответ», «note: пояснение» (до 5 участников);
+          ```flow — алгоритм/состояния, по шагу на строку или «A -> B -> C», решение — строка с «?» в начале;
+          ```packet — заголовок протокола, строки «Поле: биты» в порядке следования (упаковка по 32 бита);
+          ```stack — инкапсуляция от внешнего заголовка к внутреннему: «Ethernet | IP | UDP | VXLAN | Inner Ethernet»;
+          ```bars — сравнение чисел, строки «метка: число единица».
+        Не рисуй ASCII-схемы — используй эти блоки.
+    """.trimIndent()
 }

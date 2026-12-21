@@ -274,12 +274,21 @@ private fun ChatBubble(msg: ChatMessage, onRunAction: (Int) -> Unit) {
                     else -> MaterialTheme.colorScheme.surfaceContainerHigh
                 }
             ) {
-                Text(
-                    text = msg.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (msg.isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                )
+                if (mine || msg.isError) {
+                    Text(
+                        text = msg.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (msg.isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                } else {
+                    // Assistant answers may contain lists, tables, callouts and diagrams.
+                    com.example.ui.components.MarkdownLiteText(
+                        msg.text,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        foldLongSections = false
+                    )
+                }
             }
             msg.actions.forEachIndexed { idx, action ->
                 val applied = idx in msg.appliedActions

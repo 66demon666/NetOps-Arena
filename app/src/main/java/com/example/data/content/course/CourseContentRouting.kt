@@ -49,6 +49,14 @@ object CourseContentRouting {
                     - на broadcast-сегменте выбираются **DR и BDR**; остальные (DROther) с ними Full, а между собой
                       остаются в **2-Way** — это норма;
                     - на p2p-линках (`ip ospf network point-to-point`) DR не выбирается, соседство быстрее.
+
+                    ```flow
+                    Down -> Init -> 2-Way
+                    ? DR/BDR или p2p — нужна смежность?
+                    ExStart -> Exchange -> Loading -> Full
+                    ```
+
+                    > [!WARN] Застряли в ExStart/Exchange — почти всегда несовпадение MTU на линке.
                 """
                 pair("Init", "Hello от соседа получен, но своего Router ID в нём ещё нет")
                 pair("2-Way", "Двусторонняя связь; норма между DROther")
@@ -158,6 +166,11 @@ object CourseContentRouting {
 
                     Keepalive по умолчанию 60 с, hold time 180 с — без BFD отказ соседа через коммутатор
                     обнаруживается до трёх минут.
+
+                    ```flow
+                    Idle -> Connect -> OpenSent -> OpenConfirm -> Established
+                    ? TCP 179 не поднялся → Active (повтор)
+                    ```
                 """
                 pair("eBGP", "Сессия между разными автономными системами")
                 pair("iBGP", "Сессия внутри одной автономной системы")
@@ -188,6 +201,12 @@ object CourseContentRouting {
                     ### Как управлять трафиком
                     - **исходящий** трафик — LOCAL_PREF (выше = предпочтительнее);
                     - **входящий** — AS_PATH prepend и MED, а у провайдеров — BGP communities.
+
+                    ```flow
+                    Weight (Cisco, локально) -> Local Preference -> Locally originated -> AS_PATH короче
+                    Origin (IGP < EGP < ?) -> MED (от одного AS) -> eBGP лучше iBGP
+                    IGP-метрика до next-hop -> Router ID / адрес соседа
+                    ```
                 """
                 pair("LOCAL_PREF", "Предпочтение выхода из AS, больше — лучше")
                 pair("AS_PATH prepend", "Удлинение пути, чтобы снизить привлекательность входа")

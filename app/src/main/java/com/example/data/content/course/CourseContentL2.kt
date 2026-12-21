@@ -55,6 +55,16 @@ object CourseContentL2 {
                     ```
                     Хорошая практика: native VLAN — неиспользуемая «пустая» VLAN, и тег для неё включён явно
                     (`vlan dot1q tag native`), а DTP отключён (`switchport nonegotiate`).
+
+                    ```packet
+                    Dest MAC: 48
+                    Src MAC: 48
+                    TPID 0x8100: 16
+                    PCP: 3
+                    DEI: 1
+                    VLAN ID: 12
+                    EtherType: 16
+                    ```
                 """
                 pair("TPID 0x8100", "Признак того, что в кадре есть тег 802.1Q")
                 pair("PCP", "3 бита приоритета CoS внутри тега")
@@ -226,6 +236,15 @@ object CourseContentL2 {
                     ```
                     # Linux: проверить путь пакетом 1472 + 28 = 1500 байт с DF
                     ping -M do -s 1472 10.0.0.1
+                    ```
+
+                    ```bars
+                    Ethernet (стандарт): 1500 байт
+                    PPPoE: 1492 байт
+                    IPsec ESP (типично): 1438 байт
+                    VXLAN поверх 1500: 1450 байт
+                    WireGuard: 1420 байт
+                    Jumbo в ЦОД: 9000 байт
                     ```
                 """
                 pair("DF", "Флаг IPv4, запрещающий фрагментацию пакета")

@@ -40,7 +40,7 @@ object AssistantTools {
         start_topology_mission {"requirements": string, "level": уровень, "from_scratch": boolean} — задача на построение/доработку топологии по ТЗ.
         start_level_exam {"level": уровень} — экзамен на подтверждение уровня.
         open_lab {"lab": "STUDIO"|"WIRE_LAB"|"ANATOMY"|"LIVE"|"CIDR"|"QUESTION_BANK"|"HORIZON"} — открыть инструмент лаборатории.
-        create_lesson {"topic_id": string, "title": string, "summary": string (вступление), "sections": [{"title": string, "body": string (markdown: ### подзаголовки, списки, ```код```)}] (5–8 разделов, каждый 200+ слов), "key_points": [string], "cli": string (команды с пометкой платформы), "sources": [string] (только реальные)} — добавить ПОЛНЫЙ урок в справочник темы. Для очень большой темы лучше предложи кнопку темы «Урок + задачи»: там урок пишется по разделам.
+        create_lesson {"topic_id": string, "title": string, "summary": string (вступление), "sections": [{"title": string, "body": string (markdown: ### подзаголовки, списки, ```код```, выноски «> [!KEY] …», визуализации ```sequence / ```flow / ```packet / ```stack / ```bars — см. правила визуализаций)}] (5–8 разделов, каждый 200+ слов), "key_points": [string], "cli": string (команды с пометкой платформы), "sources": [string] (только реальные)} — добавить ПОЛНЫЙ урок в справочник темы. Для очень большой темы лучше предложи кнопку темы «Урок + задачи»: там урок пишется по разделам.
         create_question {"topic_id": string, "type": "EXACT_INPUT"|"ORDERED_SEQUENCE"|"MATCH_PAIRS", "difficulty": 1|2|3, "title": string, "scenario": string, "cli_output"?: string, "expected_answers"?: [string], "input_hint"?: string, "options"?: [string] (шаги в ПРАВИЛЬНОМ порядке для ORDERED_SEQUENCE), "pairs"?: [[left, right]], "post_mortem": string, "standard_ref": string} — добавить задачу в банк.
         create_topic {"category_id": string, "title": string, "short_label": string, "tier": 1|2|3, "description": string} — добавить тему в учебный план.
         set_weekly_goal {"tasks": number} — изменить недельную цель (решённых задач).
@@ -67,6 +67,8 @@ object AssistantTools {
         set_auto_tasks_with_lessons {"enabled": boolean} — генерировать ли задачи вместе с новыми уроками.
         set_theme {"dark": boolean} — тёмная или светлая тема оформления.
         Примечание: после create_lesson приложение само генерирует задачи по уроку.
+        Правила визуализаций в уроках и в твоих ответах (приложение рисует их из блоков кода):
+        ${LessonVisualSpec.RULE}
     """.trimIndent()
 
     fun systemPrompt(playerContext: String, screenContext: String): String = """
@@ -85,7 +87,8 @@ object AssistantTools {
 
         Правила:
         - Отвечай строго JSON: {"reply": "текст ответа", "actions": [{"tool": "...", "label": "подпись кнопки до 40 символов", "args": {...}}]}
-        - reply — по-русски, по делу, без markdown-таблиц; можно короткие списки с «•».
+        - reply — по-русски, по делу, лёгкий markdown: короткие абзацы, списки «- …», **жирный**, небольшие таблицы «| A | B |»;
+          когда объясняешь обмен сообщениями, алгоритм, заголовок или инкапсуляцию — добавь визуализацию (блоки ```sequence / ```flow / ```packet / ```stack / ```bars).
         - actions — 0–3 самых полезных действия. Используй только инструменты из списка и id тем из контекста.
         - Если пользователь просит создать контент — заполни инструмент целиком качественным, проверяемым содержимым.
         - Подстраивай сложность под уровень, специализацию и слабые темы игрока; хвали за прогресс конкретно, без лести.

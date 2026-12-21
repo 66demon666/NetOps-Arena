@@ -22,6 +22,15 @@ object CourseContentSecurity {
                     сервером — тот же EAP, упакованный в **RADIUS** (UDP 1812 аутентификация, 1813 accounting).
                     Коммутатор не проверяет пароли сам — он ретранслирует и выполняет вердикт сервера:
                     Access-Accept открывает порт, Access-Reject — нет.
+
+                    ```sequence
+                    Клиент -> Коммутатор: EAPOL-Start
+                    Коммутатор --> Клиент: EAP-Request/Identity
+                    Клиент -> Коммутатор: EAP-Response/Identity
+                    Коммутатор -> RADIUS: Access-Request
+                    RADIUS --> Коммутатор: Access-Accept + VLAN
+                    note: порт открыт, назначен VLAN
+                    ```
                 """
                 pair("Supplicant", "Клиент 802.1X на устройстве пользователя")
                 pair("Authenticator", "Коммутатор или точка доступа, контролирующие порт")
@@ -149,6 +158,13 @@ object CourseContentSecurity {
                     ESP не содержит портов, поэтому NAT его ломает. При обнаружении NAT стороны переходят на
                     **NAT-T** — ESP внутри UDP **4500**. **PFS** — новый обмен Диффи-Хеллмана при каждом
                     rekey: компрометация долгосрочного ключа не раскрывает прошлый трафик.
+
+                    ```sequence
+                    Инициатор -> Ответчик: IKE_SA_INIT (DH, nonce)
+                    Ответчик --> Инициатор: IKE_SA_INIT
+                    Инициатор -> Ответчик: IKE_AUTH (ID, AUTH, SA)
+                    Ответчик --> Инициатор: IKE_AUTH → Child SA (ESP)
+                    ```
                 """
                 pair("IKEv2", "Согласование ключей и аутентификация, UDP 500")
                 pair("ESP", "Шифрование данных, IP-протокол 50")
