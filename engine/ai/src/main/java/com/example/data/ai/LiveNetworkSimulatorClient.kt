@@ -5,6 +5,7 @@ import com.example.engine.anatomy.AnatomyJsonCodec
 import com.example.engine.anatomy.DeviceArchitectureType
 import com.example.engine.topology.ModularTopologyEngine
 import com.example.engine.topology.TopologyEngineContract
+import com.example.engine.topology.TopologyQualityChecker
 import com.example.model.ChallengeQuestion
 import com.example.model.ChallengeType
 import com.example.model.GameMode
@@ -1024,15 +1025,47 @@ class LiveNetworkSimulatorClient(
             )
         }
         val sys = """
-            Ты — Network Architect, проектирующий 2D-топологии сетей (Clos, BGP, DMZ, Campus L2/L3, WireGuard, Kubernetes/VXLAN) с параметрами устройств (config: managementIp, vlanId, stpPriority, mtu, ospfArea, bgpAsn, firewallPolicy, adminUp, customSettings).
+            Ты — Principal Network Architect, проектирующий 2D-топологии сетей (Clos, BGP, DMZ, Campus L2/L3, WireGuard, Kubernetes/VXLAN, multi-site WAN) с параметрами устройств (config: managementIp, vlanId, stpPriority, mtu, ospfArea, bgpAsn, firewallPolicy, adminUp, customSettings) и именами интерфейсов на каждом конце линка.
+            Твоя схема обязана точно соответствовать описанию: все упомянутые устройства, сегменты, каналы и требования к резервированию присутствуют, схема связная и реалистичная, а не примитивная цепочка.
             Всегда возвращай СТРОГО валидный JSON-объект с узлами и линками, без пояснений снаружи.
         """.trimIndent()
         val userPrompt = topologyEngine.buildTopologyDrawPromptTemplate(architecturePrompt)
-        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)))
-            .fold(
-                onSuccess = { raw -> topologyEngine.fromJson(raw, fallbackTitle = architecturePrompt.take(36)) },
-                onFailure = { Result.failure(it) }
-            )
+        val checker = TopologyQualityChecker()
+        val parse = { raw: String ->
+            topologyEngine.fromJson(raw, fallbackTitle = architecturePrompt.take(36))
+        }
+
+        val first = callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = 0.7)
+        val firstRaw = first.getOrElse { return@withContext Result.failure(it) }
+        val firstGraph = parse(firstRaw)
+        val firstIssues = firstGraph.getOrNull()?.let { checker.check(it, architecturePrompt).issues }
+            ?: listOf("Ответ не удалось разобрать как JSON топологии: ${firstGraph.exceptionOrNull()?.message.orEmpty()}")
+        if (firstIssues.isEmpty()) return@withContext firstGraph
+
+        // One repair round: show the model exactly what is wrong with its own answer.
+        val feedback = buildString {
+            appendLine("Твой предыдущий вариант не соответствует запросу. Найденные проблемы:")
+            firstIssues.forEach { appendLine("• $it") }
+            appendLine()
+            appendLine("Исправь и верни ПОЛНЫЙ новый JSON (а не только изменения) по тому же формату.")
+        }
+        val retry = callLlm(
+            config, sys,
+            listOf(
+                SimTurnMessage("user", userPrompt),
+                SimTurnMessage("assistant", firstRaw),
+                SimTurnMessage("user", feedback)
+            ),
+            temperature = 0.7
+        )
+        val retryGraph = retry.getOrNull()?.let(parse)
+        val retryIssues = retryGraph?.getOrNull()?.let { checker.check(it, architecturePrompt).issues }
+        when {
+            retryGraph == null || retryGraph.isFailure -> firstGraph
+            firstGraph.isFailure -> retryGraph
+            (retryIssues?.size ?: Int.MAX_VALUE) <= firstIssues.size -> retryGraph
+            else -> firstGraph
+        }
     }
 
     suspend fun generateOrEditManualArticle(
