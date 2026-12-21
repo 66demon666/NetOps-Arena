@@ -117,6 +117,10 @@ fun TodayScreen(
     androidx.compose.runtime.LaunchedEffect(uiState.aiConfig.isConfigured) { onEnsureAiHorizon() }
     var showGoalDialog by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var showWelcome by remember {
+        mutableStateOf(!ctx.getSharedPreferences("netops_ui", android.content.Context.MODE_PRIVATE).getBoolean("welcome_seen", false))
+    }
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
@@ -128,6 +132,15 @@ fun TodayScreen(
         contentPadding = PaddingValues(bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (showWelcome) {
+            item(key = "welcome") {
+                WelcomeCard(onDismiss = {
+                    ctx.getSharedPreferences("netops_ui", android.content.Context.MODE_PRIVATE)
+                        .edit().putBoolean("welcome_seen", true).apply()
+                    showWelcome = false
+                }, modifier = Modifier.gutter())
+            }
+        }
         item(key = "header") {
             TabRootHeader(
                 eyebrow = stringResource(R.string.today_seriya_dn, uiState.profile.callsign, uiState.profile.streakDays),
@@ -308,6 +321,28 @@ private fun LevelCard(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Three-line orientation shown once on first launch. */
+@Composable
+private fun WelcomeCard(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.fillMaxWidth().testTag("welcome_card"),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.welcome_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.welcome_today), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.welcome_learn), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.welcome_practice), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.welcome_ai), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("welcome_dismiss")) {
+                Text(stringResource(R.string.welcome_ok))
             }
         }
     }
