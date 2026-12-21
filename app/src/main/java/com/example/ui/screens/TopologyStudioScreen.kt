@@ -96,6 +96,7 @@ fun TopologyStudioScreen(
     onDeleteSavedTopology: (String) -> Unit,
     onClearStatus: () -> Unit,
     onExit: () -> Unit,
+    onUndoReplace: () -> Unit = {},
     onSelectDifficulty: (QuizDifficulty) -> Unit = {},
     onStartAiTopologyChallenge: (requirementsPrompt: String, difficulty: QuizDifficulty, buildFromScratch: Boolean) -> Unit = { _, _, _ -> },
     onClearTopologyMissionError: () -> Unit = {},
@@ -199,6 +200,14 @@ fun TopologyStudioScreen(
                                     .fillMaxWidth()
                                     .padding(14.dp)
                             )
+                        }
+                    }
+                }
+
+                if (uiState.canUndoStudioReplace) {
+                    item(key = "studio_undo", contentType = "action") {
+                        TextButton(onClick = onUndoReplace, modifier = Modifier.testTag("studio_undo_button")) {
+                            Text(stringResource(R.string.studio_undo_replace))
                         }
                     }
                 }
@@ -398,7 +407,7 @@ fun TopologyStudioScreen(
 
                             Button(
                                 onClick = {
-                                    onClearTopologyMissionError()
+                                    if (!uiState.isGeneratingTopologyMission) onClearTopologyMissionError()
                                     showAiTopologyMissionDialog = true
                                 },
                                 modifier = Modifier
@@ -703,7 +712,7 @@ fun TopologyStudioScreen(
     if (showAiTopologyMissionDialog) {
         TopologyMissionLauncherDialog(
             uiState = uiState,
-            onDismiss = { showAiTopologyMissionDialog = false },
+            onDismiss = { if (uiState.isGeneratingTopologyMission) onClearTopologyMissionError(); showAiTopologyMissionDialog = false },
             onSelectDifficulty = onSelectDifficulty,
             onStartAiMission = { spec, diff, fromScratch ->
                 onStartAiTopologyChallenge(spec, diff, fromScratch)

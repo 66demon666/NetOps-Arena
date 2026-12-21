@@ -21,6 +21,11 @@ import com.example.model.TopologyLinkStatus
 import com.example.model.TopologyNodeType
 import com.example.model.TopologyObjective
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -58,12 +63,19 @@ data class SimStepPayload(
     val rawModelText: String
 )
 
-class LiveNetworkSimulatorClient(
-    private val topologyEngine: TopologyEngineContract = ModularTopologyEngine(),
-    private val subnetEngine: com.example.engine.subnet.SubnetEngineContract = com.example.engine.subnet.ModularSubnetEngine()
+class LiveNetworkSimulatorClient internal constructor(
+    private val topologyEngine: TopologyEngineContract,
+    private val subnetEngine: com.example.engine.subnet.SubnetEngineContract,
+    private val http: LlmHttp
 ) {
 
-    private val http = LlmHttp()
+    constructor(
+        topologyEngine: TopologyEngineContract = ModularTopologyEngine(),
+        subnetEngine: com.example.engine.subnet.SubnetEngineContract = com.example.engine.subnet.ModularSubnetEngine()
+    ) : this(topologyEngine, subnetEngine, LlmHttp())
+
+    /** Optional request fields each endpoint + model has refused, so the next call skips them right away. */
+    private val refusedFields = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
@@ -81,6 +93,37 @@ class LiveNetworkSimulatorClient(
         fun engineerMadeChange(history: List<SimTurnMessage>, current: String): Boolean =
             (history.filter { it.role == "user" }.map { it.rawText } + current).any(EngineerCommandClassifier::isChange)
 
+        /** Fields of a simulator reply that matter for the next turn; diagrams and suggestions are redrawn every time. */
+        private val COMPACT_FIELDS = listOf("incidentTitle", "alertSummary", "terminalOutput", "networkEventNote", "topology", "incidentResolved", "hiddenState")
+        private const val FIELD_TEMPERATURE = "temperature"
+        private const val FIELD_RESPONSE_FORMAT = "response_format"
+        private val OPTIONAL_FIELDS = listOf(FIELD_TEMPERATURE, FIELD_RESPONSE_FORMAT)
+        private const val DIAGRAM_NOTE = "\n\n[Engineer edited the diagram"
+
+        /**
+         * Shrinks the simulator history before it is sent. The opening reply (it holds hiddenState and the first
+         * diagram) and the latest reply stay whole; older replies lose their diagrams, and only the newest
+         * diagram edited by the engineer is kept.
+         */
+        fun compactHistory(history: List<SimTurnMessage>): List<SimTurnMessage> {
+            val firstReply = history.indexOfFirst { it.role == "model" }
+            val lastReply = history.indexOfLast { it.role == "model" }
+            val lastDiagram = history.indexOfLast { it.role == "user" && it.rawText.contains(DIAGRAM_NOTE) }
+            return history.mapIndexed { i, msg ->
+                when {
+                    msg.role == "model" && i != firstReply && i != lastReply -> msg.copy(rawText = compactReply(msg.rawText))
+                    msg.role == "user" && i != lastDiagram && msg.rawText.contains(DIAGRAM_NOTE) ->
+                        msg.copy(rawText = msg.rawText.substringBefore(DIAGRAM_NOTE) + "$DIAGRAM_NOTE, a newer version follows]")
+                    else -> msg
+                }
+            }
+        }
+
+        private fun compactReply(raw: String): String = runCatching {
+            val source = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
+            JSONObject().apply { COMPACT_FIELDS.forEach { key -> source.opt(key)?.let { put(key, it) } } }.toString()
+        }.getOrDefault(raw)
+
         const val DEFAULT_TEMPERATURE = 0.45
         /** Content generation benefits from more varied sampling than the deterministic simulator. */
         const val CREATIVE_TEMPERATURE = 0.9
@@ -88,6 +131,8 @@ class LiveNetworkSimulatorClient(
         const val TASK_TEMPERATURE = 0.65
         /** Independent solving pass: as deterministic as possible. */
         const val VERIFY_TEMPERATURE = 0.1
+        /** Parallel answer checks: fast enough without hitting per-minute limits of free keys. */
+        const val VERIFY_PARALLELISM = 3
     }
 
     /**
@@ -320,7 +365,7 @@ class LiveNetworkSimulatorClient(
             """.trimIndent()
         }
 
-        val fullHistory = trimHistory(history) + SimTurnMessage("user", instructionSuffix)
+        val fullHistory = compactHistory(trimHistory(history)) + SimTurnMessage("user", instructionSuffix)
         callLlm(config, systemPrompt, fullHistory)
             .map { raw -> parseSimPayload(raw, fallbackTitle = "Live network") }
             .map { payload ->
@@ -370,16 +415,22 @@ class LiveNetworkSimulatorClient(
      * Throws only when every task was rejected.
      */
     internal suspend fun verifyQuestions(config: AiConfig, questions: List<ChallengeQuestion>): List<ChallengeQuestion> {
-        val kept = questions.filter { q ->
-            // Engine-computed answers (SUBNET_CALC) are exact by construction; the model must not second-guess them.
-            if (q.challengeType != ChallengeType.EXACT_INPUT || q.expectedAnswers.isEmpty() || q.id.startsWith("gen_ai_calc_")) return@filter true
-            val solved = solveExactInput(config, q) ?: return@filter true
-            QuizVerifier.matches(solved, q.expectedAnswers)
+        val gate = Semaphore(VERIFY_PARALLELISM)
+        val accepted = coroutineScope {
+            questions.map { q -> async { gate.withPermit { isAnswerConfirmed(config, q) } } }.awaitAll()
         }
+        val kept = questions.filterIndexed { i, _ -> accepted[i] }
         if (kept.isEmpty() && questions.isNotEmpty()) {
             error("Answer verification rejected every task (the independent solution did not match). Try again.")
         }
         return kept
+    }
+
+    private suspend fun isAnswerConfirmed(config: AiConfig, q: ChallengeQuestion): Boolean {
+        // Engine-computed answers (SUBNET_CALC) are exact by construction; the model must not second-guess them.
+        if (q.challengeType != ChallengeType.EXACT_INPUT || q.expectedAnswers.isEmpty() || q.id.startsWith("gen_ai_calc_")) return true
+        val solved = solveExactInput(config, q) ?: return true
+        return QuizVerifier.matches(solved, q.expectedAnswers)
     }
 
     private suspend fun solveExactInput(config: AiConfig, q: ChallengeQuestion): String? {
@@ -997,8 +1048,10 @@ class LiveNetworkSimulatorClient(
         callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = CREATIVE_TEMPERATURE)
             .fold(
                 onSuccess = { raw ->
-                    parseAiQuizQuestions(raw, modelLabel = config.modelName).map { list ->
-                        val q = list.first()
+                    parseAiQuizQuestions(raw, modelLabel = config.modelName).mapCatching { list ->
+                        val q = list.firstOrNull { it.challengeType == effectiveType }
+                            ?: error("The model returned a ${list.first().challengeType.name} task instead of ${effectiveType.name}. Try again.")
+                        verifyQuestions(config, listOf(q))
                         q.copy(
                             id = existingQuestion?.id ?: q.id,
                             domain = domain,
@@ -1054,7 +1107,7 @@ class LiveNetworkSimulatorClient(
             config, sys,
             listOf(
                 SimTurnMessage("user", userPrompt),
-                SimTurnMessage("assistant", firstRaw),
+                SimTurnMessage("model", firstRaw),
                 SimTurnMessage("user", feedback)
             ),
             temperature = 0.7
@@ -1324,20 +1377,37 @@ class LiveNetworkSimulatorClient(
             }
 
             val resolvedModel = config.modelName.trim().ifBlank { "gpt-4o-mini" }
-            val payload = JSONObject()
-                .put("model", resolvedModel)
-                .put("messages", msgArray)
-                .put("temperature", temperature)
+            val wantsJson = systemPrompt.contains("json", ignoreCase = true) || messages.any { it.rawText.contains("json", ignoreCase = true) }
 
-            val reqBuilder = Request.Builder()
-                .url(url)
-                .post(payload.toString().toRequestBody(jsonMediaType))
-            if (config.apiKey.isNotBlank()) {
-                reqBuilder.addHeader("Authorization", "Bearer ${config.apiKey.trim()}")
+            suspend fun send(skip: Set<String>): LlmHttp.Reply {
+                val payload = JSONObject()
+                    .put("model", resolvedModel)
+                    .put("messages", msgArray)
+                if (FIELD_TEMPERATURE !in skip) payload.put(FIELD_TEMPERATURE, temperature)
+                if (wantsJson && FIELD_RESPONSE_FORMAT !in skip) {
+                    payload.put(FIELD_RESPONSE_FORMAT, JSONObject().put("type", "json_object"))
+                }
+                val reqBuilder = Request.Builder()
+                    .url(url)
+                    .post(payload.toString().toRequestBody(jsonMediaType))
+                if (config.apiKey.isNotBlank()) {
+                    reqBuilder.addHeader("Authorization", "Bearer ${config.apiKey.trim()}")
+                }
+                return http.execute(reqBuilder.build())
             }
-            val request = reqBuilder.build()
 
-            val reply = http.execute(request)
+            // Reasoning models refuse a custom temperature and some servers do not know JSON mode:
+            // drop exactly the field the error names and remember it.
+            val endpoint = "$url|$resolvedModel"
+            var skip = refusedFields[endpoint].orEmpty()
+            var reply = send(skip)
+            while (reply.code == 400 || reply.code == 422) {
+                val refused = OPTIONAL_FIELDS.filter { it !in skip && reply.body.contains(it) }
+                if (refused.isEmpty()) break
+                skip = skip + refused
+                reply = send(skip)
+                if (reply.isSuccessful) refusedFields[endpoint] = skip
+            }
             if (!reply.isSuccessful) {
                 return Result.failure(IllegalStateException("API HTTP ${reply.code}: ${extractApiError(reply.body)}"))
             }
