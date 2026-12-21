@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome_title">Как устроено приложение</string>
+    <string name="welcome_today">Сегодня: одна задача дня, нажмите «Начать».</string>
+    <string name="welcome_learn">Учёба: темы по порядку, теория и практика в каждой.</string>
+    <string name="welcome_practice">Практика: тренировки, инциденты, схемы и инструменты.</string>
+    <string name="welcome_ai">Значок ✨ вверху открывает ИИ-наставника.</string>
+    <string name="welcome_ok">Понятно</string>
+</resources>
