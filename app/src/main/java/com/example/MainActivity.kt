@@ -269,9 +269,10 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 )
             }
             activeLiveSim != null -> {
+                // Senior and above investigate without ready-made next commands.
+                val showCommands = com.example.model.LevelPolicy.forDifficulty(activeLiveSim.difficulty, coach.skillLevel).suggestedCommands
                 LiveNetworkSessionOverlay(
-                    sim = activeLiveSim,
-                    showSuggestedCommands = com.example.model.LevelPolicy.forDifficulty(activeLiveSim.difficulty, coach.skillLevel).suggestedCommands,
+                    sim = if (showCommands) activeLiveSim else activeLiveSim.copy(suggestedCommands = emptyList()),
                     onSendCommand = { cmd -> viewModel.sendLiveSimCommand(cmd) },
                     onRequestPostMortem = {
                         viewModel.sendLiveSimCommand("", requestFinalPostMortem = true)
