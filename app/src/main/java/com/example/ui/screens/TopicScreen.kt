@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Edit
@@ -548,7 +549,8 @@ fun CourseStepScreen(
     onBack: () -> Unit,
     onOpenStep: (com.example.ui.coach.CourseStep) -> Unit,
     onCheck: () -> Unit,
-    onAsk: (String) -> Unit
+    onAsk: (String) -> Unit,
+    onListen: (() -> Unit)? = null
 ) {
     BackHandler { onBack() }
     val next = course.steps.getOrNull(step.index + 1)
@@ -561,6 +563,11 @@ fun CourseStepScreen(
                 onBack = onBack,
                 backTag = "step_back"
             ) {
+                if (onListen != null && !step.isFinal) {
+                    IconButton(onClick = onListen, modifier = Modifier.testTag("step_listen")) {
+                        Icon(Icons.Rounded.Headphones, contentDescription = stringResource(R.string.podcast_listen_step))
+                    }
+                }
                 IconButton(onClick = { onAsk(AppText.get(R.string.topic_obyasni_podrobnee_shag_temy, step.title, topicTitle)) }) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.topic_sprosit_ii_pro_etot))
                 }

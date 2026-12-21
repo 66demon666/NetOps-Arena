@@ -466,6 +466,7 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
     LaunchedEffect(topicId) { viewModel.setScreenContext(AppText.get(R.string.main_activity_tema_topic_id, topic.topic.titleRu, topicId)) }
     val progress by viewModel.lessonProgress.collectAsStateWithLifecycle()
     val openStepKey by viewModel.openStepKey.collectAsStateWithLifecycle()
+    val startPodcast = com.example.ui.screens.rememberPodcastStarter()
     val course = remember(articles, progress, uiState.allEditableQuestions, topicId) {
         com.example.ui.coach.CourseBuilder.build(
             topicId = topicId,
@@ -487,7 +488,8 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
             onBack = viewModel::closeCourseStep,
             onOpenStep = { viewModel.openCourseStep(topicId, it.key) },
             onCheck = { viewModel.startCourseCheck(topicId, openStep) },
-            onAsk = { viewModel.askAssistant(it, openSheet = true) }
+            onAsk = { viewModel.askAssistant(it, openSheet = true) },
+            onListen = { startPodcast(viewModel.podcastForTopic(topicId, fromKey = openStep.key)) }
         )
         return
     }
@@ -570,6 +572,7 @@ private fun NetOpsMainShell(
         }
     }
 
+    val startPodcast = com.example.ui.screens.rememberPodcastStarter()
     LaunchedEffect(Unit) {
         viewModel.navEvents.collect { req ->
             when (req) {
@@ -577,6 +580,7 @@ private fun NetOpsMainShell(
                     if (req.route.contains('/')) navController.navigate(req.route) { launchSingleTop = true }
                     else navigateToTab(req.route)
                 }
+                is NavRequest.Podcast -> startPodcast(req.episodes)
             }
         }
     }
@@ -601,6 +605,9 @@ private fun NetOpsMainShell(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
+                Column {
+                // Theory podcast keeps playing across tabs; its controls sit above the navigation.
+                com.example.ui.screens.PodcastMiniPlayer()
                 if (!useRail) {
                     Column {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -640,6 +647,7 @@ private fun NetOpsMainShell(
                             }
                         }
                     }
+                }
                 }
             },
             floatingActionButton = {
@@ -718,7 +726,8 @@ private fun NetOpsMainShell(
                                 onOpenTopic = viewModel::openTopicPage,
                                 onEnsureAiHorizon = { viewModel.ensureAiHorizon() },
                                 onRefreshHorizon = { viewModel.ensureAiHorizon(force = true) },
-                                onManagePlan = viewModel::openCurriculumManager
+                                onManagePlan = viewModel::openCurriculumManager,
+                                onStartCommutePodcast = { minutes -> startPodcast(viewModel.podcastForCommute(minutes)) }
                             )
                         }
                         composable(TopDestination.LEARN.route) {

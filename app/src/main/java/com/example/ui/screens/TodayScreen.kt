@@ -26,6 +26,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
@@ -109,7 +111,8 @@ fun TodayScreen(
     modifier: Modifier = Modifier,
     onEnsureAiHorizon: () -> Unit = {},
     onRefreshHorizon: () -> Unit = {},
-    onManagePlan: () -> Unit = {}
+    onManagePlan: () -> Unit = {},
+    onStartCommutePodcast: (Int) -> Unit = {}
 ) {
     androidx.compose.runtime.LaunchedEffect(uiState.aiConfig.isConfigured) { onEnsureAiHorizon() }
     var showGoalDialog by remember { mutableStateOf(false) }
@@ -170,6 +173,10 @@ fun TodayScreen(
                     }
                 }
             }
+        }
+
+        item(key = "podcast") {
+            CommutePodcastCard(onStart = onStartCommutePodcast, modifier = Modifier.gutter())
         }
 
         item(key = "warmup") {
@@ -508,6 +515,34 @@ fun HorizonScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** «Теория в дорогу»: plays unread course steps of the plan as a podcast for the chosen time. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CommutePodcastCard(onStart: (Int) -> Unit, modifier: Modifier = Modifier) {
+    ListGroup(modifier.testTag("podcast_card")) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Headphones, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.podcast_commute_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.podcast_commute_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(10, 20, 30, 45).forEach { m ->
+                    androidx.compose.material3.AssistChip(
+                        onClick = { onStart(m) },
+                        label = { Text(stringResource(R.string.podcast_minutes, m)) },
+                        leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier.testTag("podcast_start_$m")
+                    )
                 }
             }
         }
