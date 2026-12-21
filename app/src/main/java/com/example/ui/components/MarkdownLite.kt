@@ -14,6 +14,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
@@ -30,9 +36,15 @@ sealed interface MdBlock {
     data class Paragraph(val text: String) : MdBlock
     data class Bullets(val items: List<String>) : MdBlock
     data class Numbered(val items: List<String>) : MdBlock
-    data class Code(val code: String) : MdBlock
+    data class Code(val code: String, val lang: String = "") : MdBlock
     data class Table(val header: List<String>, val rows: List<List<String>>) : MdBlock
+    /** Diagram written as a fenced block (see LessonVisuals). */
+    data class Visual(val kind: String, val lines: List<String>) : MdBlock
+    /** "> [!KEY] text" style highlight box. */
+    data class Callout(val kind: CalloutKind, val text: String) : MdBlock
 }
+
+enum class CalloutKind { NOTE, TIP, WARN, KEY, TLDR }
 
 object MarkdownLite {
     private val numbered = Regex("^\\s*\\d+[.)]\\s+")
@@ -53,12 +65,34 @@ object MarkdownLite {
             when {
                 trimmed.startsWith("```") -> {
                     flushPara()
+                    val lang = trimmed.removePrefix("```").trim().lowercase()
                     val code = StringBuilder()
                     i++
                     while (i < lines.size && !lines[i].trim().startsWith("```")) {
                         code.appendLine(lines[i]); i++
                     }
-                    blocks += MdBlock.Code(code.toString().trimEnd())
+                    blocks += if (lang in LessonVisuals.KINDS) {
+                        MdBlock.Visual(lang, code.lines().map { it.trim() }.filter { it.isNotEmpty() })
+                    } else MdBlock.Code(code.toString().trimEnd(), lang)
+                }
+                trimmed.startsWith(">") -> {
+                    flushPara()
+                    val quote = StringBuilder()
+                    while (i < lines.size && lines[i].trim().startsWith(">")) {
+                        quote.append(lines[i].trim().removePrefix(">").trim()).append(' '); i++
+                    }
+                    i--
+                    var body = quote.toString().trim()
+                    val marker = Regex("""^\[!(\w+)]\s*""").find(body)
+                    val kind = when (marker?.groupValues?.get(1)?.uppercase()) {
+                        "TIP" -> CalloutKind.TIP
+                        "WARN", "WARNING", "CAUTION" -> CalloutKind.WARN
+                        "KEY", "IMPORTANT" -> CalloutKind.KEY
+                        "TLDR", "SUMMARY" -> CalloutKind.TLDR
+                        else -> CalloutKind.NOTE
+                    }
+                    if (marker != null) body = body.substring(marker.range.last + 1).trim()
+                    if (body.isNotEmpty()) blocks += MdBlock.Callout(kind, body)
                 }
                 trimmed.startsWith("#") -> {
                     flushPara()
@@ -125,39 +159,125 @@ object MarkdownLite {
     fun wordCount(text: String): Int = text.split(Regex("\\s+")).count { it.isNotBlank() }
 }
 
+/**
+ * Lesson text renderer. Long texts with several headings fold into sections (the first one open),
+ * so a long lesson reads as a list of short parts instead of a wall of text.
+ */
 @Composable
-fun MarkdownLiteText(text: String, modifier: Modifier = Modifier) {
+fun MarkdownLiteText(text: String, modifier: Modifier = Modifier, foldLongSections: Boolean = true) {
     val blocks = remember(text) { MarkdownLite.parse(text) }
     val codeColor = MaterialTheme.colorScheme.primary
+    val headings = blocks.count { it is MdBlock.Heading }
+    val fold = foldLongSections && headings >= 2 && MarkdownLite.wordCount(text) > 350
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        blocks.forEach { block ->
-            when (block) {
-                is MdBlock.Heading -> Text(
-                    MarkdownLite.inline(block.text, codeColor),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-                is MdBlock.Paragraph -> Text(MarkdownLite.inline(block.text, codeColor), style = MaterialTheme.typography.bodyLarge)
-                is MdBlock.Bullets -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    block.items.forEach { item ->
-                        Row {
-                            Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(18.dp))
-                            Text(MarkdownLite.inline(item, codeColor), style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-                is MdBlock.Numbered -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    block.items.forEachIndexed { idx, item ->
-                        Row {
-                            Text("${idx + 1}.", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(24.dp))
-                            Text(MarkdownLite.inline(item, codeColor), style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-                is MdBlock.Code -> CliTerminalBox(code = block.code, headerLabel = "пример")
-                is MdBlock.Table -> MdTable(block, codeColor)
+        if (!fold) {
+            blocks.forEach { MdBlockView(it, codeColor) }
+        } else {
+            val preface = blocks.takeWhile { it !is MdBlock.Heading }
+            preface.forEach { MdBlockView(it, codeColor) }
+            val groups = mutableListOf<Pair<MdBlock.Heading, MutableList<MdBlock>>>()
+            blocks.drop(preface.size).forEach { b ->
+                if (b is MdBlock.Heading) groups += b to mutableListOf() else groups.last().second += b
             }
+            groups.forEachIndexed { gi, (head, body) ->
+                FoldSection(head.text, body, codeColor, initiallyOpen = gi == 0)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FoldSection(title: String, body: List<MdBlock>, codeColor: Color, initiallyOpen: Boolean) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable(title) { androidx.compose.runtime.mutableStateOf(initiallyOpen) }
+    val words = remember(body) {
+        body.sumOf { b ->
+            when (b) {
+                is MdBlock.Paragraph -> MarkdownLite.wordCount(b.text)
+                is MdBlock.Bullets -> b.items.sumOf { MarkdownLite.wordCount(it) }
+                is MdBlock.Numbered -> b.items.sumOf { MarkdownLite.wordCount(it) }
+                is MdBlock.Callout -> MarkdownLite.wordCount(b.text)
+                else -> 0
+            }
+        }
+    }
+    val visuals = body.count { it is MdBlock.Visual || it is MdBlock.Table }
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = if (open) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clickable { open = !open }.testTag("md_fold"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(MarkdownLite.inline(title, codeColor), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "~${(words / 180).coerceAtLeast(1)} мин" + if (visuals > 0) " • схем: $visuals" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(if (open) "▴" else "▾", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            if (open) body.forEach { MdBlockView(it, codeColor) }
+        }
+    }
+}
+
+@Composable
+private fun MdBlockView(block: MdBlock, codeColor: Color) {
+    when (block) {
+        is MdBlock.Heading -> Text(
+            MarkdownLite.inline(block.text, codeColor),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+        is MdBlock.Paragraph -> Text(MarkdownLite.inline(block.text, codeColor), style = MaterialTheme.typography.bodyLarge)
+        is MdBlock.Bullets -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            block.items.forEach { item ->
+                Row {
+                    Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(18.dp))
+                    Text(MarkdownLite.inline(item, codeColor), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        is MdBlock.Numbered -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            block.items.forEachIndexed { idx, item ->
+                Row {
+                    Text("${idx + 1}.", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(24.dp))
+                    Text(MarkdownLite.inline(item, codeColor), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        is MdBlock.Code -> CliTerminalBox(code = block.code, headerLabel = block.lang.ifBlank { "пример" })
+        is MdBlock.Table -> MdTable(block, codeColor)
+        is MdBlock.Visual -> LessonVisual(block.kind, block.lines)
+        is MdBlock.Callout -> CalloutBox(block, codeColor)
+    }
+}
+
+@Composable
+private fun CalloutBox(c: MdBlock.Callout, codeColor: Color) {
+    val (accent, label) = when (c.kind) {
+        CalloutKind.TIP -> MaterialTheme.colorScheme.secondary to "Совет"
+        CalloutKind.WARN -> MaterialTheme.colorScheme.error to "Осторожно"
+        CalloutKind.KEY -> MaterialTheme.colorScheme.tertiary to "Главное"
+        CalloutKind.TLDR -> MaterialTheme.colorScheme.primary to "Кратко"
+        CalloutKind.NOTE -> MaterialTheme.colorScheme.outline to "Заметка"
+    }
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = accent.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth().testTag("md_callout_${c.kind.name.lowercase()}")
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = accent, fontWeight = FontWeight.Bold)
+            Text(MarkdownLite.inline(c.text, codeColor), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

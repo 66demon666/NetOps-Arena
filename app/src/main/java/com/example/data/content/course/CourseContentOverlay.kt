@@ -24,6 +24,12 @@ object CourseContentOverlay {
 
                     Накладные расходы — **50 байт** (для IPv4-underlay без тега), поэтому MTU underlay должен
                     быть не меньше 1550, а на практике ставят 9000–9216.
+
+                    ```stack
+                    Outer Ethernet (14 байт) | Outer IP (20 байт): VTEP → VTEP | UDP (8 байт), dst 4789 | VXLAN (8 байт): VNI | Inner Ethernet + исходный кадр
+                    ```
+
+                    > [!KEY] +50 байт заголовков: в underlay нужен MTU ≥ 1550 (на практике jumbo 9000).
                 """
                 pair("VNI", "24-битный идентификатор сегмента VXLAN")
                 pair("VTEP", "Точка упаковки и распаковки VXLAN")

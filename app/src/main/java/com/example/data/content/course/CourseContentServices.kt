@@ -25,6 +25,18 @@ object CourseContentServices {
                     - SYN без ответа → фильтрация или нет маршрута обратно;
                     - SYN → RST → на хосте нет слушающего процесса;
                     - много сокетов в TIME_WAIT на клиенте — нормальный след коротких соединений.
+
+                    > [!KEY] SYN без ответа и SYN → RST — два разных диагноза: фильтрация против закрытого порта.
+
+                    ```sequence
+                    Клиент -> Сервер: SYN (MSS, WS, SACK)
+                    Сервер --> Клиент: SYN-ACK
+                    Клиент -> Сервер: ACK
+                    note: соединение ESTABLISHED
+                    Клиент -> Сервер: FIN
+                    Сервер --> Клиент: ACK + FIN
+                    Клиент -> Сервер: ACK → TIME_WAIT 2×MSL
+                    ```
                 """
                 pair("SYN", "Первый сегмент рукопожатия TCP")
                 pair("RST", "Немедленный обрыв соединения")
@@ -75,6 +87,17 @@ object CourseContentServices {
 
                     DNS работает по **UDP и TCP 53**: TCP — для больших ответов и передачи зон. Большой
                     TTL замедляет миграции — перед переездом его заранее уменьшают.
+
+                    ```sequence
+                    Клиент -> Резолвер: www.example.com A?
+                    Резолвер -> Корень: .com NS?
+                    Корень --> Резолвер: referral → TLD
+                    Резолвер -> TLD: example.com NS?
+                    TLD --> Резолвер: referral → авторитетный
+                    Резолвер -> Авторитетный: www A?
+                    Авторитетный --> Резолвер: 93.184.216.34, TTL
+                    Резолвер --> Клиент: ответ (кэш на TTL)
+                    ```
                 """
                 pair("A", "IPv4-адрес имени")
                 pair("AAAA", "IPv6-адрес имени")
@@ -149,6 +172,14 @@ object CourseContentServices {
 
                     TLS 1.3 убрал устаревшее: RSA-обмен ключами (остался только (EC)DHE — значит, всегда
                     forward secrecy), CBC-шифры, сжатие.
+
+                    ```sequence
+                    Клиент -> Сервер: ClientHello + key_share
+                    Сервер --> Клиент: ServerHello + key_share
+                    Сервер --> Клиент: {Certificate, Verify, Finished}
+                    Клиент -> Сервер: {Finished} + данные
+                    note: 1-RTT; с PSK возможен 0-RTT
+                    ```
                 """
                 pair("ClientHello", "Первое сообщение клиента: шифры, key share, SNI")
                 pair("SNI", "Имя сервера в ClientHello")

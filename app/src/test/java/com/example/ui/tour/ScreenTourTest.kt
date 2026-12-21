@@ -149,6 +149,16 @@ class ScreenTourTest {
         rule.runOnIdle { vm.openCourseStep(topicId!!, "art_tour_deep#0") }
         shot("30c_course_step")
         rule.runOnIdle { vm.closeCourseStep() }
+        // Built-in course step with a native sequence diagram and a callout.
+        rule.runOnIdle { vm.closeTopicPage(); vm.openTopicPage("top_dns_tcp"); vm.openCourseStep("top_dns_tcp", "course_top_dns_tcp#0") }
+        settle()
+        rule.mainClock.autoAdvance = true
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("lesson_visual_sequence"))
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        shot("30d_course_visual")
+        rule.runOnIdle { vm.closeCourseStep() }
         rule.runOnIdle { vm.closeTopicPage(); vm.openHorizon() }; shot("31_horizon")
         rule.runOnIdle { vm.closeHorizon(); vm.setSpecialization(com.example.model.Specialization.SECURITY); vm.openCurriculumManager() }
         shot("32_curriculum")
