@@ -1065,4 +1065,32 @@
     <string name="net_ops_view_model_slozhnost">Сложность: %1$s</string>
     <string name="net_ops_view_model_trek_obnovlen">Трек обновлён</string>
     <string name="net_ops_view_model_tema_oformleniya">Тема оформления переключена</string>
+    <string name="warmup_title">Интерактив</string>
+    <string name="warmup_caption">Минутные задания прямо здесь — без перехода в тренировку</string>
+    <string name="warmup_score">Верно %1$d из %2$d за сегодня</string>
+    <string name="warmup_kind_recall">Вспомнить</string>
+    <string name="warmup_kind_order">Порядок</string>
+    <string name="warmup_kind_cidr">CIDR</string>
+    <string name="warmup_check">Проверить</string>
+    <string name="warmup_dont_know">Не знаю</string>
+    <string name="warmup_answer">Ответ: %1$s</string>
+    <string name="warmup_order_hint">Нажимайте шаги в правильном порядке</string>
+    <string name="warmup_undo">Отменить шаг</string>
+    <string name="warmup_order_correct">Правильный порядок:
+%1$s</string>
+    <string name="warmup_cidr_network">Адрес сети?</string>
+    <string name="warmup_cidr_broadcast">Широковещательный адрес?</string>
+    <string name="warmup_cidr_hosts">Сколько адресов для хостов?</string>
+    <string name="warmup_cidr_mask">Маска в точечной записи?</string>
+    <string name="warmup_right">Верно!</string>
+    <string name="warmup_wrong">Не совсем</string>
+    <string name="warmup_next">Следующее</string>
+    <string name="warmup_open_topic">Открыть тему</string>
+    <string name="net_ops_view_model_daily_ai_label">Дежурство дня (ИИ)</string>
+    <string name="net_ops_view_model_daily_ai_focus">Дежурная смена NOC: реальные тикеты-инциденты с выводом CLI, логами и симптомами. Специализация: %1$s. Темы смены: %2$s. Каждая задача — отдельный тикет: что сломалось и как это доказать/исправить.</string>
+    <string name="coach_models_incident_offline">Разбор инцидентов</string>
+    <string name="coach_models_incident_offline_sub">Кейсы с CLI и логами • с ИИ станут живыми</string>
+    <string name="lab_practice_title">Тренировки</string>
+    <string name="lab_practice_caption">Свободная практика вне плана</string>
+    <string name="lab_incidents_ai">Живой инцидент от ИИ по вашей слабой теме</string>
 </resources>

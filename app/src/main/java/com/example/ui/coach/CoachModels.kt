@@ -266,14 +266,17 @@ object CoachPlanner {
             )
         }
 
-        if (aiConfigured) {
-            val focus = weakest?.topic?.titleRu ?: newTopic?.topic?.titleRu ?: AppText.get(R.string.main_activity_adaptivno)
+        // Incidents are the core practice: an AI-driven live incident when a model is set up,
+        // otherwise the built-in incident cases.
+        run {
+            val focus = weakest?.topic?.titleRu ?: trackNext?.topic?.titleRu ?: newTopic?.topic?.titleRu
+                ?: AppText.get(R.string.main_activity_adaptivno)
             items += PlanItem(
                 id = "live", kind = PlanKind.LIVE,
-                title = AppText.get(R.string.topic_zhivoy_incident),
-                subtitle = AppText.get(R.string.coach_models_ii_simulyaciya_seti_s),
+                title = if (aiConfigured) AppText.get(R.string.topic_zhivoy_incident) else AppText.get(R.string.coach_models_incident_offline),
+                subtitle = if (aiConfigured) AppText.get(R.string.coach_models_ii_simulyaciya_seti_s) else AppText.get(R.string.coach_models_incident_offline_sub),
                 reason = AppText.get(R.string.coach_models_fokus, focus),
-                topicId = weakest?.topic?.id ?: newTopic?.topic?.id
+                topicId = weakest?.topic?.id ?: trackNext?.topic?.id ?: newTopic?.topic?.id
             )
         }
 

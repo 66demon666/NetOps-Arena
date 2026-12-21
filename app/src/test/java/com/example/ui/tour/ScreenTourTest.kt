@@ -102,8 +102,16 @@ class ScreenTourTest {
         tab("today")
         rule.mainClock.autoAdvance = true
         rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
-            .performScrollToNode(androidx.compose.ui.test.hasTestTag("open_ai_topology_banner"))
-        rule.onNodeWithTag("open_ai_topology_banner").performClick()
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("warmup_card"))
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        shot("05_today_warmup")
+        // Practice modes and their launchers live in the Lab tab now.
+        tab("lab")
+        rule.mainClock.autoAdvance = true
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("start_topology_lab"))
+        rule.onNodeWithTag("start_topology_lab").performClick()
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
         // The launcher is a bottom sheet in its own window: decorView.draw cannot capture it,

@@ -88,7 +88,8 @@ import com.example.ui.components.TopologyMissionLauncherDialog
 import com.example.ui.components.gutter
 
 /**
- * "Сегодня": personal plan with reasons, level ladder, weekly goal, breadth ("кругозор") and quick modes.
+ * "Сегодня": level, the personal plan (with reasons), in-card warm-up exercises and the daily horizon card.
+ * Individual practice modes live in the Lab tab; the plan picks them for the player.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -96,7 +97,6 @@ fun TodayScreen(
     uiState: NetOpsUiState,
     coach: CoachState,
     onRunPlanItem: (PlanItem) -> Unit,
-    onStartMode: (GameMode) -> Unit,
     onStartExam: (EngineerLevel) -> Unit,
     onSelectDifficulty: (QuizDifficulty) -> Unit,
     onSetWeeklyGoal: (Int) -> Unit,
@@ -104,11 +104,8 @@ fun TodayScreen(
     onAskAssistant: (String) -> Unit,
     onOpenProfile: () -> Unit,
     onToggleTheme: () -> Unit,
-    onStartAiQuiz: (String, QuizDifficulty) -> Unit,
-    onClearAiQuizError: () -> Unit,
-    onStartAiTopologyChallenge: (String, QuizDifficulty, Boolean) -> Unit,
-    onClearTopologyMissionError: () -> Unit,
-    onOpenAiSettings: () -> Unit,
+    subnetEngine: com.example.engine.subnet.SubnetEngineContract,
+    onOpenTopic: (String) -> Unit,
     modifier: Modifier = Modifier,
     onEnsureAiHorizon: () -> Unit = {},
     onRefreshHorizon: () -> Unit = {},
@@ -116,8 +113,6 @@ fun TodayScreen(
 ) {
     androidx.compose.runtime.LaunchedEffect(uiState.aiConfig.isConfigured) { onEnsureAiHorizon() }
     var showGoalDialog by remember { mutableStateOf(false) }
-    var showAiQuiz by remember { mutableStateOf(false) }
-    var showTopoMission by remember { mutableStateOf(false) }
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
@@ -167,6 +162,7 @@ fun TodayScreen(
         item(key = "plan") {
             Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(title = stringResource(R.string.today_plan_na_segodnya), caption = stringResource(R.string.today_podobran_po_vashim_slabym))
+                DifficultySelector(uiState.selectedDifficulty, onSelectDifficulty, tagPrefix = "arena_diff")
                 ListGroup {
                     coach.plan.forEachIndexed { i, item ->
                         if (i > 0) ListDivider()
@@ -176,6 +172,14 @@ fun TodayScreen(
             }
         }
 
+        item(key = "warmup") {
+            WarmupSection(
+                subnet = subnetEngine,
+                preferTopicIds = coach.plan.mapNotNull { it.topicId },
+                onOpenTopic = onOpenTopic,
+                modifier = Modifier.gutter()
+            )
+        }
         item(key = "horizon") {
             HorizonCardView(
                 coach = coach,
@@ -185,31 +189,6 @@ fun TodayScreen(
                 modifier = Modifier.gutter()
             )
         }
-
-        item(key = "modes") {
-            Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle(title = stringResource(R.string.today_bystrye_rezhimy), caption = stringResource(R.string.today_slozhnost_auto_podstraivaetsya_pod))
-                DifficultySelector(uiState.selectedDifficulty, onSelectDifficulty, tagPrefix = "arena_diff")
-                Spacer(Modifier.height(2.dp))
-                ListGroup {
-                    ListRow(stringResource(R.string.today_incidenty), subtitle = stringResource(R.string.today_cli_logi_i_pervoprichina), icon = Icons.Rounded.Terminal, accent = primary, badge = "x1.4", tag = "start_incident_lab", onClick = { onStartMode(GameMode.INCIDENT_LAB) })
-                    ListDivider()
-                    ListRow(stringResource(R.string.today_topologii), subtitle = stringResource(R.string.today_sborka_i_nastroyka_shem), icon = Icons.Rounded.Hub, accent = primary, badge = "x1.65", tag = "start_topology_lab", onClick = { onStartMode(GameMode.TOPOLOGY_LAB) })
-                    ListDivider()
-                    ListRow(stringResource(R.string.today_trassirovka), subtitle = stringResource(R.string.today_nayti_gde_lomaetsya_put), icon = Icons.AutoMirrored.Rounded.AltRoute, accent = secondary, badge = "x1.35", tag = "start_packet_path", onClick = { onStartMode(GameMode.PACKET_PATH) })
-                    ListDivider()
-                    ListRow(stringResource(R.string.today_cidr_blic), subtitle = stringResource(R.string.today_podseti_i_maski), icon = Icons.Rounded.Calculate, accent = tertiary, badge = "x1.3", tag = "start_subnet_blitz", onClick = { onStartMode(GameMode.SUBNET_BLITZ) })
-                    ListDivider()
-                    ListRow(stringResource(R.string.today_rfc_stek), subtitle = stringResource(R.string.today_protokoly_porty_zagolovki), icon = Icons.Rounded.School, accent = primary, badge = "x1.15", tag = "start_protocol_blitz", onClick = { onStartMode(GameMode.PROTOCOL_BLITZ) })
-                    ListDivider()
-                    ListRow("Hardcore Lab", subtitle = stringResource(R.string.today_senior_keysy_bez_podskazok), icon = Icons.Rounded.Bolt, accent = tertiary, badge = "x1.8", tag = "start_hardcore_lab", onClick = { onStartMode(GameMode.HARDCORE_LAB) })
-                    ListDivider()
-                    ListRow(stringResource(R.string.today_kviz_ot_ii), subtitle = stringResource(R.string.today_unikalnye_zadachi_po_lyuboy), icon = Icons.Rounded.Quiz, accent = secondary, badge = "x1.5", tag = "open_ai_quiz_banner", onClick = { onClearAiQuizError(); showAiQuiz = true })
-                    ListDivider()
-                    ListRow(stringResource(R.string.today_topologiya_po_tz_ot), subtitle = stringResource(R.string.today_proektirovanie_proveryaet_dvizhok_grafov), icon = Icons.Rounded.AutoAwesome, accent = primary, tag = "open_ai_topology_banner", onClick = { onClearTopologyMissionError(); showTopoMission = true })
-                }
-            }
-        }
     }
 
     if (showGoalDialog) {
@@ -217,25 +196,6 @@ fun TodayScreen(
             current = coach.weeklyGoal,
             onDismiss = { showGoalDialog = false },
             onSave = { onSetWeeklyGoal(it); showGoalDialog = false }
-        )
-    }
-    if (showAiQuiz) {
-        AiQuizLauncherDialog(
-            uiState = uiState,
-            onDismiss = { showAiQuiz = false },
-            onSelectDifficulty = onSelectDifficulty,
-            onStart = { f, d -> onStartAiQuiz(f, d) },
-            onOpenApiSettings = { showAiQuiz = false; onOpenAiSettings() }
-        )
-    }
-    if (showTopoMission) {
-        TopologyMissionLauncherDialog(
-            uiState = uiState,
-            onDismiss = { showTopoMission = false },
-            onSelectDifficulty = onSelectDifficulty,
-            onStartAiMission = onStartAiTopologyChallenge,
-            onStartBuiltInLab = { onStartMode(GameMode.TOPOLOGY_LAB) },
-            onOpenApiSettings = { showTopoMission = false; onOpenAiSettings() }
         )
     }
 }
