@@ -260,7 +260,7 @@ fun ChallengeSessionScreen(
                             item(key = "exact_input", contentType = "exact_input") {
                                 ExactInputAnswerSection(
                                     value = session.exactInputText,
-                                    hint = question.inputHint,
+                                    hint = com.example.ui.HintSanitizer.safe(question.inputHint, question.expectedAnswers),
                                     hintMode = hintMode,
                                     expectedAnswers = question.expectedAnswers,
                                     isRevealed = session.isRevealed,

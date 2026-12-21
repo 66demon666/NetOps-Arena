@@ -660,7 +660,7 @@ fun PacketLabScreen(
                                     label = { Text(stringResource(R.string.packet_lab_dekodirovannoe_znachenie)) },
                                     placeholder = {
                                         Text(
-                                            text = activeChallenge.inputHint,
+                                            text = com.example.ui.HintSanitizer.safe(activeChallenge.inputHint, activeChallenge.expectedAnswers),
                                             fontFamily = JetBrainsMonoFontFamily
                                         )
                                     },
