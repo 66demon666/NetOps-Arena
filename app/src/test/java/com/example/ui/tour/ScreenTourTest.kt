@@ -67,6 +67,7 @@ class ScreenTourTest {
 
     @After
     fun tearDown() {
+        com.example.podcast.PodcastController.stop()
         db.close()
         Dispatchers.resetMain()
     }
@@ -106,6 +107,14 @@ class ScreenTourTest {
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
         shot("05_today_warmup")
+        // Theory podcast: the mini player appears above the navigation and stays across tabs.
+        val episodes = rule.runOnIdle { vm.podcastForCommute(20) }
+        org.junit.Assert.assertTrue("commute playlist is empty", episodes.isNotEmpty())
+        rule.runOnIdle { com.example.podcast.PodcastController.play(rule.activity, episodes) }
+        settle()
+        rule.onNodeWithTag("podcast_player").assertExists()
+        shot("05b_podcast_player")
+        rule.runOnIdle { com.example.podcast.PodcastController.stop() }
         // Practice modes and their launchers live in the Lab tab now.
         tab("lab")
         rule.mainClock.autoAdvance = true
