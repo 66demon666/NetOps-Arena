@@ -1164,22 +1164,11 @@ class LiveNetworkSimulatorClient(
             if (!reply.isSuccessful) {
                 return Result.failure(IllegalStateException("Gemini HTTP ${reply.code}: ${extractApiError(reply.body)}"))
             }
-            val root = JSONObject(reply.body)
-            val candidates = root.optJSONArray("candidates")
-            val text = candidates
-                ?.optJSONObject(0)
-                ?.optJSONObject("content")
-                ?.optJSONArray("parts")
-                ?.optJSONObject(0)
-                ?.optString("text")
-                .orEmpty()
-            if (text.isBlank()) {
-                Result.failure(IllegalStateException("Пустой ответ от модели Gemini"))
-            } else {
-                Result.success(text)
-            }
+            extractGeminiText(reply.body)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
+        } catch (e: java.io.InterruptedIOException) {
+            Result.failure(IllegalStateException("Gemini не ответил вовремя (модель долго думает). Попробуйте ещё раз или модель полегче.", e))
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -1236,6 +1225,36 @@ class LiveNetworkSimulatorClient(
         } catch (e: Exception) {
             Result.failure(IllegalStateException(e.message ?: "Ошибка сети", e))
         }
+    }
+
+    /**
+     * Text of a Gemini generateContent reply. Thinking models may put thought parts or bare
+     * thought signatures before the answer, so all non-thought text parts are joined instead of
+     * reading only the first part. An empty answer reports why (finish reason / block reason).
+     */
+    fun extractGeminiText(body: String): Result<String> = runCatching {
+        val root = JSONObject(body)
+        val candidate = root.optJSONArray("candidates")?.optJSONObject(0)
+        val parts = candidate?.optJSONObject("content")?.optJSONArray("parts")
+        val text = buildString {
+            if (parts != null) for (i in 0 until parts.length()) {
+                val part = parts.optJSONObject(i) ?: continue
+                if (part.optBoolean("thought", false)) continue
+                append(part.optString("text"))
+            }
+        }
+        if (text.isBlank()) {
+            val reason = candidate?.optString("finishReason")?.takeIf { it.isNotBlank() }
+                ?: root.optJSONObject("promptFeedback")?.optString("blockReason")?.takeIf { it.isNotBlank() }
+            val hint = when (reason) {
+                "MAX_TOKENS" -> " — модель исчерпала лимит токенов (часто уходит на размышления)"
+                "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST" -> " — ответ заблокирован фильтром"
+                null -> ""
+                else -> ""
+            }
+            error("Пустой ответ от модели Gemini" + (reason?.let { " ($it)$hint" } ?: ""))
+        }
+        text
     }
 
     private fun extractApiError(body: String): String {
