@@ -1065,4 +1065,24 @@
     <string name="net_ops_view_model_slozhnost">Сложность: %1$s</string>
     <string name="net_ops_view_model_trek_obnovlen">Трек обновлён</string>
     <string name="net_ops_view_model_tema_oformleniya">Тема оформления переключена</string>
+    <string name="stepper_title">Отладчик протоколов</string>
+    <string name="stepper_subtitle">Пошагово: сообщения и состояния сторон</string>
+    <string name="stepper_intro">Проходите обмен сообщениями шаг за шагом. Перед каждым ключевым шагом предскажите состояние стороны, а в режиме «поломка» найдите причину зависания.</string>
+    <string name="stepper_normal_run">Штатный обмен</string>
+    <string name="stepper_lost">Сообщение не дошло: получатель не изменился.</string>
+    <string name="stepper_predict_title">Предскажите состояние</string>
+    <string name="stepper_predict_hint">Например: ESTABLISHED</string>
+    <string name="stepper_check">Проверить</string>
+    <string name="stepper_show">Показать</string>
+    <string name="stepper_correct">Верно: %1$s → %2$s</string>
+    <string name="stepper_wrong">Не совпало. %1$s перешёл в %2$s</string>
+    <string name="stepper_back">Назад</string>
+    <string name="stepper_next">Далее</string>
+    <string name="stepper_restart">Заново</string>
+    <string name="stepper_score">Предсказано верно: %1$d из %2$d</string>
+    <string name="stepper_diagnose">Диагностика</string>
+    <string name="stepper_diagnose_ok">Верно.</string>
+    <string name="stepper_diagnose_bad">Неверно. Ожидалось: %1$s.</string>
+    <string name="stepper_open_row">Отладчик протоколов</string>
+    <string name="stepper_open_row_sub">TCP, DHCP, OSPF, BGP: шаги, состояния, поломки</string>
 </resources>
