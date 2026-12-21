@@ -126,11 +126,8 @@ fun PodcastMiniPlayer(modifier: Modifier = Modifier) {
                 IconButton(onClick = { PodcastController.next() }) { Icon(Icons.Rounded.SkipNext, stringResource(R.string.podcast_next)) }
                 IconButton(onClick = { PodcastController.stop() }) { Icon(Icons.Rounded.Close, stringResource(R.string.podcast_close)) }
             }
-            if (st.voice == PodcastController.Voice.NO_RUSSIAN_VOICE) {
-                TextButton(
-                    onClick = { runCatching { context.startActivity(PodcastController.installVoiceIntent()) } },
-                    modifier = Modifier.padding(start = 8.dp)
-                ) { Text(stringResource(R.string.podcast_install_voice)) }
+            if (st.voice == PodcastController.Voice.NO_RUSSIAN_VOICE || st.voice == PodcastController.Voice.NO_ENGINE) {
+                VoiceHelp(st)
             }
             if (expanded) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -165,3 +162,60 @@ fun PodcastMiniPlayer(modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** Starts the first of [intents] the device can open. */
+private fun android.content.Context.startFirst(intents: List<android.content.Intent>) {
+    for (i in intents) if (runCatching { startActivity(i) }.isSuccess) return
+}
+
+/** What to do when the speech engine has no Russian voice: download it, open settings, or switch engine. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VoiceHelp(st: PodcastController.State) {
+    val context = LocalContext.current
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            when {
+                st.voice == PodcastController.Voice.NO_ENGINE -> stringResource(R.string.podcast_help_no_engine)
+                st.voiceNeedsDownload -> stringResource(R.string.podcast_help_download)
+                else -> stringResource(R.string.podcast_help_unsupported, engineLabel(st))
+            },
+            style = MaterialTheme.typography.bodySmall
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (st.voiceNeedsDownload) {
+                androidx.compose.material3.AssistChip(
+                    onClick = { context.startFirst(PodcastController.voiceDataIntents()) },
+                    label = { Text(stringResource(R.string.podcast_install_voice)) },
+                    modifier = Modifier.testTag("podcast_install_voice")
+                )
+            }
+            androidx.compose.material3.AssistChip(
+                onClick = { context.startFirst(PodcastController.ttsSettingsIntents()) },
+                label = { Text(stringResource(R.string.podcast_open_tts_settings)) },
+                modifier = Modifier.testTag("podcast_tts_settings")
+            )
+            androidx.compose.material3.AssistChip(
+                onClick = { PodcastController.recheck() },
+                label = { Text(stringResource(R.string.podcast_recheck)) },
+                leadingIcon = { Icon(Icons.Rounded.Replay, null, Modifier.size(16.dp)) },
+                modifier = Modifier.testTag("podcast_recheck")
+            )
+        }
+        if (st.engines.size > 1) {
+            Text(stringResource(R.string.podcast_engine_pick), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                st.engines.forEach { e ->
+                    FilterChip(
+                        selected = e.packageName == st.engine,
+                        onClick = { PodcastController.useEngine(e.packageName) },
+                        label = { Text(e.label) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun engineLabel(st: PodcastController.State): String =
+    st.engines.firstOrNull { it.packageName == st.engine }?.label ?: st.engine.ifBlank { "—" }

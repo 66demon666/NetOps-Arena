@@ -14,11 +14,17 @@
     <string name="podcast_listen_step">Слушать с этого шага</string>
     <string name="podcast_listen_topic">Слушать курс темы</string>
     <string name="podcast_queue">Ещё %1$d выпуск(ов) • ~%2$d мин</string>
-    <string name="podcast_no_voice">Нет русского голоса синтеза речи. Установите его в настройках телефона.</string>
+    <string name="podcast_no_voice">Нет русского голоса синтеза речи — нужна настройка (ниже).</string>
     <string name="podcast_no_engine">На устройстве нет движка синтеза речи (например, «Синтезатор речи Google»).</string>
     <string name="podcast_install_voice">Установить голос</string>
     <string name="podcast_speed">Скорость %1$s×</string>
     <string name="podcast_replay">Повторить фразу</string>
     <string name="podcast_close">Закрыть</string>
     <string name="podcast_preparing">Готовлю голос…</string>
+    <string name="podcast_help_download">Русский голос есть в движке, но данные не скачаны. Нажмите «Установить голос» и выберите «Русский» (или Настройки → Язык → Синтез речи → шестерёнка у движка → Установить голосовые данные).</string>
+    <string name="podcast_help_unsupported">Выбранный движок синтеза речи («%1$s») не умеет русский. Выберите другой движок ниже или откройте настройки: Язык и ввод → Синтез речи → Предпочитаемая служба → «Синтезатор речи Google».</string>
+    <string name="podcast_help_no_engine">На телефоне не найден движок синтеза речи. Установите «Синтезатор речи Google» (Speech Services by Google) из магазина приложений и нажмите «Проверить снова».</string>
+    <string name="podcast_open_tts_settings">Настройки синтеза речи</string>
+    <string name="podcast_recheck">Проверить снова</string>
+    <string name="podcast_engine_pick">Движок синтеза речи:</string>
 </resources>
