@@ -749,6 +749,7 @@ private fun NetOpsMainShell(
                                 onOpenStudio = viewModel::openTopologyStudio,
                                 onOpenWireLab = { viewModel.openPacketLab() },
                                 onOpenProtocolStepper = { navController.navigate("lab/stepper") },
+                                onOpenPacketBuilder = { navController.navigate("lab/builder") },
                                 onOpenAnatomy = { viewModel.openDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) },
                                 onOpenCidr = { navController.navigate("lab/cidr") },
                                 onOpenQuestionBank = viewModel::openQuizManager,
@@ -790,6 +791,9 @@ private fun NetOpsMainShell(
                         }
                         composable("lab/stepper") {
                             com.example.ui.screens.ProtocolStepperScreen(onExit = { navController.popBackStack() })
+                        }
+                        composable("lab/builder") {
+                            com.example.ui.screens.PacketBuilderScreen(onExit = { navController.popBackStack() })
                         }
                         composable("lab/cidr") {
                             Column(Modifier.fillMaxSize()) {
