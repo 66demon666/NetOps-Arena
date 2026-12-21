@@ -592,6 +592,7 @@ private fun NetOpsMainShell(
         viewModel.setScreenContext(
             when {
                 currentRoute == "lab/live" -> AppText.get(R.string.main_activity_laboratoriya_zhivaya_set_nastroyki)
+                currentRoute == "lab/stepper" -> AppText.get(R.string.stepper_title)
                 currentRoute == "lab/cidr" -> AppText.get(R.string.main_activity_laboratoriya_cidr_kalkulyator)
                 else -> currentTab.label
             }
@@ -747,6 +748,7 @@ private fun NetOpsMainShell(
                                 onOpenLive = openAiSettings,
                                 onOpenStudio = viewModel::openTopologyStudio,
                                 onOpenWireLab = { viewModel.openPacketLab() },
+                                onOpenProtocolStepper = { navController.navigate("lab/stepper") },
                                 onOpenAnatomy = { viewModel.openDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) },
                                 onOpenCidr = { navController.navigate("lab/cidr") },
                                 onOpenQuestionBank = viewModel::openQuizManager,
@@ -785,6 +787,9 @@ private fun NetOpsMainShell(
                                     onLoadModels = { cfg -> viewModel.loadAiModels(cfg) }
                                 )
                             }
+                        }
+                        composable("lab/stepper") {
+                            com.example.ui.screens.ProtocolStepperScreen(onExit = { navController.popBackStack() })
                         }
                         composable("lab/cidr") {
                             Column(Modifier.fillMaxSize()) {

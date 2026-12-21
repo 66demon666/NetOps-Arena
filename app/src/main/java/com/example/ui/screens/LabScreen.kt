@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schema
 import androidx.compose.material.icons.rounded.StickyNote2
@@ -69,6 +70,7 @@ fun LabScreen(
     onOpenLive: () -> Unit,
     onOpenStudio: () -> Unit,
     onOpenWireLab: () -> Unit,
+    onOpenProtocolStepper: () -> Unit = {},
     onOpenAnatomy: () -> Unit,
     onOpenCidr: () -> Unit,
     onOpenQuestionBank: () -> Unit,
@@ -158,6 +160,11 @@ fun LabScreen(
                     ListRow(
                         stringResource(R.string.practice_hood_wire), subtitle = stringResource(R.string.lab_zagolovki_protokolov_po_bitam, uiState.protocols.size),
                         icon = Icons.Rounded.Memory, accent = secondary, tag = "open_packet_lab", onClick = onOpenWireLab
+                    )
+                    ListDivider()
+                    ListRow(
+                        stringResource(R.string.stepper_open_row), subtitle = stringResource(R.string.stepper_open_row_sub),
+                        icon = Icons.Rounded.Route, accent = secondary, tag = "open_protocol_stepper", onClick = onOpenProtocolStepper
                     )
                     ListDivider()
                     ListRow(
