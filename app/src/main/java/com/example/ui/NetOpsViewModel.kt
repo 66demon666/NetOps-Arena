@@ -2572,11 +2572,6 @@ class NetOpsViewModel(
                     AppText.get(R.string.net_ops_view_model_avto_specializaciya, if (on) "on" else "off")
                 }
                 "set_about_me" -> { setAboutMe(args.optString("text")); AppText.get(R.string.net_ops_view_model_o_sebe_sohraneno) }
-                "add_note" -> {
-                    val domain = runCatching { NetworkDomain.valueOf(args.optString("domain").uppercase()) }.getOrDefault(NetworkDomain.ROUTING_L3)
-                    addNote(args.optString("title"), args.optString("command"), domain)
-                    AppText.get(R.string.net_ops_view_model_zametka_dobavlena)
-                }
                 "set_auto_tasks_with_lessons" -> { setAutoTasksWithLessons(args.optBoolean("enabled", true)); null }
                 "set_theme" -> {
                     if (args.optBoolean("dark", true) != uiState.value.isDarkTheme) toggleTheme()
