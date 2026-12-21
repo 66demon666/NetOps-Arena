@@ -197,7 +197,7 @@ fun AssistantChat(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            starters.forEach { s ->
+                            starters.take(3).forEach { s ->
                                 AssistChip(onClick = { onSend(s) }, label = { Text(s) })
                             }
                         }

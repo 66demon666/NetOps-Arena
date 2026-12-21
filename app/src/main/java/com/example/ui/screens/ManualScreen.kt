@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import com.example.ui.components.ChipFlow
+import com.example.ui.components.FilterDropdown
 import com.example.R
 
 import androidx.compose.ui.res.stringResource
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -126,6 +128,7 @@ fun ManualScreen(
     var theorySubFilter by remember { mutableStateOf<ManualSection?>(null) }
     var highlightedArticleId by remember { mutableStateOf<String?>(null) }
 
+    var readerId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var showArticleEditor by remember { mutableStateOf(false) }
     var editingArticle by remember { mutableStateOf<ManualArticle?>(null) }
 
@@ -152,7 +155,24 @@ fun ManualScreen(
         }
     }
 
-    Scaffold(
+    val readerArticle = readerId?.let { id -> uiState.manualArticles.firstOrNull { it.id == id } }
+    if (readerArticle != null) {
+        ManualArticleReader(
+            article = readerArticle,
+            categoryShortCode = uiState.categories.firstOrNull { it.id == readerArticle.categoryId }?.shortCode
+                ?: readerArticle.domain.shortCode,
+            isAiConfigured = uiState.aiConfig.isConfigured,
+            isGeneratingAnatomy = uiState.isGeneratingArticleAnatomyId == readerArticle.id,
+            anatomyError = if (uiState.isGeneratingArticleAnatomyId == null) uiState.articleAnatomyError else null,
+            onGenerateAnatomy = { archType, instruction -> onGenerateArticleAnatomy(readerArticle, archType, instruction) },
+            onClearCustomAnatomy = { onClearArticleAnatomy(readerArticle) },
+            onOpenFullAnatomyLab = onOpenDeviceAnatomy,
+            onClearAnatomyError = onClearArticleAnatomyError,
+            onEditArticle = { editingArticle = readerArticle; showArticleEditor = true },
+            onDeleteOrHideArticle = { onDeleteOrHideArticle(readerArticle.id); readerId = null },
+            onBack = { readerId = null }
+        )
+    } else Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         floatingActionButton = {
@@ -220,15 +240,7 @@ fun ManualScreen(
                     theorySubFilter = theorySubFilter,
                     onTheorySubFilterChange = { theorySubFilter = it },
                     highlightedArticleId = highlightedArticleId,
-                    onOpenDeviceAnatomy = onOpenDeviceAnatomy,
-                    onGenerateArticleAnatomy = onGenerateArticleAnatomy,
-                    onClearArticleAnatomy = onClearArticleAnatomy,
-                    onClearArticleAnatomyError = onClearArticleAnatomyError,
-                    onEditArticle = { article ->
-                        editingArticle = article
-                        showArticleEditor = true
-                    },
-                    onDeleteOrHideArticle = onDeleteOrHideArticle,
+                    onOpenArticle = { readerId = it },
                     onRestoreAllArticles = onRestoreAllArticles
                 )
                 1 -> ArticlesBrowserTab(
@@ -237,15 +249,7 @@ fun ManualScreen(
                     theorySubFilter = null,
                     onTheorySubFilterChange = {},
                     highlightedArticleId = highlightedArticleId,
-                    onOpenDeviceAnatomy = onOpenDeviceAnatomy,
-                    onGenerateArticleAnatomy = onGenerateArticleAnatomy,
-                    onClearArticleAnatomy = onClearArticleAnatomy,
-                    onClearArticleAnatomyError = onClearArticleAnatomyError,
-                    onEditArticle = { article ->
-                        editingArticle = article
-                        showArticleEditor = true
-                    },
-                    onDeleteOrHideArticle = onDeleteOrHideArticle,
+                    onOpenArticle = { readerId = it },
                     onRestoreAllArticles = onRestoreAllArticles
                 )
                 else -> CidrCalculatorTab(
@@ -481,12 +485,7 @@ private fun ArticlesBrowserTab(
     theorySubFilter: ManualSection?,
     onTheorySubFilterChange: (ManualSection?) -> Unit,
     highlightedArticleId: String? = null,
-    onOpenDeviceAnatomy: (DeviceArchitectureType) -> Unit,
-    onGenerateArticleAnatomy: (ManualArticle, DeviceArchitectureType, String) -> Unit,
-    onClearArticleAnatomy: (ManualArticle) -> Unit,
-    onClearArticleAnatomyError: () -> Unit,
-    onEditArticle: (ManualArticle) -> Unit,
-    onDeleteOrHideArticle: (String) -> Unit,
+    onOpenArticle: (String) -> Unit,
     onRestoreAllArticles: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
@@ -561,54 +560,31 @@ private fun ArticlesBrowserTab(
                     .testTag("manual_search_input")
             )
 
-            if (isTheoryMode) {
-                Spacer(Modifier.height(10.dp))
-                ChipFlow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = theorySubFilter == null,
-                        onClick = { onTheorySubFilterChange(null) },
-                        label = { Text(stringResource(R.string.manual_vse, uiState.manualArticles.count { it.section != ManualSection.GUIDE })) },
-                        modifier = Modifier.testTag("theory_filter_all")
-                    )
-                    FilterChip(
-                        selected = theorySubFilter == ManualSection.THEORY_NETWORK,
-                        onClick = { onTheorySubFilterChange(ManualSection.THEORY_NETWORK) },
-                        label = { Text(stringResource(R.string.manual_seti_l1_l7)) },
-                        modifier = Modifier.testTag("theory_filter_network")
-                    )
-                    FilterChip(
-                        selected = theorySubFilter == ManualSection.THEORY_DEVICE,
-                        onClick = { onTheorySubFilterChange(ManualSection.THEORY_DEVICE) },
-                        label = { Text(stringResource(R.string.manual_ustroystva_i_asic)) },
-                        modifier = Modifier.testTag("theory_filter_device")
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (isTheoryMode) {
+                    val subs = listOf<ManualSection?>(null, ManualSection.THEORY_NETWORK, ManualSection.THEORY_DEVICE)
+                    FilterDropdown(
+                        label = stringResource(R.string.manual_filter_kind),
+                        options = listOf(
+                            stringResource(R.string.manual_vse, uiState.manualArticles.count { it.section != ManualSection.GUIDE }),
+                            stringResource(R.string.manual_seti_l1_l7),
+                            stringResource(R.string.manual_ustroystva_i_asic)
+                        ),
+                        selectedIndex = subs.indexOf(theorySubFilter).coerceAtLeast(0),
+                        tags = listOf("theory_filter_all", "theory_filter_network", "theory_filter_device"),
+                        onSelect = { onTheorySubFilterChange(subs[it]) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            ChipFlow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = selectedCategoryId == null,
-                    onClick = { selectedCategoryId = null },
-                    label = { Text(stringResource(R.string.manual_domeny_vse, baseSectionArticles.size)) }
+                val cats = uiState.categories
+                FilterDropdown(
+                    label = stringResource(R.string.manual_filter_domain),
+                    options = listOf(stringResource(R.string.manual_domeny_vse, baseSectionArticles.size)) + cats.map { it.titleRu },
+                    selectedIndex = (cats.indexOfFirst { it.id == selectedCategoryId } + 1).coerceAtLeast(0),
+                    onSelect = { idx -> selectedCategoryId = if (idx == 0) null else cats[idx - 1].id },
+                    modifier = Modifier.weight(1f)
                 )
-                uiState.categories.forEach { cat ->
-                    FilterChip(
-                        selected = selectedCategoryId == cat.id,
-                        onClick = {
-                            selectedCategoryId = if (selectedCategoryId == cat.id) null else cat.id
-                        },
-                        label = { Text(cat.shortCode) }
-                    )
-                }
             }
         }
 
@@ -685,17 +661,7 @@ private fun ArticlesBrowserTab(
                 categoryShortCode = uiState.categories.firstOrNull { it.id == article.categoryId }?.shortCode
                     ?: article.domain.shortCode,
                 initiallyExpanded = article.id == highlightedArticleId,
-                isAiConfigured = uiState.aiConfig.isConfigured,
-                isGeneratingAnatomy = uiState.isGeneratingArticleAnatomyId == article.id,
-                anatomyError = if (uiState.isGeneratingArticleAnatomyId == null) uiState.articleAnatomyError else null,
-                onGenerateAnatomy = { archType, instruction ->
-                    onGenerateArticleAnatomy(article, archType, instruction)
-                },
-                onClearCustomAnatomy = { onClearArticleAnatomy(article) },
-                onOpenFullAnatomyLab = onOpenDeviceAnatomy,
-                onClearAnatomyError = onClearArticleAnatomyError,
-                onEditArticle = { onEditArticle(article) },
-                onDeleteOrHideArticle = { onDeleteOrHideArticle(article.id) }
+                onOpen = { onOpenArticle(article.id) }
             )
         }
 
@@ -710,21 +676,12 @@ private fun ManualArticleCard(
     article: ManualArticle,
     categoryShortCode: String,
     initiallyExpanded: Boolean = false,
-    isAiConfigured: Boolean,
-    isGeneratingAnatomy: Boolean,
-    anatomyError: String?,
-    onGenerateAnatomy: (DeviceArchitectureType, String) -> Unit,
-    onClearCustomAnatomy: () -> Unit,
-    onOpenFullAnatomyLab: (DeviceArchitectureType) -> Unit,
-    onClearAnatomyError: () -> Unit,
-    onEditArticle: () -> Unit,
-    onDeleteOrHideArticle: () -> Unit
+    onOpen: () -> Unit
 ) {
-    var expanded by remember(article.id, initiallyExpanded) { mutableStateOf(initiallyExpanded) }
     val hasInlineAnatomy = !article.anatomyScenarioId.isNullOrBlank() || article.anatomyEmbedJson.isNotBlank()
 
     Surface(
-        onClick = { expanded = !expanded },
+        onClick = onOpen,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("manual_article_${article.id}"),
@@ -744,7 +701,7 @@ private fun ManualArticleCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        modifier = Modifier,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -777,32 +734,6 @@ private fun ManualArticleCard(
                                 )
                             }
                         }
-                        if (hasInlineAnatomy) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.manual_asic_shema),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        if (article.sources.isNotEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.manual_istochn, article.sources.size),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -811,21 +742,58 @@ private fun ManualArticleCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                Icon(
-                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = if (expanded) stringResource(R.string.net_ops_design_system_svernut) else stringResource(R.string.net_ops_design_system_razvernut)
-                )
+                Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             Spacer(Modifier.height(6.dp))
             Text(
                 text = article.summary,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
+        }
+    }
+}
 
-            AnimatedVisibility(visible = expanded) {
-                Column(modifier = Modifier.padding(top = 14.dp)) {
+/** Full-page reader: long articles open here instead of expanding inside the list. */
+@Composable
+private fun ManualArticleReader(
+    article: ManualArticle,
+    categoryShortCode: String,
+    isAiConfigured: Boolean,
+    isGeneratingAnatomy: Boolean,
+    anatomyError: String?,
+    onGenerateAnatomy: (DeviceArchitectureType, String) -> Unit,
+    onClearCustomAnatomy: () -> Unit,
+    onOpenFullAnatomyLab: (DeviceArchitectureType) -> Unit,
+    onClearAnatomyError: () -> Unit,
+    onEditArticle: () -> Unit,
+    onDeleteOrHideArticle: () -> Unit,
+    onBack: () -> Unit
+) {
+    androidx.activity.compose.BackHandler { onBack() }
+    Column(Modifier.fillMaxSize().testTag("manual_article_reader")) {
+        com.example.ui.components.ScreenTopBar(
+            title = article.title,
+            subtitle = categoryShortCode,
+            onBack = onBack,
+            backTag = "manual_reader_back",
+            applyStatusBarInsets = false
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = article.summary,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 16.dp)
+            )
                     article.sections.forEachIndexed { idx, sec ->
                         Text("${idx + 1}. ${sec.title}", style = MaterialTheme.typography.titleMedium)
                         com.example.ui.components.MarkdownLiteText(sec.body, modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
@@ -927,8 +895,7 @@ private fun ManualArticleCard(
                             )
                         }
                     }
-                }
-            }
+            Spacer(Modifier.height(32.dp))
         }
     }
 }
