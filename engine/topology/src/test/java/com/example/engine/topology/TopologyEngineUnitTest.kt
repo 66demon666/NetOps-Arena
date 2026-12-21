@@ -75,4 +75,28 @@ class TopologyEngineUnitTest {
         assertFalse(eval.passed)
         assertTrue(eval.failedChecks.isNotEmpty())
     }
+
+    @Test
+    fun `links get unique interface names and keep explicit ones through json`() {
+        val json = """
+            {"nodes":[
+              {"id":"a","label":"A","type":"ROUTER"},
+              {"id":"b","label":"B","type":"SWITCH"},
+              {"id":"c","label":"C","type":"SERVER"}],
+             "links":[
+              {"id":"l1","from":"a","to":"b","label":"10G","fromPort":"Te0/5"},
+              {"id":"l2","from":"a","to":"c","label":"1G"},
+              {"id":"l3","from":"b","to":"c","label":"1G"}]}
+        """.trimIndent()
+        val g = engine.fromJson(json).getOrThrow()
+        val l1 = g.links.first { it.id == "l1" }
+        assertEquals("Te0/5", l1.fromPort)
+        assertEquals("Te0/0", l1.toPort)
+        val perNode = g.links.flatMap { listOf(it.fromId to it.fromPort, it.toId to it.toPort) }
+        assertTrue(perNode.all { it.second.isNotBlank() })
+        assertEquals(perNode.size, perNode.toSet().size)
+
+        val again = engine.fromJson(engine.exportJson(g)).getOrThrow()
+        assertEquals(g.links.map { it.fromPort to it.toPort }, again.links.map { it.fromPort to it.toPort })
+    }
 }

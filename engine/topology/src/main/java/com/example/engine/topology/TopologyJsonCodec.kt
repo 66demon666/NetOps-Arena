@@ -9,6 +9,7 @@ import com.example.model.TopologyLinkStatus
 import com.example.model.TopologyNodeSpec
 import com.example.model.TopologyNodeType
 import com.example.model.TopologyObjective
+import com.example.model.withAutoPorts
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -59,6 +60,8 @@ class TopologyJsonCodec(
                     .put("label", l.label)
                     .put("cost", l.cost)
                     .put("status", l.status.name)
+                    .put("fromPort", l.fromPort)
+                    .put("toPort", l.toPort)
             )
         }
         return JSONObject()
@@ -195,7 +198,11 @@ class TopologyJsonCodec(
                         toId = toId,
                         label = l.optString("label", "10G").ifBlank { "10G" },
                         cost = l.optInt("cost", 10).coerceAtLeast(1),
-                        status = status
+                        status = status,
+                        fromPort = l.optString("fromPort").ifBlank { l.optString("fromIface") }
+                            .ifBlank { l.optString("fromInterface") }.trim().take(16),
+                        toPort = l.optString("toPort").ifBlank { l.optString("toIface") }
+                            .ifBlank { l.optString("toInterface") }.trim().take(16)
                     )
                 )
             }
@@ -207,7 +214,7 @@ class TopologyJsonCodec(
             description = obj.optString("description", "").trim(),
             nodes = parsedNodes,
             links = parsedLinks
-        )
+        ).withAutoPorts()
     }
 
     private fun parseDeviceConfig(cfg: JSONObject?): TopologyDeviceConfig {

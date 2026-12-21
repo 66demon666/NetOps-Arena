@@ -3,6 +3,7 @@ package com.example.engine.topology
 import com.example.model.HopStatus
 import com.example.model.TopologyDeviceConfig
 import com.example.model.TopologyGraph
+import com.example.model.withAutoPorts
 import com.example.model.TopologyLinkSpec
 import com.example.model.TopologyLinkStatus
 import com.example.model.TopologyNodeSpec
@@ -161,7 +162,7 @@ class TopologyMutator {
             cost = cost.coerceAtLeast(1),
             status = TopologyLinkStatus.UP
         )
-        return graph.copy(links = graph.links + link)
+        return graph.copy(links = graph.links + link).withAutoPorts()
     }
 
     fun removeLink(graph: TopologyGraph, linkId: String): TopologyGraph {
