@@ -2514,7 +2514,6 @@ class NetOpsViewModel(
                 "open_profile" -> { openProfile(); null }
                 "open_curriculum_manager" -> { openCurriculumManager(); null }
                 "open_ai_settings" -> { _navEvents.tryEmit(NavRequest.Tab("lab/live")); null }
-                "open_notes" -> { _navEvents.tryEmit(NavRequest.Tab("lab/notes")); null }
                 "open_course_step", "start_course_check" -> {
                     val id = args.optString("topic_id")
                     if (state.topicMastery.none { it.topic.id == id }) error(AppText.get(R.string.net_ops_view_model_tema_ne_naydena, id))

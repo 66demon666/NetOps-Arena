@@ -175,11 +175,6 @@ fun LabScreen(
                         stringResource(R.string.main_activity_cidr_kalkulyator), subtitle = stringResource(R.string.lab_podseti_maski_diapazony),
                         icon = Icons.Rounded.Calculate, accent = tertiary, tag = "lab_cidr", onClick = onOpenCidr
                     )
-                    ListDivider()
-                    ListRow(
-                        stringResource(R.string.main_activity_zametki_inzhenera), subtitle = stringResource(R.string.lab_komandy_i_snippety, uiState.notes.size),
-                        icon = Icons.Rounded.StickyNote2, accent = secondary, onClick = onOpenNotes
-                    )
                 }
             }
         }

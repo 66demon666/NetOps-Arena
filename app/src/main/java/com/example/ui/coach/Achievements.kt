@@ -79,7 +79,6 @@ object Achievements {
             a("explorer", R.string.ach_explorer, R.string.ach_explorer_desc, AchievementKind.BREADTH, explored, i.topics.size.coerceAtLeast(1)),
             a("breadth_60", R.string.ach_breadth, R.string.ach_breadth_desc, AchievementKind.BREADTH, i.breadthPercent, 60),
             a("topology_1", R.string.ach_topology, R.string.ach_topology_desc, AchievementKind.CRAFT, i.savedTopologies, 1),
-            a("notes_5", R.string.ach_notes, R.string.ach_notes_desc, AchievementKind.CRAFT, i.notes, 5),
             a("author_10", R.string.ach_author, R.string.ach_author_desc, AchievementKind.CRAFT, i.ownTasks, 10)
         )
     }
