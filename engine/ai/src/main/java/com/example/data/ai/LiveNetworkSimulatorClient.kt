@@ -5,6 +5,7 @@ import com.example.engine.anatomy.AnatomyJsonCodec
 import com.example.engine.anatomy.DeviceArchitectureType
 import com.example.engine.topology.ModularTopologyEngine
 import com.example.engine.topology.TopologyEngineContract
+import com.example.engine.topology.TopologyQualityChecker
 import com.example.model.AiLanguage
 import com.example.model.ChallengeQuestion
 import com.example.model.ChallengeType
@@ -859,6 +860,7 @@ class LiveNetworkSimulatorClient(
             Use ONLY real componentIds from the following block catalog:
             ${AnatomyJsonCodec.buildPromptComponentCatalog()}
             Always return a STRICTLY valid JSON object with no text outside it.
+            ${AiLanguage.directive()}
         """.trimIndent()
 
         val extraNote = if (customInstruction.isNotBlank()) "Additional requirement: $customInstruction." else ""
@@ -1031,15 +1033,47 @@ class LiveNetworkSimulatorClient(
             )
         }
         val sys = """
-            You are a Network Architect designing 2D network topologies (Clos, BGP, DMZ, Campus L2/L3, WireGuard, Kubernetes/VXLAN) with device parameters (config: managementIp, vlanId, stpPriority, mtu, ospfArea, bgpAsn, firewallPolicy, adminUp, customSettings).
+            You are a Principal Network Architect designing 2D network topologies (Clos, BGP, DMZ, Campus L2/L3, WireGuard, Kubernetes/VXLAN, multi-site WAN) with device parameters (config: managementIp, vlanId, stpPriority, mtu, ospfArea, bgpAsn, firewallPolicy, adminUp, customSettings) and interface names on both ends of every link.
+            Your diagram must match the description exactly: every device, segment, link and redundancy requirement mentioned is present, and the diagram is connected and realistic, not a primitive chain.
             Always return a STRICTLY valid JSON object with nodes and links, no text outside it.
         """.trimIndent()
         val userPrompt = topologyEngine.buildTopologyDrawPromptTemplate(architecturePrompt)
-        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)))
-            .fold(
-                onSuccess = { raw -> topologyEngine.fromJson(raw, fallbackTitle = architecturePrompt.take(36)) },
-                onFailure = { Result.failure(it) }
-            )
+        val checker = TopologyQualityChecker()
+        val parse = { raw: String ->
+            topologyEngine.fromJson(raw, fallbackTitle = architecturePrompt.take(36))
+        }
+
+        val first = callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = 0.7)
+        val firstRaw = first.getOrElse { return@withContext Result.failure(it) }
+        val firstGraph = parse(firstRaw)
+        val firstIssues = firstGraph.getOrNull()?.let { checker.check(it, architecturePrompt).issues }
+            ?: listOf("The reply could not be parsed as topology JSON: ${firstGraph.exceptionOrNull()?.message.orEmpty()}")
+        if (firstIssues.isEmpty()) return@withContext firstGraph
+
+        // One repair round: show the model exactly what is wrong with its own answer.
+        val feedback = buildString {
+            appendLine("Your previous version does not match the request. Problems found:")
+            firstIssues.forEach { appendLine("• $it") }
+            appendLine()
+            appendLine("Fix them and return the COMPLETE new JSON (not just the changes) in the same format.")
+        }
+        val retry = callLlm(
+            config, sys,
+            listOf(
+                SimTurnMessage("user", userPrompt),
+                SimTurnMessage("assistant", firstRaw),
+                SimTurnMessage("user", feedback)
+            ),
+            temperature = 0.7
+        )
+        val retryGraph = retry.getOrNull()?.let(parse)
+        val retryIssues = retryGraph?.getOrNull()?.let { checker.check(it, architecturePrompt).issues }
+        when {
+            retryGraph == null || retryGraph.isFailure -> firstGraph
+            firstGraph.isFailure -> retryGraph
+            (retryIssues?.size ?: Int.MAX_VALUE) <= firstIssues.size -> retryGraph
+            else -> firstGraph
+        }
     }
 
     suspend fun generateOrEditManualArticle(

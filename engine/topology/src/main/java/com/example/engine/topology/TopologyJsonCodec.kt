@@ -1,5 +1,6 @@
 package com.example.engine.topology
 
+import com.example.model.AiLanguage
 import com.example.model.HopStatus
 import com.example.model.NodeConfigRequirement
 import com.example.model.TopologyDeviceConfig
@@ -342,37 +343,52 @@ class TopologyJsonCodec(
     }
 
     fun buildTopologyDrawPromptTemplate(request: String): String = """
-Нарисуй сетевую топологию по запросу: "$request".
-Верни СТРОГО валидный JSON без лишнего текста:
+Draw a network topology for this request: "$request".
+
+BEFORE ANSWERING, privately list ALL entities in the request: sites, segments, VLANs/subnets, device types, external links, redundancy requirements. Each entity must be a separate node on the diagram or be clearly reflected in config/role. Do not drop anything from the request and do not simplify it to a 3-node chain.
+
+DESIGN RULES
+1. Scale: a simple request - 5-8 nodes, a typical enterprise/data-centre network - 8-14, a complex one - up to 18. A single device type for the whole diagram is not acceptable.
+2. Layers: external network (CLOUD) -> edge routers -> firewalls -> core/distribution -> access switches -> servers and clients. Include only what suits the request, but keep a real hierarchy.
+3. Redundancy: if the request, in any language, asks for fault tolerance, backup, HA, two ISPs, dual links, ECMP or Clos, duplicate the nodes and links (dual-homing, two uplinks, full leaf-spine mesh) instead of drawing a tree.
+4. Every node has at least one link and the graph is connected. No dangling nodes.
+5. Every node has a unique hostname in label (for example "edge-rtr1", "core-sw2"); role holds its function or subnet. IP addressing does not overlap; every device has a management IP.
+6. Parameters in config match the role: VLAN/STP on switches, OSPF area/BGP ASN on routers, firewallPolicy on firewalls (for example ZERO_TRUST_DMZ, STRICT_DMZ), mtu 9000 for a data-centre fabric.
+7. Links: label is the speed (1G/10G/25G/100G), cost is the metric (lower is preferred; give backup paths a higher cost). Set fromPort and toPort to real interface names on both ends (Gi0/1, Te1/0/1, Eth1/1, eth0, port2, wan0). Names must not repeat within one device.
+8. Coordinates x and y (0.05..0.95): arrange layers in columns from left to right (x grows from the external network to the servers), nodes of one layer at different y, evenly spaced. No identical coordinates.
+9. The description field is 2-3 sentences: how traffic flows and where the redundancy is.
+
+Return STRICTLY valid JSON with no extra text or markdown. Format (the example shows only the structure; the request determines the size and contents of the diagram):
 {
-  "title": "Название топологии",
-  "description": "Краткое инженерное описание схемы и потоков трафика",
+  "title": "Topology name",
+  "description": "Short engineering description of the diagram and traffic flows",
   "nodes": [
     {
-      "id": "client", "label": "Branch-LAN", "role": "10.10.0.0/24", "type": "CLIENT",
-      "x": 0.14, "y": 0.50, "status": "OK",
-      "config": {"managementIp": "10.10.0.10/24", "vlanId": 10, "mtu": 1500, "adminUp": true}
+      "id": "isp1", "label": "ISP-A", "role": "AS64500", "type": "CLOUD",
+      "x": 0.08, "y": 0.30, "status": "OK",
+      "config": {"managementIp": "203.0.113.1/30", "mtu": 1500, "adminUp": true}
     },
     {
-      "id": "fw1", "label": "Edge-NGFW", "role": "DMZ Policy", "type": "FIREWALL",
-      "x": 0.42, "y": 0.50, "status": "OK",
+      "id": "fw1", "label": "edge-fw1", "role": "DMZ Policy", "type": "FIREWALL",
+      "x": 0.34, "y": 0.30, "status": "OK",
       "config": {"managementIp": "10.10.0.1/24", "mtu": 1500, "firewallPolicy": "ZERO_TRUST_DMZ", "adminUp": true}
     },
     {
-      "id": "r1", "label": "Core-BGP", "role": "AS65010", "type": "ROUTER",
-      "x": 0.70, "y": 0.30, "status": "OK",
+      "id": "r1", "label": "core-rtr1", "role": "AS65010", "type": "ROUTER",
+      "x": 0.60, "y": 0.30, "status": "OK",
       "config": {"managementIp": "172.16.0.1/32", "mtu": 9000, "ospfArea": 0, "bgpAsn": 65010, "adminUp": true}
     }
   ],
   "links": [
-    {"id": "l1", "from": "client", "to": "fw1", "label": "1G", "cost": 10, "status": "UP", "fromPort": "eth0", "toPort": "port1"},
+    {"id": "l1", "from": "isp1", "to": "fw1", "label": "1G", "cost": 10, "status": "UP", "fromPort": "wan0", "toPort": "port1"},
     {"id": "l2", "from": "fw1", "to": "r1", "label": "10G", "cost": 10, "status": "UP", "fromPort": "port2", "toPort": "Te0/0"}
   ]
 }
-Допустимые type: ROUTER, SWITCH, FIREWALL, SERVER, CLIENT, CLOUD.
-Допустимые status узлов: OK, SUSPECT, FAIL.
-Допустимые status линков: UP, DEGRADED, DOWN, BLOCKED.
-Опционально в config можно указать customSettings: {"key": "value"} для доп. параметров устройства.
+Allowed type values: ROUTER, SWITCH, FIREWALL, SERVER, CLIENT, CLOUD.
+Allowed node status values: OK, SUSPECT, FAIL.
+Allowed link status values: UP, DEGRADED, DOWN, BLOCKED.
+Optionally config may contain customSettings: {"key": "value"} for extra device parameters.
+${AiLanguage.directive()}
     """.trimIndent()
 
     fun buildTopologyChallengePromptTemplate(
@@ -381,28 +397,30 @@ class TopologyJsonCodec(
         difficultyBadge: String = "MED"
     ): String {
         val modeNote = if (buildFromScratch) {
-            "Режим «Построение с нуля»: размести в начальном графе только опорные конечные точки (например, клиента, сервер или WAN-аплинк, 2–3 узла БЕЗ готовых промежуточных устройств и БЕЗ готовых связей между ними), установи allowAddNode=true и allowDeleteNode=true, укажи требуемое количество промежуточных устройств в minNodeCountByType (например {\"ROUTER\": 2, \"FIREWALL\": 1}), а для проверки транзита или конфигурации добавляемых игроком узлов используй селекторы \"TYPE:FIREWALL\", \"ANY:FIREWALL\", \"ALL:ROUTER\"."
+            "\"Build from scratch\" mode: place only the anchor endpoints in the initial graph (for example a client, a server or a WAN uplink, 2-3 nodes WITHOUT ready intermediate devices and WITHOUT ready links between them), set allowAddNode=true and allowDeleteNode=true, give the required number of intermediate devices in minNodeCountByType (for example {\"ROUTER\": 2, \"FIREWALL\": 1}), and use these selectors to check transit through, or configuration of, nodes the player adds: \"TYPE:FIREWALL\", \"ANY:FIREWALL\", \"ALL:ROUTER\"."
         } else {
-            "Режим «Инженерная реконструкция стенда»: размести на схеме 4–6 узлов с дефектной/незавершённой коммутацией или неверными параметрами конфига, чтобы начальная топология НЕ проходила проверку до действий инженера."
+            "\"Lab reconstruction\" mode: place 4-6 nodes with faulty/unfinished cabling or wrong config parameters, so that the initial topology does NOT pass the check until the engineer acts."
         }
         return """
-Спроектируй интерактивную практическую задачу на построение/настройку сетевой топологии (TOPOLOGY_BUILD) по теме/ТЗ: "$requirementsPrompt".
-Уровень сложности: $difficultyBadge.
+Design an interactive practical task on building/configuring a network topology (TOPOLOGY_BUILD) for this topic/brief: "$requirementsPrompt".
+Difficulty level: $difficultyBadge.
 $modeNote
-ЗАПРЕЩЕНО подсказывать готовое решение в названиях узлов или тексте сценария.
+It is FORBIDDEN to hint at the solution in node names or in the scenario text.
+MATCH THE DESCRIPTION: the lab diagram must reflect the scenario. Every device, segment and link in the scenario text is on the diagram under the same name, and the scenario mentions nothing that is missing from the diagram (except what the player has to add). The initial graph includes ALL endpoints and external networks from the brief (sites, servers, ISPs, client segments); in build-from-scratch mode only intermediate devices and links are missing. Arrange nodes in layers from left to right with different x/y coordinates within 0.05..0.95.
+Give every link of the initial diagram fromPort and toPort (real interface names: Gi0/1, Te1/0/1, eth0), unique within the device.
 
-Верни СТРОГО один JSON-объект без markdown-блоков:
+Return STRICTLY one JSON object without markdown blocks:
 {
-  "title": "Краткий инженерный заголовок задачи",
-  "scenario": "Техническое задание для сетевого инженера: бизнес-контекст и архитектурные требования к сети.",
+  "title": "Short engineering title of the task",
+  "scenario": "Brief for the network engineer: business context and architectural requirements for the network.",
   "domain": "ROUTING_L3",
   "difficulty": "$difficultyBadge",
-  "postMortem": "Подробный инженерный разбор эталонной архитектуры после успешной сдачи.",
+  "postMortem": "Detailed engineering review of the reference architecture, shown after success.",
   "standardRef": "RFC / IEEE / Best Practice",
   "topologyGraph": {
     "id": "topo_task",
-    "title": "Схема стенда",
-    "description": "Опорный контур сети",
+    "title": "Lab diagram",
+    "description": "Initial network outline",
     "nodes": [
       {"id": "branch", "label": "Branch-LAN", "role": "10.20.0.0/24", "type": "CLIENT", "x": 0.14, "y": 0.50, "status": "OK", "config": {"mtu": 1500, "adminUp": true}},
       {"id": "dc_srv", "label": "Core-App", "role": "10.90.0.10/32", "type": "SERVER", "x": 0.86, "y": 0.50, "status": "OK", "config": {"mtu": 1500, "adminUp": true}}
@@ -422,7 +440,7 @@ $modeNote
     "maxPathCost": 40,
     "minNodeCountByType": {"FIREWALL": 1, "ROUTER": 1},
     "requiredNodeConfigs": [
-      {"nodeId": "ANY:FIREWALL", "fieldKey": "firewallPolicy", "expectedValue": "STRICT_DMZ", "descriptionRu": "На межсетевом экране задать политику firewallPolicy = STRICT_DMZ"}
+      {"nodeId": "ANY:FIREWALL", "fieldKey": "firewallPolicy", "expectedValue": "STRICT_DMZ", "descriptionRu": "Set firewallPolicy = STRICT_DMZ on the firewall"}
     ],
     "allowAddNode": ${if (buildFromScratch) "true" else "false"},
     "allowDeleteNode": ${if (buildFromScratch) "true" else "false"},
@@ -430,11 +448,11 @@ $modeNote
     "allowToggleLink": true,
     "allowDeleteLink": true,
     "allowEditNodeConfig": true,
-    "hintRu": "Наводящая инженерная подсказка без прямого спойлера"
+    "hintRu": "A guiding engineering hint without a direct spoiler"
   }
 }
-Допустимые type узлов: ROUTER, SWITCH, FIREWALL, SERVER, CLIENT, CLOUD.
-Допустимые fieldKey в requiredNodeConfigs: managementIp, vlanId, stpPriority, mtu (поддерживает ">=9000"), ospfArea, bgpAsn, firewallPolicy, adminUp.
+Allowed node type values: ROUTER, SWITCH, FIREWALL, SERVER, CLIENT, CLOUD.
+Allowed fieldKey values in requiredNodeConfigs: managementIp, vlanId, stpPriority, mtu (supports ">=9000"), ospfArea, bgpAsn, firewallPolicy, adminUp.
         """.trimIndent()
     }
 
