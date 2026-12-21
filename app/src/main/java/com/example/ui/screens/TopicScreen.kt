@@ -113,6 +113,7 @@ fun TopicScreen(
     val t = topic.topic
     val skill = coach.skills[t.id]
     var menuOpen by remember { mutableStateOf(false) }
+    var topicTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     val theory = articles.filter { it.section != ManualSection.GUIDE }
     val guides = articles.filter { it.section == ManualSection.GUIDE }
 
@@ -201,6 +202,27 @@ fun TopicScreen(
                         )
                     }
                 }
+                item(key = "topic_tabs") {
+                    val labels = listOf(
+                        stringResource(R.string.topic_tab_theory),
+                        stringResource(R.string.topic_tab_practice),
+                        stringResource(R.string.topic_tab_ai)
+                    )
+                    androidx.compose.material3.PrimaryTabRow(
+                        selectedTabIndex = topicTab,
+                        containerColor = MaterialTheme.colorScheme.background
+                    ) {
+                        labels.forEachIndexed { idx, label ->
+                            androidx.compose.material3.Tab(
+                                selected = topicTab == idx,
+                                onClick = { topicTab = idx },
+                                text = { Text(label, maxLines = 1) },
+                                modifier = Modifier.testTag("topic_tab_$idx")
+                            )
+                        }
+                    }
+                }
+                if (topicTab == 0) {
                 if (course.steps.isNotEmpty()) {
                     item(key = "course") {
                         CourseBlock(course = course, onOpenStep = onOpenStep)
@@ -260,6 +282,8 @@ fun TopicScreen(
                     }
                 }
 
+                }
+                if (topicTab == 1) {
                 item(key = "practice") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionTitle(
@@ -329,6 +353,8 @@ fun TopicScreen(
                     }
                 }
 
+                }
+                if (topicTab == 2) {
                 item(key = "mentor") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionTitle(title = stringResource(R.string.topic_razobrat_s_nastavnikom))
@@ -348,6 +374,7 @@ fun TopicScreen(
                             }
                         }
                     }
+                }
                 }
                 item(key = "spacer") { Spacer(Modifier.height(16.dp)) }
             }
