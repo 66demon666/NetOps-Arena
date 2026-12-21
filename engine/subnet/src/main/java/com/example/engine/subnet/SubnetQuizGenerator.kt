@@ -53,7 +53,7 @@ class SubnetQuizGenerator(
             1 -> "172.${rng.nextInt(16, 31)}.${rng.nextInt(1, 250)}.${rng.nextInt(1, 254)}"
             else -> "192.168.${rng.nextInt(1, 250)}.${rng.nextInt(1, 254)}"
         }
-        return base to prefix
+        return calc.usableHostNear(base, prefix) to prefix
     }
 
     private fun generateExactNetworkOrBroadcastInput(rng: Random, idx: Int, difficulty: Int): ChallengeQuestion {

@@ -44,7 +44,7 @@ interface QuizEngineContract {
         focusTopicId: String? = null,
         difficulty: QuizDifficulty = QuizDifficulty.ADAPTIVE,
         count: Int = 5,
-        todayEpochDay: Long = System.currentTimeMillis() / 86_400_000L,
+        todayEpochDay: Long = com.example.model.localEpochDay(),
         nowMillis: Long = System.currentTimeMillis(),
         topicRatings: Map<String, Double> = emptyMap(),
         preferredCategoryIds: Set<String> = emptySet()

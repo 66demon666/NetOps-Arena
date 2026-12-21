@@ -1111,6 +1111,7 @@
     <string name="topo_redundancy_no">НЕТ (единая точка отказа)</string>
     <string name="topo_cycles_yes">есть</string>
     <string name="topo_cycles_no">нет</string>
+    <string name="session_save_failed">Не удалось сохранить результат. Проверьте свободное место на устройстве и нажмите «Завершить» ещё раз.</string>
     <string name="err_topic_gen">Не удалось сгенерировать тему</string>
     <string name="err_topology_gen">Не удалось сгенерировать топологию</string>
     <string name="err_bad_json">Неверный JSON</string>

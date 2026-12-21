@@ -56,6 +56,7 @@ import com.example.model.TopologyLinkStatus
 import com.example.model.TopologyNodeSpec
 import com.example.model.TopologyNodeType
 import com.example.model.TopologyObjective
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -209,7 +210,7 @@ class NetOpsViewModel(
         var dueReviews = 0
         val bookmarks = HashSet<String>()
         for (p in progressList) {
-            if (!p.lastResultCorrect || p.nextReviewAtMillis <= now) dueReviews++
+            if (p.attempts > 0 && (!p.lastResultCorrect || p.nextReviewAtMillis <= now)) dueReviews++
             if (p.isBookmarked) bookmarks.add(p.questionId)
         }
 
@@ -1338,34 +1339,49 @@ class NetOpsViewModel(
             val elapsed = ((System.currentTimeMillis() - current.startedAtMillis) / 1000L)
                 .toInt()
                 .coerceAtLeast(1)
+            activeSessionFlow.value = current.copy(finishError = null)
             viewModelScope.launch {
-                val xp = repository.completeSession(
-                    mode = current.mode,
-                    domainLabel = current.domainLabel,
-                    correctCount = current.correctCount,
-                    totalCount = current.questions.size,
-                    maxCombo = current.maxCombo,
-                    durationSec = elapsed,
-                    difficulty = current.difficulty
-                )
-                val examPassed = finishExamIfAny(current)
-                val coursePassed = finishCourseStepIfAny(current)
-                activeSessionFlow.update {
-                    it?.copy(
-                        isFinished = true,
-                        earnedXp = xp,
-                        elapsedSec = elapsed,
-                        examPassed = examPassed,
-                        coursePassed = coursePassed
+                try {
+                    // The idempotent writes go first: a retry after a failure must not award XP twice.
+                    val examPassed = finishExamIfAny(current)
+                    val coursePassed = finishCourseStepIfAny(current)
+                    val xp = repository.completeSession(
+                        mode = current.mode,
+                        domainLabel = current.domainLabel,
+                        correctCount = current.correctCount,
+                        totalCount = current.questions.size,
+                        maxCombo = current.maxCombo,
+                        durationSec = elapsed,
+                        difficulty = current.difficulty
                     )
+                    updateSameSession(current) {
+                        it.copy(
+                            isFinished = true,
+                            earnedXp = xp,
+                            elapsedSec = elapsed,
+                            examPassed = examPassed,
+                            coursePassed = coursePassed
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    updateSameSession(current) { it.copy(finishError = AppText.get(R.string.session_save_failed)) }
+                } finally {
+                    sessionFinishing = false
                 }
-                sessionFinishing = false
             }
         }
     }
 
+    /** Applies a late result only to the session it belongs to: the player may have left and started another one. */
+    private fun updateSameSession(session: ActiveSessionState, transform: (ActiveSessionState) -> ActiveSessionState) {
+        activeSessionFlow.update { now ->
+            if (now != null && now.startedAtMillis == session.startedAtMillis) transform(now) else now
+        }
+    }
+
     fun closeSession() {
-        sessionFinishing = false
         activeSessionFlow.value = null
     }
 

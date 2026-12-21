@@ -100,7 +100,9 @@ data class ActiveSessionState(
     /** Set when the session checks a course step ("articleId#i" or "topicId#final"). */
     val courseStepKey: String? = null,
     val courseTopicId: String? = null,
-    val coursePassed: Boolean? = null
+    val coursePassed: Boolean? = null,
+    /** Shown above the last step when saving the result failed; "Finish" can be pressed again. */
+    val finishError: String? = null
 ) {
     val currentQuestion: ChallengeQuestion?
         get() = questions.getOrNull(currentIndex)
