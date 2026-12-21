@@ -5,7 +5,6 @@ import com.example.R
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -124,11 +122,10 @@ fun TopologyNodeConfigInspector(
         ) {
 
             // Quick Node Selector Strip
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ChipFlow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 nodes.forEach { n ->
                     val hasReq = requiredConfigs.any { it.nodeId == n.id }
@@ -240,11 +237,10 @@ fun TopologyNodeConfigInspector(
             }
 
             if (editable) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ChipFlow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(1420, 1500, 1600, 9000, 9216).forEach { presetMtu ->
                         FilterChip(
@@ -307,11 +303,10 @@ fun TopologyNodeConfigInspector(
                 }
 
                 if (editable && activeNode.type == TopologyNodeType.SWITCH) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ChipFlow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf(4096, 8192, 32768).forEach { prio ->
                             FilterChip(
@@ -370,11 +365,10 @@ fun TopologyNodeConfigInspector(
                             .testTag("node_cfg_fw_input")
                     )
                     if (editable) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ChipFlow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             listOf("STRICT_DMZ", "ALLOW_ALL", "WG_CRYPTOKEY", "DROP_UNTRUSTED").forEach { pol ->
                                 FilterChip(

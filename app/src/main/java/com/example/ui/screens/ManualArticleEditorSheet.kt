@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.ChipFlow
 import com.example.ui.text.AppText
 
 import com.example.R
@@ -7,7 +8,6 @@ import com.example.R
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -301,11 +301,10 @@ fun ManualArticleEditorSheet(
 
             // Section selector
             Text(stringResource(R.string.manual_article_editor_razdel), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ChipFlow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ManualSection.entries.forEach { sec ->
                     FilterChip(
@@ -319,11 +318,10 @@ fun ManualArticleEditorSheet(
 
             // Domain / Category selector
             Text(stringResource(R.string.manual_article_editor_kategoriya_i_domen), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ChipFlow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 NetworkDomain.entries.forEach { dom ->
                     FilterChip(
@@ -338,11 +336,10 @@ fun ManualArticleEditorSheet(
                     )
                 }
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ChipFlow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 uiState.categories.forEach { cat ->
                     FilterChip(
@@ -417,11 +414,10 @@ fun ManualArticleEditorSheet(
 
             // Link built-in or custom ASIC/CPU anatomy scenario
             Text(stringResource(R.string.manual_article_editor_vstroennaya_shema_asic_cpu), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ChipFlow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 FilterChip(
                     selected = anatomyScenarioId == null,
