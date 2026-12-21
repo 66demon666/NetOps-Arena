@@ -521,6 +521,15 @@ fun TrackStudioSheet(
                         Text(if (copiedNotice) stringResource(R.string.track_studio_shablon_prompt_skopirovan) else stringResource(R.string.track_studio_skopirovat_prompt_i_json))
                     }
 
+                    OutlinedButton(
+                        onClick = { jsonInput = CurriculumTransfer.buildJsonTemplate(defaultCatId) },
+                        modifier = Modifier.fillMaxWidth().testTag("insert_json_template_button")
+                    ) {
+                        Icon(Icons.Rounded.UploadFile, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.track_studio_insert_json_template))
+                    }
+
                     OutlinedTextField(
                         value = jsonInput,
                         onValueChange = { jsonInput = it },
