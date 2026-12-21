@@ -1116,4 +1116,22 @@
     <string name="err_bad_json">Неверный JSON</string>
     <string name="topic_interview_request">Задай мне 3 вопроса по теме «%1$s» уровня %2$s, по одному, и оценивай ответы.</string>
     <string name="horizon_ask_more">Расскажи подробнее про «%1$s» для сетевого инженера.</string>
+    <string name="builder_title">Конструктор пакета</string>
+    <string name="builder_subtitle">Соберите заголовки по слоям</string>
+    <string name="builder_intro">Выберите задачу, соберите кадр из заголовков в правильном порядке, затем задайте ключевое поле каждого слоя. Среди слоёв есть лишние.</string>
+    <string name="builder_open_row">Конструктор пакета</string>
+    <string name="builder_open_row_sub">Соберите кадр по слоям и заполните поля заголовков</string>
+    <string name="builder_step_layers">1. Слои пакета</string>
+    <string name="builder_outer_hint">Сверху ближайший к кабелю слой, снизу данные. Нажмите на слой ниже, чтобы добавить его; нажмите на добавленный, чтобы убрать.</string>
+    <string name="builder_empty">Пока пусто</string>
+    <string name="builder_available">Доступные слои</string>
+    <string name="builder_check_order">Проверить порядок</string>
+    <string name="builder_order_ok">Порядок верный. Теперь задайте поля.</string>
+    <string name="builder_order_bad">Есть ошибки: неверно стоящие слои отмечены красным, лишние слои не относятся к этому пакету.</string>
+    <string name="builder_order_missing">Не хватает слоёв: %1$d.</string>
+    <string name="builder_step_fields">2. Поля заголовков</string>
+    <string name="builder_check_fields">Проверить поля</string>
+    <string name="builder_fields_score">Верно полей: %1$d из %2$d</string>
+    <string name="builder_fields_done">Пакет собран верно.</string>
+    <string name="builder_reset">Заново</string>
 </resources>

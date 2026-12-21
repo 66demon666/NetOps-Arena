@@ -19,4 +19,5 @@ android {
 dependencies {
   implementation(project(":core:model"))
   testImplementation(libs.junit)
+  testImplementation("org.json:json:20240303")
 }

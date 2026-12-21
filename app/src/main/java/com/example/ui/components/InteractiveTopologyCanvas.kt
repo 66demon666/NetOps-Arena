@@ -100,6 +100,7 @@ import com.example.model.TopologyGraph
 import com.example.model.TopologyLinkStatus
 import com.example.model.TopologyNodeSpec
 import com.example.model.TopologyNodeType
+import com.example.model.withAutoPorts
 import com.example.ui.theme.AmberTertiary
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.CyanPrimary
@@ -109,6 +110,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -370,14 +372,18 @@ fun InteractiveTopologyCanvas(
             }
         }
 
-        val geoms = remember(graph.links, boxes, highlightedPathIds, fanSpreadPx) {
+        val portGraph = remember(graph.nodes, graph.links) { graph.withAutoPorts() }
+        val boxById = remember(boxes) { boxes.associateBy { it.id } }
+        val showPorts = true
+
+        val geoms = remember(portGraph, boxes, highlightedPathIds, fanSpreadPx) {
             val positions = boxes.associate { it.id to it.center }
             val highlightedEdges = highlightedPathIds.zipWithNext()
                 .map { (a, b) -> normalizedPair(a, b) }
                 .toSet()
             // Only one link per node pair carries the path highlight (the first usable one).
             val litPairs = HashSet<Pair<String, String>>()
-            computeLinkGeometry(graph, positions, highlightedPathIds, fanSpreadPx).map { g ->
+            computeLinkGeometry(portGraph, positions, highlightedPathIds, fanSpreadPx).map { g ->
                 val from = nodeById[g.link.fromId]
                 val to = nodeById[g.link.toId]
                 val lit = from != null && to != null &&
@@ -555,6 +561,10 @@ fun InteractiveTopologyCanvas(
                         nodeScale = nodeScale
                     )
                 }
+                // Interface names sit next to each device, on top of the tiles and links.
+                if (showPorts) {
+                    for (g in geoms) drawLinkPorts(g, boxById, textMeasurer, nodeScale)
+                }
             }
         }
     }
@@ -656,6 +666,43 @@ private fun chipText(g: LinkGeom): String = when (g.link.status) {
     TopologyLinkStatus.DEGRADED -> "LAG"
     TopologyLinkStatus.BLOCKED -> "BLK"
     TopologyLinkStatus.DOWN -> "DOWN"
+}
+
+/** Draws the interface names of both link ends just outside the device tiles. */
+private fun DrawScope.drawLinkPorts(
+    g: LinkGeom,
+    boxById: Map<String, NodeBox>,
+    measurer: TextMeasurer,
+    nodeScale: Float
+) {
+    val accent = linkAccent(g.link.status)
+    val style = TextStyle(
+        fontFamily = JetBrainsMonoFontFamily,
+        fontSize = (8.5f * nodeScale.coerceAtMost(1.3f)).sp,
+        fontWeight = FontWeight.Medium
+    )
+    fun end(port: String, nodeId: String, at: Offset, toward: Offset) {
+        if (port.isBlank()) return
+        val box = boxById[nodeId] ?: return
+        val dx = toward.x - at.x
+        val dy = toward.y - at.y
+        val len = hypot(dx, dy).coerceAtLeast(1f)
+        val dist = box.tileHalf * 1.45f + 10.dp.toPx()
+        val layout = measurer.measure(port, style = style, maxLines = 1, overflow = TextOverflow.Clip)
+        // Stay clear of the middle chip on short links.
+        val p = Offset(at.x + dx / len * dist, at.y + dy / len * dist)
+        val padX = 3.dp.toPx()
+        val padY = 1.dp.toPx()
+        val w = layout.size.width + padX * 2
+        val h = layout.size.height + padY * 2
+        val tl = Offset(p.x - w / 2f, p.y - h / 2f)
+        drawRoundRect(ChipBg.copy(alpha = 0.88f), tl, Size(w, h), CornerRadius(3.dp.toPx()))
+        drawText(layout, color = accent.copy(alpha = 0.9f), topLeft = Offset(tl.x + padX, tl.y + padY))
+    }
+    // Aim along the curve's tangent so fanned-out parallel links keep their labels apart.
+    val c = g.control
+    end(g.link.fromPort, g.link.fromId, g.start, c ?: g.end)
+    end(g.link.toPort, g.link.toId, g.end, c ?: g.start)
 }
 
 private fun DrawScope.drawLinkChip(g: LinkGeom, measurer: TextMeasurer, nodeScale: Float) {
