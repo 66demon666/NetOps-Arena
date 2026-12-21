@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
@@ -143,14 +144,29 @@ fun ScreenTopBar(
                     )
                 }
             }
-            if (actions != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+            val askAi = LocalAskAi.current
+            if (actions != null || askAi != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (askAi != null) {
+                        androidx.compose.material3.IconButton(onClick = askAi, modifier = Modifier.testTag("ask_ai_button")) {
+                            androidx.compose.material3.Icon(
+                                androidx.compose.material.icons.Icons.Rounded.AutoAwesome,
+                                contentDescription = com.example.ui.text.AppText.get(com.example.R.string.main_activity_sprosit_ii),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    if (actions != null) actions()
+                }
             }
         }
     }
 }
 
 /** Large title block for tab roots; scrolls away with content to give the list the full height. */
+/** Opens the AI mentor from any tab header; null hides the button. */
+val LocalAskAi = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 fun TabRootHeader(
     title: String,

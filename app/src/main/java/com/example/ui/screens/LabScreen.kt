@@ -99,16 +99,30 @@ fun LabScreen(
     ) {
         item {
             TabRootHeader(
-                eyebrow = stringResource(R.string.lab_stendy_vizualizacii_ii),
-                title = stringResource(R.string.main_activity_laboratoriya),
-                subtitle = stringResource(R.string.lab_interaktivnye_instrumenty_vse_soderzhimoe)
+                title = stringResource(R.string.practice_title),
+                subtitle = stringResource(R.string.practice_subtitle)
             )
         }
-        // Practice modes moved here from «Сегодня»: the home screen follows the plan, this is free practice.
-        item(key = "lab_practice") {
+        item(key = "practice_quick") {
             Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle(stringResource(R.string.lab_practice_title), caption = stringResource(R.string.lab_practice_caption))
+                SectionTitle(stringResource(R.string.practice_quick_title), caption = stringResource(R.string.practice_quick_caption))
                 com.example.ui.components.DifficultySelector(uiState.selectedDifficulty, onSelectDifficulty, tagPrefix = "arena_diff")
+                ListGroup {
+                    ListRow(stringResource(R.string.today_cidr_blic), subtitle = stringResource(R.string.today_podseti_i_maski), icon = Icons.Rounded.Calculate, accent = tertiary, tag = "start_subnet_blitz", onClick = { onStartMode(com.example.model.GameMode.SUBNET_BLITZ) })
+                    ListDivider()
+                    ListRow(stringResource(R.string.today_rfc_stek), subtitle = stringResource(R.string.today_protokoly_porty_zagolovki), icon = Icons.Rounded.School, accent = primary, tag = "start_protocol_blitz", onClick = { onStartMode(com.example.model.GameMode.PROTOCOL_BLITZ) })
+                    ListDivider()
+                    ListRow(stringResource(R.string.today_trassirovka), subtitle = stringResource(R.string.today_nayti_gde_lomaetsya_put), icon = Icons.AutoMirrored.Rounded.AltRoute, accent = secondary, tag = "start_packet_path", onClick = { onStartMode(com.example.model.GameMode.PACKET_PATH) })
+                    ListDivider()
+                    ListRow(stringResource(R.string.today_kviz_ot_ii), subtitle = stringResource(R.string.today_unikalnye_zadachi_po_lyuboy), icon = Icons.Rounded.Quiz, accent = secondary, tag = "open_ai_quiz_banner", onClick = { onClearAiQuizError(); showAiQuiz = true })
+                    ListDivider()
+                    ListRow(stringResource(R.string.practice_hardcore_title), subtitle = stringResource(R.string.today_senior_keysy_bez_podskazok), icon = Icons.Rounded.Bolt, accent = tertiary, tag = "start_hardcore_lab", onClick = { onStartMode(com.example.model.GameMode.HARDCORE_LAB) })
+                }
+            }
+        }
+        item(key = "practice_incidents") {
+            Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle(stringResource(R.string.practice_incidents_title))
                 ListGroup {
                     ListRow(
                         stringResource(R.string.today_incidenty),
@@ -117,28 +131,18 @@ fun LabScreen(
                         tag = "start_incident_lab", onClick = onStartIncidents
                     )
                     ListDivider()
-                    ListRow(stringResource(R.string.today_kviz_ot_ii), subtitle = stringResource(R.string.today_unikalnye_zadachi_po_lyuboy), icon = Icons.Rounded.Quiz, accent = secondary, tag = "open_ai_quiz_banner", onClick = { onClearAiQuizError(); showAiQuiz = true })
-                    ListDivider()
-                    ListRow(stringResource(R.string.today_topologii), subtitle = stringResource(R.string.today_sborka_i_nastroyka_shem), icon = Icons.Rounded.Hub, accent = primary, tag = "start_topology_lab", onClick = { onClearTopologyMissionError(); showTopoMission = true })
-                    ListDivider()
-                    ListRow(stringResource(R.string.today_trassirovka), subtitle = stringResource(R.string.today_nayti_gde_lomaetsya_put), icon = Icons.AutoMirrored.Rounded.AltRoute, accent = secondary, tag = "start_packet_path", onClick = { onStartMode(com.example.model.GameMode.PACKET_PATH) })
-                    ListDivider()
-                    ListRow(stringResource(R.string.today_cidr_blic), subtitle = stringResource(R.string.today_podseti_i_maski), icon = Icons.Rounded.Calculate, accent = tertiary, tag = "start_subnet_blitz", onClick = { onStartMode(com.example.model.GameMode.SUBNET_BLITZ) })
-                    ListDivider()
-                    ListRow(stringResource(R.string.today_rfc_stek), subtitle = stringResource(R.string.today_protokoly_porty_zagolovki), icon = Icons.Rounded.School, accent = primary, tag = "start_protocol_blitz", onClick = { onStartMode(com.example.model.GameMode.PROTOCOL_BLITZ) })
-                    ListDivider()
-                    ListRow("Hardcore Lab", subtitle = stringResource(R.string.today_senior_keysy_bez_podskazok), icon = Icons.Rounded.Bolt, accent = tertiary, tag = "start_hardcore_lab", onClick = { onStartMode(com.example.model.GameMode.HARDCORE_LAB) })
+                    ListRow(
+                        stringResource(R.string.lab_zhivaya_set), subtitle = if (ai) stringResource(R.string.lab_incident_v_realnom_vremeni, uiState.aiConfig.displayModelLabel) else stringResource(R.string.lab_nuzhen_api_klyuch_nastroyka),
+                        icon = Icons.Rounded.AutoAwesome, accent = tertiary, tag = "lab_live", onClick = onOpenLive
+                    )
                 }
             }
         }
-        item {
+        item(key = "practice_schemes") {
             Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle(stringResource(R.string.lab_zhivaya_set_i_topologii))
+                SectionTitle(stringResource(R.string.practice_schemes_title))
                 ListGroup {
-                    ListRow(
-                        stringResource(R.string.lab_zhivaya_set), subtitle = if (uiState.aiConfig.isConfigured) stringResource(R.string.lab_incident_v_realnom_vremeni, uiState.aiConfig.displayModelLabel) else stringResource(R.string.lab_nuzhen_api_klyuch_nastroyka),
-                        icon = Icons.Rounded.AutoAwesome, accent = tertiary, tag = "lab_live", onClick = onOpenLive
-                    )
+                    ListRow(stringResource(R.string.today_topologii), subtitle = stringResource(R.string.today_sborka_i_nastroyka_shem), icon = Icons.Rounded.Hub, accent = primary, tag = "start_topology_lab", onClick = { onClearTopologyMissionError(); showTopoMission = true })
                     ListDivider()
                     ListRow(
                         stringResource(R.string.lab_studiya_topologiy), subtitle = stringResource(R.string.lab_redaktor_shem_generaciya_po),
@@ -147,12 +151,12 @@ fun LabScreen(
                 }
             }
         }
-        item {
+        item(key = "practice_hood") {
             Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle(stringResource(R.string.lab_vnutri_ustroystv_i_paketov))
+                SectionTitle(stringResource(R.string.practice_hood_title), caption = stringResource(R.string.lab_vnutri_ustroystv_i_paketov))
                 ListGroup {
                     ListRow(
-                        "Wire Lab", subtitle = stringResource(R.string.lab_zagolovki_protokolov_po_bitam, uiState.protocols.size),
+                        stringResource(R.string.practice_hood_wire), subtitle = stringResource(R.string.lab_zagolovki_protokolov_po_bitam, uiState.protocols.size),
                         icon = Icons.Rounded.Memory, accent = secondary, tag = "open_packet_lab", onClick = onOpenWireLab
                     )
                     ListDivider()
@@ -160,36 +164,21 @@ fun LabScreen(
                         stringResource(R.string.lab_anatomiya_ustroystv), subtitle = stringResource(R.string.lab_put_paketa_cherez_asic),
                         icon = Icons.Rounded.DeveloperBoard, accent = secondary, tag = "open_device_anatomy", onClick = onOpenAnatomy
                     )
-                    ListDivider()
-                    ListRow(
-                        stringResource(R.string.main_activity_cidr_kalkulyator), subtitle = stringResource(R.string.lab_podseti_maski_diapazony),
-                        icon = Icons.Rounded.Calculate, accent = tertiary, tag = "lab_cidr", onClick = onOpenCidr
-                    )
                 }
             }
         }
-        item {
+        item(key = "practice_tools") {
             Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle(stringResource(R.string.lab_kontent_i_dannye))
+                SectionTitle(stringResource(R.string.practice_tools_title))
                 ListGroup {
                     ListRow(
-                        stringResource(R.string.lab_bank_zadach), subtitle = stringResource(R.string.lab_keysov_pravka_vruchnuyu_i, uiState.allEditableQuestions.size),
-                        icon = Icons.Rounded.EditNote, accent = primary, tag = "arena_open_quiz_manager", onClick = onOpenQuestionBank
+                        stringResource(R.string.main_activity_cidr_kalkulyator), subtitle = stringResource(R.string.lab_podseti_maski_diapazony),
+                        icon = Icons.Rounded.Calculate, accent = tertiary, tag = "lab_cidr", onClick = onOpenCidr
                     )
                     ListDivider()
                     ListRow(
                         stringResource(R.string.main_activity_zametki_inzhenera), subtitle = stringResource(R.string.lab_komandy_i_snippety, uiState.notes.size),
                         icon = Icons.Rounded.StickyNote2, accent = secondary, onClick = onOpenNotes
-                    )
-                    ListDivider()
-                    ListRow(
-                        stringResource(R.string.lab_ai_kesh), subtitle = stringResource(R.string.lab_sohraneno_zadach_ot_ii, uiState.aiCachedQuestionsCount),
-                        icon = Icons.Rounded.Storage, accent = secondary, tag = "ai_cache_quick_button", onClick = onOpenAiCache
-                    )
-                    ListDivider()
-                    ListRow(
-                        stringResource(R.string.lab_nastroyki_ii), subtitle = if (uiState.aiConfig.isConfigured) stringResource(R.string.lab_podklyucheno, uiState.aiConfig.displayModelLabel) else stringResource(R.string.lab_api_klyuch_ne_zadan),
-                        icon = Icons.Rounded.Key, accent = tertiary, tag = "lab_ai_settings", onClick = onOpenLive
                     )
                 }
             }
@@ -234,19 +223,16 @@ fun LearnScreen(
             eyebrow = stringResource(R.string.lab_trek, specializationTitle),
             title = stringResource(R.string.main_activity_obuchenie),
             actions = {
-                androidx.compose.material3.FilledTonalButton(
+                androidx.compose.material3.IconButton(
                     onClick = onManagePlan,
-                    modifier = Modifier
-                        .padding(end = 8.dp)
-                        .testTag("learn_manage_plan")
+                    modifier = Modifier.testTag("learn_manage_plan")
                 ) {
-                    androidx.compose.material3.Icon(Icons.Rounded.Tune, null, Modifier.padding(end = 6.dp))
-                    Text(stringResource(R.string.lab_plan))
+                    androidx.compose.material3.Icon(Icons.Rounded.Tune, stringResource(R.string.lab_plan))
                 }
             }
         )
         PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.curriculum_manager_uchebnyy_plan)) }, modifier = Modifier.testTag("learn_tab_plan"))
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.learn_tab_topics)) }, modifier = Modifier.testTag("learn_tab_plan"))
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.lab_spravochnik)) }, modifier = Modifier.testTag("learn_tab_manual"))
         }
         Column(Modifier.weight(1f)) {

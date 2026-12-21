@@ -1808,6 +1808,10 @@ class NetOpsViewModel(
         isProfileOpenFlow.value = true
     }
 
+    fun openAiConnectionSettings() {
+        _navEvents.tryEmit(NavRequest.Tab("lab/live"))
+    }
+
     fun closeProfile() {
         isProfileOpenFlow.value = false
     }

@@ -116,6 +116,7 @@ fun TodayScreen(
 ) {
     androidx.compose.runtime.LaunchedEffect(uiState.aiConfig.isConfigured) { onEnsureAiHorizon() }
     var showGoalDialog by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
@@ -151,6 +152,13 @@ fun TodayScreen(
             )
         }
 
+        val hero = coach.plan.firstOrNull { !it.done } ?: coach.plan.firstOrNull()
+        val rest = coach.plan.filter { it !== hero }
+        if (hero != null) {
+            item(key = "continue") {
+                ContinueCard(item = hero, onClick = { onRunPlanItem(hero) }, modifier = Modifier.gutter())
+            }
+        }
         item(key = "level") {
             LevelCard(
                 coach = coach,
@@ -161,40 +169,48 @@ fun TodayScreen(
                 modifier = Modifier.gutter()
             )
         }
-
-        item(key = "plan") {
-            Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle(title = stringResource(R.string.today_plan_na_segodnya), caption = stringResource(R.string.today_podobran_po_vashim_slabym))
-                DifficultySelector(uiState.selectedDifficulty, onSelectDifficulty, tagPrefix = "arena_diff")
-                ListGroup {
-                    coach.plan.forEachIndexed { i, item ->
-                        if (i > 0) ListDivider()
-                        PlanRow(item = item, onClick = { onRunPlanItem(item) })
+        if (rest.isNotEmpty()) {
+            item(key = "plan") {
+                Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle(title = stringResource(R.string.today_more_today))
+                    ListGroup {
+                        rest.forEachIndexed { i, item ->
+                            if (i > 0) ListDivider()
+                            PlanRow(item = item, onClick = { onRunPlanItem(item) })
+                        }
                     }
                 }
             }
         }
-
-        item(key = "podcast") {
-            CommutePodcastCard(onStart = onStartCommutePodcast, modifier = Modifier.gutter())
+        item(key = "more_toggle") {
+            TextButton(
+                onClick = { showMore = !showMore },
+                modifier = Modifier.gutter().testTag("today_more_toggle")
+            ) {
+                Text(stringResource(if (showMore) R.string.today_less else R.string.today_more))
+            }
         }
-
-        item(key = "warmup") {
-            WarmupSection(
-                subnet = subnetEngine,
-                preferTopicIds = coach.plan.mapNotNull { it.topicId },
-                onOpenTopic = onOpenTopic,
-                modifier = Modifier.gutter()
-            )
-        }
-        item(key = "horizon") {
-            HorizonCardView(
-                coach = coach,
-                onAsk = { onAskAssistant(coach.horizonCard.aiPrompt) },
-                onOpenAll = onOpenHorizon,
-                onRefresh = if (uiState.aiConfig.isConfigured) onRefreshHorizon else null,
-                modifier = Modifier.gutter()
-            )
+        if (showMore) {
+            item(key = "podcast") {
+                CommutePodcastCard(onStart = onStartCommutePodcast, modifier = Modifier.gutter())
+            }
+            item(key = "warmup") {
+                WarmupSection(
+                    subnet = subnetEngine,
+                    preferTopicIds = coach.plan.mapNotNull { it.topicId },
+                    onOpenTopic = onOpenTopic,
+                    modifier = Modifier.gutter()
+                )
+            }
+            item(key = "horizon") {
+                HorizonCardView(
+                    coach = coach,
+                    onAsk = { onAskAssistant(coach.horizonCard.aiPrompt) },
+                    onOpenAll = onOpenHorizon,
+                    onRefresh = if (uiState.aiConfig.isConfigured) onRefreshHorizon else null,
+                    modifier = Modifier.gutter()
+                )
+            }
         }
     }
 
@@ -221,61 +237,20 @@ private fun LevelCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("level_card"),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Ladder Junior → Architect
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                EngineerLevel.entries.forEach { lv ->
-                    val reached = lv.ordinal <= coach.skillLevel.ordinal
-                    val certified = lv.ordinal <= coach.certifiedLevel.ordinal
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(99.dp))
-                                .background(
-                                    when {
-                                        certified -> primary
-                                        reached -> primary.copy(alpha = 0.45f)
-                                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                    }
-                                )
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            lv.titleRu,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (reached) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.today_vash_uroven), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(coach.skillLevel.titleRu, style = MaterialTheme.typography.headlineMedium, color = primary)
-                    Text(
-                        if (coach.certifiedLevel == coach.skillLevel) stringResource(R.string.today_podtverzhden_ekzamenom)
-                        else stringResource(R.string.today_podtverzhden, coach.certifiedLevel.titleRu),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(stringResource(R.string.today_reyting, coach.globalRating.toInt()), style = MaterialTheme.typography.labelMedium)
-                    Text("$xp XP", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    androidx.compose.material3.AssistChip(
-                        onClick = onManagePlan,
-                        label = { Text(coach.specialization.titleRu, maxLines = 1) },
-                        modifier = Modifier.testTag("today_specialization")
-                    )
-                }
+                Text(coach.skillLevel.titleRu, style = MaterialTheme.typography.titleMedium, color = primary, modifier = Modifier.weight(1f))
+                Text(
+                    stringResource(R.string.today_reyting, coach.globalRating.toInt()) + " · $xp XP",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            coach.skillLevel.next?.let { next ->
+            if (coach.skillLevel.next != null) {
                 LinearProgressIndicator(
                     progress = { coach.levelProgress },
                     modifier = Modifier
@@ -288,18 +263,13 @@ private fun LevelCard(
                     gapSize = 0.dp,
                     drawStopIndicator = {}
                 )
-                Text(
-                    stringResource(R.string.today_do, next.titleRu, (coach.levelProgress * 100).toInt(), next.descriptionRu),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
             coach.examAvailable?.let { lv ->
                 Button(
                     onClick = { onStartExam(lv) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(44.dp)
                         .testTag("start_level_exam"),
                     shape = RoundedCornerShape(14.dp)
                 ) {
@@ -337,10 +307,38 @@ private fun LevelCard(
                             drawStopIndicator = {}
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Text(stringResource(R.string.manual_izm), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
             }
+        }
+    }
+}
+
+/** The single dominant action of the day. */
+@Composable
+private fun ContinueCard(item: PlanItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.fillMaxWidth().testTag("today_continue"),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.primary
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                stringResource(R.string.today_continue),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimary
+            )
+            Text(item.title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimary)
+            Text(item.reason.ifBlank { item.subtitle }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimary)
+            Spacer(Modifier.height(6.dp))
+            Button(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("plan_${item.id}"),
+                shape = RoundedCornerShape(14.dp),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.onPrimary,
+                    contentColor = MaterialTheme.colorScheme.primary
+                )
+            ) { Text(stringResource(R.string.today_start)) }
         }
     }
 }
