@@ -1065,6 +1065,4 @@
     <string name="net_ops_view_model_slozhnost">Сложность: %1$s</string>
     <string name="net_ops_view_model_trek_obnovlen">Трек обновлён</string>
     <string name="net_ops_view_model_tema_oformleniya">Тема оформления переключена</string>
-    <string name="chip_flow_more">Показать все ▾</string>
-    <string name="chip_flow_less">Свернуть</string>
 </resources>
