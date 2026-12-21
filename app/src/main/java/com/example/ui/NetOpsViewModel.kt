@@ -2528,13 +2528,6 @@ class NetOpsViewModel(
                     val goal = args.optInt("tasks", 40)
                     setWeeklyGoal(goal); AppText.get(R.string.net_ops_view_model_nedelnaya_cel_zadach, goal)
                 }
-                "start_podcast" -> {
-                    if (!com.example.podcast.PODCAST_ENABLED) error(AppText.get(R.string.podcast_empty))
-                    val id = args.optString("topic_id")
-                    val episodes = if (id.isNotBlank()) podcastForTopic(id) else podcastForCommute(args.optInt("minutes", 20).coerceIn(5, 90))
-                    if (episodes.isEmpty()) error(AppText.get(R.string.podcast_empty))
-                    _navEvents.tryEmit(NavRequest.Podcast(episodes)); null
-                }
                 "open_tab" -> {
                     val tab = when (args.optString("tab").uppercase()) {
                         "LEARN" -> "learn"; "LAB" -> "lab"; "ASSISTANT" -> "assistant"; else -> "today"
@@ -3262,49 +3255,11 @@ class NetOpsViewModel(
     fun applySpecializationGuess() {
         specializationGuess.value?.let { setSpecialization(it.specialization) }
     }
-
-    // ---------------- Theory podcast ----------------
-
-    init {
-        // A step listened to the end counts as read, like opening it.
-        com.example.podcast.PodcastController.onEpisodeFinished = { ep ->
-            viewModelScope.launch { repository.markStepRead(ep.key, ep.topicId) }
-        }
-    }
-
-    override fun onCleared() {
-        com.example.podcast.PodcastController.onEpisodeFinished = null
-        super.onCleared()
-    }
-
-    private fun topicRef(id: String): com.example.podcast.PodcastPlaylist.TopicRef? =
-        uiState.value.topicMastery.firstOrNull { it.topic.id == id }?.topic?.let { com.example.podcast.PodcastPlaylist.TopicRef(it.id, it.titleRu) }
-
-    /** Commute playlist: unread course steps of the plan's topics, then the track, then the rest. */
-    fun podcastForCommute(minutes: Int): List<com.example.podcast.PodcastEpisode> {
-        val state = uiState.value
-        val coach = coachState.value
-        val plan = coach.plan.filter { it.kind != com.example.ui.coach.PlanKind.HORIZON }.mapNotNull { it.topicId }.distinct().mapNotNull(::topicRef)
-        val others = state.topicMastery
-            .sortedWith(compareBy({ it.topic.categoryId !in coach.trackCategoryIds }, { it.topic.tier }))
-            .map { com.example.podcast.PodcastPlaylist.TopicRef(it.topic.id, it.topic.titleRu) }
-        return com.example.podcast.PodcastPlaylist.commute(plan, others, state.manualArticles, lessonProgress.value, minutes)
-    }
-
-    /** A topic course as episodes, optionally starting from one step. */
-    fun podcastForTopic(topicId: String, fromKey: String? = null): List<com.example.podcast.PodcastEpisode> {
-        val ref = topicRef(topicId) ?: return emptyList()
-        return com.example.podcast.PodcastPlaylist.forTopic(
-            ref, uiState.value.manualArticles.filter { it.topicId == topicId }, lessonProgress.value, fromKey
-        )
-    }
 }
 
 /** Navigation requests the ViewModel cannot perform itself. */
 sealed interface NavRequest {
     data class Tab(val route: String) : NavRequest
-    /** Start the theory podcast (needs an Activity for the notification permission). */
-    data class Podcast(val episodes: List<com.example.podcast.PodcastEpisode>) : NavRequest
 }
 
 /** Fixed level of a chosen difficulty (1..3), or null for ADAPTIVE where the model's own estimate stays. */
