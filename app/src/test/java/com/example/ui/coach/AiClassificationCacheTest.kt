@@ -30,7 +30,7 @@ class AiClassificationCacheTest {
     fun quizPromptAsksForVarietyAndAvoidsKnownTitles() {
         val p = QuizPrompts.quizUserPrompt(4, QuizDifficulty.L2_MIDDLE, "OSPF", "", avoidTitles = listOf("DR/BDR на broadcast"))
         assertTrue(p.contains("DR/BDR на broadcast"))
-        assertTrue(p.contains("минимум 3 разных типа"))
+        assertTrue(p.contains("at least 3 different task types"))
         assertTrue(!QuizPrompts.quizSystemPrompt().contains("все задачи могут быть одного типа"))
     }
 

@@ -24,7 +24,7 @@ class LiveSimGuardsTest {
         assertTrue(LiveNetworkSimulatorClient.engineerMadeChange(readOnly, "ip link set eth0 mtu 1400"))
         assertTrue(LiveNetworkSimulatorClient.engineerMadeChange(readOnly, "conf t"))
         assertTrue(
-            LiveNetworkSimulatorClient.engineerMadeChange(readOnly, "show run\n\n[Инженер изменил схему на стенде, текущее состояние (JSON): {}]")
+            LiveNetworkSimulatorClient.engineerMadeChange(readOnly, "show run\n\n[Engineer edited the diagram on the bench, current state (JSON): {}]")
         )
     }
 

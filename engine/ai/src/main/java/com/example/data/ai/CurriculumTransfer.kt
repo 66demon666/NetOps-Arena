@@ -2,6 +2,7 @@ package com.example.data.ai
 
 import com.example.engine.anatomy.AnatomyJsonCodec
 import com.example.engine.anatomy.DeviceArchitectureType
+import com.example.model.AiLanguage
 import com.example.model.ChallengeType
 import com.example.model.ManualSection
 import org.json.JSONArray
@@ -73,16 +74,17 @@ data class ImportedCurriculumPackDto(
 object CurriculumTransfer {
 
     fun buildExternalAiPromptTemplate(topicQuery: String, categoryIdHint: String): String = """
-Сгенерируй учебный модуль для сетевого инженера уровня Mid/Senior по теме: "$topicQuery".
-ВАЖНО: Никаких вопросов с выбором вариантов ответа! Используй только интерактивные типы: EXACT_INPUT, MATCH_PAIRS, ORDERED_SEQUENCE и TOPOLOGY_BUILD.
-Вопросы НЕ должны содержать ответ или числовые подсказки к нему прямо в формулировке сценария или в inputHint.
-Верни СТРОГО валидный JSON-объект без пояснений до и после JSON:
+Generate a learning module for a Mid/Senior network engineer on the topic: "$topicQuery".
+IMPORTANT: No multiple-choice questions! Use only interactive types: EXACT_INPUT, MATCH_PAIRS, ORDERED_SEQUENCE and TOPOLOGY_BUILD.
+Questions must NOT contain the answer or numeric hints to it in the scenario wording or in inputHint.
+${AiLanguage.directive()}
+Return a STRICTLY valid JSON object with no text before or after it (all human-readable values in the language you are asked to answer in; keys, ids and CLI stay in English):
 {
   "category": {
     "id": "$categoryIdHint",
-    "titleRu": "Название категории (если новая)",
-    "shortCode": "КОД/8",
-    "subtitleRu": "Ключевые технологии категории"
+    "titleRu": "Category title (if new)",
+    "shortCode": "CODE/8",
+    "subtitleRu": "Key technologies of the category"
   },
   "topic": {
     "id": "top_custom_${slugify(topicQuery)}",
@@ -90,17 +92,17 @@ object CurriculumTransfer {
     "tier": 2,
     "titleRu": "$topicQuery",
     "shortLabel": "${topicQuery.take(12)}",
-    "descriptionRu": "Подробное инженерное описание протокола, заголовков и типовых сбоев"
+    "descriptionRu": "Detailed engineering description of the protocol, headers and typical failures"
   },
   "article": {
     "section": "THEORY_NETWORK",
-    "title": "Справочник и архитектура: $topicQuery",
-    "summary": "Подробное теоретическое объяснение работы протокола, структуры заголовков, таймеров и механизмов диагностики.",
-    "cliSnippet": "# Ключевые CLI-команды, структура пакета или фильтры tcpdump",
+    "title": "Reference and architecture: $topicQuery",
+    "summary": "Detailed theoretical explanation of how the protocol works, header structure, timers and diagnostic mechanisms.",
+    "cliSnippet": "# Key CLI commands, packet structure or tcpdump filters",
     "keyPoints": [
-      "Ключевой инженерный факт №1 по работе протокола",
-      "Типовая причина отказа в продакшне и способ проверки",
-      "Рекомендация по безопасности или производительности"
+      "Key engineering fact #1 about how the protocol works",
+      "Typical production failure cause and how to check it",
+      "Security or performance recommendation"
     ],
     "sources": [
       "RFC XXXX — Official Protocol Specification (ietf.org)",
@@ -109,20 +111,20 @@ object CurriculumTransfer {
     "anatomyEmbed": {
       "architectureType": "SWITCH_L2",
       "scenario": {
-        "titleRu": "Внутренний путь пакета в коммутаторе по теме",
+        "titleRu": "Internal packet path in a switch for the topic",
         "subtitleRu": "ASIC Data Plane vs Control Plane CPU",
         "outcome": "FAST_PATH",
         "steps": [
-          {"componentId": "sw_phy_in", "actionTitleRu": "Приём кадра", "detailRu": "Пояснение этапа на PHY", "packetBadge": "RX", "l2HeaderSummary": "Src -> Dst", "l3HeaderSummary": "Proto info", "pathKind": "FAST_PATH", "stepLatencyNs": 40},
-          {"componentId": "sw_parser", "actionTitleRu": "Парсинг и ACL", "detailRu": "Разбор заголовка", "packetBadge": "PARSE", "l2HeaderSummary": "Tag / EtherType", "l3HeaderSummary": "Policy OK", "pathKind": "FAST_PATH", "stepLatencyNs": 90},
-          {"componentId": "sw_cam", "actionTitleRu": "Поиск в таблице", "detailRu": "CAM / TCAM lookup", "packetBadge": "HIT", "l2HeaderSummary": "Out Port", "l3HeaderSummary": "Table Match", "pathKind": "FAST_PATH", "stepLatencyNs": 120}
+          {"componentId": "sw_phy_in", "actionTitleRu": "Frame reception", "detailRu": "Explanation of the PHY stage", "packetBadge": "RX", "l2HeaderSummary": "Src -> Dst", "l3HeaderSummary": "Proto info", "pathKind": "FAST_PATH", "stepLatencyNs": 40},
+          {"componentId": "sw_parser", "actionTitleRu": "Parsing and ACL", "detailRu": "Header parsing", "packetBadge": "PARSE", "l2HeaderSummary": "Tag / EtherType", "l3HeaderSummary": "Policy OK", "pathKind": "FAST_PATH", "stepLatencyNs": 90},
+          {"componentId": "sw_cam", "actionTitleRu": "Table lookup", "detailRu": "CAM / TCAM lookup", "packetBadge": "HIT", "l2HeaderSummary": "Out Port", "l3HeaderSummary": "Table Match", "pathKind": "FAST_PATH", "stepLatencyNs": 120}
         ],
         "hardwareTables": [
-          {"tableTitleRu": "Аппаратная таблица ASIC", "columns": ["Key", "Target", "Action"], "rows": [{"cells": ["Entry-1", "Port 24", "Forward"], "isHighlighted": true}]}
+          {"tableTitleRu": "ASIC hardware table", "columns": ["Key", "Target", "Action"], "rows": [{"cells": ["Entry-1", "Port 24", "Forward"], "isHighlighted": true}]}
         ],
-        "checkQuestionRu": "Какой блок выполняет ключевой поиск?",
+        "checkQuestionRu": "Which block performs the key lookup?",
         "checkTargetComponentId": "sw_cam",
-        "checkExplanationRu": "Пояснение роли блока."
+        "checkExplanationRu": "Explanation of the block's role."
       }
     }
   },
@@ -131,50 +133,50 @@ object CurriculumTransfer {
       "id": "q_1",
       "challengeType": "EXACT_INPUT",
       "difficulty": 3,
-      "title": "Заголовок задачи на структуру/диагностику",
-      "scenario": "Сценарий и вопрос на точный ввод CLI/порта/CIDR/поля без подсказки ответа",
-      "cliOutput": "tcpdump / show / hex-фрагмент",
-      "expectedAnswers": ["точное_значение", "альтернативный_формат"],
-      "inputHint": "Формат ответа",
-      "postMortem": "Подробный технический разбор со ссылками на RFC",
+      "title": "Task title (structure/diagnostics)",
+      "scenario": "Scenario and a question requiring exact input of a CLI/port/CIDR/field without hinting the answer",
+      "cliOutput": "tcpdump / show / hex fragment",
+      "expectedAnswers": ["exact_value", "alternative_format"],
+      "inputHint": "Answer format",
+      "postMortem": "Detailed technical analysis with RFC references",
       "standardRef": "RFC XXXX"
     },
     {
       "id": "q_2",
       "challengeType": "MATCH_PAIRS",
       "difficulty": 2,
-      "title": "Сопоставление полей / состояний / причин",
-      "scenario": "Соедините каждый механизм слева с его поведением справа:",
+      "title": "Matching fields / states / causes",
+      "scenario": "Match each mechanism on the left with its behaviour on the right:",
       "pairs": [
-        {"left": "Элемент 1", "right": "Поведение / Значение 1"},
-        {"left": "Элемент 2", "right": "Поведение / Значение 2"},
-        {"left": "Элемент 3", "right": "Поведение / Значение 3"},
-        {"left": "Элемент 4", "right": "Поведение / Значение 4"}
+        {"left": "Item 1", "right": "Behaviour / Value 1"},
+        {"left": "Item 2", "right": "Behaviour / Value 2"},
+        {"left": "Item 3", "right": "Behaviour / Value 3"},
+        {"left": "Item 4", "right": "Behaviour / Value 4"}
       ],
-      "postMortem": "Разбор всех 4 пар",
+      "postMortem": "Analysis of all 4 pairs",
       "standardRef": "RFC XXXX"
     },
     {
       "id": "q_3",
       "challengeType": "ORDERED_SEQUENCE",
       "difficulty": 2,
-      "title": "Порядок работы протокола / обработки пакета",
-      "scenario": "Выстройте этапы в правильном порядке:",
-      "options": ["Шаг C", "Шаг A", "Шаг D", "Шаг B"],
+      "title": "Protocol operation / packet processing order",
+      "scenario": "Put the stages in the correct order:",
+      "options": ["Step C", "Step A", "Step D", "Step B"],
       "correctOrderIndices": [1, 3, 0, 2],
-      "postMortem": "Пояснение последовательности",
+      "postMortem": "Explanation of the sequence",
       "standardRef": "RFC XXXX"
     },
     {
       "id": "q_4",
       "challengeType": "EXACT_INPUT",
       "difficulty": 3,
-      "title": "Разбор поля заголовка / фильтра диагностики",
-      "scenario": "Укажите точное значение флага/таймера/команды по логу:",
-      "cliOutput": "лог оборудования",
-      "expectedAnswers": ["ответ_1", "ответ_2"],
-      "inputHint": "Краткое значение",
-      "postMortem": "Post-mortem разбор",
+      "title": "Header field / diagnostic filter analysis",
+      "scenario": "Give the exact value of the flag/timer/command from the log:",
+      "cliOutput": "device log",
+      "expectedAnswers": ["answer_1", "answer_2"],
+      "inputHint": "Short value",
+      "postMortem": "Post-mortem analysis",
       "standardRef": "RFC XXXX"
     }
   ]
@@ -271,7 +273,7 @@ object CurriculumTransfer {
             }
 
             val topicObj = root.optJSONObject("topic")
-                ?: return Result.failure(IllegalArgumentException("В JSON отсутствует блок \"topic\""))
+                ?: return Result.failure(IllegalArgumentException("The JSON has no \"topic\" block"))
 
             val resolvedCategoryId = topicObj.optString("categoryId")
                 .ifBlank { parsedCategory?.id ?: fallbackCategoryId }
@@ -279,7 +281,7 @@ object CurriculumTransfer {
 
             val titleRu = topicObj.optString("titleRu").trim()
             if (titleRu.isBlank()) {
-                return Result.failure(IllegalArgumentException("Поле topic.titleRu не может быть пустым"))
+                return Result.failure(IllegalArgumentException("topic.titleRu must not be empty"))
             }
 
             val topicId = existingTopicIdOverride?.takeIf { it.isNotBlank() }
@@ -335,7 +337,7 @@ object CurriculumTransfer {
                 )
             )
         } catch (e: Exception) {
-            Result.failure(IllegalArgumentException("Не удалось разобрать JSON пакета: ${e.message}"))
+            Result.failure(IllegalArgumentException("Could not parse the pack JSON: ${e.message}"))
         }
     }
 

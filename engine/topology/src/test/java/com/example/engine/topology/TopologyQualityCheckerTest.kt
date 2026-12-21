@@ -20,7 +20,7 @@ class TopologyQualityCheckerTest {
             links = listOf(link("a", "b"), link("b", "c"))
         )
         val r = checker.check(g, "Отказоустойчивая сеть филиала с двумя ISP, межсетевым экраном и DMZ для серверов приложений")
-        assertTrue(r.issues.any { "мало узлов" in it })
+        assertTrue(r.issues.any { "Too few nodes" in it })
         assertTrue(r.issues.any { "FIREWALL" in it })
         assertTrue(r.issues.any { "CLOUD" in it })
     }
@@ -51,6 +51,23 @@ class TopologyQualityCheckerTest {
             links = listOf(link("a", "b"), link("b", "c"))
         )
         val r = checker.check(g, "Небольшая сеть")
-        assertTrue(r.issues.any { "без единой связи" in it })
+        assertTrue(r.issues.any { "without any link" in it })
+    }
+
+    @Test
+    fun `everything sent to the model is in English except the request itself`() {
+        val cyrillic = Regex("[А-Яа-яЁё]")
+        val codec = ModularTopologyEngine()
+        val draw = codec.buildTopologyDrawPromptTemplate("Dual-ISP edge")
+        assertTrue(cyrillic.find(draw)?.value.toString(), !cyrillic.containsMatchIn(draw))
+        assertTrue(draw.contains("Output language:"))
+        listOf(true, false).forEach {
+            val p = codec.buildTopologyChallengePromptTemplate("Dual-ISP edge", buildFromScratch = it)
+            assertTrue(cyrillic.find(p)?.value.toString(), !cyrillic.containsMatchIn(p))
+        }
+        val g = TopologyGraph(nodes = listOf(node("a", TopologyNodeType.ROUTER), node("b", TopologyNodeType.ROUTER), node("c", TopologyNodeType.ROUTER)))
+        val issues = checker.check(g, "отказоустойчивая сеть с двумя ISP, firewall, коммутатор, сервер, клиент").issues
+        assertTrue(issues.size > 5)
+        assertTrue(issues.toString(), issues.none { cyrillic.containsMatchIn(it) })
     }
 }

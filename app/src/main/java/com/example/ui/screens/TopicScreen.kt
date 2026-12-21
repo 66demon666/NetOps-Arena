@@ -366,7 +366,7 @@ fun TopicScreen(
                         ListGroup {
                             val prompts = listOf(
                                 stringResource(R.string.topic_obyasni_prosche_s_analogiey) to stringResource(R.string.topic_obyasni_temu_prostymi_slovami, t.titleRu),
-                                stringResource(R.string.topic_voprosy_kak_na_sobesedovanii) to "Задай мне 3 вопроса по теме «${t.titleRu}» уровня ${skill?.level?.titleRu ?: "Junior"}, по одному, и оценивай ответы.",
+                                stringResource(R.string.topic_voprosy_kak_na_sobesedovanii) to stringResource(R.string.topic_interview_request, t.titleRu, skill?.level?.titleRu ?: "Junior"),
                                 stringResource(R.string.topic_tipichnye_oshibki_v_prode) to stringResource(R.string.topic_kakie_tipichnye_oshibki_i, t.titleRu),
                                 stringResource(R.string.topic_sdelay_zadachi_slozhnee) to stringResource(R.string.topic_sozday_2_zadachi_po, t.id),
                                 stringResource(R.string.topic_chto_izuchit_ryadom) to stringResource(R.string.topic_kakie_smezhnye_temy_i, t.titleRu)

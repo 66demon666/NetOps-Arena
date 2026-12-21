@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -215,7 +217,7 @@ private fun FoldSection(title: String, body: List<MdBlock>, codeColor: Color, in
                 Column(Modifier.weight(1f)) {
                     Text(MarkdownLite.inline(title, codeColor), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     Text(
-                        "~${(words / 180).coerceAtLeast(1)} мин" + if (visuals > 0) " • схем: $visuals" else "",
+                        stringResource(R.string.md_read_minutes, (words / 180).coerceAtLeast(1)) + if (visuals > 0) " • " + stringResource(R.string.md_visuals_count, visuals) else "",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -253,7 +255,7 @@ private fun MdBlockView(block: MdBlock, codeColor: Color) {
                 }
             }
         }
-        is MdBlock.Code -> CliTerminalBox(code = block.code, headerLabel = block.lang.ifBlank { "пример" })
+        is MdBlock.Code -> CliTerminalBox(code = block.code, headerLabel = block.lang.ifBlank { stringResource(R.string.md_code_example) })
         is MdBlock.Table -> MdTable(block, codeColor)
         is MdBlock.Visual -> LessonVisual(block.kind, block.lines)
         is MdBlock.Callout -> CalloutBox(block, codeColor)
@@ -263,11 +265,11 @@ private fun MdBlockView(block: MdBlock, codeColor: Color) {
 @Composable
 private fun CalloutBox(c: MdBlock.Callout, codeColor: Color) {
     val (accent, label) = when (c.kind) {
-        CalloutKind.TIP -> MaterialTheme.colorScheme.secondary to "Совет"
-        CalloutKind.WARN -> MaterialTheme.colorScheme.error to "Осторожно"
-        CalloutKind.KEY -> MaterialTheme.colorScheme.tertiary to "Главное"
-        CalloutKind.TLDR -> MaterialTheme.colorScheme.primary to "Кратко"
-        CalloutKind.NOTE -> MaterialTheme.colorScheme.outline to "Заметка"
+        CalloutKind.TIP -> MaterialTheme.colorScheme.secondary to stringResource(R.string.md_callout_tip)
+        CalloutKind.WARN -> MaterialTheme.colorScheme.error to stringResource(R.string.md_callout_warn)
+        CalloutKind.KEY -> MaterialTheme.colorScheme.tertiary to stringResource(R.string.md_callout_key)
+        CalloutKind.TLDR -> MaterialTheme.colorScheme.primary to stringResource(R.string.md_callout_tldr)
+        CalloutKind.NOTE -> MaterialTheme.colorScheme.outline to stringResource(R.string.md_callout_note)
     }
     Surface(
         shape = MaterialTheme.shapes.medium,

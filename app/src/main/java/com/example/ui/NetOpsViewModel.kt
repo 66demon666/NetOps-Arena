@@ -671,7 +671,7 @@ class NetOpsViewModel(
             if (res.getOrNull()?.let(::isSolvable) == false) {
                 res = engines.ai.generateTopologyChallenge(
                     config = config,
-                    requirementsPrompt = cleanPrompt + "\nВАЖНО: исходная схема НЕ должна удовлетворять требованиям — игрок должен её исправить.",
+                    requirementsPrompt = cleanPrompt + "\nIMPORTANT: the initial diagram must NOT satisfy the requirements — the player has to fix it.",
                     difficulty = concreteDifficulty(difficulty),
                     buildFromScratch = buildFromScratch
                 )
@@ -997,7 +997,7 @@ class NetOpsViewModel(
                 },
                 onFailure = { err ->
                     curriculumStatusFlow.value = false to
-                        "Ошибка: ${err.message ?: "Не удалось сгенерировать тему"}"
+                        AppText.get(R.string.ai_test_error, err.message ?: AppText.get(R.string.err_topic_gen))
                 }
             )
         }
@@ -1382,7 +1382,7 @@ class NetOpsViewModel(
             val result = engines.ai.testConnection(config)
             aiTestStatusFlow.value = false to result.fold(
                 onSuccess = { msg -> "OK: $msg" },
-                onFailure = { err -> "Ошибка: ${err.message ?: "Не удалось подключиться"}" }
+                onFailure = { err -> AppText.get(R.string.ai_test_error, err.message ?: AppText.get(R.string.ai_test_unknown)) }
             )
         }
     }
@@ -1477,7 +1477,7 @@ class NetOpsViewModel(
             // The model only knows the scheme it drew: tell it what the engineer changed on the canvas.
             val edited = currentSim.topologyGraph
             val actionText = if (edited != null && edited != currentSim.aiTopologyGraph) {
-                baseAction + "\n\n[Инженер изменил схему на стенде, текущее состояние (JSON): " +
+                baseAction + "\n\n[Engineer edited the diagram on the bench, current state (JSON): " +
                     engines.topology.exportJson(edited) + "]"
             } else baseAction
             val res = engines.ai.stepSimulation(
@@ -1636,7 +1636,7 @@ class NetOpsViewModel(
                     studioStateFlow.update {
                         it.copy(
                             isGenerating = false,
-                            statusMessage = "Ошибка: ${err.message ?: "Не удалось сгенерировать топологию"}"
+                            statusMessage = AppText.get(R.string.ai_test_error, err.message ?: AppText.get(R.string.err_topology_gen))
                         )
                     }
                 }
@@ -1661,7 +1661,7 @@ class NetOpsViewModel(
                 },
                 onFailure = { err ->
                     studioStateFlow.update {
-                        it.copy(statusMessage = "Ошибка: ${err.message ?: "Неверный JSON"}")
+                        it.copy(statusMessage = AppText.get(R.string.ai_test_error, err.message ?: AppText.get(R.string.err_bad_json)))
                     }
                 }
             )
@@ -1723,8 +1723,15 @@ class NetOpsViewModel(
     }
 
     /** Level line for lesson prompts: the title plus what that level means for the text. */
+    private fun lessonProgressLabel(p: com.example.data.ai.LessonWriter.Progress): String = when (p.stage) {
+        com.example.data.ai.LessonWriter.Stage.PLAN -> AppText.get(R.string.lesson_stage_plan)
+        com.example.data.ai.LessonWriter.Stage.FIND_GAPS -> AppText.get(R.string.lesson_stage_gaps)
+        com.example.data.ai.LessonWriter.Stage.SECTION -> AppText.get(R.string.lesson_stage_section, p.index, p.count, p.detail)
+        com.example.data.ai.LessonWriter.Stage.SOURCES -> AppText.get(R.string.lesson_stage_sources)
+    }
+
     private fun lessonLevel(level: com.example.model.EngineerLevel): String =
-        level.titleRu + ". " + com.example.model.LevelPolicy.of(level).lessonRubricRu
+        level.titleRu + ". " + com.example.model.LevelPolicy.of(level).lessonRubric
 
     private fun buildPlayerProgressSummary(state: NetOpsUiState): String {
         val spec = com.example.model.Specialization.fromName(state.profile.specialization)
@@ -1737,7 +1744,7 @@ class NetOpsViewModel(
     /** «О себе» as a prompt fragment: background the model should take into account (not instructions). */
     private fun aboutMeClause(): String {
         val about = aboutMe.value.trim()
-        return if (about.isEmpty()) "" else "\nО себе (со слов инженера, учитывай как контекст: опыт, оборудование, цели): ${about.take(1500)}"
+        return if (about.isEmpty()) "" else "\nAbout the engineer (their own words; use as context: experience, equipment, goals): ${about.take(1500)}"
     }
 
     private fun buildPlayerProgressSummaryBase(state: NetOpsUiState): String {
@@ -1749,9 +1756,9 @@ class NetOpsViewModel(
             .joinToString { it.topic.shortLabel }
 
         return AppText.get(R.string.net_ops_view_model_rang_xp, state.rank.titleRu, state.profile.xp) +
-            "Сильные темы: ${strong.ifBlank { "пока нет" }}; " +
-            "Слабые/повтор: ${weak.ifBlank { "нет" }}; " +
-            "Новые: ${unexplored.ifBlank { "нет" }}" +
+            "Strong topics: ${strong.ifBlank { "none yet" }}; " +
+            "Weak/review: ${weak.ifBlank { "none" }}; " +
+            "New: ${unexplored.ifBlank { "none" }}" +
             richPlayerContext(state)
     }
 
@@ -1771,9 +1778,9 @@ class NetOpsViewModel(
             .take(6)
             .joinToString("; ") { "«${it.title.take(60)}»" + (it.standardRef.takeIf { r -> r.isNotBlank() }?.let { r -> " [$r]" } ?: "") }
         return buildString {
-            append("\nУровень по навыку: ${coach.skillLevel.titleRu} (рейтинг ${coach.globalRating.toInt()}), сертифицирован: ${coach.certifiedLevel.titleRu}.")
-            if (skills.isNotBlank()) append("\nРейтинг слабейших тем (рейтинг, верно/всего): $skills.")
-            if (mistakes.isNotBlank()) append("\nСейчас ошибается в задачах: $mistakes. Построй задачи так, чтобы закрыть эти пробелы другим углом, не повторяя формулировки.")
+            append("\nSkill level: ${coach.skillLevel.titleRu} (rating ${coach.globalRating.toInt()}), certified: ${coach.certifiedLevel.titleRu}.")
+            if (skills.isNotBlank()) append("\nWeakest topics (rating, correct/total): $skills.")
+            if (mistakes.isNotBlank()) append("\nCurrently getting these wrong: $mistakes. Build tasks that close these gaps from a different angle without repeating wording.")
         }
     }
 
@@ -2372,7 +2379,7 @@ class NetOpsViewModel(
         root.put("autoSpecialization", autoSpecialization.value)
         val ach = achievements.value
         if (ach.isNotEmpty()) {
-            root.put("achievements", "${ach.count { it.unlocked }}/${ach.size}; ближайшие: " +
+            root.put("achievements", "${ach.count { it.unlocked }}/${ach.size}; next: " +
                 ach.filterNot { it.unlocked }.sortedByDescending { it.progress }.take(3)
                     .joinToString { AppText.get(it.titleRes) + " ${it.current}/${it.target}" })
         }
@@ -2904,7 +2911,7 @@ class NetOpsViewModel(
                     levelTitle = lessonLevel(coach.skills[topic.id]?.level ?: coach.skillLevel),
                     specializationTitle = coach.specialization.titleRu + aboutMeClause(),
                     onProgress = { p ->
-                        topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, isRunning = true, message = AppText.get(R.string.net_ops_view_model_urok, p.label))
+                        topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, isRunning = true, message = AppText.get(R.string.net_ops_view_model_urok, lessonProgressLabel(p)))
                     }
                 ).onSuccess { art ->
                     repository.saveManualArticle(art)
@@ -2920,8 +2927,8 @@ class NetOpsViewModel(
                 append(AppText.get(R.string.net_ops_view_model_vse_zadachi_strogo_po))
                 savedLesson?.let { l ->
                     append(AppText.get(R.string.net_ops_view_model_zadachi_dolzhny_proveryat_ponimanie, l.title, l.summary.take(500)))
-                    if (l.sections.isNotEmpty()) append("Разделы урока: ${l.sections.joinToString("; ") { it.title }}. ")
-                    if (l.keyPoints.isNotEmpty()) append("Ключевые факты: ${l.keyPoints.joinToString("; ").take(900)}")
+                    if (l.sections.isNotEmpty()) append("Lesson sections: ${l.sections.joinToString("; ") { it.title }}. ")
+                    if (l.keyPoints.isNotEmpty()) append("Key facts: ${l.keyPoints.joinToString("; ").take(900)}")
                 }
             }
             engines.ai.generateAiQuizSession(
@@ -3123,7 +3130,7 @@ class NetOpsViewModel(
                 levelTitle = lessonLevel(article.topicId?.let { coach.skills[it]?.level } ?: coach.skillLevel),
                 focus = focus,
                 onProgress = { p ->
-                    topicGenFlow.value = com.example.ui.coach.TopicGenUiState(key, isRunning = true, message = p.label)
+                    topicGenFlow.value = com.example.ui.coach.TopicGenUiState(key, isRunning = true, message = lessonProgressLabel(p))
                 }
             ).onSuccess { deeper ->
                 repository.saveManualArticle(deeper)
@@ -3148,7 +3155,7 @@ class NetOpsViewModel(
             summary = o.getString("summary"),
             whyItMatters = o.getString("whyItMatters"),
             relatedTopicId = o.optString("relatedTopicId").takeIf { it.isNotBlank() && uiState.value.topicMastery.any { t -> t.topic.id == it } },
-            aiPrompt = o.optString("aiPrompt").ifBlank { "Расскажи подробнее про «${o.getString("title")}» для сетевого инженера." }
+            aiPrompt = o.optString("aiPrompt").ifBlank { AppText.get(R.string.horizon_ask_more, o.getString("title")) }
         )
     }.getOrNull()
 
@@ -3163,17 +3170,18 @@ class NetOpsViewModel(
             val today = repository.currentEpochDay()
             val history = aiConfigStore.horizonCacheFlow.first().third
             val system = """
-                Ты подбираешь сетевому инженеру «Кругозор дня» — короткое окно в смежную область, которая расширит его картину мира.
-                Выбирай НЕ из его специализации, но так, чтобы связь с сетями была явной. Факты — точные, без воды.
-                Ответ строго JSON: {"area": "область (2–3 слова)", "title": "заголовок", "summary": "3–4 предложения сути",
-                "whyItMatters": "1–2 предложения: зачем это именно этому инженеру", "aiPrompt": "вопрос для углублённого разбора с ИИ",
-                "relatedTopicId": "id темы из списка или пустая строка"}
+                You pick a "Daily horizon" for a network engineer: a short window into an adjacent field that broadens their worldview.
+                Choose something OUTSIDE their specialization, but make the link to networking explicit. Facts must be accurate, no filler.
+                Reply strictly as JSON: {"area": "field (2-3 words)", "title": "headline", "summary": "3-4 sentences of substance",
+                "whyItMatters": "1-2 sentences: why this matters for this particular engineer", "aiPrompt": "a question for a deeper discussion with the AI",
+                "relatedTopicId": "a topic id from the list or an empty string"}
+                ${com.example.model.AiLanguage.directive()}
             """.trimIndent()
             val user = buildString {
                 appendLine(AppText.get(R.string.net_ops_view_model_specializaciya_2, coach.specialization.titleRu, coach.specialization.descriptionRu))
                 appendLine(AppText.get(R.string.net_ops_view_model_uroven_ohvat_oblastey_uchebnogo, coach.skillLevel.titleRu, coach.breadthPercent))
                 aboutMeClause().takeIf { it.isNotBlank() }?.let { appendLine(it.trim()) }
-                appendLine("Не повторяй недавние карточки: ${history.take(15).joinToString("; ").ifBlank { "—" }}.")
+                appendLine("Do not repeat recent cards: ${history.take(15).joinToString("; ").ifBlank { "—" }}.")
                 appendLine(AppText.get(R.string.net_ops_view_model_temy_uchebnogo_plana_id) + state.topicMastery.joinToString("; ") { "${it.topic.id} — ${it.topic.titleRu}" })
             }
             engines.ai.llm.completeJson(

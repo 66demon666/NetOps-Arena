@@ -368,7 +368,7 @@ fun TopologyStudioScreen(
                             }
                             Text(
                                 text = if (computedPath.isNotEmpty()) {
-                                    "Кратчайший путь: ${computedPath.joinToString(" → ") { labelById[it] ?: it }}"
+                                    stringResource(R.string.topo_shortest_path, computedPath.joinToString(" → ") { labelById[it] ?: it })
                                 } else {
                                     stringResource(R.string.topology_studio_marshrut_ne_nayden_proverte)
                                 },
@@ -377,7 +377,7 @@ fun TopologyStudioScreen(
                                 color = if (computedPath.isNotEmpty()) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
                             )
                             Text(
-                                text = "Отказоустойчивость N+1: ${if (hasRedundancy) "ДА (выдерживает обрыв 1 линка)" else "НЕТ (единая точка отказа)"} • Циклы: ${if (hasCycle) "есть" else "нет"}",
+                                text = stringResource(R.string.topo_redundancy_line, stringResource(if (hasRedundancy) R.string.topo_redundancy_yes else R.string.topo_redundancy_no), stringResource(if (hasCycle) R.string.topo_cycles_yes else R.string.topo_cycles_no)),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (hasRedundancy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
                             )

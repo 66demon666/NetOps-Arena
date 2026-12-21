@@ -212,7 +212,7 @@ fun InteractiveTopologyCanvas(
         toolMode == TopologyToolMode.CONNECT_NODES && pendingConnectFromId != null ->
             stringResource(R.string.interactive_topology_canvas_istochnik_vybran_vyberite_celevoy)
         toolMode == TopologyToolMode.DELETE_ITEMS ->
-            "Тапните по бейджу линка${if (allowDeleteNode) " или узлу" else ""}, чтобы удалить."
+            stringResource(if (allowDeleteNode) R.string.topo_delete_hint_node else R.string.topo_delete_hint_link)
         else ->
             stringResource(R.string.interactive_topology_canvas_peretaskivayte_uzly_tap_po)
     }

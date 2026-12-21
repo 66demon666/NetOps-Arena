@@ -22,15 +22,15 @@ class TopologyQualityChecker {
     )
 
     private val expectations = listOf(
-        Expectation(TopologyNodeType.FIREWALL, "межсетевой экран (FIREWALL)",
+        Expectation(TopologyNodeType.FIREWALL, "firewall (FIREWALL)",
             listOf("firewall", "файрвол", "фаервол", "межсетев", "ngfw", "dmz", "дмз")),
-        Expectation(TopologyNodeType.CLOUD, "внешняя сеть / ISP (CLOUD)",
+        Expectation(TopologyNodeType.CLOUD, "external network / ISP (CLOUD)",
             listOf("isp", "интернет", "internet", "провайдер", "wan", "облак", "cloud")),
-        Expectation(TopologyNodeType.SWITCH, "коммутатор (SWITCH)",
+        Expectation(TopologyNodeType.SWITCH, "switch (SWITCH)",
             listOf("коммутатор", "switch", "vlan", "leaf", "spine", "campus", "кампус")),
-        Expectation(TopologyNodeType.SERVER, "сервер (SERVER)",
+        Expectation(TopologyNodeType.SERVER, "server (SERVER)",
             listOf("сервер", "server", "цод", "датацентр", "data center", "datacenter", "kubernetes", "k8s", "database", "база данных")),
-        Expectation(TopologyNodeType.CLIENT, "клиент / хост (CLIENT)",
+        Expectation(TopologyNodeType.CLIENT, "client / host (CLIENT)",
             listOf("клиент", "client", "пользовател", "офис", "office", "филиал", "branch"))
     )
 
@@ -49,44 +49,44 @@ class TopologyQualityChecker {
             else -> 4
         }
         if (graph.nodes.size < minNodes) {
-            issues += "Слишком мало узлов (${graph.nodes.size}); для такого запроса нужно не меньше $minNodes: " +
-                "перечисли каждое устройство и сегмент, упомянутые в запросе, и добавь недостающие уровни (access/distribution/core, edge)."
+            issues += "Too few nodes (${graph.nodes.size}); this request needs at least $minNodes: " +
+                "include every device and segment mentioned in the request and add the missing layers (access/distribution/core, edge)."
         }
 
         val linked = graph.links.flatMap { listOf(it.fromId, it.toId) }.toSet()
         val isolated = graph.nodes.filter { it.id !in linked }
         if (isolated.isNotEmpty()) {
-            issues += "Узлы без единой связи: ${isolated.joinToString { it.id }}. Каждый узел должен быть подключён."
+            issues += "Nodes without any link: ${isolated.joinToString { it.id }}. Every node must be connected."
         }
         if (graph.nodes.isNotEmpty() && graph.links.isNotEmpty() && !isConnected(graph)) {
-            issues += "Граф распадается на несвязанные части: соедини их так, чтобы трафик мог пройти между любыми узлами."
+            issues += "The graph falls apart into disconnected parts: join them so that traffic can pass between any two nodes."
         }
         if (graph.links.size < graph.nodes.size - 1) {
-            issues += "Связей (${graph.links.size}) меньше, чем нужно для связного графа из ${graph.nodes.size} узлов."
+            issues += "Fewer links (${graph.links.size}) than a connected graph of ${graph.nodes.size} nodes needs."
         }
         if (graph.nodes.size >= 5 && graph.links.size == graph.nodes.size - 1 &&
             redundancyWords.any { it in req }
         ) {
-            issues += "В запросе есть требование резервирования, а схема — дерево без второго пути. Добавь резервные узлы и линки (dual-homing, ECMP, второй uplink)."
+            issues += "The request asks for redundancy, but the diagram is a tree with no second path. Add redundant nodes and links (dual-homing, ECMP, a second uplink)."
         }
 
         for (e in expectations) {
             val mentioned = e.keywords.any { it in req }
             if (mentioned && graph.nodes.none { it.type == e.type }) {
-                issues += "В запросе упомянуто «${e.title}», но на схеме нет узла этого типа."
+                issues += "The request mentions a ${e.title}, but the diagram has no node of this type."
             }
         }
 
         if (graph.nodes.size >= 3) {
             val deviceTypes = graph.nodes.map { it.type }.toSet()
             if (deviceTypes.size == 1) {
-                issues += "Все узлы одного типа (${deviceTypes.first().name}); реальная сеть состоит из разных ролей."
+                issues += "All nodes have the same type (${deviceTypes.first().name}); a real network has different roles."
             }
         }
 
         val labelDupes = graph.nodes.groupBy { it.label.lowercase(Locale.ROOT) }.filter { it.value.size > 1 }.keys
         if (labelDupes.isNotEmpty()) {
-            issues += "Повторяющиеся имена узлов: ${labelDupes.joinToString()}. У каждого устройства своё hostname."
+            issues += "Duplicate node names: ${labelDupes.joinToString()}. Every device needs its own hostname."
         }
 
         return Report(issues)
