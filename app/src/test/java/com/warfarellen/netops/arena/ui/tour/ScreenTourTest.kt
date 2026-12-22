@@ -1,0 +1,252 @@
+package com.warfarellen.netops.arena.ui.tour
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.warfarellen.netops.arena.NetOpsApp
+import com.warfarellen.netops.arena.data.NetOpsRepository
+import com.warfarellen.netops.arena.data.ai.AiConfigStore
+import com.warfarellen.netops.arena.data.local.NetOpsDatabase
+import com.warfarellen.netops.arena.engine.NetOpsEngines
+import com.warfarellen.netops.arena.engine.anatomy.DeviceArchitectureType
+import com.warfarellen.netops.arena.model.GameMode
+import com.warfarellen.netops.arena.ui.NetOpsViewModel
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Walks through the main screens and dumps PNGs (phone portrait) when NETOPS_SCREENSHOT_DIR is set.
+ * Not an assertion test: it is a visual review harness that also catches crashes while composing.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w392dp-h850dp-hdpi")
+class ScreenTourTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private lateinit var db: NetOpsDatabase
+    private lateinit var vm: NetOpsViewModel
+    private val outDir: String? = System.getenv("NETOPS_SCREENSHOT_DIR")
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        com.warfarellen.netops.arena.ui.text.AppText.init(ctx)
+        db = Room.inMemoryDatabaseBuilder(ctx, NetOpsDatabase::class.java).allowMainThreadQueries().build()
+        val engines = NetOpsEngines()
+        vm = NetOpsViewModel(NetOpsRepository(db.netOpsDao(), engines), AiConfigStore(ctx), engines)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { NetOpsApp(vm) }
+        settle()
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        Dispatchers.resetMain()
+    }
+
+    private fun settle(ms: Long = 1500) {
+        repeat(6) {
+            rule.mainClock.advanceTimeBy(ms / 6)
+            Thread.sleep(40)
+        }
+    }
+
+    private fun shot(name: String) {
+        settle()
+        val dir = outDir ?: return
+        val view = rule.activity.window.decorView
+        val bmp = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        view.draw(android.graphics.Canvas(bmp))
+        File(dir).mkdirs()
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun tab(route: String) {
+        rule.onNodeWithTag("nav_$route").performClick()
+        settle()
+    }
+
+    @Test
+    fun backupCard() {
+        rule.runOnIdle { vm.openProfile() }
+        settle()
+        rule.onNodeWithTag("profile_section_2").performClick()
+        settle()
+        rule.mainClock.autoAdvance = true
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("profile_backup_collapsible"))
+        rule.onNodeWithTag("profile_backup_collapsible").performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("reset_progress_button"))
+        rule.onNodeWithTag("backup_save").assertExists()
+        rule.onNodeWithTag("backup_load").assertExists()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        shot("10_profile_backup")
+    }
+
+    @Test
+    fun tabs() {
+        shot("01_today")
+        tab("learn"); shot("02_learn")
+        tab("lab"); shot("03_lab")
+        tab("today")
+        rule.mainClock.autoAdvance = true
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("today_more_toggle"))
+        rule.onNodeWithTag("today_more_toggle").performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("horizon_open_all"))
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        shot("05_today_warmup")
+        // Practice modes and their launchers live in the Lab tab now.
+        tab("lab")
+        rule.mainClock.autoAdvance = true
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("start_topology_lab"))
+        rule.onNodeWithTag("start_topology_lab").performClick()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        // The launcher is a bottom sheet in its own window: decorView.draw cannot capture it,
+        // this step only checks that opening it composes without crashing.
+        rule.onNodeWithTag("ai_topo_confirm_start").assertExists()
+    }
+
+    @Test
+    fun topicAndHorizon() {
+        val topicId = vm.uiState.value.topicMastery.firstOrNull { it.topic.id == "top_ospf_core" }?.topic?.id
+        assumeTrue(topicId != null)
+        rule.runOnIdle {
+            vm.saveManualArticle(
+                com.warfarellen.netops.arena.model.ManualArticle(
+                    id = "art_tour_deep", domain = com.warfarellen.netops.arena.model.NetworkDomain.ROUTING_L3, topicId = topicId,
+                    section = com.warfarellen.netops.arena.model.ManualSection.THEORY_NETWORK,
+                    title = "Тестовый урок: OSPF по шагам", summary = "Вступление к уроку.", cliSnippet = "# FRR\nshow ip ospf neighbor",
+                    keyPoints = listOf("Факт 1"), isCustom = true, sourceLabel = "AI урок",
+                    sections = listOf(
+                        com.warfarellen.netops.arena.model.LessonSection("Состояния соседства", "### От Down до Full\nМаршрутизаторы проходят **8 состояний**.\n\n1. Down\n2. Init\n3. 2-Way\n\n| Состояние | Что происходит |\n|---|---|\n| ExStart | выбор master/slave |\n| Exchange | обмен DBD |"),
+                        com.warfarellen.netops.arena.model.LessonSection("Диагностика", "- проверьте MTU\n- сверьте `hello`/`dead`\n\n```\n# Cisco IOS-XE\nshow ip ospf neighbor detail\n```")
+                    )
+                )
+            )
+        }
+        settle()
+        rule.runOnIdle { vm.openTopicPage(topicId!!) }; shot("30_topic")
+        rule.mainClock.autoAdvance = true
+        // Full texts are folded under the course list; unfold them first.
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("topic_toggle_articles"))
+        rule.onNodeWithTag("topic_toggle_articles").performClick()
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasText("Тестовый урок: OSPF по шагам"))
+        rule.onNodeWithText("Тестовый урок: OSPF по шагам").performClick()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        // Tapping a theory block opens the reference page instead of expanding it in place.
+        shot("30b_topic_lesson")
+        rule.runOnIdle { org.junit.Assert.assertNotNull(vm.articleReaderId.value); vm.closeArticle() }
+        settle()
+        rule.runOnIdle { vm.openCourseStep(topicId!!, "art_tour_deep#0") }
+        shot("30c_course_step")
+        rule.runOnIdle { vm.closeCourseStep() }
+        // Built-in step with a packet diagram (1-bit field), italics and wrapped list items; then the full-screen reader.
+        rule.runOnIdle { vm.openCourseStep("top_vlan_stp", "course_top_vlan_stp#1"); vm.openTopicPage("top_vlan_stp") }
+        settle()
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithTag("lesson_visual_packet").performScrollTo()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        shot("30e_packet_step")
+        rule.runOnIdle { vm.closeCourseStep(); vm.openArticle("course_top_vlan_stp") }
+        shot("30f_article_reader")
+        rule.runOnIdle { vm.closeArticle(); vm.openArticle("man_ospf_states") }
+        shot("30g_cheat_sheet")
+        rule.runOnIdle { vm.closeArticle() }
+        // Built-in course step with a native sequence diagram and a callout.
+        rule.runOnIdle { vm.closeTopicPage(); vm.openTopicPage("top_dns_tcp"); vm.openCourseStep("top_dns_tcp", "course_top_dns_tcp#0") }
+        settle()
+        rule.mainClock.autoAdvance = true
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("lesson_visual_sequence"))
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        shot("30d_course_visual")
+        rule.runOnIdle { vm.closeCourseStep() }
+        rule.runOnIdle { vm.closeTopicPage(); vm.openHorizon() }; shot("31_horizon")
+        rule.runOnIdle { vm.closeHorizon(); vm.setSpecialization(com.warfarellen.netops.arena.model.Specialization.SECURITY); vm.openCurriculumManager() }
+        shot("32_curriculum")
+        rule.runOnIdle { vm.closeCurriculumManager() }
+    }
+
+    @Test
+    fun lightTheme() {
+        rule.runOnIdle { vm.toggleTheme() }
+        shot("06_today_light")
+        rule.runOnIdle { vm.startSession(GameMode.PROTOCOL_BLITZ) }
+        shot("07_session_light")
+    }
+
+    @Test
+    fun overlays() {
+        rule.runOnIdle { vm.openProfile() }; shot("10_profile")
+        rule.runOnIdle { vm.closeProfile(); vm.openQuizManager() }; shot("11_quiz_manager")
+        rule.runOnIdle { vm.closeQuizManager(); vm.openTopologyStudio() }; shot("12_topology_studio")
+        rule.runOnIdle { vm.closeTopologyStudio() }
+        val proto = vm.uiState.value.protocols.firstOrNull()?.id
+        assumeTrue(proto != null)
+        rule.runOnIdle { vm.openPacketLab(proto!!) }; shot("13_packet_lab")
+        rule.runOnIdle { vm.closePacketLab(); vm.openDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) }; shot("14_anatomy")
+    }
+
+    @Test
+    fun sessions() {
+        rule.runOnIdle { vm.startSession(GameMode.SUBNET_BLITZ) }; shot("20_session_subnet")
+        rule.runOnIdle { vm.closeSession() }; settle()
+        rule.runOnIdle { vm.startSession(GameMode.TOPOLOGY_LAB) }; shot("21_session_topology")
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithTag("session_topo_tab_canvas").performClick()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("session_topo_tab_canvas").assertIsSelected()
+        shot("21b_session_topology_canvas")
+        rule.runOnIdle { vm.closeSession() }; settle()
+        rule.runOnIdle { vm.startSession(GameMode.PACKET_PATH) }; shot("22_session_packet")
+        rule.runOnIdle { vm.closeSession() }; settle()
+        rule.runOnIdle { vm.startSession(GameMode.INCIDENT_LAB) }; shot("23_session_incident")
+        rule.runOnIdle { vm.closeSession() }; settle()
+        rule.runOnIdle { vm.startSession(GameMode.PROTOCOL_BLITZ) }; shot("24_session_protocol")
+        rule.runOnIdle { vm.closeSession() }; settle()
+        rule.runOnIdle { vm.startSession(GameMode.HARDCORE_LAB) }; shot("25_session_hardcore")
+    }
+}

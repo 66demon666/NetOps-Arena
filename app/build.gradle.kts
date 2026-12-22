@@ -9,7 +9,7 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "com.warfarellen.netops.arena"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {

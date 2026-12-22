@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-  namespace = "com.example.engine.quiz"
+  namespace = "com.warfarellen.netops.arena.engine.quiz"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {

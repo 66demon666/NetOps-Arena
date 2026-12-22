@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-  namespace = "com.example.engine.subnet"
+  namespace = "com.warfarellen.netops.arena.engine.subnet"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
