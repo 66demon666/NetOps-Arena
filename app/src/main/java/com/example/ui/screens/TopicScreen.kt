@@ -118,6 +118,8 @@ fun TopicScreen(
     var topicTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     val theory = articles.filter { it.section != ManualSection.GUIDE }
     val guides = articles.filter { it.section == ManualSection.GUIDE }
+    val hasCourse = course.steps.isNotEmpty()
+    var showArticles by androidx.compose.runtime.saveable.rememberSaveable(t.id) { mutableStateOf(!hasCourse) }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -231,14 +233,26 @@ fun TopicScreen(
                     }
                 }
                 item(key = "theory_title") {
-                    SectionTitle(
-                        title = if (course.steps.isEmpty()) stringResource(R.string.topic_1_teoriya) else stringResource(R.string.topic_uroki_celikom),
-                        caption = if (theory.isEmpty()) stringResource(R.string.topic_uroka_poka_net_dobavte)
-                        else stringResource(R.string.topic_spravochnyy_vid_redaktirovanie_i),
-                        actionLabel = stringResource(R.string.topic_urok),
-                        actionTag = "topic_add_lesson",
-                        onAction = { onEditArticle(null) }
-                    )
+                    if (hasCourse) {
+                        ListGroup {
+                            ListRow(
+                                stringResource(R.string.topic_polnye_teksty_i_pravka, theory.size),
+                                subtitle = stringResource(R.string.topic_polnye_teksty_caption),
+                                icon = if (showArticles) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                tag = "topic_toggle_articles",
+                                onClick = { showArticles = !showArticles }
+                            )
+                        }
+                    } else {
+                        SectionTitle(
+                            title = stringResource(R.string.topic_1_teoriya),
+                            caption = if (theory.isEmpty()) stringResource(R.string.topic_uroka_poka_net_dobavte)
+                            else stringResource(R.string.topic_spravochnyy_vid_redaktirovanie_i),
+                            actionLabel = stringResource(R.string.topic_urok),
+                            actionTag = "topic_add_lesson",
+                            onAction = { onEditArticle(null) }
+                        )
+                    }
                 }
                 if (theory.isEmpty()) {
                     item(key = "theory_empty") {
@@ -252,7 +266,7 @@ fun TopicScreen(
                         )
                     }
                 }
-                theory.forEach { art ->
+                if (showArticles) theory.forEach { art ->
                     item(key = "art_${art.id}") {
                         LessonCard(
                             article = art,
@@ -264,6 +278,14 @@ fun TopicScreen(
                             },
                             onDeepen = if (aiConfigured && gen?.isRunning != true) ({ onDeepenLesson(art) }) else null
                         )
+                    }
+                }
+                if (hasCourse && showArticles) {
+                    item(key = "add_lesson") {
+                        androidx.compose.material3.TextButton(
+                            onClick = { onEditArticle(null) },
+                            modifier = Modifier.testTag("topic_add_lesson")
+                        ) { Text(stringResource(R.string.topic_dobavit_urok)) }
                     }
                 }
                 if (guides.isNotEmpty()) {
@@ -504,7 +526,7 @@ private fun CourseBlock(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("topic_course")) {
         SectionTitle(
-            title = stringResource(R.string.topic_kurs_temy),
+            title = stringResource(R.string.topic_uroki_temy),
             caption = if (course.isComplete) stringResource(R.string.topic_tema_proydena_polnostyu_mozhno)
             else stringResource(R.string.topic_shag_za_shagom_korotkaya)
         )
@@ -548,21 +570,19 @@ private fun CourseBlock(
                 ListRow(
                     title = "${i + 1}. ${step.title}",
                     subtitle = when {
-                        !step.isUnlocked -> stringResource(R.string.topic_otkroetsya_posle_predyduschego_shaga)
+                        !step.isUnlocked -> stringResource(R.string.topic_luchshe_posle_predyduschego_shaga)
                         step.isFinal -> stringResource(R.string.topic_smeshannye_zadachi_porog_75) + (step.bestScore?.let { stringResource(R.string.topic_luchshiy_rezultat, it) } ?: "")
                         step.isIntro -> stringResource(R.string.topic_min_chteniya, step.readMinutes)
                         else -> stringResource(R.string.topic_min_proverka, step.readMinutes) + (step.bestScore?.let { " • $it" } ?: "")
                     },
                     icon = when {
                         step.isPassed -> Icons.Rounded.CheckCircle
-                        !step.isUnlocked -> Icons.Rounded.Lock
                         step.isFinal -> Icons.Rounded.WorkspacePremium
                         else -> Icons.AutoMirrored.Rounded.MenuBook
                     },
                     accent = accent,
-                    enabled = step.isUnlocked,
                     tag = "course_step_$i",
-                    onClick = if (step.isUnlocked) ({ onOpenStep(step) }) else null
+                    onClick = { onOpenStep(step) }
                 )
             }
         }
@@ -656,7 +676,15 @@ fun CourseStepScreen(
                             shape = RoundedCornerShape(16.dp)
                         ) { Text(stringResource(R.string.manual_anatomy_embed_section_sleduyuschiy_shag), maxLines = 1) }
                     }
-                    else -> Button(
+                    else -> {
+                    if (next != null) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { onOpenStep(next) },
+                            modifier = Modifier.height(52.dp).testTag("step_skip"),
+                            shape = RoundedCornerShape(16.dp)
+                        ) { Text(stringResource(R.string.topic_propustit)) }
+                    }
+                    Button(
                         onClick = onCheck,
                         modifier = Modifier
                             .weight(1f)
@@ -673,6 +701,7 @@ fun CourseStepScreen(
                             },
                             maxLines = 1
                         )
+                    }
                     }
                 }
             }
