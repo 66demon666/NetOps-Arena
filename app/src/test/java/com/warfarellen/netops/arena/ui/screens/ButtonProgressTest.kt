@@ -89,6 +89,15 @@ class ButtonProgressTest {
     }
 
     @Test
+    fun protocolStepperGuide() {
+        val custom = com.warfarellen.netops.arena.data.content.ProtocolTraceBank.traces.first()
+            .copy(id = "ai_x", guide = com.warfarellen.netops.arena.model.TraceGuide())
+        show { ProtocolStepperScreen(onExit = {}, traces = emptyList(), ai = StepperAiUiState(custom = listOf(custom), isWritingGuide = true, openTraceId = "ai_x")) }
+        rule.onNodeWithTag("stepper_tab_guide").performClick()
+        assertBusy("stepper_write_guide", true)
+    }
+
+    @Test
     fun dailyDutyShowsProgressOnToday() {
         var state by mutableStateOf(NetOpsUiState())
         val daily = PlanItem(id = "daily", kind = PlanKind.DAILY, title = "Дежурство", subtitle = "", reason = "")
