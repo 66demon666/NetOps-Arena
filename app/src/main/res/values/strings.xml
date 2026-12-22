@@ -390,7 +390,7 @@
     <string name="manual_pervoistochniki_i_standarty">Первоисточники и стандарты</string>
     <string name="manual_pervyy_host">Первый хост</string>
     <string name="manual_poisk_po_gaydam_cli">Поиск по гайдам, CLI и RFC (напр. BGP, 4271, VXLAN)...</string>
-    <string name="manual_poisk_po_teorii_l1">Поиск по теории L1–L7, ASIC, FIB, BGP...</string>
+    <string name="manual_poisk_po_teorii_l1">Найти статью: ASIC, FIB, BGP, OSPF...</string>
     <string name="manual_posledniy_host">Последний хост</string>
     <string name="manual_prefiks_maski">Префикс маски</string>
     <string name="manual_redaktirovanie_zametki">Редактирование заметки</string>
@@ -399,8 +399,8 @@
     <string name="manual_seti_l1_l7">Сети L1–L7</string>
     <string name="manual_skryto_standartnyh_statey">Скрыто стандартных статей: %1$s</string>
     <string name="manual_sohranennye_razbory_zadach">Сохранённые разборы задач</string>
-    <string name="manual_teoriya">Теория</string>
-    <string name="manual_teoriya_rfc_cidr_zametki">Теория • RFC • CIDR • заметки</string>
+    <string name="manual_teoriya">Статьи</string>
+    <string name="manual_teoriya_rfc_cidr_zametki">Поиск • гайды CLI • CIDR</string>
     <string name="manual_udalit_zametku">Удалить заметку</string>
     <string name="manual_ustroystva_i_asic">Устройства и ASIC</string>
     <string name="manual_vse">Все (%1$s)</string>

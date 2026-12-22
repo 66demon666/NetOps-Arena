@@ -492,14 +492,11 @@ private fun ArticlesBrowserTab(
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
 
-    val baseSectionArticles = remember(uiState.manualArticles, isTheoryMode, theorySubFilter) {
+    val baseSectionArticles = remember(uiState.manualArticles, isTheoryMode) {
         uiState.manualArticles.filter { article ->
             if (isTheoryMode) {
-                when (theorySubFilter) {
-                    ManualSection.THEORY_NETWORK -> article.section == ManualSection.THEORY_NETWORK
-                    ManualSection.THEORY_DEVICE -> article.section == ManualSection.THEORY_DEVICE
-                    else -> article.section == ManualSection.THEORY_NETWORK || article.section == ManualSection.THEORY_DEVICE
-                }
+                // The network/device split has no control any more: all articles show, narrowed by domain.
+                article.section == ManualSection.THEORY_NETWORK || article.section == ManualSection.THEORY_DEVICE
             } else {
                 article.section == ManualSection.GUIDE
             }
@@ -562,21 +559,6 @@ private fun ArticlesBrowserTab(
 
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (isTheoryMode) {
-                    val subs = listOf<ManualSection?>(null, ManualSection.THEORY_NETWORK, ManualSection.THEORY_DEVICE)
-                    FilterDropdown(
-                        label = stringResource(R.string.manual_filter_kind),
-                        options = listOf(
-                            stringResource(R.string.manual_vse, uiState.manualArticles.count { it.section != ManualSection.GUIDE }),
-                            stringResource(R.string.manual_seti_l1_l7),
-                            stringResource(R.string.manual_ustroystva_i_asic)
-                        ),
-                        selectedIndex = subs.indexOf(theorySubFilter).coerceAtLeast(0),
-                        tags = listOf("theory_filter_all", "theory_filter_network", "theory_filter_device"),
-                        onSelect = { onTheorySubFilterChange(subs[it]) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
                 val cats = uiState.categories
                 FilterDropdown(
                     label = stringResource(R.string.manual_filter_domain),
