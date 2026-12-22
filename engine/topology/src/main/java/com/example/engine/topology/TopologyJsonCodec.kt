@@ -183,8 +183,10 @@ class TopologyJsonCodec(
         val parsedLinks = buildList {
             for (i in 0 until linksArr.length()) {
                 val l = linksArr.optJSONObject(i) ?: continue
-                val fromId = l.optString("from").ifBlank { l.optString("fromId") }.ifBlank { l.optString("source") }.trim()
-                val toId = l.optString("to").ifBlank { l.optString("toId") }.ifBlank { l.optString("target") }.trim()
+                // Models mix these names freely (the objective next to the graph uses sourceNodeId/targetNodeId).
+                fun endpoint(vararg keys: String) = keys.firstNotNullOfOrNull { k -> l.optString(k).trim().ifBlank { null } }.orEmpty()
+                val fromId = endpoint("from", "fromId", "source", "fromNodeId", "sourceNodeId", "sourceId", "fromNode")
+                val toId = endpoint("to", "toId", "target", "toNodeId", "targetNodeId", "targetId", "toNode")
                 if (fromId !in validIds || toId !in validIds || fromId == toId) continue
                 val status = when (l.optString("status", "UP").uppercase(Locale.US)) {
                     "DOWN", "BROKEN", "CUT" -> TopologyLinkStatus.DOWN

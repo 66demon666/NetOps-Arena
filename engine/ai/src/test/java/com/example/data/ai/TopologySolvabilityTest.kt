@@ -36,4 +36,12 @@ class TopologySolvabilityTest {
     fun noSolutionMeansNothingToVerify() {
         assertNull(problems(null))
     }
+
+    @Test
+    fun cyclesAreAllowedWhenRedundancyIsRequired() {
+        val r = raw(null).replace("\"allowAddLink\":true", "\"allowAddLink\":true,\"forbidCycles\":true,\"minLinkDisjointPaths\":2")
+        val o = client.parseAiTopologyChallenge(r, "m", buildFromScratch = false).getOrThrow().topologyObjective!!
+        assertEquals(2, o.minLinkDisjointPaths)
+        assertEquals(false, o.forbidCycles)
+    }
 }

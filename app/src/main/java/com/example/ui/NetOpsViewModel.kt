@@ -500,7 +500,9 @@ class NetOpsViewModel(
         focusDomain: NetworkDomain? = null,
         focusCategoryId: String? = null,
         focusTopicId: String? = null,
-        difficultyOverride: QuizDifficulty? = null
+        difficultyOverride: QuizDifficulty? = null,
+        /** Practice of exactly this level (1..3); other levels are used only if the topic has none of it. */
+        exactLevel: Int? = null
     ) {
         val chosenDifficulty = difficultyOverride ?: selectedDifficultyFlow.value
         if (mode == GameMode.AI_QUIZ) {
@@ -523,14 +525,16 @@ class NetOpsViewModel(
                 mode == GameMode.PROTOCOL_BLITZ -> 6
                 else -> 5
             }
-            val questions = repository.buildQuestionSet(
+            suspend fun pick(level: Int?) = repository.buildQuestionSet(
                 mode = mode,
                 focusDomain = focusDomain,
                 focusCategoryId = focusCategoryId,
                 focusTopicId = focusTopicId,
                 difficulty = chosenDifficulty,
-                count = count
+                count = count,
+                exactLevel = level
             )
+            val questions = exactLevel?.let { pick(it) }.orEmpty().ifEmpty { pick(null) }
             val label = stateSnap.topicMastery.firstOrNull { it.topic.id == focusTopicId }?.topic?.titleRu
                 ?: stateSnap.categories.firstOrNull { it.id == focusCategoryId }?.titleRu
                 ?: focusDomain?.titleRu
@@ -588,8 +592,7 @@ class NetOpsViewModel(
                     val generated = repository.classifyAiQuestions(
                         questions = raw,
                         focusHint = cleanFocus,
-                        forcedTopicId = topicId,
-                        difficultyLevel = concreteDifficulty(difficulty, topicId).levelOrNull()
+                        forcedTopicId = topicId
                     )
                     val effectiveQuestions = if (
                         cachePrefs.cacheAiQuizzes && cachePrefs.cacheMode == AiCacheMode.ALL_GENERATED
@@ -1906,6 +1909,10 @@ class NetOpsViewModel(
     private fun lessonLevel(level: com.example.model.EngineerLevel): String =
         level.titleRu + ". " + com.example.model.LevelPolicy.of(level).lessonRubric
 
+    /** Level line for packet tasks and protocol traces. */
+    private fun labLevel(): String =
+        coachState.value.skillLevel.let { it.titleRu + ". " + com.example.model.LevelPolicy.of(it).labRubric }
+
     private fun buildPlayerProgressSummary(state: NetOpsUiState): String {
         val spec = com.example.model.Specialization.fromName(state.profile.specialization)
         val base = buildPlayerProgressSummaryBase(state)
@@ -2515,13 +2522,36 @@ class NetOpsViewModel(
         viewModelScope.launch { repository.setWeeklyGoal(goal) }
     }
 
-    /** Practice of one topic at the player's adaptive level (or an explicit one). */
+    /** Practice of one topic at the player's adaptive level, or strictly at an explicit one. */
     fun startTopicPractice(topicId: String, level: com.example.model.EngineerLevel? = null) {
-        startSession(
-            GameMode.TRACK_DRILL,
-            focusTopicId = topicId,
-            difficultyOverride = level?.toQuizDifficulty() ?: QuizDifficulty.ADAPTIVE
-        )
+        if (level == null) {
+            startSession(GameMode.TRACK_DRILL, focusTopicId = topicId, difficultyOverride = QuizDifficulty.ADAPTIVE)
+            return
+        }
+        viewModelScope.launch {
+            val found = repository.buildQuestionSet(
+                GameMode.TRACK_DRILL, focusTopicId = topicId, difficulty = level.toQuizDifficulty(), count = MIN_LEVEL_TASKS, exactLevel = level.taskDifficulty
+            ).size
+            if (found >= MIN_LEVEL_TASKS) startLevelPractice(topicId, level)
+            else levelOfferFlow.value = com.example.ui.coach.LevelPracticeOffer(topicId, level, found, uiState.value.aiConfig.isConfigured)
+        }
+    }
+
+    private fun startLevelPractice(topicId: String, level: com.example.model.EngineerLevel) = startSession(
+        GameMode.TRACK_DRILL, focusTopicId = topicId, difficultyOverride = level.toQuizDifficulty(), exactLevel = level.taskDifficulty
+    )
+
+    private val levelOfferFlow = MutableStateFlow<com.example.ui.coach.LevelPracticeOffer?>(null)
+    /** Too few tasks of the chosen level: the player decides whether to create more or to solve what there is. */
+    val levelOffer: StateFlow<com.example.ui.coach.LevelPracticeOffer?> = levelOfferFlow
+
+    fun dismissLevelOffer() { levelOfferFlow.value = null }
+
+    fun acceptLevelOffer(create: Boolean) {
+        val offer = levelOfferFlow.value ?: return
+        levelOfferFlow.value = null
+        if (create) generateTopicTasks(offer.topicId, count = 4, level = offer.level, startAfter = true)
+        else startLevelPractice(offer.topicId, offer.level)
     }
 
     /** Level exam: 8 mixed tasks of the level (Architect: topology design tasks); pass ≥ 75%. */
@@ -2780,11 +2810,15 @@ class NetOpsViewModel(
                 "start_practice" -> {
                     val mode = runCatching { GameMode.valueOf(args.optString("mode", "TRACK_DRILL")) }
                         .getOrDefault(GameMode.TRACK_DRILL)
-                    startSession(
+                    val practiceTopic = args.optString("topic_id")
+                    val practiceLevel = levelArg(args)
+                    if (mode == GameMode.TRACK_DRILL && practiceLevel != null && state.topicMastery.any { it.topic.id == practiceTopic }) {
+                        startTopicPractice(practiceTopic, practiceLevel); null
+                    } else { startSession(
                         mode = mode,
                         focusTopicId = args.optString("topic_id").takeIf { it.isNotBlank() },
                         difficultyOverride = levelArg(args)?.let { levelToDifficulty(it) } ?: QuizDifficulty.ADAPTIVE
-                    ); null
+                    ); null }
                 }
                 "start_ai_quiz" -> {
                     startAiQuiz(
@@ -3204,7 +3238,7 @@ class NetOpsViewModel(
         loadPacketScenarios()
         packetAiFlow.value = packetAiFlow.value.copy(isGenerating = true, error = null)
         launchAi(AiRequest.PACKET) {
-            packetBuilderAi.generateScenario(config, request, coachState.value.skillLevel.titleRu)
+            packetBuilderAi.generateScenario(config, request, labLevel())
                 .onSuccess { s ->
                     val list = (listOf(s) + packetAiFlow.value.custom).take(MAX_CUSTOM_PACKET_TASKS)
                     aiConfigStore.writeCache(PACKET_SCENARIOS_CACHE, com.example.model.PacketScenarioCodec.encodeAll(list))
@@ -3274,7 +3308,7 @@ class NetOpsViewModel(
         loadStepperTraces()
         stepperAiFlow.value = stepperAiFlow.value.copy(isGenerating = true, error = null)
         launchAi(AiRequest.STEPPER) {
-            protocolTraceAi.generateTrace(config, request, coachState.value.skillLevel.titleRu)
+            protocolTraceAi.generateTrace(config, request, labLevel())
                 .onSuccess { t ->
                     val list = (listOf(t) + stepperAiFlow.value.custom).take(MAX_CUSTOM_TRACES)
                     aiConfigStore.writeCache(PROTOCOL_TRACES_CACHE, com.example.model.ProtocolTraceCodec.encodeAll(list))
@@ -3484,7 +3518,7 @@ class NetOpsViewModel(
                 count = count,
                 avoidTitles = repository.knownTaskTitles(topic.id)
             ).onSuccess { raw ->
-                val generated = repository.classifyAiQuestions(raw, topic.titleRu, topic.id, concreteDifficulty(difficulty, topic.id).levelOrNull())
+                val generated = repository.classifyAiQuestions(raw, topic.titleRu, topic.id)
                 val bound = generated.map { q ->
                     q.copy(
                         id = "q_ai_${topic.id.take(24)}_${java.util.UUID.randomUUID().toString().take(6)}",
@@ -3508,7 +3542,10 @@ class NetOpsViewModel(
                         )
                     }
                 )
-                if (startAfter) startSession(GameMode.TRACK_DRILL, focusTopicId = topic.id, difficultyOverride = QuizDifficulty.ADAPTIVE)
+                if (startAfter) {
+                    if (level != null) startLevelPractice(topic.id, level)
+                    else startSession(GameMode.TRACK_DRILL, focusTopicId = topic.id, difficultyOverride = QuizDifficulty.ADAPTIVE)
+                }
             }.onFailure {
                 topicGenFlow.value = com.example.ui.coach.TopicGenUiState(topicId, message = AppText.get(R.string.net_ops_view_model_zadachi_ne_sozdany, it.message), isError = true)
             }
@@ -3597,7 +3634,7 @@ class NetOpsViewModel(
             avoidTitles = repository.questionsForStep(step.key).map { it.title }
         ).fold(
             onSuccess = { raw ->
-                val generated = repository.classifyAiQuestions(raw, topic.titleRu, topic.id, level.toQuizDifficulty().levelOrNull())
+                val generated = repository.classifyAiQuestions(raw, topic.titleRu, topic.id)
                 val bound = generated.map { q ->
                     q.copy(
                         id = "q_step_${java.util.UUID.randomUUID().toString().take(8)}",
@@ -3832,15 +3869,9 @@ sealed interface NavRequest {
     data class Tab(val route: String) : NavRequest
 }
 
-/** Fixed level of a chosen difficulty (1..3), or null for ADAPTIVE where the model's own estimate stays. */
-internal fun QuizDifficulty.levelOrNull(): Int? = when (this) {
-    QuizDifficulty.ADAPTIVE -> null
-    QuizDifficulty.L1_NOC -> 1
-    QuizDifficulty.L2_MIDDLE -> 2
-    QuizDifficulty.L3_SENIOR -> 3
-}
-
 private const val PACKET_SCENARIOS_CACHE = "packet_scenarios"
+/** Below this many tasks of a level a practice session is too short: offer to create more. */
+private const val MIN_LEVEL_TASKS = 3
 private const val MAX_CUSTOM_PACKET_TASKS = 30
 private const val PROTOCOL_TRACES_CACHE = "protocol_traces"
 private const val MAX_CUSTOM_TRACES = 20

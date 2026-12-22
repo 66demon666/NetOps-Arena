@@ -124,4 +124,14 @@ class NetOpsViewModelSessionTest {
         val state = await { vm.uiState.first { q.id in it.bookmarkedQuestionIds } }
         assertEquals(0, state.dueReviewCount)
     }
+
+    @Test
+    fun `a level with too few tasks is offered instead of silently mixed`() {
+        vm.startTopicPractice("no_such_topic", com.example.model.EngineerLevel.SENIOR)
+        val offer = await { vm.levelOffer.first { it != null } }!!
+        assertEquals(0, offer.available)
+        org.junit.Assert.assertFalse("no API key in this test", offer.canCreate)
+        vm.dismissLevelOffer()
+        assertEquals(null, vm.levelOffer.value)
+    }
 }

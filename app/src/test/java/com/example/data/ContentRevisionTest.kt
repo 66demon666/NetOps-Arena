@@ -120,4 +120,15 @@ class ContentRevisionTest {
         assertEquals(2, stored.sections.size)
         assertEquals("Механизм", stored.sections.first().title)
     }
+
+    @Test
+    fun exactLevelNeverMixesInOtherLevels() = runBlocking {
+        for (level in 1..3) {
+            val qs = repo.buildQuestionSet(
+                mode = com.example.model.GameMode.TRACK_DRILL, focusTopicId = "top_ospf_core", count = 6, exactLevel = level
+            )
+            assertTrue(qs.all { it.difficulty == level && it.topicId == "top_ospf_core" })
+        }
+        assertTrue(repo.buildQuestionSet(com.example.model.GameMode.TRACK_DRILL, focusTopicId = "no_such_topic", exactLevel = 3).isEmpty())
+    }
 }

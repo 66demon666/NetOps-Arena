@@ -356,7 +356,7 @@ fun TopicScreen(
                                 label = stringResource(R.string.topic_level_label),
                                 options = levels.map { it.titleRu },
                                 selectedIndex = -1,
-                                onSelect = { onPractice(levels[it]) },
+                                onSelect = { startedBy = "more"; onPractice(levels[it]) },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }

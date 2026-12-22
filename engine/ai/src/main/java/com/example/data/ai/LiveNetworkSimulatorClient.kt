@@ -137,6 +137,7 @@ class LiveNetworkSimulatorClient internal constructor(
                 "The app runs your topologyObjective on it and rejects the task if any check fails, so make sure the objective is really satisfied there."
         /** Parallel answer checks: fast enough without hitting per-minute limits of free keys. */
         const val VERIFY_PARALLELISM = 3
+        private const val TOPOLOGY_REPAIRS = 2
     }
 
     /**
@@ -453,12 +454,78 @@ class LiveNetworkSimulatorClient internal constructor(
             .fold(
                 onSuccess = { raw ->
                     parseAiQuizQuestions(raw, modelLabel = config.modelName).mapCatching { list ->
-                        val checked = if (depth == AiDepth.FAST) list else verifyQuestions(config, list)
-                        if (depth == AiDepth.DEEP) critiqueQuestions(config, checked, difficulty) else checked
+                        suspend fun check(tasks: List<ChallengeQuestion>): List<ChallengeQuestion> {
+                            val checked = if (depth == AiDepth.FAST) tasks else verifyQuestions(config, tasks)
+                            return if (depth == AiDepth.DEEP) critiqueQuestions(config, checked, difficulty) else checked
+                        }
+                        if (difficulty == QuizDifficulty.ADAPTIVE) return@mapCatching check(list)
+                        val level = QuizPrompts.levelNumber(difficulty)
+                        if (depth == AiDepth.FAST) return@mapCatching list.map { it.copy(difficulty = level) }
+                        // Levels first, answers second: tasks that will be replaced do not cost verification requests.
+                        val leveled = ensureLevel(config, list, level, count, rounds = if (depth == AiDepth.DEEP) 2 else 1) { missing, note, titles ->
+                            val prompt = QuizPrompts.quizUserPrompt(
+                                count = missing, difficulty = difficulty, focusLabel = focusLabel,
+                                playerContextSummary = playerContextSummary, avoidTitles = titles + avoidTitles
+                            ) + "\n" + note
+                            callLlm(config, sys, listOf(SimTurnMessage("user", prompt)), temperature = TASK_TEMPERATURE).getOrNull()
+                                ?.let { parseAiQuizQuestions(it, modelLabel = config.modelName).getOrNull() }
+                                .orEmpty()
+                        }
+                        // An empty or fully rejected set of the right level falls back to checked tasks with their real, lower or higher level.
+                        val exact = runCatching { check(leveled.fitting) }
+                            .onFailure { e -> if (e is kotlinx.coroutines.CancellationException || leveled.others.isEmpty()) throw e }
+                            .getOrNull().orEmpty()
+                        exact.ifEmpty { check(leveled.others) }
                     }
                 },
                 onFailure = { Result.failure(it) }
             )
+    }
+
+    /**
+     * Keeps the tasks whose measured level is [level] and asks [regenerate] (missing count, note for the author, titles
+     * to avoid) for replacements of the rest. If nothing fits in the end, the tasks are returned with their real level,
+     * so a Junior task is never stored as Senior. When the judge is unavailable the requested level is trusted.
+     */
+    internal suspend fun ensureLevel(
+        config: AiConfig,
+        questions: List<ChallengeQuestion>,
+        level: Int,
+        count: Int,
+        rounds: Int,
+        regenerate: suspend (Int, String, List<String>) -> List<ChallengeQuestion>
+    ): LeveledTasks {
+        val good = mutableListOf<ChallengeQuestion>()
+        val offLevel = mutableListOf<Pair<ChallengeQuestion, LevelJudge.Verdict>>()
+        suspend fun sort(tasks: List<ChallengeQuestion>) {
+            val verdicts = judgeLevels(config, tasks.map(LevelJudge::item))
+            tasks.forEachIndexed { i, q ->
+                val v = verdicts[i]
+                if (v == null || (v.level == level && !v.duplicate)) good += q.copy(difficulty = level) else offLevel += q.copy(difficulty = v.level) to v
+            }
+        }
+        sort(questions)
+        var round = 0
+        while (good.size < count && offLevel.isNotEmpty() && round < rounds) {
+            round++
+            val note = LevelJudge.replacementNote(level, offLevel.map { (q, v) -> q.title to v })
+            val fresh = regenerate(count - good.size, note, (good + offLevel.map { it.first }).map { it.title })
+            if (fresh.isEmpty()) break
+            sort(fresh)
+        }
+        return LeveledTasks(good.take(count), offLevel.filterNot { it.second.duplicate }.map { it.first }.take(count))
+    }
+
+    /** One request for the whole set; an empty map when the judge failed twice. */
+    internal suspend fun judgeLevels(config: AiConfig, items: List<LevelJudge.Item>): Map<Int, LevelJudge.Verdict> {
+        if (items.isEmpty()) return emptyMap()
+        // Repeated once: without a verdict an easy task would be stored under the requested level.
+        repeat(2) {
+            val raw = callLlm(config, LevelJudge.SYSTEM, listOf(SimTurnMessage("user", LevelJudge.prompt(items))), temperature = VERIFY_TEMPERATURE)
+            val verdicts = LevelJudge.parse(raw.getOrNull().orEmpty(), items.size)
+            if (verdicts.isNotEmpty()) return verdicts
+        }
+        return emptyMap()
     }
 
     /**
@@ -532,16 +599,16 @@ class LiveNetworkSimulatorClient internal constructor(
             QuizDifficulty.ADAPTIVE -> "L2-L3 (practical engineering)"
         }
         val topologyLevelRules = when (difficulty) {
-            QuizDifficulty.L1_NOC -> "Junior: 3-5 nodes, one connectivity or isolation requirement, the hintRu hint is mandatory."
-            QuizDifficulty.L2_MIDDLE -> "Middle: 5-8 nodes, 2-3 requirements (connectivity + isolation or N+1 redundancy)."
-            QuizDifficulty.L3_SENIOR -> "Senior: 7-12 nodes, 3-5 requirements (N+1, metric budget, mandatory transit through the firewall, device configuration parameters), hintRu empty."
+            QuizDifficulty.L1_NOC -> "Junior: 3-5 nodes, 1-2 requirements in topologyObjective (connectivity plus at most one more), the hintRu hint is mandatory."
+            QuizDifficulty.L2_MIDDLE -> "Middle: 5-8 nodes, 2-4 requirements (connectivity + isolation or N+1 redundancy)."
+            QuizDifficulty.L3_SENIOR -> "Senior: 7-12 nodes, 4-6 requirements (N+1, metric budget, mandatory transit through the firewall, device configuration parameters), hintRu empty."
             QuizDifficulty.ADAPTIVE -> ""
         }
         val userPrompt = topologyEngine.buildTopologyChallengePromptTemplate(
             requirementsPrompt = cleanPrompt,
             buildFromScratch = buildFromScratch,
             difficultyBadge = diffBadge
-        ) + (if (topologyLevelRules.isNotBlank()) "\nScale for the level: $topologyLevelRules" else "") + "\n" + AiLanguage.directive()
+        ) + (if (topologyLevelRules.isNotBlank()) "\nScale for the level: $topologyLevelRules The checks in the sample are only examples: remove those this level does not need (null, false, empty list, minLinkDisjointPaths 1) and add the ones it does. Never combine forbidCycles with minLinkDisjointPaths above 1: they exclude each other. minLinkDisjointPaths 2 means that no single link may be the only way: in the solution the source, the target and every shared hop, the firewall included, need at least two active links (for example two firewalls, each linked to the server)." else "") + "\n" + AiLanguage.directive()
 
         val depth = config.depthFor(AiActivity.TOPOLOGY)
         val checkSolution = depth != AiDepth.FAST
@@ -559,21 +626,38 @@ class LiveNetworkSimulatorClient internal constructor(
         callLlm(config, sys, listOf(SimTurnMessage("user", fullPrompt)), temperature = CREATIVE_TEMPERATURE)
             .fold(
                 onSuccess = { raw ->
-                    val first = parse(raw)
-                    if (!checkSolution) return@fold first
-                    // The engine, not the model, decides whether the task can be solved: the model's own solution must pass the objective.
-                    val problems = first.getOrNull()?.let { solvabilityProblems(raw, it) } ?: return@fold first
-                    if (problems.isEmpty()) return@fold first
-                    val repairPrompt = fullPrompt + "\n\nYour previous answer was:\n" + raw.take(12000) +
-                        "\n\nThe app checked your solutionGraph against your topologyObjective and these checks FAIL: " +
-                        problems.joinToString("; ") + ". Return the corrected full JSON so that the solutionGraph satisfies EVERY check."
-                    val repairedRaw = callLlm(config, sys, listOf(SimTurnMessage("user", repairPrompt)), temperature = DEFAULT_TEMPERATURE).getOrNull()
-                    val repaired = repairedRaw?.let(parse)?.getOrNull()
-                    if (repairedRaw != null && repaired != null && solvabilityProblems(repairedRaw, repaired).orEmpty().isEmpty()) {
-                        Result.success(repaired)
-                    } else {
-                        Result.failure(IllegalStateException("The generated topology task could not be solved by the engine: ${problems.joinToString("; ")}. Try again."))
+                    val requested = if (difficulty == QuizDifficulty.ADAPTIVE) null else QuizPrompts.levelNumber(difficulty)
+                    // The stored level comes from the objective, not from the label the model echoes back.
+                    fun leveled(r: Result<ChallengeQuestion>) = r.map { q ->
+                        val o = q.topologyObjective
+                        if (o == null || requested == null) q else q.copy(difficulty = TopologyLevel.actual(o, requested))
                     }
+                    var answer = raw
+                    var best: Result<ChallengeQuestion>? = null
+                    var problems = emptyList<String>()
+                    for (attempt in 0..TOPOLOGY_REPAIRS) {
+                        val task = leveled(parse(answer))
+                        if (!checkSolution) return@fold task
+                        val q = task.getOrNull()
+                        if (q == null) {
+                            if (attempt == 0) return@fold task
+                            break
+                        }
+                        // The engine, not the model, decides whether the task can be solved: the model's own solution must pass the objective.
+                        problems = solvabilityProblems(answer, q).orEmpty()
+                        val levelProblem = q.topologyObjective?.let { o -> requested?.let { TopologyLevel.problem(o, it) } }
+                        if (problems.isEmpty()) {
+                            if (levelProblem == null) return@fold task
+                            best = task // Solvable, only of another level: kept with its real level if no repair succeeds.
+                        }
+                        if (attempt == TOPOLOGY_REPAIRS) break
+                        val repairPrompt = fullPrompt + "\n\nYour previous answer was:\n" + answer.take(12000) +
+                            (if (problems.isEmpty()) "" else "\n\nThe app checked your solutionGraph against your topologyObjective and these checks FAIL: " + problems.joinToString("; ") + ".") +
+                            (levelProblem?.let { "\n\nWrong level: $it. Change the objective, the scenario and the diagram accordingly." } ?: "") +
+                            "\n\nReturn the corrected full JSON so that the solutionGraph satisfies EVERY check."
+                        answer = callLlm(config, sys, listOf(SimTurnMessage("user", repairPrompt)), temperature = DEFAULT_TEMPERATURE).getOrNull() ?: break
+                    }
+                    best ?: Result.failure(IllegalStateException("The generated topology task could not be solved by the engine: ${problems.joinToString("; ")}. Try again."))
                 },
                 onFailure = { Result.failure(it) }
             )
@@ -661,6 +745,8 @@ class LiveNetworkSimulatorClient internal constructor(
                 requiredReachablePairs = sanitizedReqPairs,
                 forbiddenReachablePairs = sanitizedForbPairs,
                 forbiddenActiveLinks = sanitizedForbLinks,
+                // Two independent paths always form a cycle, so both checks together can never pass: redundancy wins.
+                forbidCycles = rawObjective.forbidCycles && rawObjective.minLinkDisjointPaths <= 1,
                 requiredIntermediateNodeId = sanitizedHop,
                 requiredNodeConfigs = sanitizedConfigs,
                 allowAddNode = buildFromScratch || rawObjective.allowAddNode || rawObjective.minNodeCountByType.isNotEmpty(),
@@ -942,6 +1028,9 @@ class LiveNetworkSimulatorClient internal constructor(
                 IllegalArgumentException("Set the API key and model in the AI settings first.")
             )
         }
+        val tierPolicy = com.example.model.LevelPolicy.forDifficulty(
+            when (tier.coerceIn(1, 3)) { 1 -> QuizDifficulty.L1_NOC; 2 -> QuizDifficulty.L2_MIDDLE; else -> QuizDifficulty.L3_SENIOR }
+        )
         val sys = """
             You are a Principal Network Architect and author of demanding technical trainers for network engineers.
             Create deep, practical protocol cases (including packet headers, bit fields, flags, hex/tcpdump, RFCs, FRR/Cisco/Linux/eBPF) and a full reference section with real primary sources (RFC, IEEE, Linux kernel docs, IETF/OpenConfig).
@@ -956,7 +1045,9 @@ class LiveNetworkSimulatorClient internal constructor(
         }
 
         val userPrompt = """
-            Generate a learning module of Tier $tier on the topic: "$topicPrompt".
+            Generate a learning module of Tier $tier (1 = Junior, 2 = Middle, 3 = Senior) on the topic: "$topicPrompt".
+            Level of the article: ${tierPolicy.lessonRubric.replace('\n', ' ')}
+            Level of the questions (mandatory; set "difficulty" to ${tier.coerceIn(1, 3)}): ${tierPolicy.taskRubric.replace('\n', ' ')}
             $catInstruction
             Include the "article" block for the Reference screen: a detailed protocol walk-through, a CLI/packet cheat sheet, key takeaways, a list of primary sources ("sources": at least 2-4 authoritative RFC/IEEE/vendor-doc standards) AND a step-by-step diagram of the processes inside a switch/router "anatomyEmbed" (use strictly the componentIds from the catalog: ${AnatomyJsonCodec.buildPromptComponentCatalog()}).
             Write 4 to 8 deep questions for the module. Choose the task types yourself from EXACT_INPUT, MATCH_PAIRS and ORDERED_SEQUENCE, and the sizes (number of pairs, steps, accepted answers) are up to you. Only two conditions are mandatory: the questions must test understanding (not rote constants), and at least one of them must be a diagnostic analysis of a real artefact (CLI, tcpdump, hex, log).
@@ -989,7 +1080,15 @@ class LiveNetworkSimulatorClient internal constructor(
                     if (reviewed != null && reviewed.questions.size >= pack.questions.size && reviewed.article != null == (pack.article != null)) Result.success(reviewed) else first
                 },
                 onFailure = { Result.failure(it) }
-            )
+            ).map { pack ->
+                if (config.depthFor(AiActivity.CURRICULUM) == AiDepth.FAST) return@map pack
+                // A module keeps all its questions, each with its measured level.
+                val verdicts = judgeLevels(config, pack.questions.map { q ->
+                    LevelJudge.Item(q.challengeTypeName, q.title, q.scenario, q.cliOutput.orEmpty(),
+                        listOf(q.expectedAnswersJson, q.optionsJson, q.correctOrderCsv, q.topologyJson).filter { it.isNotBlank() && it != "[]" }.joinToString(" "))
+                })
+                pack.copy(questions = pack.questions.mapIndexed { i, q -> verdicts[i]?.let { q.copy(difficulty = it.level) } ?: q })
+            }
     }
 
     suspend fun generateCategorySyllabus(

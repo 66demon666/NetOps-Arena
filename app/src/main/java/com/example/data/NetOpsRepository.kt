@@ -573,7 +573,9 @@ class NetOpsRepository(
         focusCategoryId: String? = null,
         focusTopicId: String? = null,
         difficulty: QuizDifficulty = QuizDifficulty.ADAPTIVE,
-        count: Int = 5
+        count: Int = 5,
+        /** Only tasks of exactly this difficulty (1..3) of [focusTopicId]: no neighbouring levels or topics, even if few remain. */
+        exactLevel: Int? = null
     ): List<ChallengeQuestion> = withContext(Dispatchers.Default) {
         if (mode == GameMode.SUBNET_BLITZ) {
             return@withContext engines.subnet.generateSubnetBlitzSession(count = count, difficulty = difficulty)
@@ -609,9 +611,14 @@ class NetOpsRepository(
             else -> emptyList()
         }
 
+        val candidates = (allQuestions + factTasks).let { all ->
+            if (exactLevel == null) all else all.filter { it.difficulty == exactLevel && (focusTopicId == null || it.topicId == focusTopicId) }
+        }
+        if (candidates.isEmpty()) return@withContext emptyList()
+
         engines.quiz.selectPrioritizedQuestions(
             mode = mode,
-            allQuestions = allQuestions + factTasks,
+            allQuestions = candidates,
             mergedTopics = mergedTopics,
             progressById = progressById,
             profileXp = snapshot.profile.xp,
@@ -672,15 +679,14 @@ class NetOpsRepository(
 
     /**
      * Puts freshly generated AI tasks into the same classification as built-in ones: a real topic
-     * (forced or best-matching, preferring the player's track) and a difficulty level, so Elo,
+     * (forced or best-matching, preferring the player's track), so Elo (the level is already set by the generator),
      * specializations and level filters apply even when the tasks are not cached.
      * Also drops tasks that repeat an existing title or each other.
      */
     suspend fun classifyAiQuestions(
         questions: List<ChallengeQuestion>,
         focusHint: String,
-        forcedTopicId: String? = null,
-        difficultyLevel: Int? = null
+        forcedTopicId: String? = null
     ): List<ChallengeQuestion> = withContext(Dispatchers.IO) {
         if (questions.isEmpty()) return@withContext questions
         val categories = mergeCategories(dao.getCustomCategoriesOnce())
@@ -697,8 +703,7 @@ class NetOpsRepository(
             q.copy(
                 topicId = topic?.id ?: q.topicId,
                 categoryId = topic?.categoryId ?: q.categoryId,
-                domain = topic?.domain ?: q.domain,
-                difficulty = difficultyLevel?.coerceIn(1, 3) ?: q.difficulty
+                domain = topic?.domain ?: q.domain
             )
         }
         // Prefer genuinely new tasks, but never return an empty set because of repeats.
