@@ -114,8 +114,7 @@ object QuizDeepPrompts {
         appendLine("Answer key: ${q.expectedAnswers.joinToString(" | ")}")
         append(
             """Reply JSON: {"leaksAnswer": true if the scenario, output, hint or title gives the answer away,
-            |"ambiguous": true if a correct answer other than the key is possible or the statement is unclear,
-            |"levelOk": true if the difficulty fits the intended level, "reason": "one sentence"}""".trimMargin()
+            |"ambiguous": true if a correct answer other than the key is possible or the statement is unclear, "reason": "one sentence"}""".trimMargin()
         )
     }
 

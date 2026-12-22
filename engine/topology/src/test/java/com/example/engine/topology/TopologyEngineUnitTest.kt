@@ -119,4 +119,13 @@ class TopologyEngineUnitTest {
         val parallel = ring(TopologyLinkSpec("1", "a", "b"), TopologyLinkSpec("2", "b", "a"))
         assertTrue("two parallel links back each other up", engine.hasSingleLinkRedundancy(parallel, "a", "b"))
     }
+
+    @Test
+    fun linkEndpointsAreReadUnderAllNamesModelsUse() {
+        val nodes = """"nodes":[{"id":"a","label":"A","type":"ROUTER"},{"id":"b","label":"B","type":"ROUTER"}]"""
+        for ((from, to) in listOf("from" to "to", "source" to "target", "fromNodeId" to "toNodeId", "sourceNodeId" to "targetNodeId")) {
+            val g = ModularTopologyEngine().parseGraphObject(org.json.JSONObject("""{$nodes,"links":[{"$from":"a","$to":"b"}]}"""))
+            org.junit.Assert.assertEquals("$from/$to", listOf("a" to "b"), g.links.map { it.fromId to it.toId })
+        }
+    }
 }

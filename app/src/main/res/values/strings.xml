@@ -1193,4 +1193,14 @@
     <string name="assistant_no_due_review">Повторять пока нечего: нет вопросов к сроку</string>
     <string name="assistant_screen_builder">Конструктор пакета (сборка заголовков по слоям; новые задачи добавляются инструментом create_packet_task)</string>
     <string name="ai_generated_content_invalid">ИИ дважды прислал ответ, который не прошёл проверку приложения. Попробуйте ещё раз или уточните запрос.</string>
+    <string name="task_level_title">Какого уровня задачи?</string>
+    <string name="task_level_mine">По моему уровню (%1$s)</string>
+    <string name="task_level_cancel">Отмена</string>
+    <string name="level_offer_title">Мало задач уровня %1$s</string>
+    <string name="level_offer_count">Найдено в этой теме: %1$d.</string>
+    <string name="level_offer_can_create">ИИ может написать ещё четыре и сохранить их в тему.</string>
+    <string name="level_offer_no_ai">Чтобы ИИ написал ещё, подключите его в настройках.</string>
+    <string name="level_offer_create">Создать и начать</string>
+    <string name="level_offer_existing">Решать эти</string>
+    <string name="level_offer_other">Задачи других уровней</string>
 </resources>

@@ -76,6 +76,14 @@ data class PacketAiUiState(
     val openScenarioId: String? = null
 )
 
+/** The topic has only [available] tasks of [level]. */
+data class LevelPracticeOffer(
+    val topicId: String,
+    val level: com.example.model.EngineerLevel,
+    val available: Int,
+    val canCreate: Boolean
+)
+
 /** AI state of the protocol debugger: custom traces, a running request, the coach text. */
 data class StepperAiUiState(
     val custom: List<com.example.model.ProtocolTrace> = emptyList(),

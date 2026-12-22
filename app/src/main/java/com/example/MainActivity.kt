@@ -429,6 +429,9 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 busyTools = busyAssistantTools(uiState, coach)
             )
         }
+        viewModel.levelOffer.collectAsStateWithLifecycle().value?.let { offer ->
+            com.example.ui.components.LevelOfferDialog(offer, onAccept = viewModel::acceptLevelOffer, onDismiss = viewModel::dismissLevelOffer)
+        }
         coach.revisions?.let { list ->
             RevisionsSheet(
                 title = coach.revisionTitle,
@@ -581,6 +584,7 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
         return
     }
 
+    var choosingTaskLevel by remember { mutableStateOf(false) }
     TopicScreen(
         topic = topic,
         articles = articles,
@@ -600,7 +604,9 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
         topicTaskCount = uiState.allEditableQuestions.count { it.topicId == topicId },
         hasOfflineTasks = com.example.data.content.course.CourseBank.forTopic(topicId) != null,
         onGenerateTasks = { withLesson, start ->
-            viewModel.generateTopicTasks(topicId, count = 4, withLesson = withLesson, startAfter = start)
+            // "More tasks" asks for the level; creating the first tasks or a lesson follows the player's own level.
+            if (withLesson || start) viewModel.generateTopicTasks(topicId, count = 4, withLesson = withLesson, startAfter = start)
+            else choosingTaskLevel = true
         },
         onDeepenLesson = { art -> viewModel.deepenLesson(art) },
         course = course,
@@ -608,6 +614,13 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
         isGeneratingQuiz = uiState.isGeneratingAiQuiz,
         quizError = uiState.aiQuizError
     )
+    if (choosingTaskLevel) {
+        com.example.ui.components.TaskLevelDialog(
+            myLevel = coach.skills[topicId]?.level ?: coach.skillLevel,
+            onPick = { level -> choosingTaskLevel = false; viewModel.generateTopicTasks(topicId, count = 4, level = level) },
+            onDismiss = { choosingTaskLevel = false }
+        )
+    }
     if (showArticleEditor) {
         ManualArticleEditorSheet(
             uiState = uiState,
