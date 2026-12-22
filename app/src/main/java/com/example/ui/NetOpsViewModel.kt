@@ -86,7 +86,7 @@ class NetOpsViewModel(
 ) : ViewModel() {
 
     private val activeSessionFlow = MutableStateFlow<ActiveSessionState?>(null)
-    private var sessionFinishing = false
+    @Volatile private var sessionFinishing = false
     private val liveSimFlow = MutableStateFlow<LiveSimSessionState?>(null)
     private val packetLabFlow = MutableStateFlow<String?>(null)
     private val deviceAnatomyFlow = MutableStateFlow<DeviceArchitectureType?>(null)
@@ -1427,6 +1427,8 @@ class NetOpsViewModel(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
+                    // Release the double-tap guard BEFORE publishing the error: whoever sees the error may retry at once.
+                    sessionFinishing = false
                     updateSameSession(current) { it.copy(finishError = AppText.get(R.string.session_save_failed)) }
                 } finally {
                     sessionFinishing = false
