@@ -56,7 +56,7 @@ object AssistantTools {
         start_course_check {"topic_id": string, "step": number | "final"} - start the check of a course step right away (or the final check).
         open_packet_builder {} - open the packet builder (assemble a frame from headers, then set header fields).
         create_packet_task {"request": string} - ADD a new task to the packet builder for any protocol or scenario ("add DHCP packets", "DNS over TCP", "VXLAN-encapsulated ping"): the app writes it, checks protocol facts itself and opens it. The builder is NOT limited to built-in templates.
-        open_protocol_stepper {"trace_id"?: string, "run"?: "normal" | fault id | number} - open the step-by-step protocol debugger, optionally straight into a trace (tcp, dhcp, ospf, bgp or an id from the screen state) and its broken run.
+        open_protocol_stepper {"trace_id"?: string, "run"?: "normal" | fault id | number} - open the step-by-step protocol debugger (reference: messages with fields, states, timers, typical failures; no questions), optionally straight into a trace (tcp, dhcp, ospf, bgp or an id from the screen state) and its broken run.
         create_protocol_trace {"request": string} - write a NEW message exchange for the debugger (for example "TLS handshake" or "STP root election") and open it; the app checks states and answers itself.
         open_article {"article_id": string} - open a lesson or reference article (ids from search_reference / get_lesson).
         edit_lesson_section {"topic_id": string, "section_title": string, "body": string (markdown)} - rewrite one section of the topic's lesson, or add it when the title is new.

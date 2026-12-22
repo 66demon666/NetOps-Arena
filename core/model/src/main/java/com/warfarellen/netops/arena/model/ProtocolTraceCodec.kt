@@ -3,7 +3,10 @@ package com.warfarellen.netops.arena.model
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** JSON form of [ProtocolTrace]: what the AI returns and what is stored for custom traces. */
+/**
+ * JSON form of [ProtocolTrace]: what the AI returns and what is stored for custom traces.
+ * Traces saved by older versions also carry "predict", "question" and "answers"; those keys are ignored.
+ */
 object ProtocolTraceCodec {
 
     fun encode(t: ProtocolTrace): JSONObject = JSONObject()
@@ -14,8 +17,32 @@ object ProtocolTraceCodec {
         .put("faults", JSONArray(t.faults.map { f ->
             JSONObject().put("id", f.id).put("title", f.titleRu).put("symptom", f.symptomRu)
                 .put("steps", JSONArray(f.steps.map(::encodeStep)))
-                .put("question", f.questionRu).put("answers", JSONArray(f.answers)).put("explanation", f.explanationRu)
+                .put("explanation", f.explanationRu).put("evidence", f.evidence).put("initial", JSONObject(f.initialStates))
         }))
+        .put("guide", encodeGuide(t.guide))
+
+    private fun encodeGuide(g: TraceGuide): JSONObject = JSONObject()
+        .put("states", JSONArray(g.states.map { JSONObject().put("name", it.name).put("meaning", it.meaningRu).put("exit", it.exitRu) }))
+        .put("timers", JSONArray(g.timers.map { JSONObject().put("name", it.name).put("value", it.value).put("effect", it.effectRu) }))
+        .put("links", JSONArray(g.links.map { JSONObject().put("label", it.label).put("url", it.url) }))
+        .apply { g.topicId?.let { put("topic", it) } }
+
+    /** The states and timers of an AI answer or a saved trace; entries without a name or a meaning are dropped. */
+    fun decodeGuide(o: JSONObject?): TraceGuide {
+        if (o == null) return TraceGuide()
+        return TraceGuide(
+            states = o.optJSONArray("states").objects()
+                .map { TraceState(it.optString("name").trim(), it.optString("meaning").trim(), it.optString("exit").trim()) }
+                .filter { it.name.isNotEmpty() && it.meaningRu.isNotEmpty() }.distinctBy { ProtocolStepper.normalize(it.name) },
+            timers = o.optJSONArray("timers").objects()
+                .map { TraceTimer(it.optString("name").trim(), it.optString("value").trim(), it.optString("effect").trim()) }
+                .filter { it.name.isNotEmpty() && it.effectRu.isNotEmpty() },
+            links = o.optJSONArray("links").objects()
+                .map { TraceLink(it.optString("label").trim(), it.optString("url").trim()) }
+                .filter { it.label.isNotEmpty() && it.url.startsWith("https://") },
+            topicId = o.optString("topic").trim().ifEmpty { null }
+        )
+    }
 
     fun encodeAll(list: List<ProtocolTrace>): String = JSONArray(list.map(::encode)).toString()
 
@@ -35,29 +62,28 @@ object ProtocolTraceCodec {
             if (fid.isEmpty() || fsteps.isEmpty()) null
             else TraceFault(
                 fid, f.optString("title").trim(), f.optString("symptom").trim(), fsteps,
-                f.optString("question").trim(), f.optJSONArray("answers").strings(), f.optString("explanation").trim()
+                f.optString("explanation").trim(), f.optString("evidence").trim(), f.optJSONObject("initial").stringMap()
             )
         }
         return ProtocolTrace(
             id, o.optString("title").trim(), o.optString("rfc").trim(), o.optString("summary").trim(),
-            actors, o.optJSONObject("initial").stringMap(), steps, faults
+            actors, o.optJSONObject("initial").stringMap(), steps, faults, decodeGuide(o.optJSONObject("guide"))
         )
     }
 
     private fun encodeStep(s: TraceStep): JSONObject = JSONObject()
         .put("from", s.from).put("to", s.to).put("message", s.message).put("detail", s.detailRu)
         .put("states", JSONObject(s.statesAfter)).put("lost", s.lost)
-        .apply { s.predict?.let { p -> put("predict", JSONObject().put("actor", p.actor).put("prompt", p.prompt).put("answers", JSONArray(p.answers))) } }
+        .put("fields", JSONArray(s.fields.map { JSONObject().put("name", it.name).put("value", it.value).put("note", it.noteRu) }))
 
     private fun decodeStep(o: JSONObject): TraceStep? {
         val from = o.optString("from").trim()
         val to = o.optString("to").trim()
         if (from.isEmpty() || to.isEmpty()) return null
-        val predict = o.optJSONObject("predict")?.let { p ->
-            val actor = p.optString("actor").trim()
-            if (actor.isEmpty()) null else TracePrediction(actor, p.optString("prompt").trim(), p.optJSONArray("answers").strings())
-        }
-        return TraceStep(from, to, o.optString("message").trim(), o.optString("detail").trim(), o.optJSONObject("states").stringMap(), o.optBoolean("lost", false), predict)
+        val fields = o.optJSONArray("fields").objects()
+            .map { TraceField(it.optString("name").trim(), it.optString("value").trim(), it.optString("note").trim()) }
+            .filter { it.name.isNotEmpty() && it.value.isNotEmpty() }
+        return TraceStep(from, to, o.optString("message").trim(), o.optString("detail").trim(), o.optJSONObject("states").stringMap(), o.optBoolean("lost", false), fields)
     }
 
     private fun JSONArray?.objects(): List<JSONObject> =
@@ -73,43 +99,26 @@ object ProtocolTraceCodec {
 }
 
 /**
- * Code-side truth for AI-written traces. The model writes the story (actors, messages, states, wording); everything
- * the app grades is derived from the states by code: prediction answers are the real state after the step,
- * and a fault is kept only if its diagnosis answer is a state that really occurs in the broken run.
+ * Code-side checks for AI-written traces. The model writes the story (actors, messages, states, wording);
+ * the code removes what cannot be shown truthfully and reports what is missing.
  */
 object ProtocolTraceGuard {
 
-    /** Repairs what code can derive and drops what it cannot trust. Run before [problems]. */
+    /** Repairs what code can derive and drops what it cannot use. Run before [problems]. */
     fun repair(t: ProtocolTrace): ProtocolTrace {
-        val steps = withPrediction(t.initialStates, repairSteps(t.actors, t.initialStates, t.steps))
-        val faults = t.faults.mapNotNull { f ->
-            val fs = repairSteps(t.actors, t.initialStates, f.steps).map { it.copy(predict = null) }
-            val finalStates = ProtocolStepper.statesAt(t.initialStates, fs, fs.size).values.map(ProtocolStepper::normalize)
-            // Only the first answer counts: models tend to list wrong options after it, and one of those may be
-            // the other side's state.
-            val answer = f.answers.firstOrNull()?.takeIf { ProtocolStepper.normalize(it) in finalStates }
-            if (fs.isEmpty() || answer == null || f.questionRu.isBlank()) null else f.copy(steps = fs, answers = listOf(answer))
-        }.filter { f -> stepProblems(f.id, t.actors, f.steps).isEmpty() }
-        return t.copy(steps = steps, faults = faults)
+        val faults = t.faults.map { f ->
+            f.copy(steps = repairSteps(t.actors, f.steps), initialStates = f.initialStates.filter { (k, v) -> k in t.actors && v.isNotBlank() })
+        }.filter { f -> f.steps.isNotEmpty() && f.titleRu.isNotBlank() && f.explanationRu.isNotBlank() && stepProblems(f.id, t.actors, f.steps).isEmpty() }
+        return t.copy(steps = repairSteps(t.actors, t.steps), faults = faults)
     }
 
-    private fun repairSteps(actors: List<String>, initial: Map<String, String>, steps: List<TraceStep>): List<TraceStep> {
-        val cleaned = mergeLocalSteps(steps).map { s ->
-            s.copy(statesAfter = s.statesAfter.filterKeys { it in actors && !(s.lost && it != s.from) }.filterValues { it.isNotBlank() })
+    private fun repairSteps(actors: List<String>, steps: List<TraceStep>): List<TraceStep> =
+        mergeLocalSteps(steps).map { s ->
+            s.copy(
+                statesAfter = s.statesAfter.filterKeys { it in actors && !(s.lost && it != s.from) }.filterValues { it.isNotBlank() },
+                fields = s.fields.take(MAX_FIELDS)
+            )
         }
-        var predictions = 0
-        return cleaned.mapIndexed { i, s ->
-            val p = s.predict
-            if (p == null) s
-            else {
-                val before = ProtocolStepper.statesAt(initial, cleaned, i)[p.actor]
-                val after = ProtocolStepper.statesAt(initial, cleaned, i + 1)[p.actor]
-                // Only a state that really changes can be predicted, and the answer is the state itself (code, not the model).
-                if (p.actor !in actors || after.isNullOrBlank() || after == before || predictions >= MAX_PREDICTIONS || p.prompt.isBlank()) s.copy(predict = null)
-                else { predictions++; s.copy(predict = p.copy(answers = listOf(after))) }
-            }
-        }
-    }
 
     /** A "step" from an actor to itself is a local action: its result belongs to the message that caused it. */
     private fun mergeLocalSteps(steps: List<TraceStep>): List<TraceStep> {
@@ -120,20 +129,10 @@ object ProtocolTraceGuard {
             if (s.from != s.to || prev == null || prev.lost) out += s
             else out[out.lastIndex] = prev.copy(
                 detailRu = listOf(prev.detailRu, s.detailRu).filter { it.isNotBlank() }.joinToString(" "),
-                statesAfter = prev.statesAfter + s.statesAfter,
-                predict = prev.predict ?: s.predict
+                statesAfter = prev.statesAfter + s.statesAfter
             )
         }
         return out
-    }
-
-    /** The exercise needs a prediction: when none survived, ask about the last state that changes. Wording is language-neutral. */
-    private fun withPrediction(initial: Map<String, String>, steps: List<TraceStep>): List<TraceStep> {
-        if (steps.any { it.predict != null }) return steps
-        val i = steps.indices.lastOrNull { ProtocolStepper.changedActors(initial, steps, it).isNotEmpty() } ?: return steps
-        val actor = ProtocolStepper.changedActors(initial, steps, i).let { c -> if (steps[i].to in c) steps[i].to else c.first() }
-        val answer = ProtocolStepper.statesAt(initial, steps, i + 1).getValue(actor)
-        return steps.mapIndexed { k, s -> if (k == i) s.copy(predict = TracePrediction(actor, "$actor → ?", listOf(answer))) else s }
     }
 
     fun problems(t: ProtocolTrace): List<String> = buildList {
@@ -142,8 +141,14 @@ object ProtocolTraceGuard {
         if (t.initialStates.keys != t.actors.toSet() || t.initialStates.values.any { it.isBlank() }) add("initial must give a state for every actor")
         if (t.steps.size !in 2..14) add("the normal run needs 2-14 steps, got ${t.steps.size}")
         stepProblems("normal run", t.actors, t.steps).forEach(::add)
-        if (t.steps.none { it.predict != null }) add("at least one step must change the state of an actor")
+        if (t.steps.indices.none { ProtocolStepper.changedActors(t.initialStates, t.steps, it).isNotEmpty() }) add("at least one step must change the state of an actor")
         t.faults.forEach { f -> stepProblems("fault ${f.id}", t.actors, f.steps).forEach(::add) }
+    }
+
+    /** What a reference written for [t] still lacks. */
+    fun guideProblems(t: ProtocolTrace, guide: TraceGuide): List<String> {
+        val missing = t.stateNames().filter { ProtocolStepper.describe(guide, it) == null }
+        return if (missing.isEmpty()) emptyList() else listOf("states without an explanation: ${missing.joinToString(", ")}")
     }
 
     private fun stepProblems(where: String, actors: List<String>, steps: List<TraceStep>): List<String> = buildList {
@@ -153,5 +158,5 @@ object ProtocolTraceGuard {
         }
     }
 
-    private const val MAX_PREDICTIONS = 4
+    private const val MAX_FIELDS = 6
 }

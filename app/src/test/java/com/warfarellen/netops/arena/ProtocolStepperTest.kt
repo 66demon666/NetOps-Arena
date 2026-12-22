@@ -1,9 +1,11 @@
 package com.warfarellen.netops.arena
 
+import com.warfarellen.netops.arena.data.content.BuiltInContent
 import com.warfarellen.netops.arena.data.content.ProtocolTraceBank
 import com.warfarellen.netops.arena.model.ProtocolStepper
+import com.warfarellen.netops.arena.model.ProtocolTraceGuard
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,37 +15,46 @@ class ProtocolStepperTest {
     fun bankTracesAreWellFormed() {
         assertTrue(ProtocolTraceBank.traces.size >= 4)
         for (t in ProtocolTraceBank.traces) {
-            assertEquals(t.id, t.actors.toSet(), t.initialStates.keys)
-            val all = t.steps + t.faults.flatMap { it.steps }
-            for (s in all) {
-                assertTrue("${t.id}: unknown sender ${s.from}", s.from in t.actors)
-                assertTrue("${t.id}: unknown receiver ${s.to}", s.to in t.actors)
-                assertTrue("${t.id}: unknown actor in states", t.actors.containsAll(s.statesAfter.keys))
+            assertEquals(t.id, emptyList<String>(), ProtocolTraceGuard.problems(t))
+            for (s in t.steps + t.faults.flatMap { it.steps }) assertTrue("${t.id}: unknown actor in states", t.actors.containsAll(s.statesAfter.keys))
+            t.steps.forEach { assertTrue("${t.id}, ${it.message}: no fields", it.fields.isNotEmpty()) }
+            t.faults.forEach { f ->
+                assertTrue("${f.id} needs an explanation and evidence", f.explanationRu.isNotBlank() && f.evidence.isNotBlank())
+                assertTrue("${f.id}: unknown actor", t.actors.containsAll(f.initialStates.keys))
             }
-            t.faults.forEach { f -> assertTrue("${f.id} needs answers", f.answers.isNotEmpty()) }
         }
     }
 
     @Test
-    fun predictionsMatchTheStateTheStepProduces() {
+    fun everyStateOfABankTraceIsExplained() {
         for (t in ProtocolTraceBank.traces) {
-            t.steps.forEachIndexed { i, step ->
-                val p = step.predict ?: return@forEachIndexed
-                val state = ProtocolStepper.statesAt(t.initialStates, t.steps, i + 1)[p.actor]
-                assertTrue("${t.id} step $i: '$state' not accepted", ProtocolStepper.isCorrect(state.orEmpty(), p.answers))
-            }
+            assertEquals(t.id, emptyList<String>(), ProtocolTraceGuard.guideProblems(t, t.guide))
+            assertTrue(t.id, t.guide.timers.isNotEmpty() && t.guide.links.all { it.url.startsWith("https://www.rfc-editor.org/rfc/rfc") })
         }
     }
 
     @Test
-    fun faultAnswersMatchTheFinalStateOfTheStuckSide() {
+    fun relatedTopicsExist() {
+        val topics = BuiltInContent.topics.map { it.topic.id }.toSet()
+        for (t in ProtocolTraceBank.traces) assertTrue("${t.id}: ${t.guide.topicId}", t.guide.topicId in topics)
+    }
+
+    @Test
+    fun faultStartsFromItsOwnStates() {
+        val bgp = ProtocolTraceBank.byId("trace_bgp")!!
+        val hold = bgp.faults.first { it.id == "bgp_hold" }
+        assertEquals(setOf("Established"), bgp.initialFor(hold).values.toSet())
+        assertEquals(setOf("Idle"), ProtocolStepper.statesAt(bgp.initialFor(hold), hold.steps, hold.steps.size).values.toSet())
+        assertEquals(bgp.initialStates, bgp.initialFor(null))
+    }
+
+    @Test
+    fun aLostMessageNeverChangesTheReceiver() {
         val tcp = ProtocolTraceBank.byId("trace_tcp")!!
         val fault = tcp.faults.first { it.id == "tcp_syn_drop" }
-        val end = ProtocolStepper.statesAt(tcp.initialStates, fault.steps, fault.steps.size)
+        val end = ProtocolStepper.statesAt(tcp.initialFor(fault), fault.steps, fault.steps.size)
         assertEquals("SYN-SENT", end["Client"])
-        // The lost SYN never reaches the server.
         assertEquals("LISTEN", end["Server"])
-        assertTrue(ProtocolStepper.isCorrect("syn sent", fault.answers))
     }
 
     @Test
@@ -56,9 +67,9 @@ class ProtocolStepperTest {
     }
 
     @Test
-    fun answerMatchingIsForgiving() {
-        assertTrue(ProtocolStepper.isCorrect("  syn_received ", listOf("SYN-RECEIVED")))
-        assertTrue(ProtocolStepper.isCorrect("2way", listOf("2-Way", "2Way")))
-        assertFalse(ProtocolStepper.isCorrect("", listOf("Init")))
+    fun stateLookupIgnoresCaseAndDashes() {
+        val guide = ProtocolTraceBank.byId("trace_tcp")!!.guide
+        assertNotNull(ProtocolStepper.describe(guide, " syn_received "))
+        assertEquals(null, ProtocolStepper.describe(guide, ""))
     }
 }

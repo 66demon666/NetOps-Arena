@@ -119,7 +119,7 @@ class NetOpsViewModel(
     private val quizEditorFlow = MutableStateFlow(QuizEditorBundle())
 
     /** Running AI requests that can be cancelled; cancelling the coroutine also closes the HTTP call. */
-    private enum class AiRequest { LIVE_SIM, QUIZ, TOPOLOGY_MISSION, QUIZ_EDITOR, ASSISTANT, DESIGN_REVIEW, PACKET, PACKET_COACH, STEPPER, STEPPER_COACH }
+    private enum class AiRequest { LIVE_SIM, QUIZ, TOPOLOGY_MISSION, QUIZ_EDITOR, ASSISTANT, DESIGN_REVIEW, PACKET, PACKET_COACH, STEPPER, STEPPER_COACH, STEPPER_GUIDE }
     private val aiJobs = HashMap<AiRequest, kotlinx.coroutines.Job>()
 
     private fun launchAi(kind: AiRequest, block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
@@ -3353,7 +3353,7 @@ class NetOpsViewModel(
         }
     }
 
-    fun coachProtocol(trace: com.warfarellen.netops.arena.model.ProtocolTrace, progress: com.warfarellen.netops.arena.data.ai.StepperProgress, hint: Boolean) {
+    fun coachProtocol(trace: com.warfarellen.netops.arena.model.ProtocolTrace, progress: com.warfarellen.netops.arena.data.ai.StepperProgress, question: String) {
         val config = uiState.value.aiConfig
         if (!config.isConfigured) {
             stepperAiFlow.value = stepperAiFlow.value.copy(error = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya))
@@ -3361,7 +3361,7 @@ class NetOpsViewModel(
         }
         stepperAiFlow.value = stepperAiFlow.value.copy(isCoaching = true, error = null, coachText = null)
         launchAi(AiRequest.STEPPER_COACH) {
-            protocolTraceAi.coach(config, trace, progress, hint)
+            protocolTraceAi.explain(config, trace, progress, question)
                 .onSuccess { stepperAiFlow.value = stepperAiFlow.value.copy(isCoaching = false, coachText = it) }
                 .onFailure {
                     stepperAiFlow.value = stepperAiFlow.value.copy(isCoaching = false, error = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message))
@@ -3369,9 +3369,30 @@ class NetOpsViewModel(
         }
     }
 
+    /** Writes the states and timers for an AI trace that has none (made before they existed, or the request failed). */
+    fun writeProtocolGuide(trace: com.warfarellen.netops.arena.model.ProtocolTrace) {
+        val config = uiState.value.aiConfig
+        if (!config.isConfigured) {
+            stepperAiFlow.value = stepperAiFlow.value.copy(error = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya))
+            return
+        }
+        stepperAiFlow.value = stepperAiFlow.value.copy(isWritingGuide = true, error = null)
+        launchAi(AiRequest.STEPPER_GUIDE) {
+            protocolTraceAi.writeGuide(config, trace)
+                .onSuccess { guide ->
+                    val list = stepperAiFlow.value.custom.map { if (it.id == trace.id) it.copy(guide = guide) else it }
+                    aiConfigStore.writeCache(PROTOCOL_TRACES_CACHE, com.warfarellen.netops.arena.model.ProtocolTraceCodec.encodeAll(list))
+                    stepperAiFlow.value = stepperAiFlow.value.copy(custom = list, isWritingGuide = false)
+                }.onFailure {
+                    stepperAiFlow.value = stepperAiFlow.value.copy(isWritingGuide = false, error = generationError(it))
+                }
+        }
+    }
+
+    /** The reader moved to another step: an answer about the previous one must not appear there. */
     fun clearStepperCoach() {
-        if (stepperAiFlow.value.coachText != null || stepperAiFlow.value.error != null)
-            stepperAiFlow.value = stepperAiFlow.value.copy(coachText = null, error = null)
+        cancelAi(AiRequest.STEPPER_COACH)
+        stepperAiFlow.value = stepperAiFlow.value.copy(isCoaching = false, coachText = null, error = null)
     }
 
     fun consumeOpenStepperTrace() {

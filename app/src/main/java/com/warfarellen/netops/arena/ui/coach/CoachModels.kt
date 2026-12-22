@@ -89,6 +89,8 @@ data class StepperAiUiState(
     val custom: List<com.warfarellen.netops.arena.model.ProtocolTrace> = emptyList(),
     val isGenerating: Boolean = false,
     val isCoaching: Boolean = false,
+    /** The states and timers of an AI trace are being written. */
+    val isWritingGuide: Boolean = false,
     val coachText: String? = null,
     val error: String? = null,
     /** A trace the assistant just created or asked to open: the screen opens it once and clears this. [openRun] -1 = normal run. */
