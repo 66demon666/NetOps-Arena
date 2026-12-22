@@ -3,11 +3,19 @@ package com.warfarellen.netops.arena.data
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.testing.MigrationTestHelper
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
-import com.warfarellen.netops.arena.data.ai.AiConfig
+import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
+import com.warfarellen.netops.arena.data.ai.AiDepth
+import com.warfarellen.netops.arena.data.ai.AiModel
 import com.warfarellen.netops.arena.data.ai.AiProvider
+import com.warfarellen.netops.arena.data.ai.AiReasoning
+import com.warfarellen.netops.arena.data.ai.ReasoningEffort
 import com.warfarellen.netops.arena.data.ai.SecretBox
 import com.warfarellen.netops.arena.data.ai.SecretCipher
 import com.warfarellen.netops.arena.data.local.NetOpsDatabase
@@ -58,7 +66,7 @@ class AppBackupTest {
     fun tearDown() {
         old.close()
         new.close()
-        runBlocking { store.importSettings("{}"); store.saveConfig(AiConfig()) }
+        runBlocking { store.importSettings("{}"); store.configFlow.first().models.list.forEach { store.deleteModel(it.id) } }
     }
 
     private fun NetOpsDatabase.tables(): List<String> = openHelper.writableDatabase.query(
@@ -122,19 +130,77 @@ class AppBackupTest {
         }
     }
 
+    private fun config() = runBlocking { store.configFlow.first() }
+
+    private fun model(id: String, key: String, host: String) = AiModel(id, AiProvider.OPENAI_COMPATIBLE, key, "m-$id", "https://$host/v1")
+
     @Test
-    fun `the API key is not in the file and is not sent to another address`() {
-        fun key() = runBlocking { store.configFlow.first().apiKey }
-        runBlocking { store.saveConfig(AiConfig(AiProvider.OPENAI_COMPATIBLE, "sk-secret", "m", "https://a.example/v1")) }
+    fun `API keys are not in the file and are not sent to another address`() {
+        runBlocking {
+            store.saveModel(model("a", "sk-secret-a", "a.example"))
+            store.saveModel(model("b", "sk-secret-b", "b.example").copy(reasoning = AiReasoning(true, ReasoningEffort.HIGH)))
+            store.setModelFor(AiActivity.LESSON, "b")
+            store.setDefaultModel("a")
+        }
         val file = export(old)
         assertTrue(entries(file).values.none { String(it, Charsets.ISO_8859_1).contains("sk-secret") })
 
         import(new, file)
-        assertEquals("same address keeps the entered key", "sk-secret", key())
+        assertEquals("same addresses keep the entered keys", listOf("sk-secret-a", "sk-secret-b"), config().models.list.map { it.apiKey })
 
-        runBlocking { store.saveConfig(AiConfig(AiProvider.OPENAI_COMPATIBLE, "sk-other", "m", "https://b.example/v1")) }
+        runBlocking {
+            store.deleteModel("a")
+            store.saveModel(model("b", "sk-other", "c.example"))
+        }
         import(new, file)
-        assertEquals("", key())
+        val models = config().models
+        assertEquals(listOf("m-a", "m-b"), models.list.map { it.modelName })
+        assertEquals(listOf("", ""), models.list.map { it.apiKey })
+        assertEquals(ReasoningEffort.HIGH, models.list[1].reasoning.effort)
+        assertEquals("b", models.byActivity[AiActivity.LESSON])
+        assertEquals("a", models.defaultId)
+    }
+
+    @Test
+    fun `a file cannot bring its own key`() {
+        import(new, zip(entries(export(old)) + ("settings.json" to
+            """{"ai_provider":"GEMINI","ai_api_key":"theirs","ai_api_key_main":"theirs","ai_model_name":"x"}""".toByteArray())))
+        assertEquals("x", config().modelName)
+        assertEquals("", config().apiKey)
+    }
+
+    @Test
+    fun `the connection saved by an older version becomes the first model`() {
+        runBlocking { store.saveModel(model("tmp", "sk-old", "a.example")) }
+        // Settings of the old version: a copy made by it, loaded where the key for that address is known.
+        import(new, zip(entries(export(old)) + ("settings.json" to
+            """{"ai_provider":"OPENAI_COMPATIBLE","ai_model_name":"gpt-x","ai_base_url":"https://a.example/v1","ai_reasoning":"ON:HIGH","ai_depth":"QUIZ=DEEP"}""".toByteArray())))
+        val c = config()
+        assertEquals(listOf("gpt-x", "sk-old", "https://a.example/v1"), listOf(c.modelName, c.apiKey, c.baseUrl))
+        assertEquals(ReasoningEffort.HIGH, c.reasoning.effort)
+        assertEquals(1, c.models.list.size)
+        assertEquals(AiDepth.DEEP, c.depthFor(AiActivity.QUIZ))
+    }
+
+    /** The real upgrade path: the old key is already on the phone, and nothing has to be entered again. */
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun `the key saved by an older version still works after the update and later changes`() {
+        val data = Class.forName("com.warfarellen.netops.arena.data.ai.AiConfigStoreKt")
+            .getDeclaredMethod("getAiDataStore", Context::class.java).apply { isAccessible = true }
+            .invoke(null, ctx) as DataStore<Preferences>
+        runBlocking {
+            data.edit {
+                it.clear()
+                it[stringPreferencesKey("ai_provider")] = "GEMINI"
+                it[stringPreferencesKey("ai_api_key")] = SecretBox(PlainCipher).seal("sk-phone")
+                it[stringPreferencesKey("ai_model_name")] = "gemini-x"
+            }
+        }
+        assertEquals(listOf("sk-phone", "gemini-x"), config().let { listOf(it.apiKey, it.modelName) })
+        runBlocking { store.saveModel(model("b", "k2", "b.example")) }
+        assertEquals(listOf("sk-phone", "gemini-x"), config().let { listOf(it.apiKey, it.modelName) })
+        assertEquals(listOf("sk-phone", "k2"), config().models.list.map { it.apiKey })
     }
 
     @Test

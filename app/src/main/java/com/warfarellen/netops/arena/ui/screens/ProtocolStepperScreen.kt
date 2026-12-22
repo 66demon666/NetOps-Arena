@@ -3,6 +3,8 @@ package com.warfarellen.netops.arena.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,60 +15,75 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Button
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import com.warfarellen.netops.arena.data.ai.StepperProgress
-import com.warfarellen.netops.arena.data.ai.StepperSnapshot
-import com.warfarellen.netops.arena.ui.coach.StepperAiUiState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.data.ai.StepperProgress
+import com.warfarellen.netops.arena.data.ai.StepperSnapshot
 import com.warfarellen.netops.arena.data.content.ProtocolTraceBank
 import com.warfarellen.netops.arena.model.ProtocolStepper
 import com.warfarellen.netops.arena.model.ProtocolTrace
 import com.warfarellen.netops.arena.model.TraceFault
+import com.warfarellen.netops.arena.model.TraceField
+import com.warfarellen.netops.arena.model.TraceState
 import com.warfarellen.netops.arena.model.TraceStep
+import com.warfarellen.netops.arena.ui.coach.StepperAiUiState
 import com.warfarellen.netops.arena.ui.components.BusyButtonIcon
+import com.warfarellen.netops.arena.ui.components.CliTerminalBox
+import com.warfarellen.netops.arena.ui.components.FilterDropdown
 import com.warfarellen.netops.arena.ui.components.InfoNote
 import com.warfarellen.netops.arena.ui.components.ListDivider
 import com.warfarellen.netops.arena.ui.components.ListGroup
 import com.warfarellen.netops.arena.ui.components.ListRow
+import com.warfarellen.netops.arena.ui.components.MarkdownLiteText
+import com.warfarellen.netops.arena.ui.components.MonoBadge
 import com.warfarellen.netops.arena.ui.components.PlainCard
 import com.warfarellen.netops.arena.ui.components.ScreenTopBar
+import com.warfarellen.netops.arena.ui.components.SectionTitle
 import com.warfarellen.netops.arena.ui.components.gutter
 
 /**
- * Step-through protocol debugger: the learner advances one message at a time, sees every side's state,
- * predicts the next state before it is shown, and diagnoses broken runs.
+ * Step-through protocol debugger, a reference: one message at a time with its fields and every side's state,
+ * explained failures, and a second tab with the state machine, timers and further reading.
  */
 @Composable
 fun ProtocolStepperScreen(
@@ -74,50 +91,87 @@ fun ProtocolStepperScreen(
     traces: List<ProtocolTrace> = ProtocolTraceBank.traces,
     ai: StepperAiUiState = StepperAiUiState(),
     onGenerate: (String) -> Unit = {},
-    onCoach: (ProtocolTrace, StepperProgress, Boolean) -> Unit = { _, _, _ -> },
+    /** More about the open step; the text is the reader's own question, or blank for a general explanation. */
+    onExplain: (ProtocolTrace, StepperProgress, String) -> Unit = { _, _, _ -> },
+    onWriteGuide: (ProtocolTrace) -> Unit = {},
     onClearCoach: () -> Unit = {},
     onDeleteCustom: (String) -> Unit = {},
     onConsumeOpen: () -> Unit = {},
     onLoadCustom: () -> Unit = {},
-    /** Spoiler-free text about what is on screen, for the AI assistant; null when the screen is left. */
+    /** Title of a course topic, or null when the course has no such topic. */
+    topicTitle: (String) -> String? = { null },
+    onOpenTopic: (String) -> Unit = {},
+    /** Text about what is on screen, for the AI assistant; null when the screen is left. */
     onSnapshot: (String?) -> Unit = {}
 ) {
     var traceId by rememberSaveable { mutableStateOf<String?>(null) }
-    // -1 = normal run, otherwise the index of the fault being debugged.
+    // -1 = normal run, otherwise the index of the opened failure.
     var faultIndex by rememberSaveable { mutableIntStateOf(-1) }
+    var showGuide by rememberSaveable { mutableStateOf(false) }
+    var shown by rememberSaveable { mutableIntStateOf(0) }
     val allTraces = traces + ai.custom
     val trace = allTraces.firstOrNull { it.id == traceId }
+
+    fun openRun(id: String?, fault: Int) {
+        traceId = id
+        faultIndex = fault
+        shown = 0
+        showGuide = false
+        onClearCoach()
+    }
 
     LaunchedEffect(Unit) { onLoadCustom() }
     // The assistant (or a fresh AI trace) asked to open a trace, possibly straight into a broken run.
     LaunchedEffect(ai.openTraceId, allTraces.size) {
         val id = ai.openTraceId ?: return@LaunchedEffect
         val target = allTraces.firstOrNull { it.id == id } ?: return@LaunchedEffect
-        traceId = id
-        faultIndex = ai.openRun.coerceIn(-1, target.faults.size - 1)
+        openRun(id, ai.openRun.coerceIn(-1, target.faults.size - 1))
         onConsumeOpen()
     }
     DisposableEffect(Unit) { onDispose { onSnapshot(null) } }
     if (trace == null) LaunchedEffect(allTraces.size) { onSnapshot(StepperSnapshot.listText(allTraces)) }
 
-    BackHandler {
-        if (trace != null) { traceId = null; faultIndex = -1 } else onExit()
-    }
+    val back = { if (trace != null) openRun(null, -1) else onExit() }
+    BackHandler { back() }
 
     Column(Modifier.fillMaxSize().testTag("protocol_stepper")) {
         ScreenTopBar(
             title = trace?.titleRu ?: stringResource(R.string.stepper_title),
             subtitle = trace?.rfcRef ?: stringResource(R.string.stepper_subtitle),
-            onBack = { if (trace != null) { traceId = null; faultIndex = -1 } else onExit() },
+            onBack = back,
             applyStatusBarInsets = false
         )
         if (trace == null) {
-            TraceList(ai.custom + traces, ai, onGenerate, onDeleteCustom) { traceId = it.id; faultIndex = -1 }
+            TraceList(ai.custom + traces, ai, onGenerate, onDeleteCustom) { openRun(it.id, -1) }
         } else {
-            val fault = trace.faults.getOrNull(faultIndex)
-            // The key resets all per-run state when the run changes.
-            androidx.compose.runtime.key(trace.id, faultIndex) {
-                TraceRun(trace, fault, ai, onCoach, onClearCoach, onSnapshot, onSelectRun = { faultIndex = it })
+            val progress = StepperProgress(trace.faults.getOrNull(faultIndex), shown)
+            LaunchedEffect(trace, progress) { onSnapshot(StepperSnapshot.text(trace, progress)) }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().gutter().padding(bottom = 8.dp)) {
+                listOf(R.string.stepper_tab_exchange, R.string.stepper_tab_guide).forEachIndexed { i, label ->
+                    SegmentedButton(
+                        selected = showGuide == (i == 1), onClick = { showGuide = i == 1 },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                        modifier = Modifier.testTag(if (i == 1) "stepper_tab_guide" else "stepper_tab_exchange")
+                    ) { Text(stringResource(label)) }
+                }
+            }
+            if (showGuide) {
+                TraceGuidePage(
+                    trace, progress, ai, isCustom = ai.custom.any { it.id == trace.id },
+                    onWriteGuide = { onWriteGuide(trace) },
+                    onOpenFault = { openRun(trace.id, it) },
+                    topicTitle = topicTitle, onOpenTopic = onOpenTopic
+                )
+            } else {
+                // The key resets the scroll position and the typed question when the run changes.
+                key(trace.id, faultIndex) {
+                    TraceRun(
+                        trace, progress, ai,
+                        onExplain = { onExplain(trace, progress, it) },
+                        onStep = { shown = it; onClearCoach() },
+                        onSelectRun = { openRun(trace.id, it) }
+                    )
+                }
             }
         }
     }
@@ -183,194 +237,266 @@ private fun TraceList(
 @Composable
 private fun TraceRun(
     trace: ProtocolTrace,
-    fault: TraceFault?,
+    progress: StepperProgress,
     ai: StepperAiUiState,
-    onCoach: (ProtocolTrace, StepperProgress, Boolean) -> Unit,
-    onClearCoach: () -> Unit,
-    onSnapshot: (String?) -> Unit,
+    onExplain: (String) -> Unit,
+    onStep: (Int) -> Unit,
     onSelectRun: (Int) -> Unit
 ) {
+    val fault = progress.fault
+    val shown = progress.shown
     val steps = fault?.steps ?: trace.steps
-    var shown by rememberSaveable { mutableIntStateOf(0) }
-    // Predictions: step index -> answered correctly (absent = not answered yet; value kept after reveal).
-    var results by rememberSaveable { mutableStateOf<Map<Int, Boolean>>(emptyMap()) }
-    var input by rememberSaveable { mutableStateOf("") }
-    var diagnosisInput by rememberSaveable { mutableStateOf("") }
-    var diagnosisResult by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    // Which of the two AI buttons is waiting for the answer.
-    var hintAsked by rememberSaveable { mutableStateOf(true) }
-
-    val states = ProtocolStepper.statesAt(trace.initialStates, steps, shown)
-    val changed = if (shown > 0) ProtocolStepper.changedActors(trace.initialStates, steps, shown - 1) else emptySet()
-    val next = steps.getOrNull(shown)
-    // A pending prediction blocks the reveal of the next step until it is checked or skipped.
-    val pending = next?.predict?.takeIf { fault == null && !results.containsKey(shown) }
-
-    val progress = StepperProgress(fault, shown, results, diagnosisResult != null)
-    // What the assistant may see: the learner's own position, never an unrevealed answer.
-    LaunchedEffect(trace.id, fault?.id, shown, results, diagnosisResult) {
-        onSnapshot(StepperSnapshot.text(trace, progress))
-        onClearCoach()
-    }
+    val initial = trace.initialFor(fault)
+    val states = ProtocolStepper.statesAt(initial, steps, shown)
+    val changed = ProtocolStepper.changedActors(initial, steps, shown - 1)
+    val listState = rememberLazyListState()
+    // The open message is described at the top, so a tap in the diagram below brings the reader back to it.
+    var lastShown by rememberSaveable { mutableIntStateOf(shown) }
+    LaunchedEffect(shown) { if (shown != lastShown) { lastShown = shown; listState.animateScrollToItem(0) } }
 
     Column(Modifier.fillMaxSize()) {
-    LazyColumn(
-        Modifier.weight(1f).gutter(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = fault == null, onClick = { onSelectRun(-1) },
-                    label = { Text(stringResource(R.string.stepper_normal_run)) },
-                    modifier = Modifier.testTag("stepper_run_normal")
-                )
-            }
+        LazyColumn(Modifier.weight(1f).gutter(), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (trace.faults.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    trace.faults.forEachIndexed { i, f ->
-                        FilterChip(
-                            selected = fault?.id == f.id, onClick = { onSelectRun(i) },
-                            label = { Text(f.titleRu) },
-                            modifier = Modifier.testTag("stepper_run_fault_$i")
+                item {
+                    FilterDropdown(
+                        label = stringResource(R.string.stepper_run_label),
+                        options = listOf(stringResource(R.string.stepper_normal_run)) + trace.faults.map { it.titleRu },
+                        selectedIndex = trace.faults.indexOf(fault) + 1,
+                        onSelect = { onSelectRun(it - 1) },
+                        tags = listOf("stepper_run_normal") + trace.faults.indices.map { "stepper_run_fault_$it" },
+                        tag = "stepper_run"
+                    )
+                }
+            }
+            if (fault != null && fault.symptomRu.isNotBlank()) {
+                item { InfoNote(fault.symptomRu, icon = Icons.Rounded.BugReport, accent = MaterialTheme.colorScheme.error) }
+            }
+            item { StatesRow(trace, states, changed) }
+            val current = steps.getOrNull(shown - 1)
+            if (current == null) {
+                item {
+                    PlainCard {
+                        if (fault == null) Text(trace.summaryRu, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            stringResource(R.string.stepper_start_hint),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
+            } else {
+                item { StepCard(trace, current, ProtocolStepper.statesAt(initial, steps, shown - 1), states, changed) }
+                if (current.fields.isNotEmpty()) item { FieldsCard(current.fields) }
             }
-        }
-        if (fault != null) {
-            item { InfoNote(fault.symptomRu, icon = Icons.Rounded.BugReport, accent = MaterialTheme.colorScheme.error) }
-        }
-        item { StatesRow(trace, states, changed) }
-        item { Ladder(trace, steps.take(shown)) }
-
-        if (shown > 0) {
-            val last = steps[shown - 1]
             item {
                 PlainCard {
-                    Text("${last.from} → ${last.to}: ${last.message}", style = MaterialTheme.typography.titleSmall, fontFamily = FontFamily.Monospace)
-                    Text(last.detailRu, style = MaterialTheme.typography.bodyMedium)
-                    if (last.lost) Text(stringResource(R.string.stepper_lost), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.stepper_whole_exchange), style = MaterialTheme.typography.titleSmall)
+                    Ladder(trace, steps, shown, onStep)
                 }
             }
+            if (fault != null) item { FaultCard(fault) }
+            item { AskCard(ai, onExplain) }
+            item { Spacer(Modifier.height(8.dp)) }
         }
-
-        if (pending != null) {
-            item {
-                PlainCard(accent = MaterialTheme.colorScheme.primary) {
-                    Text(stringResource(R.string.stepper_predict_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    Text(
-                        "${next.from} → ${next.to}: ${next.message}",
-                        style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace
-                    )
-                    Text(pending.prompt, style = MaterialTheme.typography.titleSmall)
-                    OutlinedTextField(
-                        value = input, onValueChange = { input = it },
-                        singleLine = true, modifier = Modifier.fillMaxWidth().testTag("stepper_predict_input"),
-                        label = { Text(stringResource(R.string.stepper_predict_hint)) }
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                results = results + (shown to ProtocolStepper.isCorrect(input, pending.answers))
-                                input = ""
-                                shown += 1
-                            },
-                            modifier = Modifier.testTag("stepper_predict_check")
-                        ) { Text(stringResource(R.string.stepper_check)) }
-                        TextButton(
-                            onClick = { results = results + (shown to false); input = ""; shown += 1 },
-                            modifier = Modifier.testTag("stepper_predict_skip")
-                        ) { Text(stringResource(R.string.stepper_show)) }
-                    }
-                }
-            }
-        } else if (shown > 0 && results.containsKey(shown - 1) && steps[shown - 1].predict != null && fault == null) {
-            val ok = results[shown - 1] == true
-            val p = steps[shown - 1].predict!!
-            item {
-                InfoNote(
-                    if (ok) stringResource(R.string.stepper_correct, p.actor, states[p.actor].orEmpty())
-                    else stringResource(R.string.stepper_wrong, p.actor, states[p.actor].orEmpty()),
-                    accent = if (ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
-                )
-            }
-        }
-
-        if (fault == null && results.isNotEmpty() && shown == steps.size) {
-            val correct = results.count { it.value }
-            item {
-                InfoNote(stringResource(R.string.stepper_score, correct, results.size), accent = MaterialTheme.colorScheme.tertiary)
-            }
-        }
-
-        if (fault != null && shown == steps.size) {
-            item {
-                PlainCard(accent = MaterialTheme.colorScheme.error) {
-                    Text(stringResource(R.string.stepper_diagnose), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
-                    Text(fault.questionRu, style = MaterialTheme.typography.titleSmall)
-                    OutlinedTextField(
-                        value = diagnosisInput, onValueChange = { diagnosisInput = it },
-                        singleLine = true, modifier = Modifier.fillMaxWidth().testTag("stepper_diagnose_input"),
-                        label = { Text(stringResource(R.string.stepper_predict_hint)) }
-                    )
-                    Button(
-                        onClick = { diagnosisResult = ProtocolStepper.isCorrect(diagnosisInput, fault.answers) },
-                        modifier = Modifier.testTag("stepper_diagnose_check")
-                    ) { Text(stringResource(R.string.stepper_check)) }
-                    diagnosisResult?.let { ok ->
-                        Text(
-                            (if (ok) stringResource(R.string.stepper_diagnose_ok) else stringResource(R.string.stepper_diagnose_bad, fault.answers.first())) +
-                                "\n" + fault.explanationRu,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
-            }
-        }
-        item {
-            PlainCard {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { hintAsked = true; onCoach(trace, progress, true) },
-                        enabled = !ai.isCoaching, modifier = Modifier.testTag("stepper_ai_hint")
-                    ) {
-                        BusyButtonIcon(busy = ai.isCoaching && hintAsked)
-                        Text(stringResource(R.string.stepper_ai_hint))
-                    }
-                    OutlinedButton(
-                        onClick = { hintAsked = false; onCoach(trace, progress, false) },
-                        enabled = !ai.isCoaching && shown > 0, modifier = Modifier.testTag("stepper_ai_explain")
-                    ) {
-                        BusyButtonIcon(busy = ai.isCoaching && !hintAsked)
-                        Text(stringResource(R.string.stepper_ai_explain))
-                    }
-                }
-                if (ai.isCoaching) Text(stringResource(R.string.stepper_ai_thinking), style = MaterialTheme.typography.bodySmall)
-                ai.coachText?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("stepper_ai_text")) }
-                ai.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-            }
-        }
-        item { Spacer(Modifier.height(8.dp)) }
-    }
-    Surface(color = MaterialTheme.colorScheme.background) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Row(
+                Modifier.fillMaxWidth().gutter().padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
+            ) {
                 OutlinedButton(
-                    onClick = { if (shown > 0) shown -= 1 },
+                    onClick = { onStep(shown - 1) },
                     enabled = shown > 0, modifier = Modifier.testTag("stepper_back")
                 ) { Text(stringResource(R.string.stepper_back)) }
                 Button(
-                    onClick = { shown += 1 },
-                    enabled = next != null && pending == null, modifier = Modifier.testTag("stepper_next")
+                    onClick = { onStep(shown + 1) },
+                    enabled = shown < steps.size, modifier = Modifier.testTag("stepper_next")
                 ) { Text(stringResource(R.string.stepper_next)) }
-                TextButton(onClick = { shown = 0; results = emptyMap(); input = ""; diagnosisResult = null; diagnosisInput = "" }) {
-                    Text(stringResource(R.string.stepper_restart))
-                }
+                TextButton(onClick = { onStep(0) }, enabled = shown > 0) { Text(stringResource(R.string.stepper_restart)) }
                 Spacer(Modifier.weight(1f))
                 Text("$shown/${steps.size}", style = MaterialTheme.typography.labelLarge)
             }
+        }
     }
+}
+
+/** The open message: what happens and, for every side that changed, from which state to which and what that state means. */
+@Composable
+private fun StepCard(trace: ProtocolTrace, step: TraceStep, before: Map<String, String>, after: Map<String, String>, changed: Set<String>) {
+    PlainCard(modifier = Modifier.testTag("stepper_step")) {
+        Text("${step.from} → ${step.to}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(step.message, style = MaterialTheme.typography.titleSmall, fontFamily = FontFamily.Monospace)
+        Text(step.detailRu, style = MaterialTheme.typography.bodyMedium)
+        if (step.lost) Text(stringResource(R.string.stepper_lost), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelLarge)
+        trace.actors.filter { it in changed }.forEach { actor ->
+            Column {
+                Text(
+                    "$actor: ${before[actor].orEmpty().ifBlank { "—" }} → ${after[actor]}",
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary
+                )
+                ProtocolStepper.describe(trace.guide, after[actor].orEmpty())?.let {
+                    Text(it.meaningRu, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FieldsCard(fields: List<TraceField>) {
+    PlainCard(modifier = Modifier.testTag("stepper_fields")) {
+        Text(stringResource(R.string.stepper_fields), style = MaterialTheme.typography.titleSmall)
+        fields.forEachIndexed { i, f ->
+            if (i > 0) ListDivider(inset = 0.dp)
+            NamedValue(f.name, f.value, f.noteRu)
+        }
+    }
+}
+
+/** A name with a monospace value on one line and an explanation below. */
+@Composable
+private fun NamedValue(name: String, value: String, note: String) {
+    Column {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(name, Modifier.weight(0.4f), style = MaterialTheme.typography.labelLarge)
+            Text(value, Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+        }
+        if (note.isNotBlank()) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun FaultCard(fault: TraceFault) {
+    PlainCard(modifier = Modifier.testTag("stepper_fault")) {
+        Text(stringResource(R.string.stepper_fault_cause), style = MaterialTheme.typography.titleSmall)
+        Text(fault.explanationRu, style = MaterialTheme.typography.bodyMedium)
+        if (fault.evidence.isNotBlank()) CliTerminalBox(code = fault.evidence, headerLabel = stringResource(R.string.stepper_fault_evidence))
+    }
+}
+
+@Composable
+private fun AskCard(ai: StepperAiUiState, onExplain: (String) -> Unit) {
+    var question by rememberSaveable { mutableStateOf("") }
+    PlainCard {
+        Text(stringResource(R.string.stepper_ask_title), style = MaterialTheme.typography.titleSmall)
+        OutlinedTextField(
+            value = question, onValueChange = { question = it },
+            placeholder = { Text(stringResource(R.string.stepper_ask_hint)) },
+            modifier = Modifier.fillMaxWidth().testTag("stepper_ask_input")
+        )
+        OutlinedButton(
+            onClick = { onExplain(question.trim()) },
+            enabled = !ai.isCoaching, modifier = Modifier.testTag("stepper_ai_explain")
+        ) {
+            BusyButtonIcon(busy = ai.isCoaching)
+            Text(stringResource(if (question.isBlank()) R.string.stepper_ask_more else R.string.stepper_ask_send))
+        }
+        ai.coachText?.let { MarkdownLiteText(it, Modifier.testTag("stepper_ai_text")) }
+        ai.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+/** The reference tab: state machine, timers, typical failures, further reading. */
+@Composable
+private fun TraceGuidePage(
+    trace: ProtocolTrace,
+    progress: StepperProgress,
+    ai: StepperAiUiState,
+    isCustom: Boolean,
+    onWriteGuide: () -> Unit,
+    onOpenFault: (Int) -> Unit,
+    topicTitle: (String) -> String?,
+    onOpenTopic: (String) -> Unit
+) {
+    val uriHandler = LocalUriHandler.current
+    val guide = trace.guide
+    val now = ProtocolStepper.statesAt(trace.initialFor(progress.fault), progress.fault?.steps ?: trace.steps, progress.shown)
+    LazyColumn(Modifier.fillMaxSize().gutter().testTag("stepper_guide"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (guide.isEmpty && isCustom) {
+            item {
+                PlainCard {
+                    Text(stringResource(R.string.stepper_guide_empty), style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = onWriteGuide, enabled = !ai.isWritingGuide, modifier = Modifier.testTag("stepper_write_guide")) {
+                        BusyButtonIcon(busy = ai.isWritingGuide)
+                        Text(stringResource(R.string.stepper_guide_write))
+                    }
+                    ai.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+        if (guide.states.isNotEmpty()) {
+            item { SectionTitle(stringResource(R.string.stepper_guide_states)) }
+            item {
+                PlainCard {
+                    guide.states.forEachIndexed { i, s ->
+                        if (i > 0) ListDivider(inset = 0.dp)
+                        StateEntry(s, here = trace.actors.filter { ProtocolStepper.normalize(now[it].orEmpty()) == ProtocolStepper.normalize(s.name) })
+                    }
+                }
+            }
+        }
+        if (guide.timers.isNotEmpty()) {
+            item { SectionTitle(stringResource(R.string.stepper_guide_timers)) }
+            item {
+                PlainCard {
+                    guide.timers.forEachIndexed { i, t ->
+                        if (i > 0) ListDivider(inset = 0.dp)
+                        NamedValue(t.name, t.value, t.effectRu)
+                    }
+                }
+            }
+        }
+        if (trace.faults.isNotEmpty()) {
+            item { SectionTitle(stringResource(R.string.stepper_guide_faults)) }
+            item {
+                ListGroup {
+                    trace.faults.forEachIndexed { i, f ->
+                        if (i > 0) ListDivider()
+                        ListRow(
+                            f.titleRu, subtitle = f.symptomRu, icon = Icons.Rounded.BugReport,
+                            accent = MaterialTheme.colorScheme.error, tag = "stepper_guide_fault_$i", onClick = { onOpenFault(i) }
+                        )
+                    }
+                }
+            }
+        }
+        val links = ProtocolStepper.links(trace)
+        val topic = guide.topicId?.let { id -> topicTitle(id)?.let { id to it } }
+        if (links.isNotEmpty() || topic != null) {
+            item { SectionTitle(stringResource(R.string.stepper_guide_more)) }
+            item {
+                ListGroup {
+                    if (topic != null) {
+                        ListRow(
+                            topic.second, subtitle = stringResource(R.string.stepper_guide_topic), icon = Icons.Rounded.School,
+                            tag = "stepper_guide_topic", onClick = { onOpenTopic(topic.first) }
+                        )
+                    }
+                    links.forEachIndexed { i, l ->
+                        if (i > 0 || topic != null) ListDivider()
+                        // openUri throws when the device has no browser; there is nothing to open then.
+                        ListRow(l.label, icon = Icons.Rounded.Description, onClick = { runCatching { uriHandler.openUri(l.url) } })
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+/** [here]: the sides that are in this state at the step open in the exchange. */
+@Composable
+private fun StateEntry(state: TraceState, here: List<String>) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(state.name, style = MaterialTheme.typography.titleSmall, fontFamily = FontFamily.Monospace)
+            here.forEach { MonoBadge(it) }
+        }
+        Text(state.meaningRu, style = MaterialTheme.typography.bodyMedium)
+        if (state.exitRu.isNotBlank()) {
+            Text(
+                stringResource(R.string.stepper_guide_exit, state.exitRu),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -389,7 +515,8 @@ private fun StatesRow(trace: ProtocolTrace, states: Map<String, String>, changed
                     Text(actor, style = MaterialTheme.typography.labelLarge)
                     Text(
                         states[actor].orEmpty().ifBlank { "—" },
-                        style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace,
+                        style = if (trace.actors.size > 2) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
+                        fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center,
                         modifier = Modifier.testTag("stepper_state_${trace.actors.indexOf(actor)}")
                     )
                 }
@@ -398,26 +525,43 @@ private fun StatesRow(trace: ProtocolTrace, states: Map<String, String>, changed
     }
 }
 
-/** Sequence diagram of the messages revealed so far (two-actor traces; the first actor is the left lane). */
+/** Sequence diagram of the whole run, one lane per actor: the open message is highlighted, later ones are dimmed, a tap opens a message. */
 @Composable
-private fun Ladder(trace: ProtocolTrace, steps: List<TraceStep>) {
-    if (steps.isEmpty()) return
+private fun Ladder(trace: ProtocolTrace, steps: List<TraceStep>, shown: Int, onStep: (Int) -> Unit) {
     val ok = MaterialTheme.colorScheme.primary
     val bad = MaterialTheme.colorScheme.error
     val lane = MaterialTheme.colorScheme.outlineVariant
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        steps.forEach { step ->
-            val leftToRight = trace.actors.indexOf(step.from) <= trace.actors.indexOf(step.to)
-            Box(Modifier.fillMaxWidth().height(46.dp)) {
+    val n = trace.actors.size
+    // Two lanes stand at the edges; more are centred under equal columns, like their names.
+    fun laneX(i: Int): Float = if (n <= 2) (if (i == 0) 0.06f else 0.94f) else (i + 0.5f) / n
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()) {
+            trace.actors.forEachIndexed { i, a ->
+                Text(
+                    a, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = if (n > 2) TextAlign.Center else if (i == 0) TextAlign.Start else TextAlign.End
+                )
+            }
+        }
+        steps.forEachIndexed { index, step ->
+            val open = index == shown - 1
+            Box(
+                Modifier.fillMaxWidth().height(50.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (open) ok.copy(alpha = 0.12f) else Color.Transparent)
+                    .clickable { onStep(index + 1) }
+                    .testTag("stepper_message_$index")
+                    .alpha(if (index < shown) 1f else 0.55f)
+            ) {
                 Canvas(Modifier.fillMaxSize()) {
-                    val xl = size.width * 0.12f
-                    val xr = size.width * 0.88f
-                    drawLine(lane, Offset(xl, 0f), Offset(xl, size.height), strokeWidth = 2f)
-                    drawLine(lane, Offset(xr, 0f), Offset(xr, size.height), strokeWidth = 2f)
-                    val y = size.height * 0.72f
+                    trace.actors.indices.forEach { i ->
+                        val x = size.width * laneX(i)
+                        drawLine(lane, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2f)
+                    }
+                    val y = size.height * 0.8f
                     val color = if (step.lost) bad else ok
-                    val xs = if (leftToRight) xl else xr
-                    val xe = if (leftToRight) xr else xl
+                    val xs = size.width * laneX(trace.actors.indexOf(step.from).coerceAtLeast(0))
+                    val xe = size.width * laneX(trace.actors.indexOf(step.to).coerceAtLeast(0))
                     val endX = if (step.lost) (xs + xe) / 2f else xe
                     drawLine(
                         color, Offset(xs, y), Offset(endX, y), strokeWidth = 4f, cap = StrokeCap.Round,
@@ -428,7 +572,7 @@ private fun Ladder(trace: ProtocolTrace, steps: List<TraceStep>) {
                         drawLine(color, Offset(endX - r, y - r), Offset(endX + r, y + r), strokeWidth = 4f)
                         drawLine(color, Offset(endX - r, y + r), Offset(endX + r, y - r), strokeWidth = 4f)
                     } else {
-                        val d = if (leftToRight) -1f else 1f
+                        val d = if (xs <= xe) -1f else 1f
                         val a = 14f
                         drawLine(color, Offset(xe, y), Offset(xe + d * a, y - a * 0.6f), strokeWidth = 4f, cap = StrokeCap.Round)
                         drawLine(color, Offset(xe, y), Offset(xe + d * a, y + a * 0.6f), strokeWidth = 4f, cap = StrokeCap.Round)
@@ -436,9 +580,9 @@ private fun Ladder(trace: ProtocolTrace, steps: List<TraceStep>) {
                 }
                 Text(
                     step.message,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 36.dp),
+                    modifier = Modifier.align(Alignment.TopCenter).padding(start = 28.dp, end = 28.dp, top = 4.dp),
                     style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
-                    textAlign = TextAlign.Center, maxLines = 2,
+                    textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     color = if (step.lost) bad else Color.Unspecified
                 )
             }

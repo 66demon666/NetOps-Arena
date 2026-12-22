@@ -157,7 +157,7 @@ fun LabScreen(
                     )
                     ListDivider()
                     ListRow(
-                        stringResource(R.string.lab_zhivaya_set), subtitle = if (ai) stringResource(R.string.lab_incident_v_realnom_vremeni, uiState.aiConfig.displayModelLabel) else stringResource(R.string.lab_nuzhen_api_klyuch_nastroyka),
+                        stringResource(R.string.lab_zhivaya_set), subtitle = if (ai) stringResource(R.string.lab_incident_v_realnom_vremeni, uiState.aiConfig.forActivity(com.warfarellen.netops.arena.data.ai.AiActivity.INCIDENT).displayModelLabel) else stringResource(R.string.lab_nuzhen_api_klyuch_nastroyka),
                         icon = Icons.Rounded.AutoAwesome, accent = tertiary, tag = "lab_live", onClick = onOpenLive
                     )
                 }

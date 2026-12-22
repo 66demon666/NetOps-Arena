@@ -778,13 +778,11 @@ private fun AiConnectionScreen(uiState: NetOpsUiState, viewModel: NetOpsViewMode
             LiveSimLobbyScreen(
                 uiState = uiState,
                 onSelectDifficulty = {},
-                onSaveAiConfig = viewModel::saveAiConfig,
-                onTestAiConnection = viewModel::testAiConnection,
+                aiModelActions = viewModel.aiModelActions,
                 onStartSimulation = { _, _ -> },
                 onStartAiQuiz = { _, _ -> },
                 modifier = Modifier.weight(1f),
                 modelList = viewModel.modelList.collectAsStateWithLifecycle().value,
-                onLoadModels = { cfg -> viewModel.loadAiModels(cfg) },
                 connectionOnly = true
             )
         }
@@ -1010,16 +1008,14 @@ private fun NetOpsMainShell(
                                 LiveSimLobbyScreen(
                                     uiState = uiState,
                                     onSelectDifficulty = viewModel::setDifficulty,
-                                    onSaveAiConfig = viewModel::saveAiConfig,
-                                    onTestAiConnection = viewModel::testAiConnection,
+                                    aiModelActions = viewModel.aiModelActions,
                                     onStartSimulation = { difficulty, focus -> viewModel.startLiveSimulation(difficulty, focus) },
                                     onStartAiQuiz = { difficulty, focus -> viewModel.startAiQuiz(focusLabel = focus, difficulty = difficulty) },
                                     onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
                                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                                     onClearAiCache = viewModel::clearAiCachedQuestions,
                                     modifier = Modifier.weight(1f),
-                                    modelList = viewModel.modelList.collectAsStateWithLifecycle().value,
-                                    onLoadModels = { cfg -> viewModel.loadAiModels(cfg) }
+                                    modelList = viewModel.modelList.collectAsStateWithLifecycle().value
                                 )
                             }
                         }
@@ -1028,7 +1024,10 @@ private fun NetOpsMainShell(
                                 onExit = { navController.popBackStack() },
                                 ai = viewModel.stepperAi.collectAsStateWithLifecycle().value,
                                 onGenerate = { viewModel.generateProtocolTrace(it) },
-                                onCoach = viewModel::coachProtocol,
+                                onExplain = viewModel::coachProtocol,
+                                onWriteGuide = viewModel::writeProtocolGuide,
+                                topicTitle = { id -> uiState.topicMastery.firstOrNull { it.topic.id == id }?.topic?.titleRu },
+                                onOpenTopic = viewModel::openTopicPage,
                                 onClearCoach = viewModel::clearStepperCoach,
                                 onDeleteCustom = viewModel::deleteProtocolTrace,
                                 onConsumeOpen = viewModel::consumeOpenStepperTrace,

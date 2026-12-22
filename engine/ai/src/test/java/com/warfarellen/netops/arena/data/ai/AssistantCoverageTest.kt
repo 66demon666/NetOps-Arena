@@ -35,7 +35,7 @@ class AssistantCoverageTest {
 
     @Test
     fun screensThatContainAnswersShareNothingBeforeTheyAreRevealed() {
-        // The debugger snapshot is covered in ProtocolTraceAiTest; the assistant rules keep the same promise.
+        // The protocol debugger is reference material and hides nothing; tasks and quizzes do.
         assertTrue(AssistantTools.LOOKUP_RULES.contains("Never reveal the answer"))
     }
 

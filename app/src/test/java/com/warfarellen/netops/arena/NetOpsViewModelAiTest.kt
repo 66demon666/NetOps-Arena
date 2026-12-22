@@ -21,7 +21,9 @@ import com.warfarellen.netops.arena.data.ai.CurriculumCategoryDto
 import com.warfarellen.netops.arena.data.ai.CategorySyllabus
 import com.warfarellen.netops.arena.data.ai.CategoryReviewStep
 import com.warfarellen.netops.arena.data.ai.CategoryReviewResult
+import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
+import com.warfarellen.netops.arena.data.ai.AiModel
 import com.warfarellen.netops.arena.data.ai.AiProvider
 import com.warfarellen.netops.arena.data.ai.SecretBox
 import com.warfarellen.netops.arena.data.ai.SecretCipher
@@ -68,13 +70,18 @@ class NetOpsViewModelAiTest {
         val graph = CompletableDeferred<Result<TopologyGraph>>()
         val article = CompletableDeferred<Result<ManualArticle>>()
         var packCalls = 0
+        /** Which model each kind of request went to, in the order of the calls. */
+        val models = java.util.Collections.synchronizedList(mutableListOf<String>())
         /** Later lessons never come, as if the app was stopped in the middle. */
         var lessonsBeforeHang = Int.MAX_VALUE
 
         override suspend fun generateOrEditManualArticle(
             config: AiConfig, instructionPrompt: String, existingArticle: ManualArticle?, targetSection: ManualSection,
             domain: NetworkDomain, categoryId: String, includeAnatomyEmbed: Boolean
-        ) = article.await()
+        ): Result<ManualArticle> {
+            models += "article:${config.modelName}"
+            return article.await()
+        }
 
         override suspend fun startIncidentSimulation(
             config: AiConfig, difficulty: QuizDifficulty, focusLabel: String, playerContextSummary: String
@@ -83,7 +90,10 @@ class NetOpsViewModelAiTest {
         override suspend fun generateAiQuizSession(
             config: AiConfig, difficulty: QuizDifficulty, focusLabel: String, playerContextSummary: String,
             count: Int, avoidTitles: List<String>
-        ) = quiz.await()
+        ): Result<List<ChallengeQuestion>> {
+            models += "quiz:${config.modelName}"
+            return quiz.await()
+        }
 
         override suspend fun generateCategorySyllabus(config: AiConfig, categoryPrompt: String, lessonCount: Int) = Result.success(
             CategorySyllabus(CurriculumCategoryDto("ROUTING_L3", "New course", "NEW", ""), listOf(SyllabusLesson("One", 1, ""), SyllabusLesson("Two", 1, "")))
@@ -95,6 +105,7 @@ class NetOpsViewModelAiTest {
             createNewCategory: Boolean, tier: Int, courseContext: String
         ): Result<ImportedCurriculumPackDto> {
             packCalls++
+            models += "lesson:${config.modelName}"
             if (packCalls > lessonsBeforeHang) return kotlinx.coroutines.awaitCancellation()
             return CurriculumTransfer.parseCurriculumPackJson(
             """{"topic":{"id":"top_custom_custom","titleRu":"T"},"article":{"title":"A","summary":"text"},"questions":[
@@ -106,7 +117,12 @@ class NetOpsViewModelAiTest {
             config: AiConfig, categoryTitle: String, packs: List<ImportedCurriculumPackDto>, onStep: (CategoryReviewStep) -> Unit
         ) = CategoryReviewResult(listOf(packs[1], packs[0].copy(questions = emptyList())), duplicates = 1, reordered = true)
 
-        override suspend fun generateTopologyGraph(config: AiConfig, architecturePrompt: String) = graph.await()
+        var graphModel = ""
+
+        override suspend fun generateTopologyGraph(config: AiConfig, architecturePrompt: String): Result<TopologyGraph> {
+            graphModel = config.modelName
+            return graph.await()
+        }
     }
 
     /** Robolectric has no Android Keystore. */
@@ -130,7 +146,7 @@ class NetOpsViewModelAiTest {
         db = Room.inMemoryDatabaseBuilder(ctx, NetOpsDatabase::class.java).allowMainThreadQueries().build()
         val engines = NetOpsEngines(ai = ai)
         store = AiConfigStore(ctx, SecretBox(PlainCipher))
-        runBlocking { store.saveConfig(AiConfig(AiProvider.OPENAI_COMPATIBLE, "key", "m", "https://api.example.com/v1")) }
+        runBlocking { store.saveModel(AiModel("main", AiProvider.OPENAI_COMPATIBLE, "key", "m", "https://api.example.com/v1")) }
         repository = NetOpsRepository(db.netOpsDao(), engines)
         vm = NetOpsViewModel(repository, store, engines, background)
         awaitState { it.aiConfig.apiKey == "key" }
@@ -139,7 +155,7 @@ class NetOpsViewModelAiTest {
     @After
     fun tearDown() {
         // The data store outlives the test: do not leave a configured provider to the next one.
-        runBlocking { store.saveConfig(AiConfig()) }
+        runBlocking { store.configFlow.first().models.list.forEach { store.deleteModel(it.id) } }
         db.close()
         Dispatchers.resetMain()
     }
@@ -334,5 +350,46 @@ class NetOpsViewModelAiTest {
         val state = awaitState { it.aiTestStatus != null }
         assertFalse(state.isTestingAi)
         assertEquals(true, state.aiTestStatus!!.contains("https://"))
+    }
+
+    @Test
+    fun `work goes to the model chosen for it, and to the default one after that model is deleted`() {
+        vm.aiModelActions.save(AiModel("second", AiProvider.OPENAI_COMPATIBLE, "key2", "drawer", "https://b.example.com/v1"))
+        vm.aiModelActions.assign(AiActivity.TOPOLOGY, "second")
+        val config = awaitState { it.aiConfig.forActivity(AiActivity.TOPOLOGY).modelName == "drawer" }.aiConfig
+        assertEquals("m", config.modelName)
+        vm.openTopologyStudio()
+        vm.generateStudioTopologyWithAi("new network")
+        assertEquals("drawer", ai.graphModel)
+
+        vm.aiModelActions.delete("second")
+        awaitState { it.aiConfig.forActivity(AiActivity.TOPOLOGY).modelName == "m" }
+    }
+
+    @Test
+    fun `background work uses the model chosen for its kind of material, also after a continue`() {
+        listOf(AiActivity.QUIZ to "asker", AiActivity.CURRICULUM to "teacher", AiActivity.LESSON to "writer").forEach { (activity, name) ->
+            vm.aiModelActions.save(AiModel(name, AiProvider.OPENAI_COMPATIBLE, "key", name, "https://b.example.com/v1"))
+            awaitState { s -> s.aiConfig.models.find(name) != null }
+            vm.aiModelActions.assign(activity, name)
+            awaitState { it.aiConfig.forActivity(activity).modelName == name }
+        }
+        vm.startAiQuiz("OSPF")
+        vm.generateOrEditArticleWithAi("OSPF", null, ManualSection.GUIDE, NetworkDomain.ROUTING_L3, "ROUTING_L3", false)
+        runBlocking { withTimeout(15_000) { while (ai.models.size < 2) kotlinx.coroutines.delay(20) } }
+        assertEquals(setOf("quiz:asker", "article:writer"), ai.models.toSet())
+        background.work.stopAll()
+        awaitState { !it.isAiEditingArticle && !it.isGeneratingAiQuiz }
+
+        ai.models.clear()
+        ai.lessonsBeforeHang = 1
+        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        val id = awaitWork { list -> list.any { it.done == 1 } }.first { it.task == AiTask.COURSE }.id
+        vm.stopWork(id)
+        awaitState { !it.isGeneratingCurriculum }
+        ai.lessonsBeforeHang = Int.MAX_VALUE
+        vm.resumeWork(id)
+        awaitWork { list -> list.any { it.id == id && it.state == AiWorkState.READY } }
+        assertEquals(setOf("lesson:teacher"), ai.models.toSet())
     }
 }
