@@ -1,6 +1,15 @@
 package com.warfarellen.netops.arena
 
 import android.content.Context
+import androidx.lifecycle.ViewModelStore
+import com.warfarellen.netops.arena.model.ChallengeType
+import com.warfarellen.netops.arena.model.ManualArticle
+import com.warfarellen.netops.arena.model.ManualSection
+import com.warfarellen.netops.arena.model.NetworkDomain
+import com.warfarellen.netops.arena.ui.AiBackground
+import com.warfarellen.netops.arena.work.AiTask
+import com.warfarellen.netops.arena.work.AiWorkItem
+import com.warfarellen.netops.arena.work.AiWorkState
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.warfarellen.netops.arena.data.NetOpsRepository
@@ -57,6 +66,15 @@ class NetOpsViewModelAiTest {
         val incident = CompletableDeferred<Result<SimStepPayload>>()
         val quiz = CompletableDeferred<Result<List<ChallengeQuestion>>>()
         val graph = CompletableDeferred<Result<TopologyGraph>>()
+        val article = CompletableDeferred<Result<ManualArticle>>()
+        var packCalls = 0
+        /** Later lessons never come, as if the app was stopped in the middle. */
+        var lessonsBeforeHang = Int.MAX_VALUE
+
+        override suspend fun generateOrEditManualArticle(
+            config: AiConfig, instructionPrompt: String, existingArticle: ManualArticle?, targetSection: ManualSection,
+            domain: NetworkDomain, categoryId: String, includeAnatomyEmbed: Boolean
+        ) = article.await()
 
         override suspend fun startIncidentSimulation(
             config: AiConfig, difficulty: QuizDifficulty, focusLabel: String, playerContextSummary: String
@@ -75,10 +93,14 @@ class NetOpsViewModelAiTest {
         override suspend fun generateCurriculumPack(
             config: AiConfig, topicPrompt: String, targetCategoryId: String, targetCategoryTitle: String,
             createNewCategory: Boolean, tier: Int, courseContext: String
-        ) = CurriculumTransfer.parseCurriculumPackJson(
+        ): Result<ImportedCurriculumPackDto> {
+            packCalls++
+            if (packCalls > lessonsBeforeHang) return kotlinx.coroutines.awaitCancellation()
+            return CurriculumTransfer.parseCurriculumPackJson(
             """{"topic":{"id":"top_custom_custom","titleRu":"T"},"article":{"title":"A","summary":"text"},"questions":[
                 {"challengeType":"EXACT_INPUT","title":"Q","scenario":"the same question","expectedAnswers":["1"]}]}"""
-        )
+            )
+        }
 
         override suspend fun reviewCategory(
             config: AiConfig, categoryTitle: String, packs: List<ImportedCurriculumPackDto>, onStep: (CategoryReviewStep) -> Unit
@@ -96,6 +118,8 @@ class NetOpsViewModelAiTest {
     private lateinit var db: NetOpsDatabase
     private lateinit var store: AiConfigStore
     private lateinit var vm: NetOpsViewModel
+    private lateinit var repository: NetOpsRepository
+    private val background by lazy { AiBackground() }
     private val ai = SlowAi()
 
     @Before
@@ -107,7 +131,8 @@ class NetOpsViewModelAiTest {
         val engines = NetOpsEngines(ai = ai)
         store = AiConfigStore(ctx, SecretBox(PlainCipher))
         runBlocking { store.saveConfig(AiConfig(AiProvider.OPENAI_COMPATIBLE, "key", "m", "https://api.example.com/v1")) }
-        vm = NetOpsViewModel(NetOpsRepository(db.netOpsDao(), engines), store, engines)
+        repository = NetOpsRepository(db.netOpsDao(), engines)
+        vm = NetOpsViewModel(repository, store, engines, background)
         awaitState { it.aiConfig.apiKey == "key" }
     }
 
@@ -133,16 +158,149 @@ class NetOpsViewModelAiTest {
         assertNull(vm.uiState.value.liveSimSession)
     }
 
+    private fun question(id: String) = ChallengeQuestion(
+        id = id, domain = NetworkDomain.ROUTING_L3, categoryId = "ROUTING_L3", topicId = "ospf_adj", modeTag = GameMode.AI_QUIZ,
+        difficulty = 2, challengeType = ChallengeType.EXACT_INPUT, title = "Generated", scenario = "What is the port?",
+        expectedAnswers = listOf("179"), postMortem = "BGP", standardRef = "RFC 4271"
+    )
+
+    private fun awaitWork(check: (List<AiWorkItem>) -> Boolean): List<AiWorkItem> =
+        runBlocking { withTimeout(15_000) { background.work.items.first(check) } }
+
     @Test
-    fun `starting another session cancels a quiz that is still being generated`() {
+    fun `a quiz opens by itself when the player waits for it`() {
+        vm.startAiQuiz("OSPF")
+        awaitState { it.isGeneratingAiQuiz }
+        assertTrue(awaitWork { it.isNotEmpty() }.single().isRunning)
+        ai.quiz.complete(Result.success(listOf(question("q1"))))
+        assertEquals(GameMode.AI_QUIZ, awaitState { it.activeSession != null }.activeSession!!.mode)
+        awaitWork { it.isEmpty() }
+    }
+
+    @Test
+    fun `a quiz made while the player is busy waits in the list`() {
         vm.startAiQuiz("OSPF")
         awaitState { it.isGeneratingAiQuiz }
         vm.startSession(GameMode.SUBNET_BLITZ)
-        val started = awaitState { it.activeSession != null && !it.isGeneratingAiQuiz }.activeSession!!
-        ai.quiz.complete(Result.success(started.questions.take(1)))
-        Thread.sleep(300)
-        assertEquals(GameMode.SUBNET_BLITZ, vm.uiState.value.activeSession!!.mode)
+        val started = awaitState { it.activeSession != null }.activeSession!!
+        assertTrue(vm.uiState.value.isGeneratingAiQuiz)
+        ai.quiz.complete(Result.success(listOf(question("q1"))))
+        val item = awaitWork { it.singleOrNull()?.state == AiWorkState.READY }.single()
         assertEquals(started.startedAtMillis, vm.uiState.value.activeSession!!.startedAtMillis)
+
+        vm.openWork(item.id)
+        Thread.sleep(200)
+        assertEquals("an unfinished session is not replaced", GameMode.SUBNET_BLITZ, vm.uiState.value.activeSession!!.mode)
+
+        vm.closeSession()
+        vm.openWork(item.id)
+        val opened = awaitState { it.activeSession?.mode == GameMode.AI_QUIZ }.activeSession!!
+        assertEquals(listOf("179"), opened.questions.single().expectedAnswers)
+        assertTrue(background.work.items.value.isEmpty())
+    }
+
+    @Test
+    fun `a quiz whose window was closed or whose app was minimised does not pop up`() {
+        vm.startAiQuiz("OSPF")
+        vm.hideWork(AiTask.QUIZ)
+        ai.quiz.complete(Result.success(listOf(question("q1"))))
+        awaitWork { it.singleOrNull()?.state == AiWorkState.READY }
+        background.isAppVisible = false
+        vm.startAiQuiz("BGP")
+        awaitWork { list -> list.count { it.state == AiWorkState.READY } == 2 }
+        assertNull(vm.uiState.value.activeSession)
+    }
+
+    @Test
+    fun `stopping a quiz frees the button`() {
+        vm.startAiQuiz("OSPF")
+        awaitState { it.isGeneratingAiQuiz }
+        vm.stopWork(background.work.items.value.single().id)
+        awaitState { !it.isGeneratingAiQuiz }
+        assertTrue(background.work.items.value.isEmpty())
+    }
+
+    @Test
+    fun `generation outlives the screen model and its result opens in the next one`() {
+        vm.startAiQuiz("OSPF")
+        val store0 = ViewModelStore().apply { put("vm", vm) }
+        store0.clear()
+        ai.quiz.complete(Result.success(listOf(question("q1"))))
+        val item = awaitWork { it.singleOrNull()?.state == AiWorkState.READY }.single()
+        vm = NetOpsViewModel(repository, store, NetOpsEngines(ai = ai), background)
+        awaitState { it.aiConfig.apiKey == "key" }
+        assertFalse(vm.uiState.value.isGeneratingAiQuiz)
+        vm.openWork(item.id)
+        assertEquals("q1", awaitState { it.activeSession != null }.activeSession!!.questions.single().id)
+    }
+
+    @Test
+    fun `a draft goes to its own editor or waits in the list`() {
+        fun draft() = ManualArticle(
+            id = "draft", domain = NetworkDomain.ROUTING_L3, categoryId = "ROUTING_L3", section = ManualSection.GUIDE, title = "Draft",
+            summary = "Text", cliSnippet = "show", keyPoints = listOf("a"), sources = listOf("RFC 1")
+        )
+        vm.onArticleEditorShown(true, null, "ospf_adj")
+        vm.generateOrEditArticleWithAi("OSPF", null, ManualSection.GUIDE, NetworkDomain.ROUTING_L3, "ROUTING_L3", false)
+        awaitState { it.isAiEditingArticle }
+        vm.onArticleEditorShown(true, "another_article", null)
+        ai.article.complete(Result.success(draft()))
+        val item = awaitWork { it.singleOrNull()?.state == AiWorkState.READY }.single()
+        assertNull(vm.uiState.value.articleEditorAiDraft)
+        vm.openWork(item.id)
+        val opened = vm.draftToReview.value!!.article!!
+        assertEquals("Draft", opened.title)
+        assertEquals("ospf_adj", opened.topicId)
+        assertTrue(opened.id != "draft")
+        vm.closeDraftReview()
+
+        vm.onArticleEditorShown(true, null, null)
+        vm.generateOrEditArticleWithAi("OSPF", null, ManualSection.GUIDE, NetworkDomain.ROUTING_L3, "ROUTING_L3", false)
+        assertEquals("Draft", awaitState { it.articleEditorAiDraft != null }.articleEditorAiDraft!!.title)
+        awaitWork { it.isEmpty() }
+    }
+
+    @Test
+    fun `a course stopped halfway goes on without repeating lessons`() {
+        ai.lessonsBeforeHang = 1
+        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        val dao = db.netOpsDao()
+        awaitWork { it.singleOrNull()?.let { item -> item.done == 1 && item.total == 3 } == true }
+        val firstLesson = runBlocking { dao.getCustomTopicsOnce().single() }
+        assertEquals("One", firstLesson.titleRu)
+
+        // Closing the sheet clears its message, but not the progress of the running course.
+        vm.clearCurriculumStatus()
+        assertTrue(awaitState { it.isGeneratingCurriculum }.curriculumStatus!!.isNotBlank())
+
+        val id = background.work.items.value.single().id
+        vm.stopWork(id)
+        awaitState { !it.isGeneratingCurriculum }
+        assertEquals(AiWorkState.STOPPED, background.work.items.value.single().state)
+
+        ai.lessonsBeforeHang = Int.MAX_VALUE
+        vm.resumeWork(id)
+        awaitWork { it.singleOrNull()?.state == AiWorkState.READY }
+        assertEquals(listOf("One", "Two"), runBlocking { dao.getCustomTopicsOnce().map { it.titleRu }.sorted() })
+        assertTrue(runBlocking { dao.getCustomTopicsOnce().any { it.id == firstLesson.id } })
+        assertEquals(1, runBlocking { dao.getCustomCategoriesOnce().size })
+        assertEquals("one finished, one interrupted, one after the continue", 3, ai.packCalls)
+        assertFalse(background.work.items.value.single().canResume)
+    }
+
+    @Test
+    fun `a course stops when its category is deleted`() {
+        ai.lessonsBeforeHang = 1
+        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        awaitWork { it.singleOrNull()?.done == 1 }
+        val id = background.work.items.value.single().id
+        vm.stopWork(id)
+        awaitState { !it.isGeneratingCurriculum }
+        runBlocking { repository.deleteCustomCategory(db.netOpsDao().getCustomCategoriesOnce().single().id) }
+        ai.lessonsBeforeHang = Int.MAX_VALUE
+        vm.resumeWork(id)
+        awaitWork { it.singleOrNull()?.state == AiWorkState.FAILED }
+        assertEquals(1, runBlocking { db.netOpsDao().getCustomTopicsOnce().size })
     }
 
     @Test

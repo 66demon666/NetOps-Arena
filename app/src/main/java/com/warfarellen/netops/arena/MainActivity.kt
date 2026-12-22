@@ -7,6 +7,21 @@ import com.warfarellen.netops.arena.R
 import androidx.compose.ui.res.stringResource
 
 import android.os.Bundle
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
+import androidx.compose.ui.platform.LocalDensity
+import com.warfarellen.netops.arena.ui.AiBackground
+import com.warfarellen.netops.arena.ui.components.BackgroundWorkActions
+import com.warfarellen.netops.arena.ui.components.BackgroundWorkBar
+import com.warfarellen.netops.arena.ui.components.BackgroundWorkSheet
+import com.warfarellen.netops.arena.work.AiWorkNotifications
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -86,7 +101,6 @@ import com.warfarellen.netops.arena.ui.screens.TracksScreen
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.SmallFloatingActionButton
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.LaunchedEffect
@@ -126,9 +140,37 @@ enum class TopDestination(
 }
 
 class MainActivity : ComponentActivity() {
+    private val background by lazy { AiBackground.shared(this) }
+
+    override fun onStart() {
+        super.onStart()
+        background.isAppVisible = true
+        AiWorkNotifications(this).clearDone(background.work.items.value)
+    }
+
+    override fun onStop() {
+        background.isAppVisible = false
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openWorkFrom(intent)
+    }
+
+    private fun openWorkFrom(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_WORK_ID)?.let { background.openRequest.value = it }
+    }
+
+    companion object {
+        /** Id of the background work whose result a notification opens. */
+        const val EXTRA_WORK_ID = "work_id"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.warfarellen.netops.arena.ui.text.AppText.init(this)
+        if (savedInstanceState == null) openWorkFrom(intent)
         enableEdgeToEdge()
         setContent {
             val context = LocalContext.current
@@ -139,12 +181,30 @@ class MainActivity : ComponentActivity() {
                     NetOpsViewModelFactory(
                         repository = NetOpsRepository(db.netOpsDao(), engines),
                         aiConfigStore = AiConfigStore(context),
-                        engines = engines
+                        engines = engines,
+                        background = background
                     )
                 }
             )
+            AskForNotifications(viewModel)
             NetOpsApp(viewModel)
         }
+    }
+}
+
+/** Asked once, when the first generation starts: that is when a notification with its progress makes sense. */
+@Composable
+private fun AskForNotifications(viewModel: NetOpsViewModel) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val work by viewModel.backgroundWork.collectAsStateWithLifecycle()
+    val isRunning = work.any { it.isRunning }
+    LaunchedEffect(isRunning) {
+        val prefs = context.getSharedPreferences("netops_ui", android.content.Context.MODE_PRIVATE)
+        if (!isRunning || AiWorkNotifications(context).canPost || prefs.getBoolean("notifications_asked", false)) return@LaunchedEffect
+        prefs.edit().putBoolean("notifications_asked", true).apply()
+        launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }
 
@@ -169,6 +229,17 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         // Keeps the current tab, its back stack and scroll while a full-screen page covers the shell.
         val shellState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
 
+        val work by viewModel.backgroundWork.collectAsStateWithLifecycle()
+        val canOpenWork = activeSession?.isFinished != false && activeLiveSim == null
+        val workActions = remember(viewModel) {
+            BackgroundWorkActions(viewModel::openWork, viewModel::resumeWork, viewModel::stopWork, viewModel::dismissWork)
+        }
+        var showWork by remember { mutableStateOf(false) }
+        // While the player types, the strip would only take space from the keyboard's neighbour.
+        val showWorkBar = work.isNotEmpty() && WindowInsets.ime.getBottom(LocalDensity.current) == 0
+        val bottomInset = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+        Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).then(if (showWorkBar) Modifier.consumeWindowInsets(bottomInset) else Modifier)) {
         when {
             aiSettingsOpen -> {
                 AiConnectionScreen(uiState = uiState, viewModel = viewModel)
@@ -218,6 +289,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                     onClearAiCache = viewModel::clearAiCachedQuestions,
                     onClose = viewModel::closeQuizManager,
+                    onEditorShown = viewModel::onQuestionEditorShown,
                     onShowHistory = { q -> viewModel.openRevisions(ContentKind.QUESTION, q.id, q.title) }
                 )
             }
@@ -238,6 +310,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onSelectDifficulty = viewModel::setDifficulty,
                     onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
                     onClearTopologyMissionError = viewModel::clearTopologyMissionError,
+                    onHideWork = viewModel::hideWork,
                     onCreateTaskFromStudio = viewModel::createTopologyTaskFromStudio,
                     onOpenApiSettings = viewModel::openAiConnectionSettings,
                     designReview = coach.designReview,
@@ -418,7 +491,32 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
             }
         }
 
+        }
+        if (showWorkBar) {
+            BackgroundWorkBar(
+                items = work, canOpen = canOpenWork, actions = workActions, onShowAll = { showWork = true },
+                insets = Modifier.windowInsetsPadding(bottomInset)
+            )
+        }
+        }
+
         // Global layers available over any screen.
+        if (showWork && work.isNotEmpty()) {
+            BackgroundWorkSheet(
+                items = work, canOpen = canOpenWork,
+                actions = remember(viewModel) {
+                    BackgroundWorkActions(
+                        onOpen = { showWork = false; viewModel.openWork(it) },
+                        onResume = viewModel::resumeWork, onStop = viewModel::stopWork, onDismiss = viewModel::dismissWork
+                    )
+                },
+                onDismiss = { showWork = false }
+            )
+        }
+        // When the last item is gone, the sheet must not come back with the next one.
+        LaunchedEffect(work.isEmpty()) { if (work.isEmpty()) showWork = false }
+        LaunchedEffect(viewModel) { viewModel.openRequestedWork() }
+        viewModel.draftToReview.collectAsStateWithLifecycle().value?.let { DraftReviewHost(it, uiState, viewModel) }
         if (coach.assistant.sheetOpen) {
             AssistantSheet(
                 state = coach.assistant,
@@ -447,25 +545,6 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
             snackbar.showSnackbar(msg)
             viewModel.clearLabAiStatus()
         }
-        if (coach.labAi.isRunning) {
-            Snackbar(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(16.dp)
-                    .windowInsetsPadding(WindowInsets.navigationBars),
-                action = { com.warfarellen.netops.arena.ui.components.BusySpinner(Modifier.padding(end = 12.dp), color = MaterialTheme.colorScheme.inversePrimary) }
-            ) { Text(stringResource(R.string.main_activity_ii_generiruet_kontent)) }
-        } else if (activeSession == null && activeLiveSim == null) {
-            backgroundWorkLabel(uiState, coach, categoryPageId)?.let {
-                com.warfarellen.netops.arena.ui.components.BusyPill(
-                    text = it,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(start = 16.dp, end = 16.dp, bottom = 88.dp)
-                )
-            }
-        }
         SnackbarHost(
             hostState = snackbar,
             modifier = Modifier
@@ -484,17 +563,40 @@ private fun busyAssistantTools(uiState: NetOpsUiState, coach: com.warfarellen.ne
     if (coach.topicGen.isRunning) addAll(listOf("generate_topic_tasks", "deepen_lesson", "start_course_check"))
 }
 
-/**
- * Label of an AI request that keeps running while the player is on another screen (started from the chat,
- * or its page was closed). Null when nothing runs or the open page already shows the status.
- */
+/** Editor for a generated article or task that was ready after its own editor had been closed. */
 @Composable
-private fun backgroundWorkLabel(uiState: NetOpsUiState, coach: com.warfarellen.netops.arena.ui.coach.CoachState, categoryPageId: String?): String? = when {
-    uiState.isGeneratingAiQuiz -> stringResource(R.string.progress_quiz)
-    uiState.isGeneratingTopologyMission -> stringResource(R.string.progress_topology)
-    coach.topicGen.isRunning && coach.topicPageId != coach.topicGen.topicId && !coach.isCurriculumManagerOpen -> coach.topicGen.message
-    uiState.isGeneratingCurriculum && categoryPageId == null && !coach.isCurriculumManagerOpen -> uiState.curriculumStatus
-    else -> null
+private fun DraftReviewHost(draft: NetOpsViewModel.DraftToReview, uiState: NetOpsUiState, viewModel: NetOpsViewModel) {
+    draft.article?.let { article ->
+        ManualArticleEditorSheet(
+            uiState = uiState,
+            editingArticle = article,
+            defaultSection = article.section,
+            onSaveArticle = viewModel::saveManualArticle,
+            onDeleteOrHideArticle = viewModel::deleteOrHideManualArticle,
+            onRestoreBuiltInArticle = viewModel::restoreBuiltInManualArticle,
+            onGenerateOrEditWithAi = viewModel::generateOrEditArticleWithAi,
+            onClearAiDraft = viewModel::clearArticleEditorAiDraft,
+            onClearAiError = viewModel::clearArticleEditorAiError,
+            onDismiss = viewModel::closeDraftReview,
+            onShown = viewModel::onArticleEditorShown
+        )
+    }
+    draft.question?.let { question ->
+        com.warfarellen.netops.arena.ui.screens.QuizQuestionEditorSheet(
+            uiState = uiState,
+            initialQuestion = question,
+            topologyEngine = viewModel.engines.topology,
+            onDismiss = {
+                viewModel.clearQuizEditorAiDraft()
+                viewModel.clearQuizEditorAiError()
+                viewModel.closeDraftReview()
+            },
+            onSave = { viewModel.saveEditedQuestion(it); viewModel.closeDraftReview() },
+            onGenerateOrEditWithAi = viewModel::generateOrEditQuestionWithAi,
+            onConsumeAiDraft = viewModel::clearQuizEditorAiDraft,
+            onShown = viewModel::onQuestionEditorShown
+        )
+    }
 }
 
 @Composable
@@ -634,6 +736,7 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.
             onClearAiDraft = viewModel::clearArticleEditorAiDraft,
             onClearAiError = viewModel::clearArticleEditorAiError,
             onDismiss = { showArticleEditor = false },
+            onShown = viewModel::onArticleEditorShown,
             presetTopicId = topicId,
             presetDomain = topic.topic.domain,
             presetCategoryId = topic.topic.categoryId
@@ -874,6 +977,7 @@ private fun NetOpsMainShell(
                                 onClearAiQuizError = viewModel::clearAiQuizError,
                                 onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
                                 onClearTopologyMissionError = viewModel::clearTopologyMissionError,
+                                onHideWork = viewModel::hideWork,
                                 onOpenAiSettings = openAiSettings,
                                 onOpenLive = openAiSettings,
                                 onOpenStudio = viewModel::openTopologyStudio,
@@ -1054,6 +1158,7 @@ private fun ManualTab(
         onGenerateOrEditArticleWithAi = viewModel::generateOrEditArticleWithAi,
         onClearArticleEditorAiDraft = viewModel::clearArticleEditorAiDraft,
         onClearArticleEditorAiError = viewModel::clearArticleEditorAiError,
+        onArticleEditorShown = viewModel::onArticleEditorShown,
         onConsumeFocusedTopic = viewModel::clearFocusedManualTopic,
         showHeader = false,
         initialTab = initialTab,

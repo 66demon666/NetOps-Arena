@@ -100,6 +100,8 @@ fun TopologyStudioScreen(
     onSelectDifficulty: (QuizDifficulty) -> Unit = {},
     onStartAiTopologyChallenge: (requirementsPrompt: String, difficulty: QuizDifficulty, buildFromScratch: Boolean) -> Unit = { _, _, _ -> },
     onClearTopologyMissionError: () -> Unit = {},
+    /** The launcher window was closed while its request goes on. */
+    onHideWork: (com.warfarellen.netops.arena.work.AiTask) -> Unit = {},
     onCreateTaskFromStudio: (
         title: String,
         scenario: String,
@@ -712,7 +714,7 @@ fun TopologyStudioScreen(
     if (showAiTopologyMissionDialog) {
         TopologyMissionLauncherDialog(
             uiState = uiState,
-            onDismiss = { if (uiState.isGeneratingTopologyMission) onClearTopologyMissionError(); showAiTopologyMissionDialog = false },
+            onDismiss = { if (uiState.isGeneratingTopologyMission) onHideWork(com.warfarellen.netops.arena.work.AiTask.TOPOLOGY); showAiTopologyMissionDialog = false },
             onSelectDifficulty = onSelectDifficulty,
             onStartAiMission = { spec, diff, fromScratch ->
                 onStartAiTopologyChallenge(spec, diff, fromScratch)

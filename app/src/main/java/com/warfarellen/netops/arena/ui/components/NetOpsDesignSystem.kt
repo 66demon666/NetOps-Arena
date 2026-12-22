@@ -492,7 +492,7 @@ fun TopologyMissionLauncherDialog(
     var buildFromScratch by remember { mutableStateOf(true) }
 
     LauncherSheet(
-        onDismissRequest = { if (!uiState.isGeneratingTopologyMission) onDismiss() },
+        onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -658,7 +658,7 @@ fun TopologyMissionLauncherDialog(
             TextButton(
                 onClick = onDismiss
             ) {
-                Text(stringResource(R.string.manual_anatomy_embed_section_otmena))
+                Text(stringResource(if (uiState.isGeneratingTopologyMission) R.string.work_hide else R.string.manual_anatomy_embed_section_otmena))
             }
         }
     )
