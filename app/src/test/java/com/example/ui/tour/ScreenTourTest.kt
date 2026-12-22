@@ -152,7 +152,10 @@ class ScreenTourTest {
         rule.onNodeWithText("Тестовый урок: OSPF по шагам").performClick()
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
+        // Tapping a theory block opens the reference page instead of expanding it in place.
         shot("30b_topic_lesson")
+        rule.runOnIdle { org.junit.Assert.assertNotNull(vm.articleReaderId.value); vm.closeArticle() }
+        settle()
         rule.runOnIdle { vm.openCourseStep(topicId!!, "art_tour_deep#0") }
         shot("30c_course_step")
         rule.runOnIdle { vm.closeCourseStep() }

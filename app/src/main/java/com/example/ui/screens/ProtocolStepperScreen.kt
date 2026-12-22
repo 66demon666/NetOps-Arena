@@ -19,6 +19,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import com.example.data.ai.StepperProgress
+import com.example.data.ai.StepperSnapshot
+import com.example.ui.coach.StepperAiUiState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -65,12 +71,34 @@ import com.example.ui.components.gutter
 @Composable
 fun ProtocolStepperScreen(
     onExit: () -> Unit,
-    traces: List<ProtocolTrace> = ProtocolTraceBank.traces
+    traces: List<ProtocolTrace> = ProtocolTraceBank.traces,
+    ai: StepperAiUiState = StepperAiUiState(),
+    onGenerate: (String) -> Unit = {},
+    onCoach: (ProtocolTrace, StepperProgress, Boolean) -> Unit = { _, _, _ -> },
+    onClearCoach: () -> Unit = {},
+    onDeleteCustom: (String) -> Unit = {},
+    onConsumeOpen: () -> Unit = {},
+    onLoadCustom: () -> Unit = {},
+    /** Spoiler-free text about what is on screen, for the AI assistant; null when the screen is left. */
+    onSnapshot: (String?) -> Unit = {}
 ) {
     var traceId by rememberSaveable { mutableStateOf<String?>(null) }
     // -1 = normal run, otherwise the index of the fault being debugged.
     var faultIndex by rememberSaveable { mutableIntStateOf(-1) }
-    val trace = traces.firstOrNull { it.id == traceId }
+    val allTraces = traces + ai.custom
+    val trace = allTraces.firstOrNull { it.id == traceId }
+
+    LaunchedEffect(Unit) { onLoadCustom() }
+    // The assistant (or a fresh AI trace) asked to open a trace, possibly straight into a broken run.
+    LaunchedEffect(ai.openTraceId, allTraces.size) {
+        val id = ai.openTraceId ?: return@LaunchedEffect
+        val target = allTraces.firstOrNull { it.id == id } ?: return@LaunchedEffect
+        traceId = id
+        faultIndex = ai.openRun.coerceIn(-1, target.faults.size - 1)
+        onConsumeOpen()
+    }
+    DisposableEffect(Unit) { onDispose { onSnapshot(null) } }
+    if (trace == null) LaunchedEffect(Unit) { onSnapshot(StepperSnapshot.listText(allTraces)) }
 
     BackHandler {
         if (trace != null) { traceId = null; faultIndex = -1 } else onExit()
@@ -84,24 +112,52 @@ fun ProtocolStepperScreen(
             applyStatusBarInsets = false
         )
         if (trace == null) {
-            TraceList(traces) { traceId = it.id; faultIndex = -1 }
+            TraceList(traces, ai, onGenerate, onDeleteCustom) { traceId = it.id; faultIndex = -1 }
         } else {
             val fault = trace.faults.getOrNull(faultIndex)
             // The key resets all per-run state when the run changes.
             androidx.compose.runtime.key(trace.id, faultIndex) {
-                TraceRun(trace, fault, onSelectRun = { faultIndex = it })
+                TraceRun(trace, fault, ai, onCoach, onClearCoach, onSnapshot, onSelectRun = { faultIndex = it })
             }
         }
     }
 }
 
 @Composable
-private fun TraceList(traces: List<ProtocolTrace>, onOpen: (ProtocolTrace) -> Unit) {
+private fun TraceList(
+    traces: List<ProtocolTrace>,
+    ai: StepperAiUiState,
+    onGenerate: (String) -> Unit,
+    onDeleteCustom: (String) -> Unit,
+    onOpen: (ProtocolTrace) -> Unit
+) {
+    var request by rememberSaveable { mutableStateOf("") }
+    val customIds = ai.custom.map { it.id }.toSet()
     LazyColumn(
         Modifier.fillMaxSize().gutter(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { InfoNote(stringResource(R.string.stepper_intro), icon = Icons.Rounded.Route) }
+        item {
+            PlainCard {
+                Text(stringResource(R.string.stepper_ai_title), style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    value = request, onValueChange = { request = it },
+                    placeholder = { Text(stringResource(R.string.stepper_ai_request_hint)) },
+                    modifier = Modifier.fillMaxWidth().testTag("stepper_ai_request")
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = { onGenerate(request) }, enabled = !ai.isGenerating, modifier = Modifier.testTag("stepper_ai_generate")) {
+                        Text(stringResource(R.string.stepper_ai_generate))
+                    }
+                    if (ai.isGenerating) {
+                        CircularProgressIndicator(modifier = Modifier.height(20.dp), strokeWidth = 2.dp)
+                        Text(stringResource(R.string.stepper_ai_generating), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                ai.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            }
+        }
         item {
             ListGroup {
                 traces.forEachIndexed { i, t ->
@@ -109,11 +165,14 @@ private fun TraceList(traces: List<ProtocolTrace>, onOpen: (ProtocolTrace) -> Un
                     ListRow(
                         t.titleRu,
                         subtitle = t.summaryRu,
-                        badge = t.rfcRef,
+                        badge = if (t.id in customIds) stringResource(R.string.stepper_ai_badge) else t.rfcRef,
                         icon = Icons.Rounded.Route,
                         tag = "stepper_open_${t.id}",
                         onClick = { onOpen(t) }
                     )
+                    if (t.id in customIds) {
+                        TextButton(onClick = { onDeleteCustom(t.id) }) { Text(stringResource(R.string.stepper_ai_delete)) }
+                    }
                 }
             }
         }
@@ -122,7 +181,15 @@ private fun TraceList(traces: List<ProtocolTrace>, onOpen: (ProtocolTrace) -> Un
 }
 
 @Composable
-private fun TraceRun(trace: ProtocolTrace, fault: TraceFault?, onSelectRun: (Int) -> Unit) {
+private fun TraceRun(
+    trace: ProtocolTrace,
+    fault: TraceFault?,
+    ai: StepperAiUiState,
+    onCoach: (ProtocolTrace, StepperProgress, Boolean) -> Unit,
+    onClearCoach: () -> Unit,
+    onSnapshot: (String?) -> Unit,
+    onSelectRun: (Int) -> Unit
+) {
     val steps = fault?.steps ?: trace.steps
     var shown by rememberSaveable { mutableIntStateOf(0) }
     // Predictions: step index -> answered correctly (absent = not answered yet; value kept after reveal).
@@ -136,6 +203,13 @@ private fun TraceRun(trace: ProtocolTrace, fault: TraceFault?, onSelectRun: (Int
     val next = steps.getOrNull(shown)
     // A pending prediction blocks the reveal of the next step until it is checked or skipped.
     val pending = next?.predict?.takeIf { fault == null && !results.containsKey(shown) }
+
+    val progress = StepperProgress(fault, shown, results, diagnosisResult != null)
+    // What the assistant may see: the learner's own position, never an unrevealed answer.
+    LaunchedEffect(trace.id, fault?.id, shown, results, diagnosisResult) {
+        onSnapshot(StepperSnapshot.text(trace, progress))
+        onClearCoach()
+    }
 
     Column(Modifier.fillMaxSize()) {
     LazyColumn(
@@ -251,6 +325,23 @@ private fun TraceRun(trace: ProtocolTrace, fault: TraceFault?, onSelectRun: (Int
                         )
                     }
                 }
+            }
+        }
+        item {
+            PlainCard {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { onCoach(trace, progress, true) },
+                        enabled = !ai.isCoaching, modifier = Modifier.testTag("stepper_ai_hint")
+                    ) { Text(stringResource(R.string.stepper_ai_hint)) }
+                    OutlinedButton(
+                        onClick = { onCoach(trace, progress, false) },
+                        enabled = !ai.isCoaching && shown > 0, modifier = Modifier.testTag("stepper_ai_explain")
+                    ) { Text(stringResource(R.string.stepper_ai_explain)) }
+                }
+                if (ai.isCoaching) Text(stringResource(R.string.stepper_ai_thinking), style = MaterialTheme.typography.bodySmall)
+                ai.coachText?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("stepper_ai_text")) }
+                ai.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
         }
         item { Spacer(Modifier.height(8.dp)) }

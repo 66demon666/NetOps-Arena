@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
@@ -100,6 +101,7 @@ fun TopicScreen(
     onOpenPacketLab: (String) -> Unit,
     onAsk: (String) -> Unit,
     onEditArticle: (ManualArticle?) -> Unit,
+    onOpenArticle: (String) -> Unit = {},
     onArticleHistory: (ManualArticle) -> Unit,
     onEditTopic: () -> Unit,
     onTopicHistory: () -> Unit,
@@ -270,7 +272,7 @@ fun TopicScreen(
                     item(key = "art_${art.id}") {
                         LessonCard(
                             article = art,
-                            initiallyExpanded = false,
+                            onOpen = { onOpenArticle(art.id) },
                             onEdit = { onEditArticle(art) },
                             onHistory = { onArticleHistory(art) },
                             onImproveWithAi = {
@@ -295,7 +297,7 @@ fun TopicScreen(
                             guides.forEach { g ->
                                 LessonCard(
                                     article = g,
-                                    initiallyExpanded = false,
+                                    onOpen = { onOpenArticle(g.id) },
                                     onEdit = { onEditArticle(g) },
                                     onHistory = { onArticleHistory(g) },
                                     onImproveWithAi = { onAsk(AppText.get(R.string.topic_razberi_gayd_tipichnye_oshibki, g.title)) },
@@ -410,13 +412,12 @@ fun TopicScreen(
 @Composable
 private fun LessonCard(
     article: ManualArticle,
-    initiallyExpanded: Boolean,
+    onOpen: () -> Unit,
     onEdit: () -> Unit,
     onHistory: () -> Unit,
     onImproveWithAi: () -> Unit,
     onDeepen: (() -> Unit)? = null
 ) {
-    var expanded by remember(article.id) { mutableStateOf(initiallyExpanded) }
     var menu by remember { mutableStateOf(false) }
     val words = remember(article) {
         com.example.ui.components.MarkdownLite.wordCount(
@@ -424,7 +425,7 @@ private fun LessonCard(
         )
     }
     val minutes = (words / 180).coerceAtLeast(1)
-    PlainCard(onClick = { expanded = !expanded }) {
+    PlainCard(onClick = onOpen, modifier = Modifier.testTag("lesson_card_${article.id}")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
@@ -456,68 +457,11 @@ private fun LessonCard(
                     DropdownMenuItem(text = { Text(stringResource(R.string.device_anatomy_istoriya_i_otkat)) }, leadingIcon = { Icon(Icons.Rounded.History, null) }, onClick = { menu = false; onHistory() })
                 }
             }
-            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
         }
-        if (!expanded) {
-            Text(article.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
-        }
-        AnimatedVisibility(visible = expanded) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(article.summary, style = MaterialTheme.typography.bodyLarge)
-                if (article.sections.size >= 3) {
-                    Text(stringResource(R.string.topic_soderzhanie), style = MaterialTheme.typography.titleSmall)
-                    article.sections.forEachIndexed { i, sec ->
-                        Text(
-                            "${i + 1}. ${sec.title}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                article.sections.forEachIndexed { i, sec ->
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                        Text("${i + 1}. ${sec.title}", style = MaterialTheme.typography.titleMedium)
-                        com.example.ui.components.MarkdownLiteText(sec.body)
-                    }
-                }
-                if (article.keyPoints.isNotEmpty()) {
-                    Text(if (article.sections.isEmpty()) stringResource(R.string.topic_glavnoe) else stringResource(R.string.topic_itogi), style = MaterialTheme.typography.titleSmall)
-                    article.keyPoints.forEach { kp ->
-                        Row {
-                            Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(16.dp))
-                            Text(kp, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-                if (article.cliSnippet.isNotBlank()) {
-                    Text(stringResource(R.string.topic_diagnostika), style = MaterialTheme.typography.titleSmall)
-                    CliTerminalBox(code = article.cliSnippet)
-                }
-                if (article.sources.isNotEmpty()) {
-                    Text(stringResource(R.string.topic_istochniki), style = MaterialTheme.typography.titleSmall)
-                    article.sources.forEach {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (article.isCustom && article.sourceLabel.contains("AI", ignoreCase = true)) {
-                        Text(
-                            stringResource(R.string.topic_istochniki_podobrany_ii_i),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
-                }
-                if (onDeepen != null && article.sections.size < 5) {
-                    androidx.compose.material3.OutlinedButton(onClick = onDeepen, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.topic_malo_uglubit_urok_s))
-                    }
-                }
-            }
-        }
+        Text(article.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
     }
 }
-
 
 @Composable
 private fun CourseBlock(

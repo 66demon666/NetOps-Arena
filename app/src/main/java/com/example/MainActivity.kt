@@ -378,6 +378,12 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onClose = viewModel::closeHorizon
                 )
             }
+            viewModel.articleReaderId.collectAsStateWithLifecycle().value?.takeIf { id -> uiState.manualArticles.any { it.id == id } } != null -> {
+                val readerId = viewModel.articleReaderId.collectAsStateWithLifecycle().value!!
+                androidx.compose.runtime.key(readerId) {
+                    ManualTab(uiState, viewModel, initialTab = 0, initialReaderId = readerId, onReaderExit = viewModel::closeArticle)
+                }
+            }
             coach.topicPageId != null && uiState.topicMastery.any { it.topic.id == coach.topicPageId } -> {
                 TopicPageHost(uiState = uiState, coach = coach, viewModel = viewModel)
             }
@@ -545,6 +551,7 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
         coach = coach,
         aiConfigured = uiState.aiConfig.isConfigured,
         onBack = viewModel::closeTopicPage,
+        onOpenArticle = viewModel::openArticle,
         onPractice = { level -> viewModel.startTopicPractice(topicId, level) },
         onAiQuiz = { viewModel.startAiQuiz(topic.topic.titleRu, uiState.selectedDifficulty, topicId = topicId) },
         onLiveIncident = { viewModel.startLiveSimulation(uiState.selectedDifficulty, topic.topic.titleRu) },
@@ -860,7 +867,17 @@ private fun NetOpsMainShell(
                             }
                         }
                         composable("lab/stepper") {
-                            com.example.ui.screens.ProtocolStepperScreen(onExit = { navController.popBackStack() })
+                            com.example.ui.screens.ProtocolStepperScreen(
+                                onExit = { navController.popBackStack() },
+                                ai = viewModel.stepperAi.collectAsStateWithLifecycle().value,
+                                onGenerate = { viewModel.generateProtocolTrace(it) },
+                                onCoach = viewModel::coachProtocol,
+                                onClearCoach = viewModel::clearStepperCoach,
+                                onDeleteCustom = viewModel::deleteProtocolTrace,
+                                onConsumeOpen = viewModel::consumeOpenStepperTrace,
+                                onLoadCustom = viewModel::loadStepperTraces,
+                                onSnapshot = viewModel::setScreenSnapshot
+                            )
                         }
                         composable("lab/builder") {
                             com.example.ui.screens.PacketBuilderScreen(
@@ -957,7 +974,13 @@ private fun TracksTab(
 }
 
 @Composable
-private fun ManualTab(uiState: NetOpsUiState, viewModel: NetOpsViewModel, initialTab: Int) {
+private fun ManualTab(
+    uiState: NetOpsUiState,
+    viewModel: NetOpsViewModel,
+    initialTab: Int,
+    initialReaderId: String? = null,
+    onReaderExit: (() -> Unit)? = null
+) {
     ManualScreen(
         uiState = uiState,
         onIpChange = viewModel::updateCalcIp,
@@ -979,6 +1002,8 @@ private fun ManualTab(uiState: NetOpsUiState, viewModel: NetOpsViewModel, initia
         onClearArticleEditorAiError = viewModel::clearArticleEditorAiError,
         onConsumeFocusedTopic = viewModel::clearFocusedManualTopic,
         showHeader = false,
-        initialTab = initialTab
+        initialTab = initialTab,
+        initialReaderId = initialReaderId,
+        onReaderExit = onReaderExit
     )
 }

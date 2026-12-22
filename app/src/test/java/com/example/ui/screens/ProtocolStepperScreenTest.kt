@@ -46,4 +46,26 @@ class ProtocolStepperScreenTest {
         rule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("stepper_state_0"))
         rule.onNodeWithTag("stepper_state_0").assertTextEquals("SYN-SENT")
     }
+
+    @Test
+    fun aiButtonsGetTheLearnersPositionAndTheSnapshotHidesTheAnswer() {
+        var snapshot: String? = null
+        var hinted: com.example.data.ai.StepperProgress? = null
+        rule.setContent {
+            NetOpsArenaTheme(darkTheme = true, dynamicColor = false) {
+                ProtocolStepperScreen(
+                    onExit = {},
+                    onCoach = { _, p, hint -> if (hint) hinted = p },
+                    onSnapshot = { snapshot = it }
+                )
+            }
+        }
+        rule.onNodeWithTag("stepper_open_trace_tcp").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("stepper_ai_hint"))
+        rule.onNodeWithTag("stepper_ai_hint").performClick()
+        org.junit.Assert.assertEquals(0, hinted!!.shown)
+        org.junit.Assert.assertTrue(snapshot!!.contains("Protocol debugger"))
+        org.junit.Assert.assertFalse(snapshot!!.contains("SYN-RECEIVED"))
+    }
 }

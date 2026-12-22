@@ -1171,4 +1171,25 @@
     <string name="series_planning">Планируем серию уроков для новой категории...</string>
     <string name="series_progress">Урок %1$d из %2$d: «%3$s»...</string>
     <string name="series_done">Категория «%1$s»: создано уроков %2$d из %3$d (+%4$d кейсов)</string>
+    <string name="stepper_ai_title">Обмен от ИИ</string>
+    <string name="stepper_ai_request_hint">Какой протокол? Например: TLS-рукопожатие, ARP, STP</string>
+    <string name="stepper_ai_generate">Создать обмен</string>
+    <string name="stepper_ai_generating">ИИ пишет обмен…</string>
+    <string name="stepper_ai_badge">ИИ</string>
+    <string name="stepper_ai_delete">Удалить</string>
+    <string name="stepper_ai_hint">Подсказка ИИ</string>
+    <string name="stepper_ai_explain">Разбор</string>
+    <string name="stepper_ai_thinking">ИИ смотрит на текущий шаг…</string>
+    <string name="assistant_stepper_generating">Создаю обмен в отладчике протоколов…</string>
+    <string name="assistant_stepper_unknown">Обмен не найден: %1$s</string>
+    <string name="assistant_article_unknown">Статья не найдена: %1$s</string>
+    <string name="assistant_section_empty">Нужны название и текст раздела</string>
+    <string name="assistant_section_saved">Раздел «%1$s» сохранён в уроке</string>
+    <string name="assistant_question_unknown">Вопрос не найден: %1$s</string>
+    <string name="assistant_question_deleted">Вопрос удалён</string>
+    <string name="assistant_bookmark_toggled">Закладка изменена</string>
+    <string name="assistant_depth_set">Глубина ИИ: %1$s → %2$s</string>
+    <string name="assistant_cache_set">Кеш ИИ: %1$s</string>
+    <string name="assistant_callsign_set">Позывной: %1$s</string>
+    <string name="assistant_no_due_review">Повторять пока нечего: нет вопросов к сроку</string>
 </resources>

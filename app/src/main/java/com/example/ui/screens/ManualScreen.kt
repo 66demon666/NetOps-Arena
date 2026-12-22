@@ -121,14 +121,17 @@ fun ManualScreen(
     onConsumeFocusedTopic: () -> Unit = {},
     modifier: Modifier = Modifier,
     showHeader: Boolean = true,
-    initialTab: Int = 0
+    initialTab: Int = 0,
+    /** Opens straight on the reader page of this article; [onReaderExit] then leaves the whole screen instead of showing the list. */
+    initialReaderId: String? = null,
+    onReaderExit: (() -> Unit)? = null
 ) {
     // Tabs: 0 = Теория, 1 = Гайды, 2 = CIDR, 3 = Заметки
     var selectedTab by remember { mutableIntStateOf(initialTab) }
     var theorySubFilter by remember { mutableStateOf<ManualSection?>(null) }
     var highlightedArticleId by remember { mutableStateOf<String?>(null) }
 
-    var readerId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var readerId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialReaderId) }
     var showArticleEditor by remember { mutableStateOf(false) }
     var editingArticle by remember { mutableStateOf<ManualArticle?>(null) }
 
@@ -169,8 +172,8 @@ fun ManualScreen(
             onOpenFullAnatomyLab = onOpenDeviceAnatomy,
             onClearAnatomyError = onClearArticleAnatomyError,
             onEditArticle = { editingArticle = readerArticle; showArticleEditor = true },
-            onDeleteOrHideArticle = { onDeleteOrHideArticle(readerArticle.id); readerId = null },
-            onBack = { readerId = null }
+            onDeleteOrHideArticle = { onDeleteOrHideArticle(readerArticle.id); readerId = null; onReaderExit?.invoke() },
+            onBack = { readerId = null; onReaderExit?.invoke() }
         )
     } else Scaffold(
         modifier = modifier.fillMaxSize(),
