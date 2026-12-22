@@ -233,7 +233,9 @@ TUN-GW# show ipv6 traffic | include too big
   Sent: 412 too big
 EDGE-FW# show access-list V6-IN
  permit tcp any any established (91022 matches)
- permit icmp6 any any echo-reply (17 matches)
+ permit icmp any any nd-ns
+ permit icmp any any nd-na
+ permit icmp any any echo-reply (17 matches)
  deny ipv6 any any (412 matches)
 SRV$ ip -6 link show eth0 : mtu 1500
 hops:
@@ -252,7 +254,7 @@ fd3c:91a2:77e0:20::9
 $ dig +short A backup.corp.example
 10.7.0.9
 $ ping -c1 10.7.0.9             # 0.4 ms
-$ ping -c1 fd3c:91a2:77e0:20::9 # Destination unreachable: Address unreachable
+$ ping -c1 fd3c:91a2:77e0:20::9 # 100% packet loss, ответа нет
 hint: Цифра
 answer: 6 | ipv6
 why: Имя имеет оба адреса, но IPv6-адрес сервера не отвечает. Агент без Happy Eyeballs ждёт таймаут IPv6 и только потом пробует IPv4. Браузер запускает обе попытки почти сразу. Нужно починить IPv6 на сервере бэкапа или убрать неверную запись AAAA.

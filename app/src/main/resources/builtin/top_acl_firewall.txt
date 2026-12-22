@@ -222,7 +222,7 @@ FW2# show logging | include 203.0.113.80
  to 10.20.0.5/51000 flags SYN ACK on interface outside
 R-EDGE# show ip route 10.20.0.0
  *  via 10.255.0.2 (FW2), metric 10
-    via 10.255.0.1 (FW1), metric 20
+    # запасной маршрут через FW1, metric 20, в таблицу не попал
 hops:
 Клиент / 10.20.0.5
 FW1 / исходящий путь

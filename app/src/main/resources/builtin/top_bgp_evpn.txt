@@ -65,7 +65,7 @@ Leaf не обязан иметь все сегменты клиента, тол
 
 > [!TIP] Anycast gateway нельзя пинговать с другого leaf и делать выводы: ответит ближайший. Для проверок дайте каждому leaf отдельный loopback в VRF.
 
-@q ВМ в одной подсети на разных leaf видят друг друга, в разных подсетях нет. Какой VNI проверять: L2 или L3? => l3 | l3 vni ## Между подсетями в symmetric IRB трафик идёт по L3 VNI.
+@q ВМ в одной подсети на разных leaf видят друг друга, в разных подсетях нет. VNI какого уровня проверять? => l3 | l3 vni ## Между подсетями в symmetric IRB трафик идёт по L3 VNI.
 @q Сервер переехал с leaf 3 на leaf 8, адрес шлюза менять не пришлось. Как называется такой шлюз? => anycast gateway | anycast | distributed anycast gateway ## IP и MAC шлюза одинаковы на всех leaf.
 @pair Anycast gateway == Одинаковые IP и MAC шлюза на всех leaf
 @pair L3 VNI == Общий номер для маршрутизации внутри VRF
@@ -84,7 +84,7 @@ leaf1# show bgp l2vpn evpn 5254.00aa.0009 | include seq|from
 Две машины с одинаковым MAC. Leaf 2 объявил seq 5, leaf 8 ответил seq 6, leaf 2 seq 7. По RFC 7432 пять переездов за 180 секунд считаются дубликатом: leaf прекращает войну и пишет в журнал.
 
 ```
-%L2RIB-2-L2RIB_MAC_DUP: MAC 5254.00aa.0009 topology 100
+leaf8: MAC 5254.00aa.0009, VNI 10100:
  detected as duplicate, 5 moves in 180 s
 ```
 

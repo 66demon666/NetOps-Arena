@@ -1,6 +1,7 @@
 package com.example.data.content
 
 import com.example.model.ChallengeType
+import com.example.model.SubnetEngine
 import com.example.ui.HintSanitizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,6 +97,26 @@ class BuiltInContentTest {
                 else -> Unit
             }
         }
+    }
+
+    /** Addressing answers are checked with the calculator the app itself uses. */
+    @Test
+    fun subnetAnswersMatchTheCalculator() {
+        fun answers(id: String) = tasks.first { it.id == id }.expectedAnswers
+        fun fitsFrom(hosts: Long) = (30 downTo 8).first { SubnetEngine.calculate("10.0.0.0", it).usableHosts >= hosts }
+
+        mapOf(
+            "ip_subnet_gateway_check" to SubnetEngine.calculate("192.168.40.130", 26).firstHost,
+            "ip_acl_wildcard" to SubnetEngine.calculate("10.12.64.0", 19).wildcardMask,
+            "acl_wildcard" to SubnetEngine.calculate("10.8.16.0", 22).wildcardMask,
+            "ip_hosts_fit" to "/${fitsFrom(118L + 4 + 2 + 3)}",
+            "ip_vlsm_plan" to "172.20.19.0/${fitsFrom(230)}",
+            "ip_overlap_find" to "${SubnetEngine.calculate("10.8.33.20", 22).networkAddress}/22"
+        ).forEach { (id, computed) -> assertTrue("$id: $computed", computed in answers(id)) }
+        assertEquals(
+            "10.8.16.0/22",
+            SubnetEngine.summarizeCidrs((16..19).map { "10.8.$it.0" to 24 })
+        )
     }
 
     @Test

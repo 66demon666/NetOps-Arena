@@ -41,7 +41,7 @@ LSA расходится по всей области
 Роутеры каждые 10 секунд шлют **Hello** на 224.0.0.5. Чтобы стать соседями, должны совпасть:
 
 1. номер области;
-2. подсеть и маска;
+2. подсеть и маска (на линке point-to-point маску не сверяют);
 3. таймеры hello и dead (10 и 40 секунд);
 4. тип области (обычная, stub, NSSA);
 5. аутентификация;
@@ -94,7 +94,7 @@ Full: базы совпали
 На линке из двух роутеров DR не нужен. Поставьте `ip ospf network point-to-point`, и соседство поднимется быстрее.
 
 @q В сегменте 5 роутеров. Сколько соседств FULL у роутера, который не DR и не BDR? => 2 ## Только с DR и BDR, с остальными 2-Way.
-@q Сосед застрял в INIT. Кто кого не слышит: мы соседа или он нас? => он нас | сосед нас | он ## Мы его Hello получили, но себя в нём не нашли.
+@q Сосед застрял в INIT. Кто из двоих не слышит другого? => сосед | он | он нас | сосед нас | сосед не слышит нас ## Мы его Hello получили, но себя в нём не нашли.
 @pair Init == Сосед нас не слышит
 @pair 2-Way между DROther == Так и должно быть
 @pair ExStart == Скорее всего, разный MTU
@@ -147,7 +147,7 @@ Full: базы совпали
 
 > [!WARN] Перед работами на роутере поставьте `max-metric router-lsa`. Соседи уведут транзит, а соседства останутся.
 
-@q LSA типа 5 есть в базе, маршрута нет. Forwarding address 10.9.0.4, маршрута к нему в OSPF нет. Из-за чего не работает маршрут: стоимости или forwarding address? => forwarding address | forwarding-address | forward address ## Недостижимый внутри OSPF forwarding address делает LSA непригодной.
+@q LSA типа 5 есть в базе, маршрута нет. Forwarding address 10.9.0.4, маршрута к нему в OSPF нет. К какому адресу нужно обеспечить маршрут внутри OSPF? => 10.9.0.4 ## Недостижимый внутри OSPF forwarding address делает LSA непригодной.
 @q Одна LSA обновляется каждые несколько секунд, её номер быстро растёт, линки стабильны. Что совпало у двух роутеров? => router id | router-id | rid ## Оба считают LSA своей и перебивают друг друга.
 @pair max-metric router-lsa == Увести транзит перед работами
 @pair Тег на маршруте == Не пустить его обратно при перераспределении
@@ -278,7 +278,7 @@ why: Преобразует только ABR самой NSSA. Среди кан�
 ref: RFC 3101
 === task l3_ospf_fwd_address 3 5
 title: LSA есть, маршрута нет
-text: Сеть партнёра 192.0.2.0/24 объявлена в OSPF, но на R7 её нет. На R1 она есть. Инженер уже добавляет линк к партнёру командой network. По политике безопасности Hello партнёру отправлять нельзя. Введите вторую команду режима router ospf, без которой это правило будет нарушено.
+text: Сеть партнёра 192.0.2.0/24 объявлена в OSPF, в базе R7 она есть, а в таблице нет. R4 прячет стыковую сеть от области 0 намеренно, менять его нельзя. Кроме того, служба безопасности требует не отправлять Hello партнёру. Введите одну команду режима router ospf для R1, которая решит обе задачи.
 cli:
 R7# show ip ospf database external 192.0.2.0
   Advertising Router: 10.255.0.1
@@ -286,12 +286,17 @@ R7# show ip ospf database external 192.0.2.0
   Forward Address: 172.20.9.6
 R7# show ip route 172.20.9.6
 % Subnet not in table
+R4# show running-config | include filter-list|HIDE
+ area 0 filter-list prefix HIDE in
+ip prefix-list HIDE seq 5 deny 172.20.9.4/30
+ip prefix-list HIDE seq 10 permit 0.0.0.0/0 le 32
 R1# show running-config | section router ospf
 router ospf 1
  redistribute static subnets
- network 10.0.0.0 0.255.255.255 area 0
-R1# show ip interface brief | include 172.20
-Gi0/3   172.20.9.5   up  up
+ network 10.0.0.0 0.255.255.255 area 10
+ network 172.20.9.4 0.0.0.3 area 10
+R1# show ip ospf interface brief | include Gi0/3
+Gi0/3   1   10   172.20.9.5/30   1   DR   0/0
 answer: passive-interface gi0/3 | passive-interface gigabitethernet0/3 | passive-interface gigabitethernet 0/3 | passive-interface gi 0/3
-why: Внешняя LSA указывает на 172.20.9.6, но R7 не знает к нему маршрута внутри OSPF и отбрасывает её. Сеть 172.20.9.4/30 нужно включить в OSPF, а чтобы не искать соседей у партнёра, сделать интерфейс пассивным.
-ref: RFC 2328
+why: Внешняя LSA указывает на 172.20.9.6, а R7 не знает к нему маршрута внутри OSPF: R4 его отфильтровал. Поэтому R7 не использует LSA. R1 записывает чужой адрес, только пока OSPF на стыковом интерфейсе активен. После `passive-interface Gi0/3` он поставит 0.0.0.0, и R7 пойдёт к самому R1. Заодно прекратятся Hello в сторону партнёра.
+ref: RFC 2328 • Cisco OSPF Forwarding Address
