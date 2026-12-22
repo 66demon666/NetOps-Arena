@@ -47,4 +47,14 @@ class AssistantCoverageTest {
         assertTrue(c["a"] == HintLadder.MAX_LEVEL)
         assertTrue(HintLadder.instruction(1).contains("No data") && !HintLadder.instruction(3).contains("No data"))
     }
+
+    @Test
+    fun toolsAreOfferedAtEveryDepthAndTheModelIsToldToUseThem() {
+        listOf(false, true).forEach { deep ->
+            val prompt = AssistantTools.systemPrompt("{}", "Конструктор пакета", withLookups = deep)
+            assertTrue(prompt.contains("create_packet_task") && prompt.contains("create_protocol_trace"))
+            assertTrue(prompt.contains("USE THE MATCHING TOOL"))
+            assertTrue(prompt.contains("NOT limited to built-in templates"))
+        }
+    }
 }

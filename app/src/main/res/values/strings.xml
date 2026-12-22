@@ -1192,4 +1192,5 @@
     <string name="assistant_cache_set">Кеш ИИ: %1$s</string>
     <string name="assistant_callsign_set">Позывной: %1$s</string>
     <string name="assistant_no_due_review">Повторять пока нечего: нет вопросов к сроку</string>
+    <string name="assistant_screen_builder">Конструктор пакета (сборка заголовков по слоям; новые задачи добавляются инструментом create_packet_task)</string>
 </resources>

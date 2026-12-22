@@ -673,6 +673,7 @@ private fun NetOpsMainShell(
             when {
                 currentRoute == "lab/live" -> AppText.get(R.string.main_activity_laboratoriya_zhivaya_set_nastroyki)
                 currentRoute == "lab/stepper" -> AppText.get(R.string.stepper_title)
+                currentRoute == "lab/builder" -> AppText.get(R.string.assistant_screen_builder)
                 currentRoute == "lab/cidr" -> AppText.get(R.string.main_activity_laboratoriya_cidr_kalkulyator)
                 else -> currentTab.label
             }
