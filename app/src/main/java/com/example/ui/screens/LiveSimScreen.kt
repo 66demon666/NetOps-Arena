@@ -139,7 +139,8 @@ fun LiveSimLobbyScreen(
         provider = provider,
         apiKey = apiKey,
         modelName = modelName,
-        baseUrl = baseUrl
+        baseUrl = baseUrl,
+        depth = savedConfig.depth
     )
 
     val focusPresets = remember {
@@ -390,6 +391,13 @@ fun LiveSimLobbyScreen(
                     }
                 }
             }
+        }
+
+        item(key = "sim_ai_depth", contentType = "ai_depth") {
+            com.example.ui.components.AiDepthSettingsCard(
+                depth = savedConfig.depth,
+                onChange = { onSaveAiConfig(savedConfig.copy(depth = it)) }
+            )
         }
 
         if (connectionOnly) return@LazyColumn
