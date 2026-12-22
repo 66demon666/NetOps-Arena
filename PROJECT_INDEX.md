@@ -32,7 +32,7 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 
 ## 2. File & Directory Tree
 
-### `:core:model` (`core/model/src/main/java/com/example/model/`)
+### `:core:model` (`core/model/src/main/java/com/warfarellen/netops/arena/model/`)
 | File | Responsibility |
 |---|---|
 | `NetworkDomain.kt` | `NetworkDomain`, `CategoryInfo` (`isCustom`, `isOverridden`), `TopicNode`, `ChallengeType`, `GameMode`, `QuizDifficulty`, `ChallengeQuestion`, `ManualSection` (`THEORY_NETWORK`, `THEORY_DEVICE`, `GUIDE`), `ManualArticle` (`section`, `anatomyScenarioId`, `anatomyEmbedJson`, `isCustom`, `isOverridden`), `EngineerRank`, `TopicHealth` |
@@ -41,7 +41,7 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 | `TopologyModels.kt` | `HopStatus`, `TopologyHop`, `TopologyNodeType`, `TopologyDeviceConfig`, `TopologyNodeSpec`, `TopologyLinkSpec`, `TopologyGraph`, `NodeConfigRequirement`, `TopologyObjective`, `TopologyEvaluation`, `TopologyEngine` compatibility object |
 | `ProtocolAnatomy.kt` | `HeaderField`, `HeaderRow`, `ProtocolBlueprint` (`isCustom`, `isOverridden`, `sourceLabel`), `PacketChallengeKind`, `PacketDissectChallenge` |
 
-### `:engine:subnet` (`engine/subnet/src/main/java/com/example/engine/subnet/`)
+### `:engine:subnet` (`engine/subnet/src/main/java/com/warfarellen/netops/arena/engine/subnet/`)
 | File | Responsibility |
 |---|---|
 | `SubnetEngineContract.kt` | `SubnetEngineContract` interface |
@@ -49,7 +49,7 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 | `SubnetQuizGenerator.kt` | Procedural generator for adaptive/L1–L3 subnet blitz challenges (`EXACT_INPUT`) |
 | `ModularSubnetEngine.kt` | Default `SubnetEngineContract` implementation |
 
-### `:engine:topology` (`engine/topology/src/main/java/com/example/engine/topology/`)
+### `:engine:topology` (`engine/topology/src/main/java/com/warfarellen/netops/arena/engine/topology/`)
 | File | Responsibility |
 |---|---|
 | `TopologyEngineContract.kt` | `TopologyEngineContract` interface |
@@ -58,7 +58,7 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 | `TopologyJsonCodec.kt` | JSON export/import (`exportJson`, `exportObjectiveObject`) and AI prompt template for topology graphs & objectives |
 | `ModularTopologyEngine.kt` | Default `TopologyEngineContract` facade |
 
-### `:engine:anatomy` (`engine/anatomy/src/main/java/com/example/engine/anatomy/`)
+### `:engine:anatomy` (`engine/anatomy/src/main/java/com/warfarellen/netops/arena/engine/anatomy/`)
 | File | Responsibility |
 |---|---|
 | `DeviceAnatomyModels.kt` | `DeviceArchitectureType`, `HardwarePlane`, `PacketFlowOutcome`, `HardwareComponentSpec`, `HardwareBusSpec`, `PacketStepState`, `PacketTraversalScenario` (`isCustom`, `isOverridden`, `sourceLabel`), `DeviceArchitectureSpec`, `TraversalSummary`, `AnatomyEmbedSpec` |
@@ -67,7 +67,7 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 | `ProtocolLabCodec.kt` | `toJson`, `parseJson` for full Wire Lab `ProtocolBlueprint` CRUD & overrides |
 | `PacketDissectEngine.kt` | `PacketDissectEngineContract` + `ModularPacketDissectEngine` (tap-field, hex decode, bit-register flip evaluation & XP calculation) |
 
-### `:engine:visualization` (`engine/visualization/src/main/java/com/example/engine/visualization/`)
+### `:engine:visualization` (`engine/visualization/src/main/java/com/warfarellen/netops/arena/engine/visualization/`)
 | File | Responsibility |
 |---|---|
 | `VisualizationEngineContract.kt` | `VisualizationKind`, `ViewportTransform`, `PathTraceNodeLayout`, `RadarAxisVertex`, `VisualizationEngineContract` |
@@ -76,13 +76,13 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 | `UnifiedPathTraceVisualizer.kt` | Interactive hop-by-hop path trace canvas powered by `VisualizationCanvasFrame` |
 | `UnifiedCompetencyVisualizer.kt` | Dual-mode Competency Radar (`AXES` / `DOMAINS`) + axis progress bars powered by `VisualizationCanvasFrame` |
 
-### `:engine:quiz` (`engine/quiz/src/main/java/com/example/engine/quiz/`)
+### `:engine:quiz` (`engine/quiz/src/main/java/com/warfarellen/netops/arena/engine/quiz/`)
 | File | Responsibility |
 |---|---|
 | `QuizEngineContract.kt` | `QuizEngineContract` interface |
 | `ModularQuizEngine.kt` | Quiz grading, deterministic `shuffledRightIndices`, SM-2 spacing + retention decay, weighted `DomainMastery`, 4-axis `computeCompetencyProfile`, streak & XP formulas (`0 XP` on 0 correct), prioritized drill selection |
 
-### `:engine:ai` (`engine/ai/src/main/java/com/example/engine/`)
+### `:engine:ai` (`engine/ai/src/main/java/com/warfarellen/netops/arena/engine/`)
 | Path | Responsibility |
 |---|---|
 | `ai/AiEngineContract.kt` | `AiEngineContract` + `ModularAiEngine` (incl. `generateAnatomyEmbedForArticle`, `generateOrEditSingleQuestion`) |
@@ -90,7 +90,7 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 | `../data/ai/LiveNetworkSimulatorClient.kt` | Async OkHttp client for live incident simulation, AI quiz generation, AI curriculum + anatomy embeds, AI single-question creation/rewriting, and AI topology generation |
 | `../data/ai/CurriculumTransfer.kt` | JSON import/export schema (including `anatomyEmbedJson`) and prompt builder for custom topics/categories/articles/questions |
 
-### `:app` (`app/src/main/java/com/example/`)
+### `:app` (`app/src/main/java/com/warfarellen/netops/arena/`)
 | Path | Responsibility |
 |---|---|
 | `MainActivity.kt` | Edge-to-edge host (with `configChanges` for seamless fullscreen rotation), `TopDestination` (`arena`, `tracks`, `live_sim`, `manual`) with adaptive `NavigationBar`/`NavigationRail`, full-screen overlays (`ProfileScreen`, `QuizManagerScreen`, `TopologyStudioScreen`, `PacketLabScreen`, `DeviceAnatomyScreen`, `LiveNetworkSessionOverlay`, `ChallengeSessionScreen`) |
@@ -154,12 +154,12 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 |---|---|
 | Add, edit, or test quiz questions | `QuizManagerScreen.kt`, `QuizQuestionEditorSheet.kt`, `resources/builtin/*.txt`, `TopologyChallengeBank.kt` |
 | Edit networking theory, guides, or AI article writer | `TheoryBank.kt`, `FieldManualBank.kt`, `ManualScreen.kt`, `ManualArticleEditorSheet.kt` |
-| Change XP, SM-2 intervals, or competency scoring | `engine/quiz/src/main/java/com/example/engine/quiz/ModularQuizEngine.kt` |
-| Customize zoom/pan, fullscreen rotation, or charts | `engine/visualization/src/main/java/com/example/engine/visualization/` (`VisualizationViewport.kt`, `UnifiedPathTraceVisualizer.kt`, `UnifiedCompetencyVisualizer.kt`) |
-| Modify CIDR math or Subnet Blitz generator | `engine/subnet/src/main/java/com/example/engine/subnet/` (`IpCidrCalculator.kt`, `SubnetQuizGenerator.kt`) |
-| Adjust topology validation, shortest path, or JSON schema | `engine/topology/src/main/java/com/example/engine/topology/` (`TopologyAnalyzer.kt`, `TopologyMutator.kt`, `TopologyJsonCodec.kt`) |
-| Edit L2/L3/MLS hardware blocks, Wire Lab protocols & codecs | `engine/anatomy/src/main/java/com/example/engine/anatomy/` (`DeviceAnatomyEngine.kt`, `AnatomyJsonCodec.kt`, `ProtocolLabCodec.kt`), `DeviceAnatomyScreen.kt`, `PacketLabScreen.kt` |
-| Change what thinking models offer (on/off, effort levels) | `engine/ai/src/main/java/com/example/data/ai/AiReasoning.kt` (table by model id), `LiveNetworkSimulatorClient.withReasoning` |
-| Modify AI prompts, response parsing, or provider settings | `engine/ai/src/main/java/com/example/data/ai/LiveNetworkSimulatorClient.kt`, `CurriculumTransfer.kt`, `AiConfigStore.kt` |
+| Change XP, SM-2 intervals, or competency scoring | `engine/quiz/src/main/java/com/warfarellen/netops/arena/engine/quiz/ModularQuizEngine.kt` |
+| Customize zoom/pan, fullscreen rotation, or charts | `engine/visualization/src/main/java/com/warfarellen/netops/arena/engine/visualization/` (`VisualizationViewport.kt`, `UnifiedPathTraceVisualizer.kt`, `UnifiedCompetencyVisualizer.kt`) |
+| Modify CIDR math or Subnet Blitz generator | `engine/subnet/src/main/java/com/warfarellen/netops/arena/engine/subnet/` (`IpCidrCalculator.kt`, `SubnetQuizGenerator.kt`) |
+| Adjust topology validation, shortest path, or JSON schema | `engine/topology/src/main/java/com/warfarellen/netops/arena/engine/topology/` (`TopologyAnalyzer.kt`, `TopologyMutator.kt`, `TopologyJsonCodec.kt`) |
+| Edit L2/L3/MLS hardware blocks, Wire Lab protocols & codecs | `engine/anatomy/src/main/java/com/warfarellen/netops/arena/engine/anatomy/` (`DeviceAnatomyEngine.kt`, `AnatomyJsonCodec.kt`, `ProtocolLabCodec.kt`), `DeviceAnatomyScreen.kt`, `PacketLabScreen.kt` |
+| Change what thinking models offer (on/off, effort levels) | `engine/ai/src/main/java/com/warfarellen/netops/arena/data/ai/AiReasoning.kt` (table by model id), `LiveNetworkSimulatorClient.withReasoning` |
+| Modify AI prompts, response parsing, or provider settings | `engine/ai/src/main/java/com/warfarellen/netops/arena/data/ai/LiveNetworkSimulatorClient.kt`, `CurriculumTransfer.kt`, `AiConfigStore.kt` |
 | Add a Room table or field | `app/.../data/local/NetOpsEntities.kt`, `NetOpsDao.kt`, `NetOpsDatabase.kt` (increment version + add `Migration`) |
-| Add tests (non-Robolectric unit tests) | `engine/*/src/test/...` or `app/src/test/java/com/example/SubnetEngineTest.kt` |
+| Add tests (non-Robolectric unit tests) | `engine/*/src/test/...` or `app/src/test/java/com/warfarellen/netops/arena/SubnetEngineTest.kt` |

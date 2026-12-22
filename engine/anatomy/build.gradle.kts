@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-  namespace = "com.example.engine.anatomy"
+  namespace = "com.warfarellen.netops.arena.engine.anatomy"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {

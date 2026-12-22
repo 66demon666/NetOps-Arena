@@ -1,0 +1,1063 @@
+package com.warfarellen.netops.arena
+
+import com.warfarellen.netops.arena.ui.text.AppText
+
+import com.warfarellen.netops.arena.R
+
+import androidx.compose.ui.res.stringResource
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.warfarellen.netops.arena.data.NetOpsRepository
+import com.warfarellen.netops.arena.data.ai.AiConfigStore
+import com.warfarellen.netops.arena.data.local.NetOpsDatabase
+import com.warfarellen.netops.arena.engine.NetOpsEngines
+import com.warfarellen.netops.arena.engine.anatomy.DeviceArchitectureType
+import com.warfarellen.netops.arena.model.GameMode
+import com.warfarellen.netops.arena.model.ManualSection
+import com.warfarellen.netops.arena.ui.NetOpsUiState
+import com.warfarellen.netops.arena.ui.NetOpsViewModel
+import com.warfarellen.netops.arena.ui.NetOpsViewModelFactory
+import com.warfarellen.netops.arena.ui.screens.ChallengeSessionScreen
+import com.warfarellen.netops.arena.ui.screens.DeviceAnatomyScreen
+import com.warfarellen.netops.arena.ui.screens.LiveNetworkSessionOverlay
+import com.warfarellen.netops.arena.ui.screens.WorkshopScreen
+import com.warfarellen.netops.arena.ui.screens.LiveSimLobbyScreen
+import com.warfarellen.netops.arena.ui.screens.ManualScreen
+import com.warfarellen.netops.arena.ui.screens.PacketLabScreen
+import com.warfarellen.netops.arena.ui.screens.ProfileScreen
+import com.warfarellen.netops.arena.ui.screens.QuizManagerScreen
+import com.warfarellen.netops.arena.ui.screens.TopologyStudioScreen
+import com.warfarellen.netops.arena.ui.screens.TracksScreen
+import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import com.warfarellen.netops.arena.data.local.ContentKind
+import com.warfarellen.netops.arena.model.ManualArticle
+import com.warfarellen.netops.arena.ui.NavRequest
+import com.warfarellen.netops.arena.ui.components.AiCacheSettingsDialog
+import com.warfarellen.netops.arena.ui.components.ScreenTopBar
+import com.warfarellen.netops.arena.ui.screens.AssistantScreen
+import com.warfarellen.netops.arena.ui.screens.AssistantSheet
+import com.warfarellen.netops.arena.ui.screens.HorizonScreen
+import com.warfarellen.netops.arena.ui.screens.LabScreen
+import com.warfarellen.netops.arena.ui.screens.LearnScreen
+import com.warfarellen.netops.arena.ui.screens.ManualArticleEditorSheet
+import com.warfarellen.netops.arena.ui.screens.RevisionsSheet
+import com.warfarellen.netops.arena.ui.screens.TodayScreen
+import com.warfarellen.netops.arena.ui.screens.TopicScreen
+import com.warfarellen.netops.arena.ui.screens.CourseStepScreen
+import com.warfarellen.netops.arena.ui.screens.CurriculumManagerScreen
+import com.warfarellen.netops.arena.ui.screens.TrackStudioSheet
+
+enum class TopDestination(
+    val route: String,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val inNav: Boolean = true
+) {
+    TODAY("today", AppText.get(R.string.main_activity_segodnya), Icons.Rounded.Today, Icons.Outlined.Today),
+    LEARN("learn", AppText.get(R.string.main_activity_obuchenie), Icons.Rounded.School, Icons.Outlined.School),
+    LAB("lab", AppText.get(R.string.main_activity_laboratoriya), Icons.Rounded.Science, Icons.Outlined.Science),
+    ASSISTANT("assistant", AppText.get(R.string.main_activity_assistent), Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome, inNav = false)
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        com.warfarellen.netops.arena.ui.text.AppText.init(this)
+        enableEdgeToEdge()
+        setContent {
+            val context = LocalContext.current
+            val viewModel: NetOpsViewModel = viewModel(
+                factory = remember(context) {
+                    val engines = NetOpsEngines()
+                    val db = NetOpsDatabase.getInstance(context)
+                    NetOpsViewModelFactory(
+                        repository = NetOpsRepository(db.netOpsDao(), engines),
+                        aiConfigStore = AiConfigStore(context),
+                        engines = engines
+                    )
+                }
+            )
+            NetOpsApp(viewModel)
+        }
+    }
+}
+
+@Composable
+fun NetOpsApp(viewModel: NetOpsViewModel) {
+    com.warfarellen.netops.arena.ui.text.AppText.init(LocalContext.current)
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val coach by viewModel.coachState.collectAsStateWithLifecycle()
+    val categoryPageId by viewModel.categoryPageId.collectAsStateWithLifecycle()
+
+    NetOpsArenaTheme(
+        darkTheme = uiState.isDarkTheme,
+        dynamicColor = uiState.useDynamicColor
+    ) {
+      Box(Modifier.fillMaxSize()) {
+        val activeSession = uiState.activeSession
+        val activeLiveSim = uiState.liveSimSession
+        val activePacketLab = uiState.packetLabProtocolId
+        val activeAnatomyType = uiState.deviceAnatomyType
+
+        val aiSettingsOpen by viewModel.isAiSettingsOpen.collectAsStateWithLifecycle()
+        // Keeps the current tab, its back stack and scroll while a full-screen page covers the shell.
+        val shellState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+
+        when {
+            aiSettingsOpen -> {
+                AiConnectionScreen(uiState = uiState, viewModel = viewModel)
+            }
+            uiState.isProfileOpen -> {
+                val achievements by viewModel.achievements.collectAsStateWithLifecycle()
+                val aboutMe by viewModel.aboutMe.collectAsStateWithLifecycle()
+                val specGuess by viewModel.specializationGuess.collectAsStateWithLifecycle()
+                val autoSpec by viewModel.autoSpecialization.collectAsStateWithLifecycle()
+                ProfileScreen(
+                    uiState = uiState,
+                    onUpdateCallsign = viewModel::updateCallsign,
+                    onToggleTheme = viewModel::toggleTheme,
+                    onToggleDynamicColor = viewModel::toggleDynamicColor,
+                    onResetProgress = viewModel::resetProgress,
+                    onOpenRecommendedTopic = { topicId ->
+                        viewModel.closeProfile()
+                        viewModel.openTopicPage(topicId)
+                    },
+                    onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
+                    onClearAiCache = viewModel::clearAiCachedQuestions,
+                    onOpenQuestionBank = { viewModel.closeProfile(); viewModel.openQuizManager() },
+                    onOpenAiSettings = viewModel::openAiConnectionSettings,
+                    achievements = achievements,
+                    aboutMe = aboutMe,
+                    onSaveAboutMe = viewModel::setAboutMe,
+                    specializationGuess = specGuess,
+                    autoSpecialization = autoSpec,
+                    onSetAutoSpecialization = viewModel::setAutoSpecialization,
+                    onApplySpecializationGuess = viewModel::applySpecializationGuess,
+                    backupCard = { com.warfarellen.netops.arena.ui.components.BackupCard() },
+                    onClose = viewModel::closeProfile,
+                    initialSection = viewModel.profileSection.collectAsStateWithLifecycle().value
+                )
+            }
+            uiState.isQuizManagerOpen -> {
+                QuizManagerScreen(
+                    uiState = uiState,
+                    topologyEngine = viewModel.engines.topology,
+                    onSaveQuestion = viewModel::saveEditedQuestion,
+                    onDeleteOrHideQuestion = viewModel::deleteOrHideQuestion,
+                    onRestoreBuiltInQuestion = viewModel::restoreBuiltInQuestion,
+                    onRestoreAllBuiltInQuestions = viewModel::restoreAllBuiltInQuestions,
+                    onGenerateOrEditWithAi = viewModel::generateOrEditQuestionWithAi,
+                    onClearAiDraft = viewModel::clearQuizEditorAiDraft,
+                    onClearAiError = viewModel::clearQuizEditorAiError,
+                    onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
+                    onClearAiCache = viewModel::clearAiCachedQuestions,
+                    onClose = viewModel::closeQuizManager,
+                    onShowHistory = { q -> viewModel.openRevisions(ContentKind.QUESTION, q.id, q.title) }
+                )
+            }
+            uiState.isTopologyStudioOpen -> {
+                TopologyStudioScreen(
+                    uiState = uiState,
+                    onUpdateGraph = viewModel::updateStudioTopology,
+                    onSelectNode = viewModel::selectStudioNode,
+                    onUpdateNodeConfig = viewModel::updateStudioNodeConfig,
+                    onGenerateWithAi = viewModel::generateStudioTopologyWithAi,
+                    onImportJson = viewModel::importStudioTopologyJson,
+                    onSaveTopology = viewModel::saveStudioTopology,
+                    onLoadSavedTopology = viewModel::loadSavedTopology,
+                    onDeleteSavedTopology = viewModel::deleteSavedTopology,
+                    onClearStatus = viewModel::clearStudioStatus,
+                    onExit = viewModel::closeTopologyStudio,
+                    onUndoReplace = viewModel::undoStudioReplace,
+                    onSelectDifficulty = viewModel::setDifficulty,
+                    onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
+                    onClearTopologyMissionError = viewModel::clearTopologyMissionError,
+                    onCreateTaskFromStudio = viewModel::createTopologyTaskFromStudio,
+                    onOpenApiSettings = viewModel::openAiConnectionSettings,
+                    designReview = coach.designReview,
+                    onRunDesignReview = viewModel::reviewStudioTopology,
+                    onClearDesignReview = viewModel::clearDesignReview
+                )
+            }
+            activePacketLab != null -> {
+                PacketLabScreen(
+                    initialProtocolId = activePacketLab,
+                    packetEngine = viewModel.engines.packet,
+                    protocols = uiState.protocols,
+                    hiddenBuiltInProtocolIds = uiState.hiddenBuiltInProtocolIds,
+                    onSaveProtocol = viewModel::saveProtocolBlueprint,
+                    onDeleteOrHideProtocol = viewModel::deleteOrHideProtocol,
+                    onRestoreBuiltInProtocol = viewModel::restoreBuiltInProtocol,
+                    onRestoreAllProtocols = viewModel::restoreAllBuiltInProtocols,
+                    onCompleteLabRound = { protoName, correctCount, totalCount, xpEarned ->
+                        viewModel.completePacketLabRound(
+                            protocolName = protoName,
+                            correctCount = correctCount,
+                            totalCount = totalCount,
+                            xpEarned = xpEarned
+                        )
+                    },
+                    onExit = viewModel::closePacketLab,
+                    onGenerateWithAi = viewModel::generateProtocolWithAi,
+                    onShowHistory = { p -> viewModel.openRevisions(ContentKind.LAB_ITEM, p.id, p.name) }
+                )
+            }
+            activeAnatomyType != null -> {
+                DeviceAnatomyScreen(
+                    initialDeviceType = activeAnatomyType,
+                    anatomyEngine = viewModel.engines.anatomy,
+                    architectures = uiState.anatomyArchitectures,
+                    hiddenBuiltInScenarioIds = uiState.hiddenBuiltInAnatomyScenarioIds,
+                    onSaveScenario = viewModel::saveAnatomyScenario,
+                    onDeleteOrHideScenario = viewModel::deleteOrHideAnatomyScenario,
+                    onRestoreBuiltInScenario = viewModel::restoreBuiltInAnatomyScenario,
+                    onRestoreAllScenarios = viewModel::restoreAllBuiltInAnatomyScenarios,
+                    onAwardCheckXp = viewModel::completeDeviceAnatomyCheck,
+                    onExit = viewModel::closeDeviceAnatomy,
+                    onGenerateWithAi = viewModel::generateAnatomyScenarioWithAi,
+                    onShowHistory = { sc -> viewModel.openRevisions(ContentKind.LAB_ITEM, sc.id, sc.titleRu) }
+                )
+            }
+            activeLiveSim != null -> {
+                // Senior and above investigate without ready-made next commands.
+                val showCommands = com.warfarellen.netops.arena.model.LevelPolicy.forDifficulty(activeLiveSim.difficulty, coach.skillLevel).suggestedCommands
+                LiveNetworkSessionOverlay(
+                    sim = if (showCommands) activeLiveSim else activeLiveSim.copy(suggestedCommands = emptyList()),
+                    onSendCommand = { cmd -> viewModel.sendLiveSimCommand(cmd) },
+                    onRequestPostMortem = {
+                        viewModel.sendLiveSimCommand("", requestFinalPostMortem = true)
+                    },
+                    onUpdateTopology = viewModel::updateLiveSimTopology,
+                    onUpdateNodeConfig = viewModel::updateLiveSimNodeConfig,
+                    onRestart = {
+                        viewModel.startLiveSimulation(
+                            difficulty = activeLiveSim.difficulty,
+                            focusLabel = activeLiveSim.focusLabel
+                        )
+                    },
+                    onExit = viewModel::closeLiveSim
+                )
+            }
+            activeSession != null -> {
+                ChallengeSessionScreen(
+                    session = activeSession,
+                    bookmarkedIds = uiState.bookmarkedQuestionIds,
+                    hintMode = com.warfarellen.netops.arena.model.LevelPolicy.forDifficulty(activeSession.difficulty, coach.skillLevel).hints,
+                    quizEngine = viewModel.engines.quiz,
+                    onUpdateExactInput = viewModel::updateExactInput,
+                    onSubmitExactInput = viewModel::submitExactInput,
+                    onOpenHint = viewModel::openAnswerHint,
+                    onToggleSequenceOption = viewModel::toggleSequenceOption,
+                    onResetSequence = viewModel::resetSequence,
+                    onSubmitSequence = viewModel::submitSequence,
+                    onSelectMatchLeft = viewModel::selectMatchLeft,
+                    onAssignMatchRight = viewModel::assignMatchRight,
+                    onClearMatchPairs = viewModel::clearMatchPairs,
+                    onSubmitMatchPairs = viewModel::submitMatchPairs,
+                    onSelectFaultHop = viewModel::selectFaultHop,
+                    onSubmitFaultHop = viewModel::submitFaultHop,
+                    onSelectTopologyNode = viewModel::selectQuestionTopologyNode,
+                    onUpdateTopologyNodeConfig = viewModel::updateQuestionNodeConfig,
+                    onMoveTopologyNode = viewModel::moveQuestionTopologyNode,
+                    onAddTopologyLink = viewModel::addQuestionTopologyLink,
+                    onToggleTopologyLink = viewModel::toggleQuestionTopologyLink,
+                    onDeleteTopologyLink = viewModel::deleteQuestionTopologyLink,
+                    onResetTopologyGraph = viewModel::resetQuestionTopologyGraph,
+                    onSubmitTopologySolution = viewModel::submitTopologySolution,
+                    onNextQuestion = viewModel::nextQuestion,
+                    onToggleBookmark = viewModel::toggleBookmark,
+                    onReplay = {
+                        if (activeSession.mode == GameMode.AI_QUIZ) {
+                            viewModel.startAiQuiz(
+                                focusLabel = activeSession.domainLabel.removePrefix(AppText.get(R.string.main_activity_ai_kviz)).trim(),
+                                difficulty = activeSession.difficulty
+                            )
+                        } else {
+                            viewModel.startSession(
+                                mode = activeSession.mode,
+                                focusDomain = activeSession.focusDomain,
+                                focusCategoryId = activeSession.focusCategoryId,
+                                focusTopicId = activeSession.focusTopicId,
+                                difficultyOverride = activeSession.difficulty
+                            )
+                        }
+                    },
+                    onExit = viewModel::closeSession,
+                    persistedQuestionIds = uiState.persistedQuestionIds,
+                    onCacheQuestionToBank = viewModel::cacheQuestionToBank,
+                    onAddTopologyNode = viewModel::addQuestionTopologyNode,
+                    onDeleteTopologyNode = viewModel::deleteQuestionTopologyNode,
+                    onAskAssistant = { viewModel.askAssistant(it, openSheet = true) },
+                    isPreparingReplay = uiState.isGeneratingAiQuiz,
+                    replayError = uiState.aiQuizError?.takeIf { activeSession.mode == GameMode.AI_QUIZ }
+                )
+            }
+            coach.isCurriculumManagerOpen -> {
+                CurriculumManagerHost(uiState = uiState, coach = coach, viewModel = viewModel)
+            }
+            viewModel.isWorkshopOpen.collectAsStateWithLifecycle().value -> {
+                WorkshopScreen(
+                    uiState = uiState,
+                    onClose = viewModel::closeWorkshop,
+                    onOpenQuestionBank = viewModel::openQuizManager,
+                    onOpenCurriculum = viewModel::openCurriculumManager,
+                    onOpenStudio = viewModel::openTopologyStudio,
+                    onOpenAiSettings = viewModel::openAiConnectionSettings,
+                    onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
+                    onClearAiCache = viewModel::clearAiCachedQuestions
+                )
+            }
+            coach.isHorizonOpen -> {
+                HorizonScreen(
+                    coach = coach,
+                    onAsk = { viewModel.askAssistant(it, openSheet = true) },
+                    onOpenTopic = { id -> viewModel.closeHorizon(); viewModel.openTopicPage(id) },
+                    onClose = viewModel::closeHorizon
+                )
+            }
+            viewModel.articleReaderId.collectAsStateWithLifecycle().value?.takeIf { id -> uiState.manualArticles.any { it.id == id } } != null -> {
+                val readerId = viewModel.articleReaderId.collectAsStateWithLifecycle().value!!
+                androidx.compose.runtime.key(readerId) {
+                    ManualTab(uiState, viewModel, initialTab = 0, initialReaderId = readerId, onReaderExit = viewModel::closeArticle)
+                }
+            }
+            coach.topicPageId != null && uiState.topicMastery.any { it.topic.id == coach.topicPageId } -> {
+                TopicPageHost(uiState = uiState, coach = coach, viewModel = viewModel)
+            }
+            categoryPageId != null && uiState.domainMastery.any { it.category.id == categoryPageId } -> {
+                val cat = uiState.domainMastery.first { it.category.id == categoryPageId }
+                com.warfarellen.netops.arena.ui.screens.CategoryScreen(
+                    category = cat,
+                    topics = com.warfarellen.netops.arena.ui.screens.orderedCategoryTopics(uiState.topicMastery, cat.category.id),
+                    articles = uiState.manualArticles,
+                    onBack = viewModel::closeCategoryPage,
+                    onOpenTopic = viewModel::openTopicPage,
+                    onDrill = { viewModel.startSession(GameMode.TRACK_DRILL, focusCategoryId = cat.category.id) },
+                    aiConfigured = uiState.aiConfig.isConfigured,
+                    isGenerating = uiState.isGeneratingCurriculum,
+                    generationStatus = uiState.curriculumStatus,
+                    onExtendWithAi = { prompt, tier ->
+                        viewModel.generateCurriculumWithAi(prompt, cat.category.id, cat.category.titleRu, false, tier)
+                    }
+                )
+            }
+            else -> {
+                shellState.SaveableStateProvider("main_shell") {
+                    NetOpsMainShell(
+                        uiState = uiState,
+                        coach = coach,
+                        viewModel = viewModel
+                    )
+                }
+            }
+        }
+
+        // Global layers available over any screen.
+        if (coach.assistant.sheetOpen) {
+            AssistantSheet(
+                state = coach.assistant,
+                aiConfigured = uiState.aiConfig.isConfigured,
+                onSend = { viewModel.askAssistant(it) },
+                onRunAction = viewModel::runAssistantAction,
+                onOpenAiSettings = viewModel::openAiConnectionSettings,
+                onDismiss = { viewModel.setAssistantSheet(false) },
+                busyTools = busyAssistantTools(uiState, coach)
+            )
+        }
+        viewModel.levelOffer.collectAsStateWithLifecycle().value?.let { offer ->
+            com.warfarellen.netops.arena.ui.components.LevelOfferDialog(offer, onAccept = viewModel::acceptLevelOffer, onDismiss = viewModel::dismissLevelOffer)
+        }
+        coach.revisions?.let { list ->
+            RevisionsSheet(
+                title = coach.revisionTitle,
+                revisions = list,
+                onRestore = viewModel::restoreRevision,
+                onDismiss = viewModel::closeRevisions
+            )
+        }
+        val snackbar = remember { SnackbarHostState() }
+        LaunchedEffect(coach.labAi.message) {
+            val msg = coach.labAi.message ?: return@LaunchedEffect
+            snackbar.showSnackbar(msg)
+            viewModel.clearLabAiStatus()
+        }
+        if (coach.labAi.isRunning) {
+            Snackbar(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp)
+                    .windowInsetsPadding(WindowInsets.navigationBars),
+                action = { com.warfarellen.netops.arena.ui.components.BusySpinner(Modifier.padding(end = 12.dp), color = MaterialTheme.colorScheme.inversePrimary) }
+            ) { Text(stringResource(R.string.main_activity_ii_generiruet_kontent)) }
+        } else if (activeSession == null && activeLiveSim == null) {
+            backgroundWorkLabel(uiState, coach, categoryPageId)?.let {
+                com.warfarellen.netops.arena.ui.components.BusyPill(
+                    text = it,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 88.dp)
+                )
+            }
+        }
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+        )
+      }
+    }
+}
+
+/** Assistant tools whose request is running now: their button in the chat shows the progress. */
+private fun busyAssistantTools(uiState: NetOpsUiState, coach: com.warfarellen.netops.arena.ui.coach.CoachState): Set<String> = buildSet {
+    if (uiState.isGeneratingAiQuiz) add("start_ai_quiz")
+    if (uiState.isGeneratingTopologyMission) add("start_topology_mission")
+    if (uiState.isGeneratingCurriculum) add("generate_curriculum")
+    if (coach.topicGen.isRunning) addAll(listOf("generate_topic_tasks", "deepen_lesson", "start_course_check"))
+}
+
+/**
+ * Label of an AI request that keeps running while the player is on another screen (started from the chat,
+ * or its page was closed). Null when nothing runs or the open page already shows the status.
+ */
+@Composable
+private fun backgroundWorkLabel(uiState: NetOpsUiState, coach: com.warfarellen.netops.arena.ui.coach.CoachState, categoryPageId: String?): String? = when {
+    uiState.isGeneratingAiQuiz -> stringResource(R.string.progress_quiz)
+    uiState.isGeneratingTopologyMission -> stringResource(R.string.progress_topology)
+    coach.topicGen.isRunning && coach.topicPageId != coach.topicGen.topicId && !coach.isCurriculumManagerOpen -> coach.topicGen.message
+    uiState.isGeneratingCurriculum && categoryPageId == null && !coach.isCurriculumManagerOpen -> uiState.curriculumStatus
+    else -> null
+}
+
+@Composable
+private fun CurriculumManagerHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.arena.ui.coach.CoachState, viewModel: NetOpsViewModel) {
+    // Studio sheet state: tab 0 = AI course, 1 = manual, 2 = JSON import.
+    var studioTab by remember { mutableStateOf<Int?>(null) }
+    var editingTopic by remember { mutableStateOf<com.warfarellen.netops.arena.model.TopicNode?>(null) }
+    var editingCategory by remember { mutableStateOf<com.warfarellen.netops.arena.model.CategoryInfo?>(null) }
+    LaunchedEffect(Unit) { viewModel.setScreenContext(AppText.get(R.string.main_activity_upravlenie_uchebnym_planom)) }
+
+    CurriculumManagerScreen(
+        uiState = uiState,
+        coach = coach,
+        onBack = viewModel::closeCurriculumManager,
+        onSetSpecialization = viewModel::setSpecialization,
+        onSetAutoFill = viewModel::setAutoTasksWithLessons,
+        onAddTopic = { editingTopic = null; editingCategory = null; studioTab = 1 },
+        onAddCategory = { editingTopic = null; editingCategory = null; studioTab = 1 },
+        onGenerateCourse = { editingTopic = null; editingCategory = null; studioTab = 0 },
+        onImportJson = { editingTopic = null; editingCategory = null; studioTab = 2 },
+        onEditTopic = { editingTopic = it; editingCategory = null; studioTab = 1 },
+        onEditCategory = { editingCategory = it; editingTopic = null; studioTab = 1 },
+        onHideTopic = { viewModel.deleteCustomTopic(it.id) },
+        onHideCategory = { viewModel.deleteCustomCategory(it.id) },
+        onSetCategoryInTrack = viewModel::setCategoryInTrack,
+        onRestoreTopic = viewModel::restoreBuiltInTopic,
+        onRestoreAll = viewModel::restoreAllCurriculumBuiltIns,
+        onTopicHistory = { viewModel.openRevisions(ContentKind.TOPIC, it.id, it.titleRu) },
+        onOpenTopic = { id -> viewModel.closeCurriculumManager(); viewModel.openTopicPage(id) },
+        onFillTopicWithAi = { id ->
+            val hasLesson = uiState.manualArticles.any { it.topicId == id }
+            viewModel.generateTopicTasks(id, count = 4, withLesson = !hasLesson)
+        }
+    )
+    studioTab?.let { tab ->
+        TrackStudioSheet(
+            uiState = uiState,
+            editingTopic = editingTopic,
+            editingCategory = editingCategory,
+            initialTab = tab,
+            onDismiss = { studioTab = null },
+            onGenerateWithAi = viewModel::generateCurriculumWithAi,
+            onImportJson = viewModel::importCurriculumFromJson,
+            onSaveTopic = viewModel::saveTopic,
+            onDeleteTopic = viewModel::deleteCustomTopic,
+            onSaveCategory = viewModel::saveCategory,
+            onDeleteCategory = viewModel::deleteCustomCategory,
+            onClearStatus = viewModel::clearCurriculumStatus
+        )
+    }
+}
+
+@Composable
+private fun TopicPageHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.arena.ui.coach.CoachState, viewModel: NetOpsViewModel) {
+    val topicId = coach.topicPageId ?: return
+    val topic = uiState.topicMastery.first { it.topic.id == topicId }
+    val articles = remember(uiState.manualArticles, topicId) { uiState.manualArticles.filter { it.topicId == topicId } }
+    var editingArticle by remember { mutableStateOf<ManualArticle?>(null) }
+    var showArticleEditor by remember { mutableStateOf(false) }
+    var showTopicEditor by remember { mutableStateOf(false) }
+    LaunchedEffect(topicId) { viewModel.setScreenContext(AppText.get(R.string.main_activity_tema_topic_id, topic.topic.titleRu, topicId)) }
+    val progress by viewModel.lessonProgress.collectAsStateWithLifecycle()
+    val openStepKey by viewModel.openStepKey.collectAsStateWithLifecycle()
+    val course = remember(articles, progress, uiState.allEditableQuestions, topicId) {
+        com.warfarellen.netops.arena.ui.coach.CourseBuilder.build(
+            topicId = topicId,
+            articles = articles,
+            progress = progress,
+            ownTaskCounts = uiState.allEditableQuestions.filter { it.lessonStepKey.isNotBlank() }.groupingBy { it.lessonStepKey }.eachCount() +
+                (com.warfarellen.netops.arena.data.content.course.CourseBank.forTopic(topicId)?.let { c ->
+                    c.sections.indices.associate { "${c.articleId}#$it" to 3 }
+                } ?: emptyMap())
+        )
+    }
+    val openStep = course.steps.firstOrNull { it.key == openStepKey }
+    if (openStep != null) {
+        CourseStepScreen(
+            topicTitle = topic.topic.titleRu,
+            course = course,
+            step = openStep,
+            aiConfigured = uiState.aiConfig.isConfigured,
+            onBack = viewModel::closeCourseStep,
+            onOpenStep = { viewModel.openCourseStep(topicId, it.key) },
+            onCheck = { viewModel.startCourseCheck(topicId, openStep) },
+            onAsk = { viewModel.askAssistant(it, openSheet = true) },
+            gen = coach.topicGen.takeIf { it.topicId == topicId }
+        )
+        return
+    }
+
+    var choosingTaskLevel by remember { mutableStateOf(false) }
+    TopicScreen(
+        topic = topic,
+        articles = articles,
+        coach = coach,
+        aiConfigured = uiState.aiConfig.isConfigured,
+        onBack = viewModel::closeTopicPage,
+        onOpenArticle = viewModel::openArticle,
+        onPractice = { level -> viewModel.startTopicPractice(topicId, level) },
+        onAiQuiz = { viewModel.startAiQuiz(topic.topic.titleRu, uiState.selectedDifficulty, topicId = topicId) },
+        onLiveIncident = { viewModel.startLiveSimulation(uiState.selectedDifficulty, topic.topic.titleRu) },
+        onOpenPacketLab = { viewModel.openPacketLab(it) },
+        onAsk = { viewModel.askAssistant(it, openSheet = true) },
+        onEditArticle = { art -> editingArticle = art; showArticleEditor = true },
+        onArticleHistory = { art -> viewModel.openRevisions(ContentKind.ARTICLE, art.id, art.title) },
+        onEditTopic = { showTopicEditor = true },
+        onTopicHistory = { viewModel.openRevisions(ContentKind.TOPIC, topicId, topic.topic.titleRu) },
+        topicTaskCount = uiState.allEditableQuestions.count { it.topicId == topicId },
+        hasOfflineTasks = com.warfarellen.netops.arena.data.content.course.CourseBank.forTopic(topicId) != null,
+        onGenerateTasks = { withLesson, start ->
+            // "More tasks" asks for the level; creating the first tasks or a lesson follows the player's own level.
+            if (withLesson || start) viewModel.generateTopicTasks(topicId, count = 4, withLesson = withLesson, startAfter = start)
+            else choosingTaskLevel = true
+        },
+        onDeepenLesson = { art -> viewModel.deepenLesson(art) },
+        course = course,
+        onOpenStep = { step -> viewModel.openCourseStep(topicId, step.key) },
+        isGeneratingQuiz = uiState.isGeneratingAiQuiz,
+        quizError = uiState.aiQuizError
+    )
+    if (choosingTaskLevel) {
+        com.warfarellen.netops.arena.ui.components.TaskLevelDialog(
+            myLevel = coach.skills[topicId]?.level ?: coach.skillLevel,
+            onPick = { level -> choosingTaskLevel = false; viewModel.generateTopicTasks(topicId, count = 4, level = level) },
+            onDismiss = { choosingTaskLevel = false }
+        )
+    }
+    if (showArticleEditor) {
+        ManualArticleEditorSheet(
+            uiState = uiState,
+            editingArticle = editingArticle,
+            defaultSection = ManualSection.THEORY_NETWORK,
+            onSaveArticle = viewModel::saveManualArticle,
+            onDeleteOrHideArticle = viewModel::deleteOrHideManualArticle,
+            onRestoreBuiltInArticle = viewModel::restoreBuiltInManualArticle,
+            onGenerateOrEditWithAi = viewModel::generateOrEditArticleWithAi,
+            onClearAiDraft = viewModel::clearArticleEditorAiDraft,
+            onClearAiError = viewModel::clearArticleEditorAiError,
+            onDismiss = { showArticleEditor = false },
+            presetTopicId = topicId,
+            presetDomain = topic.topic.domain,
+            presetCategoryId = topic.topic.categoryId
+        )
+    }
+    if (showTopicEditor) {
+        TrackStudioSheet(
+            uiState = uiState,
+            editingTopic = topic.topic,
+            initialTab = 1,
+            onDismiss = { showTopicEditor = false },
+            onGenerateWithAi = viewModel::generateCurriculumWithAi,
+            onImportJson = viewModel::importCurriculumFromJson,
+            onSaveTopic = viewModel::saveTopic,
+            onDeleteTopic = { id -> viewModel.deleteCustomTopic(id); viewModel.closeTopicPage() },
+            onSaveCategory = viewModel::saveCategory,
+            onDeleteCategory = viewModel::deleteCustomCategory,
+            onClearStatus = viewModel::clearCurriculumStatus
+        )
+    }
+}
+
+/** AI provider, key and model, opened above any screen. */
+@Composable
+private fun AiConnectionScreen(uiState: NetOpsUiState, viewModel: NetOpsViewModel) {
+    androidx.activity.compose.BackHandler { viewModel.closeAiConnectionSettings() }
+    Scaffold(
+        modifier = Modifier.fillMaxSize().testTag("ai_connection_screen"),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.safeDrawing
+    ) { inner ->
+        Column(Modifier.fillMaxSize().padding(inner)) {
+            ScreenTopBar(
+                title = stringResource(R.string.workshop_ai_open),
+                onBack = viewModel::closeAiConnectionSettings,
+                backTag = "ai_connection_back",
+                applyStatusBarInsets = false
+            )
+            LiveSimLobbyScreen(
+                uiState = uiState,
+                onSelectDifficulty = {},
+                onSaveAiConfig = viewModel::saveAiConfig,
+                onTestAiConnection = viewModel::testAiConnection,
+                onStartSimulation = { _, _ -> },
+                onStartAiQuiz = { _, _ -> },
+                modifier = Modifier.weight(1f),
+                modelList = viewModel.modelList.collectAsStateWithLifecycle().value,
+                onLoadModels = { cfg -> viewModel.loadAiModels(cfg) },
+                connectionOnly = true
+            )
+        }
+    }
+}
+
+@Composable
+private fun NetOpsMainShell(
+    uiState: NetOpsUiState,
+    coach: com.warfarellen.netops.arena.ui.coach.CoachState,
+    viewModel: NetOpsViewModel
+) {
+    val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route ?: TopDestination.TODAY.route
+    val currentTab = TopDestination.entries.firstOrNull { currentRoute == it.route || currentRoute.startsWith(it.route + "/") }
+        ?: TopDestination.TODAY
+
+    fun navigateToTab(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        // The graph is set on the first layout pass; navigating before that would crash.
+        navController.currentBackStackEntryFlow.first()
+        viewModel.navEvents.collect { req ->
+            when (req) {
+                is NavRequest.Tab -> {
+                    if (req.route.contains('/')) navController.navigate(req.route) { launchSingleTop = true }
+                    else navigateToTab(req.route)
+                }
+            }
+        }
+    }
+    LaunchedEffect(currentRoute) {
+        viewModel.setScreenContext(
+            when {
+                currentRoute == "lab/live" -> AppText.get(R.string.main_activity_laboratoriya_zhivaya_set_nastroyki)
+                currentRoute == "lab/stepper" -> AppText.get(R.string.stepper_title)
+                currentRoute == "lab/builder" -> AppText.get(R.string.assistant_screen_builder)
+                currentRoute == "lab/cidr" -> AppText.get(R.string.main_activity_laboratoriya_cidr_kalkulyator)
+                else -> currentTab.label
+            }
+        )
+    }
+
+    val openAiSettings: () -> Unit = viewModel::openAiConnectionSettings
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 680.dp
+
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.warfarellen.netops.arena.ui.components.LocalAskAi provides { viewModel.setAssistantSheet(true) }
+        ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            bottomBar = {
+                Column {
+                if (!useRail) {
+                    Column {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            tonalElevation = 0.dp
+                        ) {
+                            TopDestination.entries.filter { it.inNav }.forEach { dest ->
+                                val selected = currentTab == dest
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { navigateToTab(dest.route) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.label
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = dest.label,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    ),
+                                    modifier = Modifier.testTag("nav_${dest.route}")
+                                )
+                            }
+                        }
+                    }
+                }
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useRail) {
+                    NavigationRail(
+                        modifier = Modifier.fillMaxHeight(),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                    ) {
+                        TopDestination.entries.filter { it.inNav }.forEach { dest ->
+                            val selected = currentTab == dest
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateToTab(dest.route) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = dest.label
+                                    )
+                                },
+                                label = { Text(dest.label) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
+                                modifier = Modifier.testTag("rail_${dest.route}")
+                            )
+                        }
+                    }
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = TopDestination.TODAY.route,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 840.dp)
+                    ) {
+                        composable(TopDestination.TODAY.route) {
+                            TodayScreen(
+                                uiState = uiState,
+                                coach = coach,
+                                onRunPlanItem = { item -> runPlanItem(item, uiState, coach, viewModel, openAiSettings) },
+                                onStartExam = viewModel::startLevelExam,
+                                onSelectDifficulty = viewModel::setDifficulty,
+                                onSetWeeklyGoal = viewModel::setWeeklyGoal,
+                                onOpenHorizon = viewModel::openHorizon,
+                                onAskAssistant = { viewModel.askAssistant(it, openSheet = true) },
+                                onOpenProfile = viewModel::openProfile,
+                                onToggleTheme = viewModel::toggleTheme,
+                                subnetEngine = viewModel.engines.subnet,
+                                onOpenTopic = viewModel::openTopicPage,
+                                onEnsureAiHorizon = { viewModel.ensureAiHorizon() },
+                                onRefreshHorizon = { viewModel.ensureAiHorizon(force = true) },
+                                onManagePlan = viewModel::openCurriculumManager
+                            )
+                        }
+                        composable(TopDestination.LEARN.route) {
+                            LearnScreen(
+                                tracks = { TracksTab(uiState, viewModel, openAiSettings, coach.specialization, coach.trackCategoryIds) },
+                                manual = { ManualTab(uiState, viewModel, initialTab = 0) },
+                                specializationTitle = coach.specialization.titleRu,
+                                onManagePlan = viewModel::openCurriculumManager
+                            )
+                        }
+                        composable(TopDestination.LAB.route) {
+                            var showAiCache by remember { mutableStateOf(false) }
+                            LabScreen(
+                                uiState = uiState,
+                                onStartMode = { mode -> viewModel.startSession(mode) },
+                                onStartIncidents = { viewModel.startIncidentPractice() },
+                                onSelectDifficulty = viewModel::setDifficulty,
+                                onStartAiQuiz = { focus, diff -> viewModel.startAiQuiz(focusLabel = focus, difficulty = diff) },
+                                onClearAiQuizError = viewModel::clearAiQuizError,
+                                onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
+                                onClearTopologyMissionError = viewModel::clearTopologyMissionError,
+                                onOpenAiSettings = openAiSettings,
+                                onOpenLive = openAiSettings,
+                                onOpenStudio = viewModel::openTopologyStudio,
+                                onOpenWireLab = { viewModel.openPacketLab() },
+                                onOpenProtocolStepper = { navController.navigate("lab/stepper") },
+                                onOpenPacketBuilder = { navController.navigate("lab/builder") },
+                                onOpenAnatomy = { viewModel.openDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) },
+                                onOpenCidr = { navController.navigate("lab/cidr") },
+                                onOpenQuestionBank = viewModel::openQuizManager,
+                                onOpenAiCache = { showAiCache = true },
+                                onOpenWorkshop = viewModel::openWorkshop
+                            )
+                            if (showAiCache) {
+                                AiCacheSettingsDialog(
+                                    prefs = uiState.aiCachePrefs,
+                                    cachedCount = uiState.aiCachedQuestionsCount,
+                                    onUpdatePrefs = viewModel::saveAiCachePrefs,
+                                    onClearCache = viewModel::clearAiCachedQuestions,
+                                    onDismiss = { showAiCache = false }
+                                )
+                            }
+                        }
+                        composable("lab/live") {
+                            Column(Modifier.fillMaxSize()) {
+                                ScreenTopBar(
+                                    title = stringResource(R.string.main_activity_zhivaya_set_i_ii),
+                                    onBack = { navController.popBackStack() },
+                                    applyStatusBarInsets = false
+                                )
+                                LiveSimLobbyScreen(
+                                    uiState = uiState,
+                                    onSelectDifficulty = viewModel::setDifficulty,
+                                    onSaveAiConfig = viewModel::saveAiConfig,
+                                    onTestAiConnection = viewModel::testAiConnection,
+                                    onStartSimulation = { difficulty, focus -> viewModel.startLiveSimulation(difficulty, focus) },
+                                    onStartAiQuiz = { difficulty, focus -> viewModel.startAiQuiz(focusLabel = focus, difficulty = difficulty) },
+                                    onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
+                                    onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
+                                    onClearAiCache = viewModel::clearAiCachedQuestions,
+                                    modifier = Modifier.weight(1f),
+                                    modelList = viewModel.modelList.collectAsStateWithLifecycle().value,
+                                    onLoadModels = { cfg -> viewModel.loadAiModels(cfg) }
+                                )
+                            }
+                        }
+                        composable("lab/stepper") {
+                            com.warfarellen.netops.arena.ui.screens.ProtocolStepperScreen(
+                                onExit = { navController.popBackStack() },
+                                ai = viewModel.stepperAi.collectAsStateWithLifecycle().value,
+                                onGenerate = { viewModel.generateProtocolTrace(it) },
+                                onCoach = viewModel::coachProtocol,
+                                onClearCoach = viewModel::clearStepperCoach,
+                                onDeleteCustom = viewModel::deleteProtocolTrace,
+                                onConsumeOpen = viewModel::consumeOpenStepperTrace,
+                                onLoadCustom = viewModel::loadStepperTraces,
+                                onSnapshot = viewModel::setScreenSnapshot
+                            )
+                        }
+                        composable("lab/builder") {
+                            com.warfarellen.netops.arena.ui.screens.PacketBuilderScreen(
+                                onExit = { navController.popBackStack() },
+                                ai = viewModel.packetAi.collectAsStateWithLifecycle().value,
+                                onGenerate = { viewModel.generatePacketScenario(it) },
+                                onCoach = viewModel::coachPacket,
+                                onClearCoach = viewModel::clearPacketCoach,
+                                onDeleteCustom = viewModel::deletePacketScenario,
+                                onConsumeOpen = viewModel::consumeOpenPacketScenario,
+                                onLoadCustom = viewModel::loadPacketScenarios
+                            )
+                        }
+                        composable("lab/cidr") {
+                            Column(Modifier.fillMaxSize()) {
+                                ScreenTopBar(title = stringResource(R.string.main_activity_cidr_kalkulyator), onBack = { navController.popBackStack() }, applyStatusBarInsets = false)
+                                Box(Modifier.weight(1f)) { ManualTab(uiState, viewModel, initialTab = 2) }
+                            }
+                        }
+                        composable(TopDestination.ASSISTANT.route) {
+                            AssistantScreen(
+                                state = coach.assistant,
+                                aiConfigured = uiState.aiConfig.isConfigured,
+                                onSend = { viewModel.askAssistant(it) },
+                                onRunAction = viewModel::runAssistantAction,
+                                onClear = viewModel::clearAssistantChat,
+                                onOpenAiSettings = openAiSettings,
+                                busyTools = busyAssistantTools(uiState, coach)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        }
+    }
+}
+
+private fun runPlanItem(
+    item: com.warfarellen.netops.arena.ui.coach.PlanItem,
+    uiState: NetOpsUiState,
+    coach: com.warfarellen.netops.arena.ui.coach.CoachState,
+    viewModel: NetOpsViewModel,
+    openAiSettings: () -> Unit
+) {
+    when (item.kind) {
+        com.warfarellen.netops.arena.ui.coach.PlanKind.DAILY -> viewModel.startDailyDuty()
+        com.warfarellen.netops.arena.ui.coach.PlanKind.WEAK_TOPIC, com.warfarellen.netops.arena.ui.coach.PlanKind.NEW_AREA ->
+            item.topicId?.let { viewModel.openTopicPage(it) }
+        com.warfarellen.netops.arena.ui.coach.PlanKind.REVIEW -> viewModel.startSession(GameMode.TRACK_DRILL)
+        com.warfarellen.netops.arena.ui.coach.PlanKind.EXAM -> item.level?.let { viewModel.startLevelExam(it) }
+        com.warfarellen.netops.arena.ui.coach.PlanKind.LIVE -> viewModel.startIncidentPractice(item.topicId)
+        com.warfarellen.netops.arena.ui.coach.PlanKind.HORIZON -> viewModel.askAssistant(coach.horizonCard.aiPrompt, openSheet = true)
+    }
+}
+
+@Composable
+private fun TracksTab(
+    uiState: NetOpsUiState,
+    viewModel: NetOpsViewModel,
+    openAiSettings: () -> Unit,
+    specialization: com.warfarellen.netops.arena.model.Specialization,
+    trackCategoryIds: Set<String>
+) {
+    TracksScreen(
+        uiState = uiState,
+        onStartCategoryDrill = { catId -> viewModel.startSession(GameMode.TRACK_DRILL, focusCategoryId = catId) },
+        onStartTopicQuiz = { topicId -> viewModel.startSession(GameMode.TRACK_DRILL, focusTopicId = topicId) },
+        onStartAiQuizForTopic = { title ->
+            if (uiState.aiConfig.isConfigured) viewModel.startAiQuiz(focusLabel = title, difficulty = uiState.selectedDifficulty)
+            else openAiSettings()
+        },
+        onStartSmartDrill = { viewModel.startSession(GameMode.TRACK_DRILL) },
+        onLaunchLiveSimForTopic = { title ->
+            if (uiState.aiConfig.isConfigured) viewModel.startLiveSimulation(uiState.selectedDifficulty, title)
+            else openAiSettings()
+        },
+        onOpenPacketLab = { protoId -> viewModel.openPacketLab(protoId) },
+        onOpenTopicInManual = { topicId -> viewModel.openTopicPage(topicId) },
+        onGenerateWithAi = viewModel::generateCurriculumWithAi,
+        onImportJson = viewModel::importCurriculumFromJson,
+        onSaveTopic = viewModel::saveTopic,
+        onDeleteTopic = viewModel::deleteCustomTopic,
+        onSaveCategory = viewModel::saveCategory,
+        onDeleteCategory = viewModel::deleteCustomCategory,
+        onClearStudioStatus = viewModel::clearCurriculumStatus,
+        onRestoreAllCurriculumBuiltIns = viewModel::restoreAllCurriculumBuiltIns,
+        onOpenQuizManager = viewModel::openQuizManager,
+        onOpenTopic = viewModel::openTopicPage,
+        onOpenCategory = viewModel::openCategoryPage,
+        showHeader = false,
+        specialization = specialization,
+        trackCategoryIds = trackCategoryIds
+    )
+}
+
+@Composable
+private fun ManualTab(
+    uiState: NetOpsUiState,
+    viewModel: NetOpsViewModel,
+    initialTab: Int,
+    initialReaderId: String? = null,
+    onReaderExit: (() -> Unit)? = null
+) {
+    ManualScreen(
+        uiState = uiState,
+        onIpChange = viewModel::updateCalcIp,
+        onPrefixChange = viewModel::updateCalcPrefix,
+        onAddNote = viewModel::addNote,
+        onUpdateNote = viewModel::updateNote,
+        onDeleteNote = viewModel::deleteNote,
+        onOpenPacketLab = { protoId -> viewModel.openPacketLab(protoId) },
+        onOpenDeviceAnatomy = { archType -> viewModel.openDeviceAnatomy(archType) },
+        onGenerateArticleAnatomy = viewModel::generateArticleAnatomyWithAi,
+        onClearArticleAnatomy = viewModel::clearArticleAnatomy,
+        onClearArticleAnatomyError = viewModel::clearArticleAnatomyError,
+        onSaveArticle = viewModel::saveManualArticle,
+        onDeleteOrHideArticle = viewModel::deleteOrHideManualArticle,
+        onRestoreBuiltInArticle = viewModel::restoreBuiltInManualArticle,
+        onRestoreAllArticles = viewModel::restoreAllBuiltInArticles,
+        onGenerateOrEditArticleWithAi = viewModel::generateOrEditArticleWithAi,
+        onClearArticleEditorAiDraft = viewModel::clearArticleEditorAiDraft,
+        onClearArticleEditorAiError = viewModel::clearArticleEditorAiError,
+        onConsumeFocusedTopic = viewModel::clearFocusedManualTopic,
+        showHeader = false,
+        initialTab = initialTab,
+        initialReaderId = initialReaderId,
+        onReaderExit = onReaderExit
+    )
+}
