@@ -131,6 +131,10 @@ class LiveNetworkSimulatorClient internal constructor(
         const val TASK_TEMPERATURE = 0.65
         /** Independent solving pass: as deterministic as possible. */
         const val VERIFY_TEMPERATURE = 0.1
+
+        const val TOPOLOGY_SOLUTION_RULE =
+            "Also return \"solutionGraph\" next to topologyGraph: the final diagram after the player's correct solution (same schema as topologyGraph). " +
+                "The app runs your topologyObjective on it and rejects the task if any check fails, so make sure the objective is really satisfied there."
         /** Parallel answer checks: fast enough without hitting per-minute limits of free keys. */
         const val VERIFY_PARALLELISM = 3
     }
@@ -481,19 +485,50 @@ class LiveNetworkSimulatorClient internal constructor(
             difficultyBadge = diffBadge
         ) + (if (topologyLevelRules.isNotBlank()) "\nScale for the level: $topologyLevelRules" else "") + "\n" + AiLanguage.directive()
 
-        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = CREATIVE_TEMPERATURE)
+        val depth = config.depthFor(AiActivity.TOPOLOGY)
+        val checkSolution = depth != AiDepth.FAST
+        val fullPrompt = if (checkSolution) userPrompt + "\n" + TOPOLOGY_SOLUTION_RULE else userPrompt
+        val parse = { raw: String ->
+            parseAiTopologyChallenge(
+                raw = raw,
+                modelLabel = config.modelName,
+                buildFromScratch = buildFromScratch,
+                categoryIdHint = categoryIdHint,
+                topicIdHint = topicIdHint
+            )
+        }
+
+        callLlm(config, sys, listOf(SimTurnMessage("user", fullPrompt)), temperature = CREATIVE_TEMPERATURE)
             .fold(
                 onSuccess = { raw ->
-                    parseAiTopologyChallenge(
-                        raw = raw,
-                        modelLabel = config.modelName,
-                        buildFromScratch = buildFromScratch,
-                        categoryIdHint = categoryIdHint,
-                        topicIdHint = topicIdHint
-                    )
+                    val first = parse(raw)
+                    if (!checkSolution) return@fold first
+                    // The engine, not the model, decides whether the task can be solved: the model's own solution must pass the objective.
+                    val problems = first.getOrNull()?.let { solvabilityProblems(raw, it) } ?: return@fold first
+                    if (problems.isEmpty()) return@fold first
+                    val repairPrompt = fullPrompt + "\n\nYour previous answer was:\n" + raw.take(12000) +
+                        "\n\nThe app checked your solutionGraph against your topologyObjective and these checks FAIL: " +
+                        problems.joinToString("; ") + ". Return the corrected full JSON so that the solutionGraph satisfies EVERY check."
+                    val repairedRaw = callLlm(config, sys, listOf(SimTurnMessage("user", repairPrompt)), temperature = DEFAULT_TEMPERATURE).getOrNull()
+                    val repaired = repairedRaw?.let(parse)?.getOrNull()
+                    if (repairedRaw != null && repaired != null && solvabilityProblems(repairedRaw, repaired).orEmpty().isEmpty()) {
+                        Result.success(repaired)
+                    } else {
+                        Result.failure(IllegalStateException("The generated topology task could not be solved by the engine: ${problems.joinToString("; ")}. Try again."))
+                    }
                 },
                 onFailure = { Result.failure(it) }
             )
+    }
+
+    /** Failed objective checks of the model's own solution; null when the reply carries no solution (nothing to verify). */
+    internal fun solvabilityProblems(raw: String, q: ChallengeQuestion): List<String>? {
+        val objective = q.topologyObjective ?: return null
+        val solutionObj = runCatching { JSONObject(extractJsonObject(raw)) }.getOrNull()
+            ?.let { root -> (root.optJSONArray("questions")?.optJSONObject(0) ?: root).optJSONObject("solutionGraph") }
+            ?: return null
+        val solution = runCatching { topologyEngine.parseGraphObject(solutionObj, fallbackTitle = q.title) }.getOrNull() ?: return null
+        return topologyEngine.evaluateObjective(solution, objective).failedChecks
     }
 
     fun parseAiTopologyChallenge(
