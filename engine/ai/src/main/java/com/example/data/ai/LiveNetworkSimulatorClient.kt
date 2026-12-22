@@ -238,7 +238,16 @@ class LiveNetworkSimulatorClient internal constructor(
             ${AiLanguage.directive()}
         """.trimIndent()
         val user = "Requirements: ${requirements.ifBlank { "not given - judge the general engineering soundness" }}\n\nDiagram (JSON):\n$graphJson"
-        return completeJson(config, system, listOf(SimTurnMessage("user", user))).mapCatching { raw ->
+        val first = completeJson(config, system, listOf(SimTurnMessage("user", user)))
+        // DEEP: a second, cold pass re-reads the diagram and corrects claims about nodes or links that are not there.
+        val checked = if (first.isSuccess && config.depthFor(AiActivity.DESIGN_REVIEW) == AiDepth.DEEP) {
+            val revise = user + "\n\nDraft review to verify:\n" + first.getOrThrow() +
+                "\n\nCheck every claim of the draft against the diagram: remove or fix anything that mentions a node, link or property that is not in the diagram, " +
+                "and fix criteria scores that do not follow from the comments. Reply with the corrected review in the same JSON format."
+            completeJson(config, system, listOf(SimTurnMessage("user", revise)), VERIFY_TEMPERATURE)
+                .let { if (it.isSuccess && runCatching { JSONObject(it.getOrThrow()).has("score") }.getOrDefault(false)) it else first }
+        } else first
+        return checked.mapCatching { raw ->
             val o = JSONObject(raw)
             DesignReview(
                 score = o.optInt("score").coerceIn(0, 100),
@@ -876,11 +885,24 @@ class LiveNetworkSimulatorClient internal constructor(
         callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = CREATIVE_TEMPERATURE)
             .fold(
                 onSuccess = { raw ->
-                    CurriculumTransfer.parseCurriculumPackJson(
-                        rawText = raw,
-                        fallbackCategoryId = targetCategoryId,
-                        sourceLabel = "AI (${config.modelName})"
-                    )
+                    val parse = { text: String ->
+                        CurriculumTransfer.parseCurriculumPackJson(
+                            rawText = text,
+                            fallbackCategoryId = targetCategoryId,
+                            sourceLabel = "AI (${config.modelName})"
+                        )
+                    }
+                    val first = parse(raw)
+                    val pack = first.getOrNull()
+                    if (pack == null || config.depthFor(AiActivity.CURRICULUM) != AiDepth.DEEP) return@fold first
+                    // DEEP: a cold reviewer pass over the whole module (facts in the article, answer keys, leaks in the statements).
+                    val reviewPrompt = "Review this learning module as a strict technical editor. Fix wrong facts (commands, timers, RFC numbers, header fields), " +
+                        "wrong answer keys, and statements that give the answer away. Do not remove questions and do not change the JSON schema. " +
+                        "Reply with the full corrected JSON only.\n\n" + raw.take(24000)
+                    val reviewed = callLlm(config, sys, listOf(SimTurnMessage("user", reviewPrompt)), temperature = VERIFY_TEMPERATURE).getOrNull()
+                        ?.let(parse)?.getOrNull()
+                    // Accepted only if nothing was lost.
+                    if (reviewed != null && reviewed.questions.size >= pack.questions.size && reviewed.article != null == (pack.article != null)) Result.success(reviewed) else first
                 },
                 onFailure = { Result.failure(it) }
             )
