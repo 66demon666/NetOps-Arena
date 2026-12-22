@@ -56,7 +56,7 @@ note: Проверяет подписи до корня RIR
 Проверить через час: ROA расходится не мгновенно
 ```
 
-> [!WARN] ROA действует до 24 часов в чужих кешах. Ошибку нельзя мгновенно отменить.
+> [!WARN] Изменение ROA расходится по чужим сетям от десятков минут до нескольких часов, и удаление идёт медленнее создания. Ошибку нельзя мгновенно отменить.
 
 @q Объявляете /22 и две /24. ROA на /22 без maxLength. Какую оценку получат /24? => invalid ## Без maxLength разрешена только длина самой записи.
 @q Провайдер защиты от DDoS объявляет вашу /24 от AS 64999. Чья AS должна быть в ROA для этого объявления? => 64999 | as64999 | as 64999 ## ROA называет ту AS, которая начинает маршрут.
@@ -110,7 +110,7 @@ Loose почти ничего не отсекает: в полной табли�
 RTBH завершает атаку за атакующего: сервер недоступен. Его выбирают, когда иначе упадёт вся сеть.
 
 @q Канал забит на 100% потоком UDP с порта 123. На чьём оборудовании нужен фильтр? => провайдера | провайдер | у провайдера ## На вашем роутере поздно: канал до него уже занят.
-@q Сервер должен остаться доступным, атака это UDP с порта источника 11211. Что точнее: RTBH или FlowSpec? => flowspec ## RTBH выбросил бы и полезный трафик.
+@q Сервер должен остаться доступным, атака это UDP с порта источника 11211. Какой механизм BGP отсечёт только этот поток? => flowspec ## RTBH выбросил бы и полезный трафик.
 @pair UDP с порта источника 53 == Усиление через DNS
 @pair Много SYN, канал свободен == Атака на таблицу сессий
 @pair RTBH == Жертвуем одним адресом ради сети
@@ -147,12 +147,14 @@ eBGP-сосед стоит в одном прыжке. Обе стороны о�
 - Если забит канал, фильтр нужен у провайдера.
 - RTBH жертвует адресом, FlowSpec отсекает признак.
 === cli
-show bgp ipv4 unicast rpki validation invalid
-show rpki server summary
+# FRR
+show bgp ipv4 unicast rpki invalid
+show rpki cache-connection
+# Cisco IOS-XE
 show ip interface Gi0/0 | include verify
 show policy-map control-plane
 # Linux
-nstat -az IPReversePathFilter
+nstat -az TcpExtIPReversePathFilter
 routinator vrps --format json
 tcpdump -ni eth0 -c 1000 udp | awk '{print $3}' | sort | uniq -c
 === sources
@@ -165,7 +167,7 @@ RFC 5082 — The Generalized TTL Security Mechanism
 === guide man_rpki_urpf
 Граница сети: маршруты, адреса, атаки.
 @fault Нашу сеть не видно у части интернета => show bgp ipv4 unicast 198.51.100.0/24 | include validation => invalid: ROA не разрешает AS или длину.
-@fault Все маршруты стали NotFound => show rpki server summary => Нет связи с валидатором.
+@fault Все маршруты стали NotFound => show rpki cache-connection => Нет связи с валидатором.
 @fault Пропадает трафик клиента с двумя каналами => show ip interface Gi0/2 | include verif => Строгий uRPF. Нужен feasible.
 @fault Канал забит => nfdump -R /flows -s srcport/bytes => UDP с порта 53, 123 или 11211: усиление. Фильтр просите у провайдера.
 @fault Соседи рвутся под нагрузкой => show policy-map control-plane => Растёт exceeded в классе default: туда попал нужный протокол.
@@ -202,7 +204,7 @@ R1# show interface Te0/0 | include rate
   5 minute input rate 1412000000 bits/sec      (порт 10G)
 fw# show conn count
 1999991 in use   (limit 2000000)
-fw# show conn | count SYN
+fw# # из них без завершённого рукопожатия
 1870220
 web$ uptime
 load average: 0.31, 0.28, 0.30

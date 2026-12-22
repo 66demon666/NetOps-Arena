@@ -40,19 +40,19 @@ Leaf 2 -> ВМ B: Исходный кадр
 === step 2 Чего VXLAN требует от нижней сети
 Немногого, но строго.
 
-**1. VTEP видят друг друга.** Адреса VTEP это loopback, их анонсируют в OSPF или BGP. Проверка с правильным источником: `ping 10.0.0.2 source loopback0`.
+**1. VTEP видят друг друга.** Адреса VTEP это loopback, их анонсируют в OSPF или BGP. Проверка с правильным источником: `ping 10.0.0.2 source 10.0.0.1`.
 
 **2. Запас по MTU на каждом линке.** Один порт с 1500, и маленькие пакеты проходят, большие исчезают.
 ```
-leaf1# ping 10.0.0.2 source loopback0 size 1522 df-bit
+leaf1# ping 10.0.0.2 source 10.0.0.1 packet-size 1522 df-bit
 ```
-Проверять нужно именно размером **больше 1500**.
+Здесь 1522 это данные, вместе с заголовками IP и ICMP (28 байт) выходит ровно 1550. Проверять нужно именно размером **больше 1500**.
 
 **3. ECMP.** Внешние адреса у всех пакетов между двумя leaf одинаковы. Чтобы потоки разошлись по spine, VTEP кладёт хеш внутренних полей в **порт источника** UDP. Экран, который разрешает только один порт источника, сломает VXLAN.
 
 **4. Открытый UDP 4789.** Linux исторически использует 8472. Если один конец Linux, а другой коммутатор, порт указывают явно (`dstport 4789`).
 
-> [!WARN] Внешний пакет обычно помечен DF, и VTEP на коммутаторе его не фрагментирует. Слишком большой просто теряется.
+> [!WARN] По RFC 7348 VTEP не имеет права фрагментировать пакеты VXLAN, а принимающий может молча выбросить фрагменты. Слишком большой пакет просто теряется.
 
 @q ВМ на разных leaf пингуются, SSH соединяется и зависает на выводе. Что проверить в нижней сети в первую очередь? Сокращение. => mtu ## Большие кадры плюс 50 байт не проходят по какому-то линку.
 @q Linux-хост и коммутатор не обмениваются VXLAN. В дампе Linux шлёт на UDP 8472. Какой порт ждёт коммутатор? => 4789 ## Это порт, назначенный IANA. В Linux задают dstport 4789.
@@ -85,7 +85,7 @@ $ bridge fdb show dev vxlan100
 Нулевой MAC это список получателей BUM. Третья строка: конкретная ВМ живёт за 10.0.0.3. Если VTEP нет среди нулевых строк, его хосты **не услышат ARP**.
 
 @q В сегменте 20 VTEP, ingress replication. Сколько копий ARP-запроса отправит входной VTEP? => 19 ## По одной каждому, кроме себя.
-@q В fdb нет нулевой записи для 10.0.0.4. Хосты за ним перестанут получать ARP-запросы или уже известные unicast-кадры? => arp | arp-запросы | arp запросы ## Нулевые записи отвечают за broadcast и неизвестные адреса.
+@q В fdb нет нулевой записи для 10.0.0.4. Запросы какого протокола перестанут доходить до хостов за ним? => arp ## Нулевые записи отвечают за broadcast и неизвестные адреса.
 @pair BUM == Broadcast, неизвестный unicast и multicast
 @pair Ingress replication == Копии делает входной VTEP
 @pair Нулевой MAC в fdb == Кому отправлять BUM
@@ -93,14 +93,14 @@ $ bridge fdb show dev vxlan100
 === step 3 Скрытые грабли
 **Перегрузка процессора контрольной суммой.** На серверах с VXLAN карта может не уметь разгрузку для туннеля. Скорость падает с 25G до 3–4G при 100% на одном ядре. Проверка: `ethtool -k eth0 | grep tnl`. Нужны `tx-udp_tnl-segmentation: on` и поддержка в драйвере.
 
-**Бита контрольной суммы.** Известны связки карта + драйвер, где разгрузка портит сумму внутреннего пакета. Признак: дамп на отправителе в порядке, на получателе `cksum incorrect`, TCP не открывается, ping работает. Подтверждение: выключить разгрузку (`ethtool -K vxlan100 tx off`) и увидеть, что ожило.
+**Бита контрольной суммы.** Известны связки карта + драйвер, где карта не дописывает сумму внутреннего пакета. На отправителе `cksum incorrect` в дампе это норма: сумму должна посчитать карта, уже после дампа. А вот на **получателе** сумма обязана быть верной. Там `cksum incorrect`, TCP не открывается, ping работает? Подтверждение: выключить разгрузку (`ethtool -K vxlan100 tx-checksum-ip-generic off`) и увидеть, что ожило.
 
 **Повторяющиеся MAC.** Две ВМ из одного шаблона с одним MAC в одном VNI: таблица мечется между VTEP, у обеих половинная связь.
 
 **Безопасность.** В VXLAN нет ни шифрования, ни проверки отправителя. Кто может послать UDP 4789 на VTEP, тот может вбросить кадр в **любой** VNI. Поэтому на границе сети 4789 к адресам VTEP закрывают, а между площадками добавляют IPsec или MACsec.
 
 @q Какой порт UDP к адресам VTEP закрывают на границе, чтобы никто не вбросил кадр в сегмент? => 4789 | udp 4789 | udp/4789 ## В VXLAN нет проверки отправителя.
-@q ping между ВМ работает, TCP не открывается, на приёме «cksum incorrect». Какую функцию карты отключить для проверки: разгрузку или jumbo? => разгрузку | разгрузка | offload | tx offload ## Ошибка в подсчёте суммы внутреннего пакета картой.
+@q ping между ВМ работает, TCP не открывается, на приёме «cksum incorrect». Какую функцию карты отключить для проверки? => разгрузку | разгрузка | offload | tx offload ## Ошибка в подсчёте суммы внутреннего пакета картой.
 @pair cksum incorrect на получателе == Подозрение на разгрузку в карте
 @pair MAC мечется между VTEP == Две ВМ с одинаковым MAC
 @pair 25G превратились в 3G == Нет разгрузки для туннеля
@@ -117,7 +117,7 @@ $ bridge fdb show dev vxlan100
 show nve peers
 show nve vni
 show mac address-table vni 10100
-ping 10.0.0.2 source loopback0 packet-size 1572 df-bit
+ping 10.0.0.2 source 10.0.0.1 packet-size 1522 df-bit
 # Linux
 ip -d link show vxlan100
 bridge fdb show dev vxlan100
@@ -129,7 +129,7 @@ RFC 8365 — Network Virtualization Overlay Using EVPN
 === guide man_vxlan_base mls_vxlan_encap
 Сегмент между leaf не работает: снизу вверх.
 @fault Leaf не видит соседа => show nve peers => Down или нет: loopback недоступен или нет общего VNI.
-@fault Маленькие проходят, большие нет => ping 10.0.0.2 source loopback0 packet-size 1572 df-bit => Не проходит: на линке фабрики мал MTU.
+@fault Маленькие проходят, большие нет => ping 10.0.0.2 source 10.0.0.1 packet-size 1522 df-bit => Не проходит: на линке фабрики мал MTU.
 @fault Сосед есть, хоста нет => show mac address-table vni 10100 => Нет MAC: порт, VLAN или связь VLAN и VNI.
 @fault ARP не доходит => bridge fdb show dev vxlan100 | grep 00:00:00:00:00:00 => Нет строки с нужным VTEP: он не получает рассылку.
 @num UDP 4789, в старом Linux 8472
@@ -171,10 +171,10 @@ ref: RFC 7348
 title: Сегмент не склеился
 text: Серверы одной сети на Leaf-1 и Leaf-2 не видят друг друга. Образец это Leaf-1. Введите VNI, который должен быть у сети APP на Leaf-2.
 cli:
-Leaf-1# show vlan name APP | i VLAN ; show nve vni
+Leaf-1: сводка show vlan и show vxlan
 VLAN 100  APP    vn-segment 10100
 VLAN 200  DB     vn-segment 10200
-Leaf-2# show vlan name APP | i VLAN ; show nve vni
+Leaf-2: сводка show vlan и show vxlan
 VLAN 150  APP    vn-segment 10150
 VLAN 200  DB     vn-segment 10200
 Leaf-1# show nve peers
@@ -191,8 +191,8 @@ srv$ ip -d link show vxlan100
 vxlan id 10100 local 10.0.0.50 dev eth0 srcport 0 0 dstport 8472
 srv$ tcpdump -ni eth0 udp
 10.0.0.50.41822 > 10.0.0.2.8472: OTV, instance 10100
-leaf2# show nve interface nve1 detail | include port
-VxLAN port: 4789
+leaf2# show nve vxlan-params
+VxLAN Dest. UDP Port: 4789
 srv$ ping -M do -s 1572 10.0.0.2     -> ok
 hint: Например mtu 1500
 answer: dstport 4789
@@ -217,22 +217,22 @@ why: Порт источника VXLAN это хеш внутреннего по
 ref: RFC 7348
 === task vxl_offload_checksum 3 4
 title: Ping есть, TCP нет
-text: После обновления драйвера ВМ на host7 потеряли TCP с другими узлами. MTU проверен. Какую настройку выключить на host7 для проверки гипотезы? Введите имя из вывода ethtool.
+text: После обновления ядра ВМ на host7 потеряли TCP с другими узлами. MTU проверен. Какую функцию выключить на интерфейсе vxlan100 узла host7 для проверки гипотезы? Введите имя из вывода ethtool.
 cli:
 host7$ tcpdump -ni vxlan100 -vv tcp
-10.8.0.7.40110 > 10.8.0.9.443: Flags [S], cksum 0x1a2b (correct)
+10.8.0.7.40110 > 10.8.0.9.443: Flags [S], cksum 0x1a2b (incorrect -> 0x7c40)
 host9$ tcpdump -ni vxlan100 -vv tcp
-10.8.0.7.40110 > 10.8.0.9.443: Flags [S], cksum 0x0000 (incorrect -> 0x1a2b)
+10.8.0.7.40110 > 10.8.0.9.443: Flags [S], cksum 0x1a2b (incorrect -> 0x7c40)
 host9$ nstat -az TcpInCsumErrors
 TcpInCsumErrors   5120
-host7$ ethtool -k eth0
+host7$ ethtool -k vxlan100
 rx-checksumming: on
+tx-checksum-ip-generic: on
 tcp-segmentation-offload: on
-tx-udp_tnl-csum-segmentation: on
 generic-receive-offload: on
-rx-vlan-offload: on
-answer: tx-udp_tnl-csum-segmentation
-why: Пакет ушёл с верной суммой, а пришёл с испорченной: её пересчитала карта отправителя внутри туннеля. За это отвечает разгрузка tx-udp_tnl-csum-segmentation. Остальные функции относятся к приёму или к обычному TCP без туннеля. ping не страдает, потому что ICMP карта не трогает.
+rx-vlan-offload: off [fixed]
+answer: tx-checksum-ip-generic
+why: На отправителе неверная сумма в дампе ещё ничего не значит: при разгрузке её дописывает карта после дампа. Но на host9 пришло то же значение 0x1a2b, значит, сумму не посчитал никто. За неё отвечает tx-checksum-ip-generic. После `ethtool -K vxlan100 tx-checksum-ip-generic off` её посчитает ядро. Разгрузка сегментации касается больших пакетов, а здесь не проходит даже SYN. ping не страдает: сумму ICMP ядро считает само.
 ref: ethtool(8)
 === task vxl_underlay_debug_order 3 3
 title: Новый leaf не слышит ARP

@@ -34,7 +34,7 @@ show platform hardware fed switch active qos queue stats
 show storm-control interface Gi1/0/1
             """.trimIndent(),
             keyPoints = listOf(
-                "Cut-Through начинает отправку в выходной порт сразу после чтения первых 64 байт заголовка (~500 нс), а Store-and-Forward ждёт весь кадр и проверяет FCS (отсеивая битые Runts/CRC).",
+                "Cut-Through начинает отправку, как только прочитал заголовок и узнал выходной порт (задержка порядка сотен наносекунд), Fragment-Free ждёт первые 64 байта, а Store-and-Forward принимает весь кадр и проверяет FCS, отсеивая битые кадры.",
                 "CAM хранит точные бинарные совпадения (MAC+VLAN), а TCAM поддерживает маски с «безразличными» битами (ACL, QoS, PBR).",
                 "Переполнение общего буфера MMU (microburst от 40G→10G fan-in) лечится настройкой ECN и буферного профиля, а не добавлением CPU."
             ),

@@ -253,7 +253,7 @@ ref: IEEE 802.1Q
 title: Добавили одну VLAN, пропали все
 text: Инженер добавлял VLAN 80 на транк, после чего этаж остался без сети. Связь с ACC-4 есть через консоль. Раньше на транке были VLAN 10, 20 и 30, новая тоже нужна. Введите одну команду интерфейса, которая вернёт недостающие VLAN и не тронет уже разрешённую.
 cli:
-ACC-4# show archive log config all | tail 2
+ACC-4# show archive log config all     ! последние две строки
   interface TenGigabitEthernet1/1/1
   switchport trunk allowed vlan 80
 ACC-4# show interfaces trunk
