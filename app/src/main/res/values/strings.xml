@@ -1137,4 +1137,14 @@
     <string name="builder_fields_score">Верно полей: %1$d из %2$d</string>
     <string name="builder_fields_done">Пакет собран верно.</string>
     <string name="builder_reset">Заново</string>
+    <string name="assistant_packet_task_generating">Пишу задачу для конструктора пакета, она откроется сама</string>
+    <string name="builder_ai_title">Задача от ИИ</string>
+    <string name="builder_ai_request_hint">Что собрать? Например: DNS по TCP, пинг через VXLAN</string>
+    <string name="builder_ai_generate">Создать задачу</string>
+    <string name="builder_ai_generating">ИИ пишет задачу…</string>
+    <string name="builder_ai_hint">Подсказка ИИ</string>
+    <string name="builder_ai_explain">Разбор ошибок</string>
+    <string name="builder_ai_thinking">ИИ смотрит на ваш пакет…</string>
+    <string name="builder_ai_custom_group">Свои задачи (ИИ)</string>
+    <string name="builder_ai_delete">Удалить</string>
 </resources>

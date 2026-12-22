@@ -33,7 +33,7 @@ class PacketBuilderScreenTest {
     @Test
     fun pingCanBeAssembledAndChecked() {
         rule.setContent { NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { PacketBuilderScreen(onExit = {}) } }
-        rule.onNodeWithTag("builder_open_build_ping").performClick()
+        click("builder_open_build_ping")
         listOf("eth", "ip4", "icmp").forEach { click("builder_pool_$it") }
         click("builder_check_order")
         // Fields appear only once the order is right.
@@ -47,7 +47,7 @@ class PacketBuilderScreenTest {
     @Test
     fun wrongOrderKeepsFieldsHidden() {
         rule.setContent { NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { PacketBuilderScreen(onExit = {}) } }
-        rule.onNodeWithTag("builder_open_build_ping").performClick()
+        click("builder_open_build_ping")
         listOf("ip4", "eth", "icmp").forEach { click("builder_pool_$it") }
         click("builder_check_order")
         // The order is wrong: the layers stay editable and the field step never appears.
