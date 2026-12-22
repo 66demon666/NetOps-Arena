@@ -114,7 +114,7 @@ class NetOpsViewModel(
     private val quizEditorFlow = MutableStateFlow(QuizEditorBundle())
 
     /** Running AI requests that can be cancelled; cancelling the coroutine also closes the HTTP call. */
-    private enum class AiRequest { LIVE_SIM, QUIZ, TOPOLOGY_MISSION, QUIZ_EDITOR, ASSISTANT, DESIGN_REVIEW, PACKET, STEPPER, STEPPER_COACH }
+    private enum class AiRequest { LIVE_SIM, QUIZ, TOPOLOGY_MISSION, QUIZ_EDITOR, ASSISTANT, DESIGN_REVIEW, PACKET, PACKET_COACH, STEPPER, STEPPER_COACH }
     private val aiJobs = HashMap<AiRequest, kotlinx.coroutines.Job>()
 
     private fun launchAi(kind: AiRequest, block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
@@ -2868,7 +2868,7 @@ class NetOpsViewModel(
                 }
                 "create_protocol_trace" -> {
                     navigateInShell("lab/stepper")
-                    generateProtocolTrace(args.optString("request"), openAfter = true)
+                    generateProtocolTrace(creationRequest(args, messageId), openAfter = true)
                     AppText.get(R.string.assistant_stepper_generating)
                 }
                 "open_article" -> {
@@ -2928,7 +2928,7 @@ class NetOpsViewModel(
                 "open_packet_builder" -> { navigateInShell("lab/builder"); null }
                 "create_packet_task" -> {
                     navigateInShell("lab/builder")
-                    generatePacketScenario(args.optString("request"), openAfter = true)
+                    generatePacketScenario(creationRequest(args, messageId), openAfter = true)
                     AppText.get(R.string.assistant_packet_task_generating)
                 }
                 "open_packet_lab" -> {
@@ -2990,7 +2990,8 @@ class NetOpsViewModel(
             }
         }.fold(onSuccess = { it }, onFailure = { AppText.get(R.string.net_ops_view_model_ne_udalos_vypolnit, it.message) })
 
-        val navigates = !action.changesContent
+        // These two create content on their own screen: its progress, result and errors must not stay behind the sheet.
+        val navigates = !action.changesContent || action.tool == "create_packet_task" || action.tool == "create_protocol_trace"
         assistantFlow.update { st ->
             st.copy(
                 sheetOpen = st.sheetOpen && !navigates,
@@ -3166,6 +3167,17 @@ class NetOpsViewModel(
 
     fun clearLabAiStatus() { labAiFlow.value = com.example.ui.coach.LabAiUiState() }
 
+    /** Failed checks are technical English text for the model's retry; the player gets a plain explanation. */
+    private fun generationError(e: Throwable): String =
+        if (e is com.example.data.ai.InvalidGeneratedContentException) AppText.get(R.string.ai_generated_content_invalid)
+        else AppText.get(R.string.net_ops_view_model_oshibka_ii, e.message)
+
+    /** The model sometimes leaves "request" empty: then the player's own last message says what to create. */
+    private fun creationRequest(args: org.json.JSONObject, messageId: Long): String =
+        args.optString("request").trim().ifBlank {
+            assistantFlow.value.messages.lastOrNull { it.fromUser && it.id < messageId }?.text.orEmpty()
+        }
+
     // ---------------- Packet builder + AI ----------------
 
     private val packetAiFlow = MutableStateFlow(com.example.ui.coach.PacketAiUiState())
@@ -3201,7 +3213,7 @@ class NetOpsViewModel(
                         openScenarioId = if (openAfter) s.id else packetAiFlow.value.openScenarioId
                     )
                 }.onFailure {
-                    packetAiFlow.value = packetAiFlow.value.copy(isGenerating = false, error = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message))
+                    packetAiFlow.value = packetAiFlow.value.copy(isGenerating = false, error = generationError(it))
                 }
         }
     }
@@ -3214,7 +3226,7 @@ class NetOpsViewModel(
             return
         }
         packetAiFlow.value = packetAiFlow.value.copy(isCoaching = true, error = null, coachText = null)
-        launchAi(AiRequest.PACKET) {
+        launchAi(AiRequest.PACKET_COACH) {
             packetBuilderAi.coach(config, scenario, progress, hint)
                 .onSuccess { packetAiFlow.value = packetAiFlow.value.copy(isCoaching = false, coachText = it) }
                 .onFailure {
@@ -3271,7 +3283,7 @@ class NetOpsViewModel(
                         openTraceId = if (openAfter) t.id else stepperAiFlow.value.openTraceId
                     )
                 }.onFailure {
-                    stepperAiFlow.value = stepperAiFlow.value.copy(isGenerating = false, error = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message))
+                    stepperAiFlow.value = stepperAiFlow.value.copy(isGenerating = false, error = generationError(it))
                 }
         }
     }

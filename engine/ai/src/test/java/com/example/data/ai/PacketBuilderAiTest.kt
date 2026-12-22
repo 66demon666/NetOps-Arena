@@ -70,4 +70,28 @@ class PacketBuilderAiTest {
         assertTrue(explain.contains("Reference solution"))
         assertTrue(explain.contains("not set"))
     }
+
+    @Test
+    fun anHttpTaskIsNotAcceptedForADhcpRequest() {
+        assertTrue(PacketBuilderAi.requestProblem("добавь DHCP пакеты", scenario)!!.contains("DHCP"))
+        assertEquals(null, PacketBuilderAi.requestProblem("HTTP", scenario))
+        // DHCP mentioned only as a distractor is still not a DHCP task.
+        val decoy = scenario.copy(distractors = listOf(BuilderLayer("dhcp", "DHCP", "", whyNotRu = "no")))
+        assertTrue(PacketBuilderAi.requestProblem("DHCP", decoy) != null)
+    }
+
+    @Test
+    fun dhcpToTheClientKeepsPort68() {
+        fun port(correct: String) = PacketScenarioGuard.repair(scenario.copy(layers = listOf(
+            BuilderLayer("udp", "UDP", "r", listOf(f("dport", correct, "67", "68", "53"))), BuilderLayer("dhcp", "DHCP", "r")
+        ))).layers[0].fields[0].correct
+        assertEquals("68", port("68"))
+        assertEquals("67", port("53"))
+    }
+
+    @Test
+    fun bareOpenButtonIsDroppedNextToCreate() {
+        val r = AssistantAgent.parse("""{"reply":"ok","actions":[{"tool":"create_packet_task","args":{"request":"DHCP"}},{"tool":"open_packet_builder"}]}""")
+        assertEquals(listOf("create_packet_task"), r.actions.map { it.tool })
+    }
 }

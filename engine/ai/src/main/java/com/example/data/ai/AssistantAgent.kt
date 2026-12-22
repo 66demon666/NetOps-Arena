@@ -121,6 +121,8 @@ object AssistantTools {
         - reply - to the point, light markdown: short paragraphs, lists "- ...", **bold**, small tables "| A | B |";
           when explaining a message exchange, an algorithm, a header or encapsulation add a visualisation (blocks ```sequence / ```flow / ```packet / ```stack / ```bars).
         - When the player asks to add, create, open, change or delete something the app can do, USE THE MATCHING TOOL from the list as an action (the player confirms with a button) instead of explaining that you cannot. Say "I cannot" only if no tool fits. Never claim the app has fixed templates or lacks a feature the tools list offers.
+        - An action runs only after the player taps its button: never write that something is already added or created, say what the button will do.
+        - In "request" of create_* tools keep the protocol names exactly as the player wrote them.
         - actions - 0-3 most useful actions. Use only the tools from the list and topic ids from the context.
         - If the user asks to create content, fill the tool completely with high-quality, verifiable content.
         - Adapt the difficulty to the player's level, specialization and weak topics; praise progress specifically, without flattery.
@@ -200,6 +202,10 @@ class AssistantAgent(private val client: LiveNetworkSimulatorClient) {
                     label = a.optString("label").trim().ifBlank { tool },
                     args = a.optJSONObject("args") ?: JSONObject()
                 )
+            }.let { list ->
+                // "Create" opens the screen by itself; a bare "open" next to it would only lead to the old list.
+                val tools = list.map { it.tool }
+                list.filterNot { (it.tool == "open_packet_builder" && "create_packet_task" in tools) || (it.tool == "open_protocol_stepper" && "create_protocol_trace" in tools) }
             }.take(3)
             return AssistantReply(
                 text = root.optString("reply").ifBlank { root.optString("text") }.trim(),
