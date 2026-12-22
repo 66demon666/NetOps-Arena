@@ -1,6 +1,8 @@
 package com.example.engine.ai
 
 import com.example.data.ai.AiConfig
+import com.example.data.ai.CategoryReviewResult
+import com.example.data.ai.CategoryReviewStep
 import com.example.data.ai.CategorySyllabus
 import com.example.data.ai.CurriculumTransfer
 import com.example.data.ai.ImportedCurriculumPackDto
@@ -70,8 +72,18 @@ interface AiEngineContract {
         targetCategoryId: String,
         targetCategoryTitle: String,
         createNewCategory: Boolean,
-        tier: Int
+        tier: Int,
+        /** What the other lessons of the same course already cover; empty for a lesson on its own. */
+        courseContext: String = ""
     ): Result<ImportedCurriculumPackDto>
+
+    /** Checks a generated category as a whole (repeats, contradictions, order) and fixes what it finds. */
+    suspend fun reviewCategory(
+        config: AiConfig,
+        categoryTitle: String,
+        packs: List<ImportedCurriculumPackDto>,
+        onStep: (CategoryReviewStep) -> Unit
+    ): CategoryReviewResult
 
     /** Plans a series of lessons for a brand-new category: the category itself plus an ordered list of lessons. */
     suspend fun generateCategorySyllabus(
@@ -208,15 +220,24 @@ class ModularAiEngine(
         targetCategoryId: String,
         targetCategoryTitle: String,
         createNewCategory: Boolean,
-        tier: Int
+        tier: Int,
+        courseContext: String
     ): Result<ImportedCurriculumPackDto> = client.generateCurriculumPack(
         config = config,
         topicPrompt = topicPrompt,
         targetCategoryId = targetCategoryId,
         targetCategoryTitle = targetCategoryTitle,
         createNewCategory = createNewCategory,
-        tier = tier
+        tier = tier,
+        courseContext = courseContext
     )
+
+    override suspend fun reviewCategory(
+        config: AiConfig,
+        categoryTitle: String,
+        packs: List<ImportedCurriculumPackDto>,
+        onStep: (CategoryReviewStep) -> Unit
+    ): CategoryReviewResult = client.reviewCategory(config, categoryTitle, packs, onStep)
 
     override suspend fun generateCategorySyllabus(
         config: AiConfig,

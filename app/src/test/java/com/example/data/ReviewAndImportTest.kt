@@ -124,6 +124,30 @@ class ReviewAndImportTest {
     }
 
     @Test
+    fun `the check of a category is applied without touching the player's edits`() = runBlocking {
+        val first = pack("CAT_X", "top_1")
+        val second = pack("CAT_X", "top_2")
+        listOf(first, second).forEach { repo.importCurriculumPack(it) }
+        dao.upsertCustomArticle(dao.getCustomArticlesOnce().first { it.topicId == "top_2" }.copy(summary = "my text"))
+
+        fun checked(p: com.example.data.ai.ImportedCurriculumPackDto, tier: Int, drop: Int) = p.copy(
+            topic = p.topic.copy(tier = tier),
+            questions = p.questions.drop(drop),
+            article = p.article!!.copy(summary = "checked")
+        )
+        repo.applyCategoryReview(listOf(first, second), listOf(checked(second, 1, 1), checked(first, 2, 0)))
+
+        val topics = dao.getCustomTopicsOnce().associateBy { it.id }
+        assertEquals(1, topics.getValue("top_2").tier)
+        assertEquals("top_2", topics.getValue("top_1").prerequisitesCsv)
+        assertEquals(1, dao.getCustomQuestionsOnce().count { it.topicId == "top_2" })
+        assertEquals(2, dao.getCustomQuestionsOnce().count { it.topicId == "top_1" })
+        val texts = dao.getCustomArticlesOnce().associate { it.topicId to it.summary }
+        assertEquals(mapOf("top_1" to "checked", "top_2" to "my text"), texts)
+        assertTrue(repo.getRevisions(ContentKind.QUESTION, second.questions[0].id).any { it.snapshotJson.isNotBlank() })
+    }
+
+    @Test
     fun `an import never replaces built-in content`() = runBlocking {
         val topicId = "top_ospf_core"
         val builtInArticle = repo.builtInArticleIds.first()

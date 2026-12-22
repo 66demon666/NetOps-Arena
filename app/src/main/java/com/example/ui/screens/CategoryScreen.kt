@@ -49,9 +49,25 @@ import com.example.ui.components.ListRow
 import com.example.ui.components.ScreenTopBar
 import com.example.ui.components.SectionTitle
 
-/** Order of a category course: tier 1 -> 2 -> 3, then the map order. */
-internal fun orderedCategoryTopics(all: List<TopicMasteryState>, categoryId: String): List<TopicMasteryState> =
-    all.filter { it.topic.categoryId == categoryId }.sortedBy { it.topic.tier }
+/**
+ * Order of a category course: tier 1 -> 2 -> 3, then the map order. Own and AI topics come from the database
+ * alphabetically, so inside a tier a chain of prerequisites (lesson 1 -> lesson 2 -> ...) sets their order.
+ */
+internal fun orderedCategoryTopics(all: List<TopicMasteryState>, categoryId: String): List<TopicMasteryState> {
+    val topics = all.filter { it.topic.categoryId == categoryId }
+    val own = topics.map { it.topic }.filter { it.isCustom }.associateBy { it.id }
+    val inChain = own.values.flatMapTo(HashSet()) { t -> t.prerequisites.filter { it in own }.flatMap { listOf(it, t.id) } }
+    fun depth(id: String, seen: Set<String> = emptySet()): Int =
+        if (id in seen) 0 else own[id]?.prerequisites.orEmpty().filter { it in own }.maxOfOrNull { depth(it, seen + id) + 1 } ?: 0
+    // Own topics outside the chain were added later and follow it.
+    return topics.sortedWith(compareBy({ it.topic.tier }, { t ->
+        when (t.topic.id) {
+            !in own -> 0
+            in inChain -> depth(t.topic.id)
+            else -> own.size
+        }
+    }))
+}
 
 /** The topic to continue with: the first one in course order that is not mastered yet. */
 internal fun nextCategoryTopic(topics: List<TopicMasteryState>): TopicMasteryState? =

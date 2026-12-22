@@ -14,6 +14,11 @@ import com.example.data.ai.AiCachePrefs
 import com.example.data.ai.AiActivity
 import com.example.data.ai.AiConfig
 import com.example.data.ai.AiDepth
+import com.example.data.ai.AiStages
+import com.example.data.ai.CategoryReviewResult
+import com.example.data.ai.CategoryReviewStep
+import com.example.data.ai.CategorySeries
+import com.example.data.ai.ImportedCurriculumPackDto
 import com.example.data.ai.AiConfigStore
 import com.example.data.ai.SimTurnMessage
 import com.example.data.ai.UiAppearancePrefs
@@ -1084,11 +1089,11 @@ class NetOpsViewModel(
                     AppText.get(R.string.ai_test_error, err.message ?: AppText.get(R.string.err_topic_gen))
                 return@launch
             }
-            val category = syllabus.category
-            var done = 0
-            var cases = 0
+            // Models like to reuse ids such as CAT_BGP; a new category must not merge into an existing one.
+            val takenCategoryIds = uiState.value.categories.mapTo(HashSet()) { it.id } + repository.builtInCategoryIds
+            val category = syllabus.category.let { if (it.id in takenCategoryIds) it.copy(id = "${it.id}_${shortUid()}") else it }
+            val packs = ArrayList<ImportedCurriculumPackDto>()
             var lastError: String? = null
-            val usedTopicIds = HashSet<String>()
             syllabus.lessons.forEachIndexed { index, lesson ->
                 curriculumStatusFlow.value = true to
                     AppText.get(R.string.series_progress, index + 1, syllabus.lessons.size, lesson.title)
@@ -1097,38 +1102,61 @@ class NetOpsViewModel(
                     if (lesson.focus.isNotBlank()) append(". ").append(lesson.focus)
                     append(" (lesson ${index + 1} of ${syllabus.lessons.size} in the course \"${category.titleRu}\")")
                 }
-                val res = engines.ai.generateCurriculumPack(
-                    config = config,
-                    topicPrompt = prompt,
-                    targetCategoryId = category.id,
-                    targetCategoryTitle = category.titleRu,
-                    // The category is created with the first lesson that succeeds; later lessons reuse it.
-                    createNewCategory = false,
-                    tier = lesson.tier
-                ).mapCatching { pack ->
-                    // The model may reuse a topic id; keep every lesson of the series distinct.
-                    var topicId = pack.topic.id
-                    if (!usedTopicIds.add(topicId)) {
-                        topicId = "${topicId}_${index + 1}"
-                        usedTopicIds.add(topicId)
-                    }
-                    val fixed = pack.copy(
-                        // The category is created with the first lesson that imports; later ones only reference it.
-                        category = if (done == 0) category.copy(sourceLabel = pack.topic.sourceLabel) else null,
-                        topic = pack.topic.copy(id = topicId, categoryId = category.id, titleRu = lesson.title),
-                        questions = pack.questions.map { it.copy(categoryId = category.id, topicId = topicId) },
-                        article = pack.article?.copy(id = "man_$topicId", categoryId = category.id, topicId = topicId)
+                // Small models now and then return broken JSON; one more try is cheaper than a hole in the course.
+                AiStages.retrying(attempts = 2) {
+                    engines.ai.generateCurriculumPack(
+                        config = config,
+                        topicPrompt = prompt,
+                        targetCategoryId = category.id,
+                        targetCategoryTitle = category.titleRu,
+                        // The category is created with the first lesson that succeeds; later lessons reuse it.
+                        createNewCategory = false,
+                        tier = lesson.tier,
+                        courseContext = CategorySeries.courseContext(syllabus, index, packs)
                     )
-                    fixed to repository.importCurriculumPack(fixed)
+                }.mapCatching { pack ->
+                    val fixed = CategorySeries.attach(pack, category, lesson, "${pack.topic.id}_${shortUid()}", isFirst = packs.isEmpty())
+                    repository.importCurriculumPack(fixed)
+                    fixed
+                }.onSuccess { packs += it }.onFailure { lastError = it.message }
+            }
+            if (packs.isEmpty()) {
+                curriculumStatusFlow.value = false to
+                    AppText.get(R.string.ai_test_error, lastError ?: AppText.get(R.string.err_topic_gen))
+                return@launch
+            }
+            // The lessons are already saved, so a failed check never costs the player the generated course.
+            val check = runCatching {
+                val review = engines.ai.reviewCategory(config, category.titleRu, packs) { step ->
+                    curriculumStatusFlow.value = true to when (step) {
+                        CategoryReviewStep.Checking -> AppText.get(R.string.series_review)
+                        is CategoryReviewStep.Fixing -> AppText.get(R.string.series_fix, step.index, step.total, step.lessonTitle)
+                    }
                 }
-                res.onSuccess { (_, added) -> done++; cases += added }
-                    .onFailure { lastError = it.message }
-            }
-            curriculumStatusFlow.value = false to when {
-                done == 0 -> AppText.get(R.string.ai_test_error, lastError ?: AppText.get(R.string.err_topic_gen))
-                else -> AppText.get(R.string.series_done, category.titleRu, done, syllabus.lessons.size, cases)
-            }
+                repository.applyCategoryReview(packs, review.packs)
+                review
+            }.onFailure { if (it is CancellationException) throw it }
+            val finalPacks = check.getOrNull()?.packs ?: packs
+            curriculumStatusFlow.value = false to
+                AppText.get(R.string.series_done, category.titleRu, packs.size, syllabus.lessons.size, finalPacks.sumOf { it.questions.size }) +
+                "\n" + reviewSummary(check)
         }
+    }
+
+    private fun shortUid(): String = java.util.UUID.randomUUID().toString().take(6)
+
+    private fun reviewSummary(check: Result<CategoryReviewResult>): String {
+        val r = check.getOrElse { return AppText.get(R.string.series_review_failed, it.message.orEmpty()) }
+        val parts = buildList {
+            r.error?.let { add(AppText.get(R.string.series_review_failed, it)) }
+            if (r.duplicates > 0) add(AppText.get(R.string.series_review_duplicates, r.duplicates))
+            if (r.brokenTasks > 0) add(AppText.get(R.string.series_review_broken, r.brokenTasks))
+            if (r.newTasks > 0) add(AppText.get(R.string.series_review_new, r.newTasks))
+            if (r.rewrittenArticles > 0) add(AppText.get(R.string.series_review_theory, r.rewrittenArticles))
+            if (r.reordered) add(AppText.get(R.string.series_review_order))
+            if (r.unresolved > 0) add(AppText.get(R.string.series_review_unresolved, r.unresolved))
+        }
+        return if (parts.isEmpty()) AppText.get(R.string.series_review_clean) else parts.joinToString(" ")
     }
 
     fun importCurriculumFromJson(

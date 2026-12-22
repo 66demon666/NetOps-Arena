@@ -291,9 +291,7 @@ fun TracksScreen(
                     .filter { !onlyTrack || it.category.id in trackCategoryIds }
                     .ifEmpty { uiState.domainMastery }
                 order.firstNotNullOfOrNull { dm ->
-                    uiState.topicMastery
-                        .filter { it.topic.categoryId == dm.category.id }
-                        .sortedBy { it.topic.tier }
+                    orderedCategoryTopics(uiState.topicMastery, dm.category.id)
                         .firstOrNull { it.health != TopicHealth.STRONG }
                 }
             }
