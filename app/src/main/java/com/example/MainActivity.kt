@@ -153,6 +153,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
     com.example.ui.text.AppText.init(LocalContext.current)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val coach by viewModel.coachState.collectAsStateWithLifecycle()
+    val categoryPageId by viewModel.categoryPageId.collectAsStateWithLifecycle()
 
     NetOpsArenaTheme(
         darkTheme = uiState.isDarkTheme,
@@ -379,6 +380,17 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
             }
             coach.topicPageId != null && uiState.topicMastery.any { it.topic.id == coach.topicPageId } -> {
                 TopicPageHost(uiState = uiState, coach = coach, viewModel = viewModel)
+            }
+            categoryPageId != null && uiState.domainMastery.any { it.category.id == categoryPageId } -> {
+                val cat = uiState.domainMastery.first { it.category.id == categoryPageId }
+                com.example.ui.screens.CategoryScreen(
+                    category = cat,
+                    topics = com.example.ui.screens.orderedCategoryTopics(uiState.topicMastery, cat.category.id),
+                    articles = uiState.manualArticles,
+                    onBack = viewModel::closeCategoryPage,
+                    onOpenTopic = viewModel::openTopicPage,
+                    onDrill = { viewModel.startSession(GameMode.TRACK_DRILL, focusCategoryId = cat.category.id) }
+                )
             }
             else -> {
                 shellState.SaveableStateProvider("main_shell") {
@@ -931,6 +943,7 @@ private fun TracksTab(
         onRestoreAllCurriculumBuiltIns = viewModel::restoreAllCurriculumBuiltIns,
         onOpenQuizManager = viewModel::openQuizManager,
         onOpenTopic = viewModel::openTopicPage,
+        onOpenCategory = viewModel::openCategoryPage,
         showHeader = false,
         specialization = specialization,
         trackCategoryIds = trackCategoryIds

@@ -111,6 +111,8 @@ fun TracksScreen(
     modifier: Modifier = Modifier,
     /** v3: topic taps open the full topic page instead of the quick sheet. */
     onOpenTopic: ((String) -> Unit)? = null,
+    /** Category rows open the category (course) page; without it they start a drill as before. */
+    onOpenCategory: ((String) -> Unit)? = null,
     showHeader: Boolean = true,
     specialization: com.example.model.Specialization = com.example.model.Specialization.GENERALIST,
     trackCategoryIds: Set<String> = emptySet()
@@ -304,7 +306,7 @@ fun TracksScreen(
                 Box(Modifier.gutter()) {
                     DomainSummaryRow(
                         mastery = mastery,
-                        onClick = { onStartCategoryDrill(mastery.category.id) },
+                        onClick = { onOpenCategory?.invoke(mastery.category.id) ?: onStartCategoryDrill(mastery.category.id) },
                         onEditClick = {
                             studioEditingTopic = null
                             studioEditingCategory = mastery.category

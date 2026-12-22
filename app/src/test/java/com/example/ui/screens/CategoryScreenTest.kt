@@ -1,0 +1,32 @@
+package com.example.ui.screens
+
+import com.example.model.NetworkDomain
+import com.example.model.TopicHealth
+import com.example.model.TopicMasteryState
+import com.example.model.TopicNode
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class CategoryScreenTest {
+    private fun topic(id: String, cat: String, tier: Int, health: TopicHealth, attempts: Int = 0) = TopicMasteryState(
+        topic = TopicNode(id = id, domain = NetworkDomain.ROUTING_L3, categoryId = cat, tier = tier, titleRu = id, shortLabel = id, descriptionRu = ""),
+        totalQuestions = 5, attempts = attempts, correctCount = 0, masteredQuestions = 0, accuracyPercent = 0,
+        health = health, isUnlocked = true
+    )
+
+    @Test
+    fun ordersByTierAndFiltersCategory() {
+        val all = listOf(
+            topic("c", "A", 3, TopicHealth.UNEXPLORED), topic("a", "A", 1, TopicHealth.STRONG),
+            topic("x", "B", 1, TopicHealth.UNEXPLORED), topic("b", "A", 2, TopicHealth.WEAK)
+        )
+        assertEquals(listOf("a", "b", "c"), orderedCategoryTopics(all, "A").map { it.topic.id })
+    }
+
+    @Test
+    fun continuesWithFirstNotMastered() {
+        val t = listOf(topic("a", "A", 1, TopicHealth.STRONG), topic("b", "A", 2, TopicHealth.WEAK), topic("c", "A", 3, TopicHealth.UNEXPLORED))
+        assertEquals("b", nextCategoryTopic(t)?.topic?.id)
+        assertEquals("a", nextCategoryTopic(listOf(topic("a", "A", 1, TopicHealth.STRONG)))?.topic?.id)
+    }
+}
