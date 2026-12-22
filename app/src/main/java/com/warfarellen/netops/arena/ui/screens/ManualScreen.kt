@@ -121,6 +121,7 @@ fun ManualScreen(
         includeAnatomyEmbed: Boolean
     ) -> Unit = { _, _, _, _, _, _ -> },
     onClearArticleEditorAiDraft: () -> Unit = {},
+    onArticleEditorShown: (shown: Boolean, articleId: String?, topicId: String?) -> Unit = { _, _, _ -> },
     onClearArticleEditorAiError: () -> Unit = {},
     onConsumeFocusedTopic: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -285,7 +286,8 @@ fun ManualScreen(
             onGenerateOrEditWithAi = onGenerateOrEditArticleWithAi,
             onClearAiDraft = onClearArticleEditorAiDraft,
             onClearAiError = onClearArticleEditorAiError,
-            onDismiss = { showArticleEditor = false }
+            onDismiss = { showArticleEditor = false },
+            onShown = onArticleEditorShown
         )
     }
 

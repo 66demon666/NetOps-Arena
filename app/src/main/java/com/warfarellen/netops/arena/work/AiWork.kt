@@ -1,0 +1,212 @@
+package com.warfarellen.netops.arena.work
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+/** What the AI is making; decides what "Open" does with the result. */
+enum class AiTask { COURSE, TOPIC, QUIZ, TOPOLOGY, PACKET, PROTOCOL_TRACE, PROTOCOL, ANATOMY, ARTICLE, QUESTION, ARTICLE_SCHEME, STUDIO }
+
+enum class AiWorkState {
+    RUNNING,
+    READY,
+    FAILED,
+
+    /** Stopped by the player. */
+    STOPPED,
+
+    /** The system closed the app before the work was finished. */
+    INTERRUPTED
+}
+
+data class AiWorkItem(
+    val id: String,
+    val task: AiTask,
+    val title: String,
+    val state: AiWorkState = AiWorkState.RUNNING,
+    /** The current step, or the result or error text. */
+    val message: String = "",
+    val done: Int = 0,
+    /** Number of steps; 0 when it is not known in advance. */
+    val total: Int = 0,
+    /** What is needed to open the result or to go on after a stop; must be enough on its own after a restart. */
+    val payload: String = "",
+    val canResume: Boolean = false,
+    /** The player closed the window that waited for the result: it must not open by itself. */
+    val hidden: Boolean = false
+) {
+    val isRunning: Boolean get() = state == AiWorkState.RUNNING
+}
+
+/**
+ * AI generation that does not depend on any screen: it lives in [scope] (the whole process in the app) and is only
+ * stopped by [stop]. Unfinished and finished items are written to the [journal], so they survive the app being closed.
+ */
+class AiWork(
+    private val scope: CoroutineScope,
+    private val journal: Journal = Journal.None,
+    private val onStarted: () -> Unit = {},
+    private val onFinished: (AiWorkItem) -> Unit = {}
+) {
+    interface Journal {
+        fun read(): String
+        fun write(json: String)
+
+        object None : Journal {
+            override fun read() = ""
+            override fun write(json: String) = Unit
+        }
+    }
+
+    private val jobs = ConcurrentHashMap<String, Job>()
+    private val itemsFlow = MutableStateFlow(
+        decode(journal.read()).map { if (it.isRunning) it.copy(state = AiWorkState.INTERRUPTED, message = "") else it }
+    )
+    val items: StateFlow<List<AiWorkItem>> = itemsFlow
+
+    /** Reports from inside a running job. A job that ends without [ready] or [failed] leaves no trace in the list. */
+    inner class Handle internal constructor(val id: String) {
+        val item: AiWorkItem? get() = itemsFlow.value.firstOrNull { it.id == id }
+
+        fun step(message: String, done: Int = 0, total: Int = 0) =
+            change(id) { if (it.isRunning) it.copy(message = message, done = done, total = total) else it }
+
+        /** From now on a stopped job can be continued from [payload]. */
+        fun savePoint(payload: String) {
+            change(id) { it.copy(payload = payload, canResume = true) }
+            save()
+        }
+
+        fun ready(message: String, payload: String = "", canResume: Boolean = false) =
+            finish(AiWorkState.READY, message, payload, canResume)
+
+        fun failed(message: String, payload: String = "", canResume: Boolean = false) =
+            finish(AiWorkState.FAILED, message, payload, canResume)
+
+        private fun finish(state: AiWorkState, message: String, payload: String, canResume: Boolean) =
+            change(id) { if (it.isRunning) it.copy(state = state, message = message, payload = payload, canResume = canResume) else it }
+    }
+
+    /**
+     * Starts [block]. [onStopped] runs last when the job was stopped or crashed: it must bring the screens
+     * that show this work back to their idle state.
+     */
+    fun start(
+        task: AiTask,
+        title: String,
+        message: String,
+        id: String = UUID.randomUUID().toString(),
+        onStopped: () -> Unit = {},
+        block: suspend Handle.() -> Unit
+    ): String {
+        val handle = Handle(id)
+        itemsFlow.update { list -> list.filterNot { it.id == id } + AiWorkItem(id, task, title, message = message) }
+        save()
+        val job = scope.launch {
+            var completed = false
+            try {
+                handle.block()
+                // Some AI calls report a cancelled request as an ordinary failure.
+                completed = coroutineContextIsActive()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handle.failed(e.message.orEmpty())
+            } finally {
+                jobs.remove(id)
+                close(id, completed, onStopped)
+            }
+        }
+        if (job.isActive) jobs[id] = job
+        onStarted()
+        return id
+    }
+
+    private suspend fun coroutineContextIsActive(): Boolean = kotlin.coroutines.coroutineContext.isActive
+
+    private fun close(id: String, completed: Boolean, onStopped: () -> Unit) {
+        if (!completed) onStopped()
+        // A stopped job was already moved out of RUNNING by stop(), so what is still running simply ended.
+        itemsFlow.update { list -> list.filterNot { it.id == id && it.isRunning } }
+        trim()
+        save()
+        itemsFlow.value.firstOrNull { it.id == id }
+            ?.takeIf { it.state == AiWorkState.READY || it.state == AiWorkState.FAILED }
+            ?.let(onFinished)
+    }
+
+    /** Stops the work for good; an item that can be continued stays in the list. */
+    fun stop(id: String, state: AiWorkState = AiWorkState.STOPPED) {
+        itemsFlow.update { list ->
+            list.mapNotNull {
+                when {
+                    it.id != id || !it.isRunning -> it
+                    it.canResume || state == AiWorkState.INTERRUPTED -> it.copy(state = state, message = "")
+                    else -> null
+                }
+            }
+        }
+        save()
+        jobs.remove(id)?.cancel()
+    }
+
+    fun stopAll(state: AiWorkState = AiWorkState.STOPPED) = items.value.filter { it.isRunning }.forEach { stop(it.id, state) }
+
+    /** The window waiting for [task] was closed while it goes on. */
+    fun hide(task: AiTask) = itemsFlow.update { list -> list.map { if (it.task == task && it.isRunning) it.copy(hidden = true) else it } }
+
+    /** Removes a finished item from the list. */
+    fun dismiss(id: String) {
+        itemsFlow.update { list -> list.filterNot { it.id == id && !it.isRunning } }
+        save()
+    }
+
+    private fun change(id: String, transform: (AiWorkItem) -> AiWorkItem) =
+        itemsFlow.update { list -> list.map { if (it.id == id) transform(it) else it } }
+
+    private fun trim() = itemsFlow.update { list ->
+        val old = list.filterNot { it.isRunning }.dropLast(MAX_FINISHED).mapTo(HashSet()) { it.id }
+        if (old.isEmpty()) list else list.filterNot { it.id in old }
+    }
+
+    private fun save() = synchronized(journal) { journal.write(encode(itemsFlow.value)) }
+
+    companion object {
+        private const val MAX_FINISHED = 10
+
+        fun encode(items: List<AiWorkItem>): String = JSONArray().apply {
+            items.forEach {
+                put(
+                    JSONObject().put("id", it.id).put("task", it.task.name).put("title", it.title).put("state", it.state.name)
+                        .put("message", it.message).put("done", it.done).put("total", it.total)
+                        .put("payload", it.payload).put("canResume", it.canResume)
+                )
+            }
+        }.toString()
+
+        fun decode(raw: String): List<AiWorkItem> {
+            if (raw.isBlank()) return emptyList()
+            val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+            return (0 until array.length()).mapNotNull { i ->
+                runCatching {
+                    val o = array.getJSONObject(i)
+                    AiWorkItem(
+                        id = o.getString("id"), task = AiTask.valueOf(o.getString("task")), title = o.getString("title"),
+                        state = AiWorkState.valueOf(o.getString("state")), message = o.optString("message"),
+                        done = o.optInt("done"), total = o.optInt("total"),
+                        payload = o.optString("payload"), canResume = o.optBoolean("canResume")
+                    )
+                }.getOrNull()
+            }
+        }
+    }
+}

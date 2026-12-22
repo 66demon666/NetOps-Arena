@@ -88,6 +88,7 @@ fun QuizManagerScreen(
         difficulty: Int
     ) -> Unit,
     onClearAiDraft: () -> Unit,
+    onEditorShown: (shown: Boolean, questionId: String?) -> Unit = { _, _ -> },
     onClearAiError: () -> Unit,
     onClose: () -> Unit,
     onSaveAiCachePrefs: (AiCachePrefs) -> Unit = {},
@@ -348,7 +349,8 @@ fun QuizManagerScreen(
                 showEditor = false
             },
             onGenerateOrEditWithAi = onGenerateOrEditWithAi,
-            onConsumeAiDraft = onClearAiDraft
+            onConsumeAiDraft = onClearAiDraft,
+            onShown = onEditorShown
         )
     }
 

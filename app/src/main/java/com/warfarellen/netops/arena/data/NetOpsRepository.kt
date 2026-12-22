@@ -4,6 +4,7 @@ import com.warfarellen.netops.arena.data.ai.AiCacheMode
 import com.warfarellen.netops.arena.data.ai.AiCachePrefs
 import com.warfarellen.netops.arena.data.ai.CurriculumArticleDto
 import com.warfarellen.netops.arena.data.ai.CurriculumQuestionDto
+import com.warfarellen.netops.arena.data.ai.CurriculumTopicDto
 import com.warfarellen.netops.arena.data.ai.ImportedCurriculumPackDto
 import com.warfarellen.netops.arena.data.content.ChallengeBank
 import com.warfarellen.netops.arena.data.content.FieldManualBank
@@ -1007,6 +1008,65 @@ class NetOpsRepository(
             dao.upsertCustomArticle(packArticleToEntity(art, articleId))
         }
         newQuestions.size
+    }
+
+    /** A lesson of a generated course as it is stored now, or null when there is no such topic. */
+    suspend fun storedCurriculumPack(topicId: String): ImportedCurriculumPackDto? = withContext(Dispatchers.IO) {
+        val topic = dao.getCustomTopicsOnce().firstOrNull { it.id == topicId && !it.isDeleted } ?: return@withContext null
+        ImportedCurriculumPackDto(
+            category = null,
+            topic = CurriculumTopicDto(
+                id = topic.id, categoryId = topic.categoryId, tier = topic.tier, titleRu = topic.titleRu, shortLabel = topic.shortLabel,
+                descriptionRu = topic.descriptionRu, prerequisitesCsv = topic.prerequisitesCsv,
+                linkedProtocolId = topic.linkedProtocolId, sourceLabel = topic.sourceLabel
+            ),
+            questions = dao.getCustomQuestionsOnce().filter { it.topicId == topicId && !it.isDeleted }.map { q ->
+                CurriculumQuestionDto(
+                    id = q.id, categoryId = q.categoryId, topicId = q.topicId, difficulty = q.difficulty,
+                    challengeTypeName = q.challengeTypeName, title = q.title, scenario = q.scenario, cliOutput = q.cliOutput,
+                    optionsJson = q.optionsJson, correctIndex = q.correctIndex, correctIndicesCsv = q.correctIndicesCsv,
+                    expectedAnswersJson = q.expectedAnswersJson, inputHint = q.inputHint, correctOrderCsv = q.correctOrderCsv,
+                    topologyJson = q.topologyJson, postMortem = q.postMortem, standardRef = q.standardRef, sourceLabel = q.sourceLabel
+                )
+            },
+            article = dao.getCustomArticlesOnce().firstOrNull { it.id == "man_$topicId" && !it.isDeleted }?.let { a ->
+                CurriculumArticleDto(
+                    id = a.id, categoryId = a.categoryId, topicId = a.topicId, sectionName = a.sectionName, title = a.title,
+                    summary = a.summary, cliSnippet = a.cliSnippet, keyPointsJson = a.keyPointsJson, sourcesJson = a.sourcesJson,
+                    anatomyEmbedJson = a.anatomyJson, sourceLabel = a.sourceLabel
+                )
+            }
+        )
+    }
+
+    suspend fun customCategoryExists(categoryId: String): Boolean = withContext(Dispatchers.IO) {
+        dao.getCustomCategoriesOnce().any { it.id == categoryId && !it.isDeleted }
+    }
+
+    /** Tasks that are not in the bank (a generated quiz, a draft) as JSON, to keep them until the player opens them. */
+    fun encodeQuestions(questions: List<ChallengeQuestion>): JSONArray = JSONArray().apply {
+        questions.forEach { put(JSONObject(ContentRevisionCodec.encode(questionToEntity(it))).put("modeTag", it.modeTag.name)) }
+    }
+
+    fun decodeQuestions(json: JSONArray, categories: List<CategoryInfo>): List<ChallengeQuestion> {
+        val catById = categories.associateBy { it.id }
+        return (0 until json.length()).mapNotNull { i ->
+            val o = json.getJSONObject(i)
+            val question = convertEntityToQuestion(ContentRevisionCodec.decodeQuestion(o.toString()), catById, baseOverride = null)
+            question?.copy(
+                modeTag = GameMode.entries.firstOrNull { it.name == o.optString("modeTag") } ?: question.modeTag,
+                isCustom = question.id !in builtInQuestionIds
+            )
+        }
+    }
+
+    fun encodeArticle(article: ManualArticle): JSONObject =
+        JSONObject(ContentRevisionCodec.encode(articleToEntity(article))).put("anatomyScenarioId", article.anatomyScenarioId.orEmpty())
+
+    fun decodeArticle(json: JSONObject, categories: List<CategoryInfo>): ManualArticle? {
+        val entity = ContentRevisionCodec.decodeArticle(json.toString())
+        return mergeManualArticles(listOf(entity), categories).firstOrNull { it.id == entity.id }
+            ?.copy(anatomyScenarioId = json.optString("anatomyScenarioId").ifBlank { null })
     }
 
     /**

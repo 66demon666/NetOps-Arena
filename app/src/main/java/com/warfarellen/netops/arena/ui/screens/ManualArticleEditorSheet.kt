@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +83,8 @@ fun ManualArticleEditorSheet(
     onClearAiDraft: () -> Unit,
     onClearAiError: () -> Unit,
     onDismiss: () -> Unit,
+    /** Tells which article this editor is open for (null id = a new one) and when it closes. */
+    onShown: (shown: Boolean, articleId: String?, topicId: String?) -> Unit = { _, _, _ -> },
     /** Pre-filled binding for a new article created from a topic page. */
     presetTopicId: String? = null,
     presetDomain: NetworkDomain? = null,
@@ -133,6 +136,11 @@ fun ManualArticleEditorSheet(
         uiState.anatomyArchitectures.flatMap { arch ->
             arch.scenarios.map { sc -> arch.type.shortBadge to sc }
         }
+    }
+
+    DisposableEffect(initialKey) {
+        onShown(true, editingArticle?.id, presetTopicId)
+        onDispose { onShown(false, null, null) }
     }
 
     LaunchedEffect(uiState.articleEditorAiDraft) {

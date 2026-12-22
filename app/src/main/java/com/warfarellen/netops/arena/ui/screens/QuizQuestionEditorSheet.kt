@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -88,7 +89,9 @@ fun QuizQuestionEditorSheet(
         preferredType: ChallengeType,
         difficulty: Int
     ) -> Unit,
-    onConsumeAiDraft: () -> Unit
+    onConsumeAiDraft: () -> Unit,
+    /** Tells which task this editor is open for (null = a new one) and when it closes. */
+    onShown: (shown: Boolean, questionId: String?) -> Unit = { _, _ -> }
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val defaultCatId = uiState.categories.firstOrNull()?.id ?: "ROUTING_L3"
@@ -180,6 +183,11 @@ fun QuizQuestionEditorSheet(
     var aiInstruction by remember { mutableStateOf("") }
     var aiAppliedNotice by remember { mutableStateOf(false) }
     var validationMessage by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(initialQuestion?.id) {
+        onShown(true, initialQuestion?.id)
+        onDispose { onShown(false, null) }
+    }
 
     // Apply AI-generated draft directly into the interactive fields for user review
     LaunchedEffect(uiState.quizEditorAiDraft) {

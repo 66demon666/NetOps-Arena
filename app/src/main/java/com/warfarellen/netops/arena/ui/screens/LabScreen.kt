@@ -86,6 +86,8 @@ fun LabScreen(
     onClearAiQuizError: () -> Unit = {},
     onStartAiTopologyChallenge: (String, com.warfarellen.netops.arena.model.QuizDifficulty, Boolean) -> Unit = { _, _, _ -> },
     onClearTopologyMissionError: () -> Unit = {},
+    /** The launcher window was closed while its request goes on. */
+    onHideWork: (com.warfarellen.netops.arena.work.AiTask) -> Unit = {},
     onOpenAiSettings: () -> Unit = {}
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -227,7 +229,7 @@ fun LabScreen(
     if (showAiQuiz) {
         AiQuizLauncherDialog(
             uiState = uiState,
-            onDismiss = { if (uiState.isGeneratingAiQuiz) onClearAiQuizError(); showAiQuiz = false },
+            onDismiss = { if (uiState.isGeneratingAiQuiz) onHideWork(com.warfarellen.netops.arena.work.AiTask.QUIZ); showAiQuiz = false },
             onSelectDifficulty = onSelectDifficulty,
             onStart = { f, d -> onStartAiQuiz(f, d) },
             onOpenApiSettings = { showAiQuiz = false; onOpenAiSettings() }
@@ -236,7 +238,7 @@ fun LabScreen(
     if (showTopoMission) {
         com.warfarellen.netops.arena.ui.components.TopologyMissionLauncherDialog(
             uiState = uiState,
-            onDismiss = { if (uiState.isGeneratingTopologyMission) onClearTopologyMissionError(); showTopoMission = false },
+            onDismiss = { if (uiState.isGeneratingTopologyMission) onHideWork(com.warfarellen.netops.arena.work.AiTask.TOPOLOGY); showTopoMission = false },
             onSelectDifficulty = onSelectDifficulty,
             onStartAiMission = onStartAiTopologyChallenge,
             onStartBuiltInLab = { onStartMode(com.warfarellen.netops.arena.model.GameMode.TOPOLOGY_LAB) },

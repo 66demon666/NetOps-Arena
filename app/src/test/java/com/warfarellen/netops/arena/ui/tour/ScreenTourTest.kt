@@ -20,7 +20,10 @@ import com.warfarellen.netops.arena.engine.NetOpsEngines
 import com.warfarellen.netops.arena.engine.anatomy.DeviceArchitectureType
 import com.warfarellen.netops.arena.model.GameMode
 import com.warfarellen.netops.arena.ui.NetOpsViewModel
+import com.warfarellen.netops.arena.ui.AiBackground
+import com.warfarellen.netops.arena.work.AiTask
 import java.io.File
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -51,6 +54,7 @@ class ScreenTourTest {
 
     private lateinit var db: NetOpsDatabase
     private lateinit var vm: NetOpsViewModel
+    private val background by lazy { AiBackground() }
     private val outDir: String? = System.getenv("NETOPS_SCREENSHOT_DIR")
 
     @Before
@@ -60,7 +64,7 @@ class ScreenTourTest {
         com.warfarellen.netops.arena.ui.text.AppText.init(ctx)
         db = Room.inMemoryDatabaseBuilder(ctx, NetOpsDatabase::class.java).allowMainThreadQueries().build()
         val engines = NetOpsEngines()
-        vm = NetOpsViewModel(NetOpsRepository(db.netOpsDao(), engines), AiConfigStore(ctx), engines)
+        vm = NetOpsViewModel(NetOpsRepository(db.netOpsDao(), engines), AiConfigStore(ctx), engines, background)
         rule.mainClock.autoAdvance = false
         rule.setContent { NetOpsApp(vm) }
         settle()
@@ -92,6 +96,45 @@ class ScreenTourTest {
     private fun tab(route: String) {
         rule.onNodeWithTag("nav_$route").performClick()
         settle()
+    }
+
+    @Test
+    fun backgroundWork() {
+        rule.runOnIdle {
+            background.work.start(AiTask.QUIZ, "Квиз: OSPF", "ИИ готовит задачи…", id = "quiz") { ready("Задачи готовы: 4", "{}") }
+            background.work.dismiss("quiz")
+            background.work.start(AiTask.COURSE, "Курс: MPLS и Segment Routing", "", id = "course") {
+                step("Урок 3 из 6: «LDP и распределение меток»…", 2, 7)
+                savePoint("{}")
+                awaitCancellation()
+            }
+        }
+        shot("60_work_today")
+        rule.runOnIdle { vm.startSession(GameMode.SUBNET_BLITZ) }
+        shot("61_work_session")
+        rule.runOnIdle { background.work.start(AiTask.QUIZ, "Квиз: OSPF", "", id = "quiz") { ready("Задачи готовы: 4", "{}") } }
+        shot("62_work_ready_in_session")
+        rule.runOnIdle { vm.closeSession() }
+        shot("63_work_ready")
+        rule.onNodeWithTag("work_bar").assertExists()
+        rule.onNodeWithTag("work_bar_open").assertExists()
+        rule.runOnIdle { background.work.dismiss("quiz") }
+        settle()
+        rule.onNodeWithTag("work_bar_details").performClick()
+        shot("64_work_list")
+        rule.runOnIdle { background.work.stop("course") }
+        shot("65_work_stopped")
+    }
+
+    @Test
+    fun aResultOpensFromItsNotification() {
+        rule.runOnIdle {
+            background.work.start(AiTask.TOPIC, "Тема: OSPF", "", id = "topic") { ready("Урок готов", vm.uiState.value.topicMastery.first().topic.id) }
+            background.openRequest.value = "topic"
+        }
+        settle()
+        rule.onNodeWithTag("work_bar").assertDoesNotExist()
+        org.junit.Assert.assertNotNull(vm.coachState.value.topicPageId)
     }
 
     @Test

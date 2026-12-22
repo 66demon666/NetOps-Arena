@@ -96,6 +96,9 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 | `MainActivity.kt` | Edge-to-edge host (with `configChanges` for seamless fullscreen rotation), `TopDestination` (`arena`, `tracks`, `live_sim`, `manual`) with adaptive `NavigationBar`/`NavigationRail`, full-screen overlays (`ProfileScreen`, `QuizManagerScreen`, `TopologyStudioScreen`, `PacketLabScreen`, `DeviceAnatomyScreen`, `LiveNetworkSessionOverlay`, `ChallengeSessionScreen`) |
 | `engine/NetOpsEngines.kt` | `NetOpsEngines` DI container holding all 7 engine contracts (`subnet`, `topology`, `anatomy`, `packet`, `quiz`, `ai`, `visualization`) |
 | `data/NetOpsRepository.kt` | Combines static content banks with Room overrides/tombstones/custom items, merges `anatomyEmbedJson`, records solved results & SM-2 reviews |
+| `work/AiWork.kt`, `work/AiWorkService.kt`, `work/AiWorkNotifications.kt` | AI generation that outlives screens: list of running/finished items with a journal, foreground service (`dataSync`) while the app is minimised, notifications |
+| `ui/AiBackground.kt` | Process-wide holder of `AiWork` and of the generation state shown by screens; new generation code in `NetOpsViewModel` starts through `background.work.start(...)`, not `viewModelScope` |
+| `ui/components/BackgroundWorkBar.kt` | Strip under every page and the list with stop / open / continue |
 | `data/local/NetOpsEntities.kt` | 10 Room entities (`engineer_profile`, `question_progress`, `session_history`, `engineer_notes`, `custom_categories`, `custom_topics`, `custom_questions`, `custom_articles`, `saved_topologies`, `custom_lab_items`) with `isDeleted` tombstone support |
 | `data/local/NetOpsDao.kt` | Room DAO queries & reactive `Flow` streams |
 | `data/AppBackup.kt` | Saves all data (database file + settings, never the API key) to a zip and loads it back; UI in `ui/components/BackupCard.kt` |

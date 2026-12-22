@@ -127,7 +127,7 @@ internal fun AiQuizLauncherDialog(
     var customFocus by remember { mutableStateOf("") }
 
     LauncherSheet(
-        onDismissRequest = { if (!uiState.isGeneratingAiQuiz) onDismiss() },
+        onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.ai_quiz_launcher_dialog_kviz_s_neyrosetyu)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -229,7 +229,7 @@ internal fun AiQuizLauncherDialog(
             TextButton(
                 onClick = onDismiss
             ) {
-                Text(stringResource(R.string.manual_anatomy_embed_section_otmena))
+                Text(stringResource(if (uiState.isGeneratingAiQuiz) R.string.work_hide else R.string.manual_anatomy_embed_section_otmena))
             }
         }
     )
