@@ -1,0 +1,41 @@
+package com.example.data.ai
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Every action tool the assistant may use is described to the model, and every lookup it may ask for has rules. */
+class AssistantCoverageTest {
+    private fun names(text: String) = Regex("""(?m)^\s*([a-z_]+) \{""").findAll(text).map { it.groupValues[1] }.toSet()
+
+    @Test
+    fun contentToolsAreInTheCatalog() {
+        val catalog = names(AssistantTools.catalog)
+        assertTrue(AssistantTools.CONTENT_TOOLS - catalog == emptySet<String>())
+    }
+
+    @Test
+    fun everyScreenHasAToolThatOpensIt() {
+        val catalog = names(AssistantTools.catalog)
+        listOf(
+            "open_protocol_stepper", "create_protocol_trace", "open_packet_builder", "create_packet_task",
+            "open_article", "edit_lesson_section", "delete_question", "bookmark_question",
+            "set_ai_depth", "set_cache_mode", "set_callsign", "open_lab", "open_profile", "open_ai_settings"
+        ).forEach { assertTrue("$it missing from the catalog", it in catalog) }
+    }
+
+    @Test
+    fun lookupsAreDescribedAndParsed() {
+        val described = names(AssistantTools.LOOKUP_RULES)
+        listOf("get_lesson", "search_reference", "search_questions", "cidr_calc", "get_studio_diagram", "get_settings").forEach {
+            assertTrue("$it has no rules", it in described)
+            val parsed = AssistantAgent.parseLookups("""{"lookups":[{"tool":"$it","args":{}}]}""")
+            assertTrue("$it is not accepted", parsed.size == 1)
+        }
+    }
+
+    @Test
+    fun screensThatContainAnswersShareNothingBeforeTheyAreRevealed() {
+        // The debugger snapshot is covered in ProtocolTraceAiTest; the assistant rules keep the same promise.
+        assertTrue(AssistantTools.LOOKUP_RULES.contains("Never reveal the answer"))
+    }
+}

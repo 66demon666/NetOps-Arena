@@ -30,7 +30,8 @@ object AssistantTools {
         "create_lesson", "create_question", "create_topic", "set_weekly_goal",
         "generate_topic_tasks", "set_specialization", "deepen_lesson", "generate_curriculum",
         "set_about_me", "set_track_category", "set_auto_specialization",
-        "set_auto_tasks_with_lessons", "generate_studio_topology", "create_packet_task"
+        "set_auto_tasks_with_lessons", "generate_studio_topology", "create_packet_task",
+        "create_protocol_trace", "edit_lesson_section", "delete_question", "bookmark_question"
     )
 
     val catalog: String = """
@@ -55,6 +56,15 @@ object AssistantTools {
         start_course_check {"topic_id": string, "step": number | "final"} - start the check of a course step right away (or the final check).
         open_packet_builder {} - open the packet builder (assemble a frame from headers, then set header fields).
         create_packet_task {"request": string} - write a NEW packet-building task for the request (for example "DNS over TCP" or "VXLAN-encapsulated ping") and open it; the app checks protocol facts itself.
+        open_protocol_stepper {"trace_id"?: string, "run"?: "normal" | fault id | number} - open the step-by-step protocol debugger, optionally straight into a trace (tcp, dhcp, ospf, bgp or an id from the screen state) and its broken run.
+        create_protocol_trace {"request": string} - write a NEW message exchange for the debugger (for example "TLS handshake" or "STP root election") and open it; the app checks states and answers itself.
+        open_article {"article_id": string} - open a lesson or reference article (ids from search_reference / get_lesson).
+        edit_lesson_section {"topic_id": string, "section_title": string, "body": string (markdown)} - rewrite one section of the topic's lesson, or add it when the title is new.
+        delete_question {"question_id": string} - delete (or hide a built-in) question from the bank.
+        bookmark_question {"question_id": string} - add or remove a question bookmark.
+        set_ai_depth {"activity": "LESSON"|"QUIZ"|"TOPOLOGY"|"INCIDENT"|"ASSISTANT"|"DESIGN_REVIEW"|"CURRICULUM", "depth": "FAST"|"STANDARD"|"DEEP"} - AI depth for one kind of activity.
+        set_cache_mode {"mode": "ALL_GENERATED"|"ONLY_SOLVED"|"MANUAL_ONLY"} - how AI-made tasks are cached.
+        set_callsign {"callsign": string} - the player's callsign.
         open_packet_lab {"protocol_id"?: string} - protocol header dissection (id from the protocols in the context).
         open_anatomy {"device"?: "SWITCH_L2"|"ROUTER_L3"|"MULTILAYER_SWITCH"} - device anatomy.
         review_design {"requirements": string} - AI review of the current diagram in the topology studio.
@@ -78,6 +88,12 @@ object AssistantTools {
         get_current_task {} - the statement of the task the player is solving right now (never its answer).
         get_topic_stats {"topic_id": string} - rating, correct/answered and health of one topic.
         list_recent_mistakes {} - tasks the player currently gets wrong.
+        get_lesson {"topic_id": string} - the topic's lesson: article ids, section titles and the start of each section.
+        search_reference {"query": string} - articles of the lessons and reference whose title or summary match (ids, titles).
+        search_questions {"query": string} - questions of the bank that match (ids, titles, topics; never answers).
+        cidr_calc {"ip": string, "prefix": number} - exact subnet maths (network, mask, hosts) computed by the app; use it instead of calculating yourself.
+        get_studio_diagram {} - the diagram currently in the topology studio (nodes and links).
+        get_settings {} - AI depth per activity, cache mode, callsign.
         To use one, reply ONLY {"lookups": [{"tool": "...", "args": {...}}]} (at most 3) and wait; do not mix lookups with a final reply.
         Never reveal the answer of the task the player is solving: hints in steps.
     """.trimIndent()
@@ -145,7 +161,10 @@ class AssistantAgent(private val client: LiveNetworkSimulatorClient) {
     companion object {
         private const val MAX_CHAT_MESSAGES = 16
         private const val MAX_LOOKUP_ROUNDS = 2
-        private val LOOKUP_TOOLS = setOf("get_current_task", "get_topic_stats", "list_recent_mistakes")
+        private val LOOKUP_TOOLS = setOf(
+            "get_current_task", "get_topic_stats", "list_recent_mistakes",
+            "get_lesson", "search_reference", "search_questions", "cidr_calc", "get_studio_diagram", "get_settings"
+        )
 
         /** Lookups requested by a reply that has no final text; empty for a normal reply. */
         fun parseLookups(raw: String): List<Pair<String, JSONObject>> {

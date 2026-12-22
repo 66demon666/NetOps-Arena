@@ -114,7 +114,7 @@ class NetOpsViewModel(
     private val quizEditorFlow = MutableStateFlow(QuizEditorBundle())
 
     /** Running AI requests that can be cancelled; cancelling the coroutine also closes the HTTP call. */
-    private enum class AiRequest { LIVE_SIM, QUIZ, TOPOLOGY_MISSION, QUIZ_EDITOR, ASSISTANT, DESIGN_REVIEW, PACKET }
+    private enum class AiRequest { LIVE_SIM, QUIZ, TOPOLOGY_MISSION, QUIZ_EDITOR, ASSISTANT, DESIGN_REVIEW, PACKET, STEPPER, STEPPER_COACH }
     private val aiJobs = HashMap<AiRequest, kotlinx.coroutines.Job>()
 
     private fun launchAi(kind: AiRequest, block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
@@ -2467,12 +2467,31 @@ class NetOpsViewModel(
 
     fun setScreenContext(label: String) {
         screenContextLabel = label
+        screenSnapshot = null
+    }
+
+    /** What the open screen shows right now (spoiler-free); the assistant gets it with every request. Null clears it. */
+    @Volatile private var screenSnapshot: String? = null
+    fun setScreenSnapshot(text: String?) { screenSnapshot = text }
+
+    private fun screenForAssistant(): String = buildString {
+        append(screenContextLabel)
+        screenSnapshot?.takeIf { it.isNotBlank() }?.let { append("\nScreen state: ").append(it.take(1800)) }
+        uiState.value.activeSession?.currentQuestion?.let {
+            append("\nThe player is solving a task now: \"${it.title.take(100)}\" (the answer is hidden from you).")
+        }
     }
 
     private val categoryPageFlow = MutableStateFlow<String?>(null)
     val categoryPageId: StateFlow<String?> = categoryPageFlow
     fun openCategoryPage(categoryId: String) { categoryPageFlow.value = categoryId }
     fun closeCategoryPage() { categoryPageFlow.value = null }
+
+    /** The article reader opens as its own page above the topic and category pages (theory is never expanded in place). */
+    private val articleReaderFlow = MutableStateFlow<String?>(null)
+    val articleReaderId: StateFlow<String?> = articleReaderFlow
+    fun openArticle(articleId: String) { articleReaderFlow.value = articleId }
+    fun closeArticle() { articleReaderFlow.value = null }
 
     fun openTopicPage(topicId: String) { topicPageFlow.value = topicId }
     fun closeTopicPage() { topicPageFlow.value = null }
@@ -2625,7 +2644,7 @@ class NetOpsViewModel(
             com.example.data.ai.SimTurnMessage(if (it.fromUser) "user" else "model", it.text)
         }
         val context = buildAssistantContext()
-        val screen = screenContextLabel
+        val screen = screenForAssistant()
         launchAi(AiRequest.ASSISTANT) {
             val result = assistantAgent.reply(config, history, context, screen, assistantLookups())
             assistantFlow.update { st ->
@@ -2663,6 +2682,38 @@ class NetOpsViewModel(
                 val byId = state.allEditableQuestions.associateBy { it.id }
                 state.unresolvedMistakeIds.filter { it != active }.mapNotNull { byId[it] }.take(8)
                     .joinToString("\n") { "- ${it.title.take(80)} [${it.standardRef}]" }.ifBlank { "none" }
+            }
+            "get_lesson" -> {
+                val id = args.optString("topic_id")
+                val articles = state.manualArticles.filter { it.topicId == id }
+                if (articles.isEmpty()) "no lesson for this topic" else articles.joinToString("\n\n") { a ->
+                    "article ${a.id}: ${a.title}\n" + a.sections.joinToString("\n") { sec -> "## ${sec.title}: ${sec.body.take(350).replace('\n', ' ')}" }
+                }.take(5000)
+            }
+            "search_reference" -> {
+                val q = args.optString("query").trim().lowercase()
+                state.manualArticles.filter { q.isNotEmpty() && (it.title.lowercase().contains(q) || it.summary.lowercase().contains(q) || it.keyPoints.any { k -> k.lowercase().contains(q) }) }
+                    .take(8).joinToString("\n") { "- ${it.id}: ${it.title} - ${it.summary.take(100)}" }.ifBlank { "nothing found" }
+            }
+            "search_questions" -> {
+                val q = args.optString("query").trim().lowercase()
+                state.allEditableQuestions.filter { q.isNotEmpty() && (it.title.lowercase().contains(q) || it.scenario.lowercase().contains(q)) }
+                    .take(8).joinToString("\n") { "- ${it.id}: ${it.title.take(90)} [topic ${it.topicId}, level ${it.difficulty}]" }.ifBlank { "nothing found" }
+            }
+            "cidr_calc" -> {
+                val c = com.example.model.SubnetEngine.calculate(args.optString("ip"), args.optInt("prefix", 24))
+                if (!c.isValid) "invalid address or prefix" else
+                    "network ${c.networkAddress}/${c.prefix}, mask ${c.subnetMask}, wildcard ${c.wildcardMask}, broadcast ${c.broadcastAddress}, hosts ${c.firstHost}-${c.lastHost}, usable ${c.usableHosts}"
+            }
+            "get_studio_diagram" -> {
+                val g = studioStateFlow.value.graph
+                "nodes: " + g.nodes.joinToString("; ") { "${it.id}=${it.label} (${it.type.name})" } +
+                    "\nlinks: " + g.links.joinToString("; ") { "${it.fromId}-${it.toId} ${it.label} ${it.status.name}" }
+            }
+            "get_settings" -> {
+                val c = state.aiConfig
+                "depth: " + com.example.data.ai.AiActivity.entries.joinToString(", ") { "${it.name}=${c.depth[it].name}" } +
+                    "; cache mode: ${state.aiCachePrefs.cacheMode.name}"
             }
             else -> "unknown lookup"
         }
@@ -2786,6 +2837,64 @@ class NetOpsViewModel(
                     openTopicPage(id)
                     if (action.tool == "open_course_step") openCourseStep(id, step.key) else startCourseCheck(id, step)
                     null
+                }
+                "open_protocol_stepper" -> {
+                    if (args.optString("trace_id").isBlank()) { navigateInShell("lab/stepper"); null } else openProtocolStepper(args)
+                }
+                "create_protocol_trace" -> {
+                    navigateInShell("lab/stepper")
+                    generateProtocolTrace(args.optString("request"), openAfter = true)
+                    AppText.get(R.string.assistant_stepper_generating)
+                }
+                "open_article" -> {
+                    val id = args.optString("article_id")
+                    if (state.manualArticles.none { it.id == id }) error(AppText.get(R.string.assistant_article_unknown, id))
+                    openArticle(id); null
+                }
+                "edit_lesson_section" -> {
+                    val topic = args.optString("topic_id")
+                    val title = args.optString("section_title").trim()
+                    val body = args.optString("body").trim()
+                    val lesson = state.manualArticles.filter { it.topicId == topic }.maxByOrNull { it.sections.size }
+                        ?: error(AppText.get(R.string.net_ops_view_model_tema_ne_naydena, topic))
+                    if (title.isBlank() || body.isBlank()) error(AppText.get(R.string.assistant_section_empty))
+                    val has = lesson.sections.any { it.title.equals(title, ignoreCase = true) }
+                    val sections = if (has) lesson.sections.map { if (it.title.equals(title, ignoreCase = true)) it.copy(body = body) else it }
+                    else lesson.sections + com.example.model.LessonSection(title, body)
+                    saveManualArticle(lesson.copy(sections = sections))
+                    AppText.get(R.string.assistant_section_saved, title)
+                }
+                "delete_question" -> {
+                    val id = args.optString("question_id")
+                    if (state.allEditableQuestions.none { it.id == id }) error(AppText.get(R.string.assistant_question_unknown, id))
+                    deleteOrHideQuestion(id)
+                    AppText.get(R.string.assistant_question_deleted)
+                }
+                "bookmark_question" -> {
+                    val q = state.allEditableQuestions.firstOrNull { it.id == args.optString("question_id") }
+                        ?: error(AppText.get(R.string.assistant_question_unknown, args.optString("question_id")))
+                    toggleBookmark(q)
+                    AppText.get(R.string.assistant_bookmark_toggled)
+                }
+                "set_ai_depth" -> {
+                    val activity = com.example.data.ai.AiActivity.entries.firstOrNull { it.name == args.optString("activity").uppercase() }
+                        ?: error(args.optString("activity"))
+                    val depth = com.example.data.ai.AiDepth.entries.firstOrNull { it.name == args.optString("depth").uppercase() }
+                        ?: error(args.optString("depth"))
+                    saveAiConfig(state.aiConfig.copy(depth = state.aiConfig.depth.with(activity, depth)))
+                    AppText.get(R.string.assistant_depth_set, activity.name, depth.name)
+                }
+                "set_cache_mode" -> {
+                    val mode = com.example.data.ai.AiCacheMode.entries.firstOrNull { it.name == args.optString("mode").uppercase() }
+                        ?: error(args.optString("mode"))
+                    saveAiCachePrefs(state.aiCachePrefs.copy(cacheMode = mode))
+                    AppText.get(R.string.assistant_cache_set, mode.titleRu)
+                }
+                "set_callsign" -> {
+                    val name = args.optString("callsign").trim().take(24)
+                    if (name.isBlank()) error(AppText.get(R.string.assistant_section_empty))
+                    updateCallsign(name)
+                    AppText.get(R.string.assistant_callsign_set, name)
                 }
                 "open_packet_builder" -> { navigateInShell("lab/builder"); null }
                 "create_packet_task" -> {
@@ -3097,6 +3206,89 @@ class NetOpsViewModel(
         val list = packetAiFlow.value.custom.filterNot { it.id == id }
         packetAiFlow.value = packetAiFlow.value.copy(custom = list)
         viewModelScope.launch { aiConfigStore.writeCache(PACKET_SCENARIOS_CACHE, com.example.model.PacketScenarioCodec.encodeAll(list)) }
+    }
+
+    // ---------------- Protocol debugger + AI ----------------
+
+    private val stepperAiFlow = MutableStateFlow(com.example.ui.coach.StepperAiUiState())
+    val stepperAi: StateFlow<com.example.ui.coach.StepperAiUiState> = stepperAiFlow
+    private val protocolTraceAi by lazy { com.example.data.ai.ProtocolTraceAi(engines.ai.llm) }
+    private var stepperTracesLoaded = false
+
+    fun loadStepperTraces() {
+        if (stepperTracesLoaded) return
+        stepperTracesLoaded = true
+        viewModelScope.launch {
+            val saved = com.example.model.ProtocolTraceCodec.decodeAll(aiConfigStore.readCache(PROTOCOL_TRACES_CACHE))
+            stepperAiFlow.value = stepperAiFlow.value.copy(custom = (saved + stepperAiFlow.value.custom).distinctBy { it.id })
+        }
+    }
+
+    fun generateProtocolTrace(request: String, openAfter: Boolean = false) {
+        val config = uiState.value.aiConfig
+        if (!config.isConfigured) {
+            stepperAiFlow.value = stepperAiFlow.value.copy(error = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya))
+            return
+        }
+        loadStepperTraces()
+        stepperAiFlow.value = stepperAiFlow.value.copy(isGenerating = true, error = null)
+        launchAi(AiRequest.STEPPER) {
+            protocolTraceAi.generateTrace(config, request, coachState.value.skillLevel.titleRu)
+                .onSuccess { t ->
+                    val list = (listOf(t) + stepperAiFlow.value.custom).take(MAX_CUSTOM_TRACES)
+                    aiConfigStore.writeCache(PROTOCOL_TRACES_CACHE, com.example.model.ProtocolTraceCodec.encodeAll(list))
+                    stepperAiFlow.value = stepperAiFlow.value.copy(
+                        custom = list, isGenerating = false,
+                        openTraceId = if (openAfter) t.id else stepperAiFlow.value.openTraceId
+                    )
+                }.onFailure {
+                    stepperAiFlow.value = stepperAiFlow.value.copy(isGenerating = false, error = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message))
+                }
+        }
+    }
+
+    fun coachProtocol(trace: com.example.model.ProtocolTrace, progress: com.example.data.ai.StepperProgress, hint: Boolean) {
+        val config = uiState.value.aiConfig
+        if (!config.isConfigured) {
+            stepperAiFlow.value = stepperAiFlow.value.copy(error = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya))
+            return
+        }
+        stepperAiFlow.value = stepperAiFlow.value.copy(isCoaching = true, error = null, coachText = null)
+        launchAi(AiRequest.STEPPER_COACH) {
+            protocolTraceAi.coach(config, trace, progress, hint)
+                .onSuccess { stepperAiFlow.value = stepperAiFlow.value.copy(isCoaching = false, coachText = it) }
+                .onFailure {
+                    stepperAiFlow.value = stepperAiFlow.value.copy(isCoaching = false, error = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message))
+                }
+        }
+    }
+
+    fun clearStepperCoach() {
+        if (stepperAiFlow.value.coachText != null || stepperAiFlow.value.error != null)
+            stepperAiFlow.value = stepperAiFlow.value.copy(coachText = null, error = null)
+    }
+
+    fun consumeOpenStepperTrace() {
+        stepperAiFlow.value = stepperAiFlow.value.copy(openTraceId = null, openRun = -1)
+    }
+
+    fun deleteProtocolTrace(id: String) {
+        val list = stepperAiFlow.value.custom.filterNot { it.id == id }
+        stepperAiFlow.value = stepperAiFlow.value.copy(custom = list)
+        viewModelScope.launch { aiConfigStore.writeCache(PROTOCOL_TRACES_CACHE, com.example.model.ProtocolTraceCodec.encodeAll(list)) }
+    }
+
+    /** Opens a trace in the debugger (built-in or the player's own); run: "normal" or a fault id / 1-based number. */
+    private fun openProtocolStepper(args: org.json.JSONObject): String? {
+        val all = com.example.data.content.ProtocolTraceBank.traces + stepperAiFlow.value.custom
+        val id = args.optString("trace_id")
+        val trace = all.firstOrNull { it.id == id } ?: error(AppText.get(R.string.assistant_stepper_unknown, id))
+        val run = args.opt("run")?.toString().orEmpty()
+        val faultIdx = trace.faults.indexOfFirst { it.id == run }.takeIf { it >= 0 }
+            ?: run.toIntOrNull()?.minus(1)?.takeIf { it in trace.faults.indices } ?: -1
+        stepperAiFlow.value = stepperAiFlow.value.copy(openTraceId = trace.id, openRun = faultIdx)
+        navigateInShell("lab/stepper")
+        return null
     }
 
     // ---------------- Architecture review ----------------
@@ -3600,3 +3792,5 @@ internal fun QuizDifficulty.levelOrNull(): Int? = when (this) {
 
 private const val PACKET_SCENARIOS_CACHE = "packet_scenarios"
 private const val MAX_CUSTOM_PACKET_TASKS = 30
+private const val PROTOCOL_TRACES_CACHE = "protocol_traces"
+private const val MAX_CUSTOM_TRACES = 20

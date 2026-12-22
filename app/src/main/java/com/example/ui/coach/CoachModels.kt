@@ -76,6 +76,18 @@ data class PacketAiUiState(
     val openScenarioId: String? = null
 )
 
+/** AI state of the protocol debugger: custom traces, a running request, the coach text. */
+data class StepperAiUiState(
+    val custom: List<com.example.model.ProtocolTrace> = emptyList(),
+    val isGenerating: Boolean = false,
+    val isCoaching: Boolean = false,
+    val coachText: String? = null,
+    val error: String? = null,
+    /** A trace the assistant just created or asked to open: the screen opens it once and clears this. [openRun] -1 = normal run. */
+    val openTraceId: String? = null,
+    val openRun: Int = -1
+)
+
 /** Progress of AI generation of tasks (and optionally a lesson) for one topic. */
 @Immutable
 data class TopicGenUiState(
