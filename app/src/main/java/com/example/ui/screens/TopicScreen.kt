@@ -629,10 +629,34 @@ fun CourseStepScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
             ) {
                 item {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
+                        MonoBadge(text = stringResource(R.string.topic_reader_step_badge, step.index + 1, course.steps.size))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (step.isFinal) stringResource(R.string.topic_reader_final_hint)
+                            else stringResource(R.string.topic_reader_minutes, step.readMinutes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (step.isFinal) {
                         Text(step.body, style = MaterialTheme.typography.bodyLarge)
                     } else {
                         com.example.ui.components.MarkdownLiteText(step.body)
+                    }
+                }
+                if (!step.isFinal) {
+                    item {
+                        Spacer(Modifier.height(16.dp))
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { onAsk(AppText.get(R.string.topic_obyasni_podrobnee_shag_temy, step.title, topicTitle)) },
+                            modifier = Modifier.fillMaxWidth().testTag("step_explain_simpler"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.topic_reader_explain_simpler))
+                        }
                     }
                 }
                 if (step.isPassed && !step.isIntro) {
