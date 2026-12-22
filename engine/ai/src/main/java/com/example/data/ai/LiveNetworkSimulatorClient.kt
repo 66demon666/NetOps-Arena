@@ -378,6 +378,33 @@ class LiveNetworkSimulatorClient internal constructor(
                     payload.copy(incidentResolved = false)
                 } else payload
             }
+            .let { result ->
+                // STANDARD and DEEP: an independent judge compares the engineer's changes with the hidden root cause
+                // before a "resolved" verdict is accepted (the model that plays the network is too eager to declare victory).
+                val payload = result.getOrNull()
+                if (payload != null && payload.incidentResolved && config.depthFor(AiActivity.INCIDENT) != AiDepth.FAST) {
+                    val fixed = judgeResolution(config, history, commandOrAction, payload)
+                    if (fixed == false) Result.success(payload.copy(incidentResolved = false)) else result
+                } else result
+            }
+    }
+
+    /** True/false from the judge, null when it could not decide (then the simulator's own verdict stands). */
+    internal suspend fun judgeResolution(
+        config: AiConfig,
+        history: List<SimTurnMessage>,
+        current: String,
+        payload: SimStepPayload
+    ): Boolean? {
+        val hidden = hiddenStateOf(history) ?: return null
+        val prompt = IncidentJudge.prompt(hidden, history.filter { it.role == "user" }.map { it.rawText } + current, payload.terminalOutput)
+        val raw = callLlm(config, IncidentJudge.SYSTEM, listOf(SimTurnMessage("user", prompt)), temperature = VERIFY_TEMPERATURE).getOrNull() ?: return null
+        return IncidentJudge.parse(runCatching { extractJsonObject(raw) }.getOrDefault(""))
+    }
+
+    private fun hiddenStateOf(history: List<SimTurnMessage>): String? {
+        val first = history.firstOrNull { it.role == "model" }?.rawText ?: return null
+        return runCatching { JSONObject(extractJsonObject(first)).opt("hiddenState")?.toString() }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     suspend fun generateAiQuizSession(
