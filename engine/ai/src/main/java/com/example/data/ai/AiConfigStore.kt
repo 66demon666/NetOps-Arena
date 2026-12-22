@@ -11,6 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.json.JSONObject
 
 private val Context.aiDataStore: DataStore<Preferences> by preferencesDataStore(name = "netops_ai_config")
 
@@ -223,5 +224,45 @@ class AiConfigStore(
         context.aiDataStore.edit { prefs ->
             prefs[Keys.DYNAMIC_COLOR] = enabled
         }
+    }
+
+    /**
+     * Every setting and cached AI result as JSON, for the backup file. The API key is never included.
+     */
+    suspend fun exportSettings(): String {
+        val out = JSONObject()
+        context.aiDataStore.data.first().asMap().forEach { (key, value) ->
+            if (key == Keys.API_KEY) return@forEach
+            check(value is String || value is Boolean) { "Setting ${key.name} has a type the backup cannot store" }
+            out.put(key.name, value)
+        }
+        return out.toString()
+    }
+
+    /**
+     * Replaces all settings with the ones from [exportSettings]. The API key already entered here survives
+     * only if the imported settings use the same provider and address: a file must not be able to redirect it.
+     */
+    suspend fun importSettings(json: String) {
+        val imported = JSONObject(json)
+        context.aiDataStore.edit { prefs ->
+            val key = prefs[Keys.API_KEY]
+            val before = endpointOf(prefs)
+            prefs.clear()
+            imported.keys().forEach { name ->
+                if (name == Keys.API_KEY.name) return@forEach
+                when (val value = imported.get(name)) {
+                    is String -> prefs[stringPreferencesKey(name)] = value
+                    is Boolean -> prefs[booleanPreferencesKey(name)] = value
+                    else -> throw IllegalArgumentException("Unexpected value type for setting $name")
+                }
+            }
+            if (key != null && endpointOf(prefs) == before) prefs[Keys.API_KEY] = key
+        }
+    }
+
+    private fun endpointOf(prefs: Preferences): Pair<AiProvider, String> {
+        val provider = AiProvider.entries.firstOrNull { it.name == prefs[Keys.PROVIDER] } ?: AiProvider.GEMINI
+        return provider to (prefs[Keys.BASE_URL]?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl)
     }
 }

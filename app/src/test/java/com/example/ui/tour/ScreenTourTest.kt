@@ -95,6 +95,26 @@ class ScreenTourTest {
     }
 
     @Test
+    fun backupCard() {
+        rule.runOnIdle { vm.openProfile() }
+        settle()
+        rule.onNodeWithTag("profile_section_2").performClick()
+        settle()
+        rule.mainClock.autoAdvance = true
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("profile_backup_collapsible"))
+        rule.onNodeWithTag("profile_backup_collapsible").performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("reset_progress_button"))
+        rule.onNodeWithTag("backup_save").assertExists()
+        rule.onNodeWithTag("backup_load").assertExists()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        shot("10_profile_backup")
+    }
+
+    @Test
     fun tabs() {
         shot("01_today")
         tab("learn"); shot("02_learn")

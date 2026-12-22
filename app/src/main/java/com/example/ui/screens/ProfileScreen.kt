@@ -96,6 +96,7 @@ fun ProfileScreen(
     autoSpecialization: Boolean = false,
     onSetAutoSpecialization: (Boolean) -> Unit = {},
     onApplySpecializationGuess: () -> Unit = {},
+    backupCard: (@Composable () -> Unit)? = null,
     onClose: (() -> Unit)? = null,
     initialSection: Int = 0,
     modifier: Modifier = Modifier
@@ -603,6 +604,10 @@ fun ProfileScreen(
                         }
                     }
                 }
+                }
+
+                if (section == 2 && backupCard != null) {
+                    item(key = "profile_backup", contentType = "backup") { backupCard() }
                 }
 
                 if (section == 2) {
