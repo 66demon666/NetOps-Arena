@@ -9,7 +9,6 @@ import com.warfarellen.netops.arena.R
 import androidx.compose.ui.res.stringResource
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,18 +40,13 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Hub
-import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -62,10 +56,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.OutlinedButton
@@ -90,19 +80,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.data.ai.AiCachePrefs
-import com.warfarellen.netops.arena.data.ai.AiConfig
-import com.warfarellen.netops.arena.data.ai.AiProvider
 import com.warfarellen.netops.arena.model.QuizDifficulty
 import com.warfarellen.netops.arena.model.TopologyDeviceConfig
 import com.warfarellen.netops.arena.model.TopologyEngine
 import com.warfarellen.netops.arena.model.TopologyGraph
 import com.warfarellen.netops.arena.ui.LiveSimSessionState
 import com.warfarellen.netops.arena.ui.NetOpsUiState
+import com.warfarellen.netops.arena.ui.components.AiActivitySettingsCard
 import com.warfarellen.netops.arena.ui.components.AiCacheSettingsCard
+import com.warfarellen.netops.arena.ui.AiModelActions
+import com.warfarellen.netops.arena.ui.components.AiModelsCard
 import com.warfarellen.netops.arena.ui.components.BlueprintCollapsibleCard
 import com.warfarellen.netops.arena.ui.components.BlueprintScreenHeader
 import com.warfarellen.netops.arena.ui.components.CliTerminalBox
@@ -116,8 +105,7 @@ import com.warfarellen.netops.arena.ui.theme.JetBrainsMonoFontFamily
 fun LiveSimLobbyScreen(
     uiState: NetOpsUiState,
     onSelectDifficulty: (QuizDifficulty) -> Unit,
-    onSaveAiConfig: (AiConfig) -> Unit,
-    onTestAiConnection: (AiConfig) -> Unit,
+    aiModelActions: AiModelActions,
     onStartSimulation: (QuizDifficulty, String) -> Unit,
     onStartAiQuiz: (QuizDifficulty, String) -> Unit,
     onStartAiTopologyChallenge: (requirementsPrompt: String, difficulty: QuizDifficulty, buildFromScratch: Boolean) -> Unit = { _, _, _ -> },
@@ -125,24 +113,9 @@ fun LiveSimLobbyScreen(
     onClearAiCache: () -> Unit = {},
     modifier: Modifier = Modifier,
     modelList: com.warfarellen.netops.arena.ui.coach.ModelListUi = com.warfarellen.netops.arena.ui.coach.ModelListUi(),
-    onLoadModels: (AiConfig) -> Unit = {},
     connectionOnly: Boolean = false
 ) {
     val savedConfig = uiState.aiConfig
-    var provider by remember(savedConfig.provider) { mutableStateOf(savedConfig.provider) }
-    var apiKey by remember(savedConfig.apiKey) { mutableStateOf(savedConfig.apiKey) }
-    var modelName by remember(savedConfig.modelName) { mutableStateOf(savedConfig.modelName) }
-    var baseUrl by remember(savedConfig.baseUrl) { mutableStateOf(savedConfig.baseUrl) }
-    var showKey by remember { mutableStateOf(false) }
-    var showConfigPanel by remember(savedConfig.isConfigured) { mutableStateOf(connectionOnly || !savedConfig.isConfigured) }
-
-    val draftConfig = savedConfig.copy(
-        provider = provider,
-        apiKey = apiKey,
-        modelName = modelName,
-        baseUrl = baseUrl
-    )
-
     val focusPresets = remember {
         listOf(
             AppText.get(R.string.live_sim_adaptivno_po_slabym_mestam),
@@ -169,243 +142,22 @@ fun LiveSimLobbyScreen(
             )
         }
 
-        // Cloud API Setup Card
-        item(key = "sim_api_card", contentType = "card") {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Key,
-                                contentDescription = null,
-                                tint = if (savedConfig.isConfigured) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = if (savedConfig.isConfigured) stringResource(R.string.live_sim_podklyuchenie_k_api_nastroeno)
-                                    else stringResource(R.string.live_sim_ukazhite_api_klyuch_neyroseti),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (savedConfig.isConfigured) "${savedConfig.provider.titleRu} • ${savedConfig.displayModelLabel}"
-                                    else stringResource(R.string.live_sim_klyuch_sohranyaetsya_lokalno_v),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = { showConfigPanel = !showConfigPanel },
-                            modifier = Modifier.testTag("toggle_ai_config_button")
-                        ) {
-                            Icon(
-                                imageVector = if (showConfigPanel) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                contentDescription = stringResource(R.string.live_sim_nastroyki_neyroseti)
-                            )
-                        }
-                    }
-
-                    AnimatedVisibility(visible = showConfigPanel) {
-                        Column(
-                            modifier = Modifier.padding(top = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            ChipFlow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                AiProvider.entries.forEach { p ->
-                                    FilterChip(
-                                        selected = provider == p,
-                                        onClick = {
-                                            provider = p
-                                            if (modelName.isBlank() || AiProvider.entries.any { it.defaultModel == modelName }) {
-                                                modelName = p.defaultModel
-                                            }
-                                            baseUrl = p.defaultBaseUrl
-                                        },
-                                        label = { Text(p.titleRu) },
-                                        modifier = Modifier.testTag("ai_provider_${p.name}")
-                                    )
-                                }
-                            }
-
-                            OutlinedTextField(
-                                value = apiKey,
-                                onValueChange = { apiKey = it },
-                                label = { Text(stringResource(R.string.live_sim_api_klyuch)) },
-                                placeholder = {
-                                    Text(
-                                        when (provider) {
-                                            AiProvider.GEMINI -> "AIzaSy..."
-                                            AiProvider.OPENAI_COMPATIBLE -> "sk-..."
-                                        }
-                                    )
-                                },
-                                singleLine = true,
-                                visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                                trailingIcon = {
-                                    IconButton(onClick = { showKey = !showKey }) {
-                                        Icon(
-                                            imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                            contentDescription = stringResource(R.string.live_sim_pokazat_klyuch)
-                                        )
-                                    }
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("ai_api_key_input")
-                            )
-
-                            var modelMenu by remember { mutableStateOf(false) }
-                            Box {
-                                OutlinedTextField(
-                                    value = modelName,
-                                    onValueChange = { modelName = it; if (modelList.models.isNotEmpty()) modelMenu = true },
-                                    label = { Text(stringResource(R.string.live_sim_model)) },
-                                    singleLine = true,
-                                    trailingIcon = {
-                                        if (modelList.isLoading) {
-                                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                                        } else {
-                                            IconButton(
-                                                onClick = {
-                                                    if (modelList.models.isNotEmpty() && modelList.forKey == apiKey.trim()) modelMenu = true
-                                                    else onLoadModels(draftConfig)
-                                                },
-                                                enabled = apiKey.isNotBlank(),
-                                                modifier = Modifier.testTag("ai_load_models")
-                                            ) {
-                                                Icon(Icons.Rounded.ArrowDropDown, contentDescription = stringResource(R.string.live_sim_zagruzit_spisok_modeley))
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("ai_model_input")
-                                )
-                                DropdownMenu(
-                                    expanded = modelMenu && modelList.models.isNotEmpty(),
-                                    onDismissRequest = { modelMenu = false },
-                                    modifier = Modifier.heightIn(max = 360.dp)
-                                ) {
-                                    val filtered = modelList.models.filter {
-                                        modelName.isBlank() || it.contains(modelName.trim(), ignoreCase = true) ||
-                                            modelList.models.contains(modelName.trim())
-                                    }
-                                    filtered.forEach { m ->
-                                        DropdownMenuItem(
-                                            text = { Text(m, maxLines = 1) },
-                                            onClick = { modelName = m; modelMenu = false }
-                                        )
-                                    }
-                                }
-                            }
-                            LaunchedEffect(modelList.models, modelList.forKey) {
-                                if (modelList.models.isNotEmpty() && modelList.forKey == apiKey.trim()) modelMenu = true
-                            }
-                            when {
-                                modelList.error != null -> Text(
-                                    modelList.error,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                                modelList.models.isNotEmpty() -> Text(
-                                    stringResource(R.string.live_sim_dostupno_modeley_nazhmite_chtoby, modelList.models.size),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                else -> Text(
-                                    stringResource(R.string.live_sim_vvedite_klyuch_i_nazhmite),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            OutlinedTextField(
-                                value = baseUrl,
-                                onValueChange = { baseUrl = it },
-                                label = { Text("Base URL") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = { onTestAiConnection(draftConfig) },
-                                    enabled = !uiState.isTestingAi && draftConfig.isConfigured,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("test_ai_connection_button")
-                                ) {
-                                    if (uiState.isTestingAi) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp
-                                        )
-                                    } else {
-                                        Text(stringResource(R.string.device_anatomy_proverit))
-                                    }
-                                }
-                                Button(
-                                    onClick = {
-                                        onSaveAiConfig(draftConfig)
-                                        showConfigPanel = false
-                                    },
-                                    enabled = draftConfig.isConfigured,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("save_ai_config_button")
-                                ) {
-                                    Text(stringResource(R.string.device_anatomy_sohranit))
-                                }
-                            }
-
-                            uiState.aiTestStatus?.let { status ->
-                                val isOk = status.startsWith("OK:")
-                                Text(
-                                    text = status,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (isOk) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item(key = "sim_ai_reasoning", contentType = "ai_reasoning") {
-            com.warfarellen.netops.arena.ui.components.AiReasoningSettingsCard(
-                modelName = savedConfig.displayModelLabel,
-                support = savedConfig.reasoningSupport,
-                reasoning = savedConfig.reasoning,
-                onChange = { onSaveAiConfig(savedConfig.copy(reasoning = it)) }
+        item(key = "sim_ai_models", contentType = "ai_models") {
+            AiModelsCard(
+                models = savedConfig.models,
+                actions = aiModelActions,
+                names = modelList,
+                isTesting = uiState.isTestingAi,
+                testStatus = uiState.aiTestStatus
             )
         }
 
         item(key = "sim_ai_depth", contentType = "ai_depth") {
-            com.warfarellen.netops.arena.ui.components.AiDepthSettingsCard(
+            AiActivitySettingsCard(
                 depth = savedConfig.depth,
-                onChange = { onSaveAiConfig(savedConfig.copy(depth = it)) }
+                models = savedConfig.models,
+                onDepth = aiModelActions.setDepth,
+                onModel = aiModelActions.assign
             )
         }
 

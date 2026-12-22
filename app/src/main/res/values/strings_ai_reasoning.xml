@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ai_reasoning_title">Размышления модели</string>
-    <string name="ai_reasoning_subtitle">Сколько модель думает над каждым ответом. Число запросов настраивается отдельно, в «Глубине работы ИИ»</string>
+    <string name="ai_reasoning_subtitle">Сколько модель думает над каждым ответом. Число запросов настраивается отдельно, в разделе «Материалы»</string>
     <string name="ai_reasoning_switch">Размышлять перед ответом</string>
     <string name="ai_reasoning_effort">Уровень усилий</string>
     <string name="ai_reasoning_auto">Авто</string>

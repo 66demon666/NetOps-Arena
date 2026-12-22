@@ -12,7 +12,9 @@ import com.warfarellen.netops.arena.data.ai.CurriculumCategoryDto
 import com.warfarellen.netops.arena.data.ai.CategorySyllabus
 import com.warfarellen.netops.arena.data.ai.CategoryReviewStep
 import com.warfarellen.netops.arena.data.ai.CategoryReviewResult
+import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
+import com.warfarellen.netops.arena.data.ai.AiModel
 import com.warfarellen.netops.arena.data.ai.AiProvider
 import com.warfarellen.netops.arena.data.ai.SecretBox
 import com.warfarellen.netops.arena.data.ai.SecretCipher
@@ -84,7 +86,12 @@ class NetOpsViewModelAiTest {
             config: AiConfig, categoryTitle: String, packs: List<ImportedCurriculumPackDto>, onStep: (CategoryReviewStep) -> Unit
         ) = CategoryReviewResult(listOf(packs[1], packs[0].copy(questions = emptyList())), duplicates = 1, reordered = true)
 
-        override suspend fun generateTopologyGraph(config: AiConfig, architecturePrompt: String) = graph.await()
+        var graphModel = ""
+
+        override suspend fun generateTopologyGraph(config: AiConfig, architecturePrompt: String): Result<TopologyGraph> {
+            graphModel = config.modelName
+            return graph.await()
+        }
     }
 
     /** Robolectric has no Android Keystore. */
@@ -106,7 +113,7 @@ class NetOpsViewModelAiTest {
         db = Room.inMemoryDatabaseBuilder(ctx, NetOpsDatabase::class.java).allowMainThreadQueries().build()
         val engines = NetOpsEngines(ai = ai)
         store = AiConfigStore(ctx, SecretBox(PlainCipher))
-        runBlocking { store.saveConfig(AiConfig(AiProvider.OPENAI_COMPATIBLE, "key", "m", "https://api.example.com/v1")) }
+        runBlocking { store.saveModel(AiModel("main", AiProvider.OPENAI_COMPATIBLE, "key", "m", "https://api.example.com/v1")) }
         vm = NetOpsViewModel(NetOpsRepository(db.netOpsDao(), engines), store, engines)
         awaitState { it.aiConfig.apiKey == "key" }
     }
@@ -114,7 +121,7 @@ class NetOpsViewModelAiTest {
     @After
     fun tearDown() {
         // The data store outlives the test: do not leave a configured provider to the next one.
-        runBlocking { store.saveConfig(AiConfig()) }
+        runBlocking { store.configFlow.first().models.list.forEach { store.deleteModel(it.id) } }
         db.close()
         Dispatchers.resetMain()
     }
@@ -176,5 +183,19 @@ class NetOpsViewModelAiTest {
         val state = awaitState { it.aiTestStatus != null }
         assertFalse(state.isTestingAi)
         assertEquals(true, state.aiTestStatus!!.contains("https://"))
+    }
+
+    @Test
+    fun `work goes to the model chosen for it, and to the default one after that model is deleted`() {
+        vm.aiModelActions.save(AiModel("second", AiProvider.OPENAI_COMPATIBLE, "key2", "drawer", "https://b.example.com/v1"))
+        vm.aiModelActions.assign(AiActivity.TOPOLOGY, "second")
+        val config = awaitState { it.aiConfig.forActivity(AiActivity.TOPOLOGY).modelName == "drawer" }.aiConfig
+        assertEquals("m", config.modelName)
+        vm.openTopologyStudio()
+        vm.generateStudioTopologyWithAi("new network")
+        assertEquals("drawer", ai.graphModel)
+
+        vm.aiModelActions.delete("second")
+        awaitState { it.aiConfig.forActivity(AiActivity.TOPOLOGY).modelName == "m" }
     }
 }

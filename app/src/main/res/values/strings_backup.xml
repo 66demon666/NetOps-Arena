@@ -2,7 +2,7 @@
 <resources>
     <string name="backup_title">Копия данных</string>
     <string name="backup_subtitle">Сохранить всё в файл или загрузить из файла</string>
-    <string name="backup_hint">В файл попадают прогресс, материалы и задачи (ваши и от ИИ), топологии и настройки. API-ключ не сохраняется, после загрузки его нужно ввести заново.</string>
+    <string name="backup_hint">В файл попадают прогресс, материалы и задачи (ваши и от ИИ), топологии и настройки. API-ключи не сохраняются, после загрузки их нужно ввести заново.</string>
     <string name="backup_save">Сохранить в файл</string>
     <string name="backup_load">Загрузить из файла</string>
     <string name="backup_saving">Сохраняю копию…</string>
