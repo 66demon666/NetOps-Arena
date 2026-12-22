@@ -81,18 +81,22 @@ object ProtocolTraceGuard {
 
     /** Repairs what code can derive and drops what it cannot trust. Run before [problems]. */
     fun repair(t: ProtocolTrace): ProtocolTrace {
-        val steps = repairSteps(t.actors, t.initialStates, t.steps)
+        val steps = withPrediction(t.initialStates, repairSteps(t.actors, t.initialStates, t.steps))
         val faults = t.faults.mapNotNull { f ->
-            val fs = repairSteps(t.actors, t.initialStates, f.steps)
-            val finalStates = ProtocolStepper.statesAt(t.initialStates, fs, fs.size).values
-            val answers = f.answers.filter { a -> finalStates.any { ProtocolStepper.normalize(it) == ProtocolStepper.normalize(a) } }
-            if (fs.size < 3 || answers.isEmpty() || f.questionRu.isBlank()) null else f.copy(steps = fs, answers = answers)
-        }
+            val fs = repairSteps(t.actors, t.initialStates, f.steps).map { it.copy(predict = null) }
+            val finalStates = ProtocolStepper.statesAt(t.initialStates, fs, fs.size).values.map(ProtocolStepper::normalize)
+            // Only the first answer counts: models tend to list wrong options after it, and one of those may be
+            // the other side's state.
+            val answer = f.answers.firstOrNull()?.takeIf { ProtocolStepper.normalize(it) in finalStates }
+            if (fs.isEmpty() || answer == null || f.questionRu.isBlank()) null else f.copy(steps = fs, answers = listOf(answer))
+        }.filter { f -> stepProblems(f.id, t.actors, f.steps).isEmpty() }
         return t.copy(steps = steps, faults = faults)
     }
 
     private fun repairSteps(actors: List<String>, initial: Map<String, String>, steps: List<TraceStep>): List<TraceStep> {
-        val cleaned = steps.map { s -> s.copy(statesAfter = s.statesAfter.filterKeys { it in actors }.filterValues { it.isNotBlank() }) }
+        val cleaned = mergeLocalSteps(steps).map { s ->
+            s.copy(statesAfter = s.statesAfter.filterKeys { it in actors && !(s.lost && it != s.from) }.filterValues { it.isNotBlank() })
+        }
         var predictions = 0
         return cleaned.mapIndexed { i, s ->
             val p = s.predict
@@ -107,13 +111,38 @@ object ProtocolTraceGuard {
         }
     }
 
+    /** A "step" from an actor to itself is a local action: its result belongs to the message that caused it. */
+    private fun mergeLocalSteps(steps: List<TraceStep>): List<TraceStep> {
+        val out = mutableListOf<TraceStep>()
+        steps.forEach { s ->
+            val prev = out.lastOrNull()
+            // Nothing arrived with a lost message, so there is no message to attach the receiver's action to.
+            if (s.from != s.to || prev == null || prev.lost) out += s
+            else out[out.lastIndex] = prev.copy(
+                detailRu = listOf(prev.detailRu, s.detailRu).filter { it.isNotBlank() }.joinToString(" "),
+                statesAfter = prev.statesAfter + s.statesAfter,
+                predict = prev.predict ?: s.predict
+            )
+        }
+        return out
+    }
+
+    /** The exercise needs a prediction: when none survived, ask about the last state that changes. Wording is language-neutral. */
+    private fun withPrediction(initial: Map<String, String>, steps: List<TraceStep>): List<TraceStep> {
+        if (steps.any { it.predict != null }) return steps
+        val i = steps.indices.lastOrNull { ProtocolStepper.changedActors(initial, steps, it).isNotEmpty() } ?: return steps
+        val actor = ProtocolStepper.changedActors(initial, steps, i).let { c -> if (steps[i].to in c) steps[i].to else c.first() }
+        val answer = ProtocolStepper.statesAt(initial, steps, i + 1).getValue(actor)
+        return steps.mapIndexed { k, s -> if (k == i) s.copy(predict = TracePrediction(actor, "$actor → ?", listOf(answer))) else s }
+    }
+
     fun problems(t: ProtocolTrace): List<String> = buildList {
         if (t.id.isBlank() || t.titleRu.isBlank() || t.summaryRu.isBlank()) add("id, title and summary must be filled")
         if (t.actors.size !in 2..4 || t.actors.toSet().size != t.actors.size) add("2-4 distinct actors are required")
         if (t.initialStates.keys != t.actors.toSet() || t.initialStates.values.any { it.isBlank() }) add("initial must give a state for every actor")
-        if (t.steps.size !in 4..14) add("the normal run needs 4-14 steps, got ${t.steps.size}")
+        if (t.steps.size !in 2..14) add("the normal run needs 2-14 steps, got ${t.steps.size}")
         stepProblems("normal run", t.actors, t.steps).forEach(::add)
-        if (t.steps.none { it.predict != null }) add("at least one step must have a prediction about a changing state")
+        if (t.steps.none { it.predict != null }) add("at least one step must change the state of an actor")
         t.faults.forEach { f -> stepProblems("fault ${f.id}", t.actors, f.steps).forEach(::add) }
     }
 
@@ -121,7 +150,6 @@ object ProtocolTraceGuard {
         steps.forEachIndexed { i, s ->
             if (s.from !in actors || s.to !in actors || s.from == s.to) add("$where, step ${i + 1}: from/to must be two different actors from the list")
             if (s.message.isBlank() || s.detailRu.isBlank()) add("$where, step ${i + 1}: message and detail must be filled")
-            if (s.statesAfter.isEmpty()) add("$where, step ${i + 1}: states must be given")
         }
     }
 

@@ -23,17 +23,18 @@ class PacketBuilderAi(private val client: LiveNetworkSimulatorClient) {
 
     suspend fun generateScenario(config: AiConfig, request: String, levelTitle: String): Result<PacketScenario> {
         var problems: List<String> = emptyList()
-        var lastError: Throwable? = null
+        var failure: Throwable? = null
         repeat(2) {
             val prompt = generationPrompt(request, levelTitle, problems)
             val raw = client.completeJson(config, GENERATION_SYSTEM, listOf(SimTurnMessage("user", prompt)), temperature = 0.8)
             val scenario = raw.mapCatching { parseScenario(it) }
-            scenario.onFailure { lastError = it }
+            scenario.onFailure { failure = it }
             val s = scenario.getOrNull() ?: return@repeat
-            problems = PacketScenarioGuard.problems(s)
+            problems = PacketScenarioGuard.problems(s) + listOfNotNull(requestProblem(request, s))
             if (problems.isEmpty()) return Result.success(s)
+            failure = InvalidGeneratedContentException("packet task", problems)
         }
-        return Result.failure(lastError ?: IllegalStateException("The packet task is invalid: ${problems.joinToString("; ")}"))
+        return Result.failure(failure ?: IllegalStateException("No answer"))
     }
 
     /** [hint]: a nudge without the answer; otherwise a full explanation of the mistakes (only for a finished or given-up attempt). */
@@ -55,6 +56,7 @@ class PacketBuilderAi(private val client: LiveNetworkSimulatorClient) {
 
         fun generationPrompt(request: String, levelTitle: String, problems: List<String>): String = buildString {
             appendLine("Design ONE packet-building task. Request: \"${request.ifBlank { "any interesting everyday exchange" }}\". Learner level: $levelTitle.")
+            appendLine("The packet must carry the protocol named in the request. If the request covers several messages of a protocol (for example all of DHCP), pick one of them and say in the task which one.")
             appendLine("Rules:")
             appendLine("- layers: 3-6 headers of the finished frame, outermost (closest to the wire) first; each has id, name, role.")
             appendLine("- Use these ids for known protocols (code verifies their facts): $KNOWN_IDS. Another protocol gets a short lowercase id of its own.")
@@ -66,6 +68,10 @@ class PacketBuilderAi(private val client: LiveNetworkSimulatorClient) {
             appendLine("""Reply JSON: {"id":"build_xxx","title":"...","task":"...","layers":[{"id":"eth","name":"Ethernet II","role":"...","fields":[{"id":"ethertype","name":"EtherType","options":["0x0800","0x0806","0x86DD"],"correct":"0x0800","why":"..."}]}],"distractors":[{"id":"arp","name":"ARP","whyNot":"..."}]}""")
             append(AiLanguage.directive())
         }
+
+        /** The requested protocol must be in the packet itself: a distractor or a passing mention does not count. */
+        fun requestProblem(request: String, s: PacketScenario): String? =
+            RequestMatch.problem(request, listOf(s.titleRu) + s.layers.flatMap { listOf(it.id, it.name) })
 
         fun parseScenario(raw: String): PacketScenario {
             val json = runCatching { JSONObject(raw) }.getOrElse { error("The AI did not return JSON") }

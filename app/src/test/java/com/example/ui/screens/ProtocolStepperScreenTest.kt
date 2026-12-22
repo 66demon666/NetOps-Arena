@@ -68,4 +68,17 @@ class ProtocolStepperScreenTest {
         org.junit.Assert.assertTrue(snapshot!!.contains("Protocol debugger"))
         org.junit.Assert.assertFalse(snapshot!!.contains("SYN-RECEIVED"))
     }
+
+    @Test
+    fun aiTraceIsListedAndOpens() {
+        val custom = com.example.data.content.ProtocolTraceBank.traces.first().copy(id = "ai_quic", titleRu = "QUIC")
+        rule.setContent {
+            NetOpsArenaTheme(darkTheme = true, dynamicColor = false) {
+                ProtocolStepperScreen(onExit = {}, ai = com.example.ui.coach.StepperAiUiState(custom = listOf(custom)))
+            }
+        }
+        rule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("stepper_open_ai_quic"))
+        rule.onNodeWithTag("stepper_open_ai_quic").performClick()
+        rule.onNodeWithTag("stepper_run_normal").assertExists()
+    }
 }

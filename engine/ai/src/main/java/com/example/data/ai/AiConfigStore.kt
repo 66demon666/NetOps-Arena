@@ -21,7 +21,7 @@ enum class AiProvider(
 ) {
     GEMINI(
         titleRu = "Google Gemini API",
-        defaultModel = "gemini-2.5-flash",
+        defaultModel = "gemini-3.5-flash-lite",
         defaultBaseUrl = "https://generativelanguage.googleapis.com"
     ),
     OPENAI_COMPATIBLE(

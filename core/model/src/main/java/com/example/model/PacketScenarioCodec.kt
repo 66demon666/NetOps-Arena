@@ -82,6 +82,8 @@ object PacketScenarioGuard {
             (layer.id == "tcp" || layer.id == "udp") && f.id == "dport" -> next?.let { portByApp[it] }
             else -> null
         } ?: return f
+        // DHCP goes both ways: 67 towards the server, 68 towards the client. Both are facts, the task decides which.
+        if (next == "dhcp" && f.correct == "68" && "68" in f.options) return f
         if (f.correct == truth && truth in f.options) return f
         val decoys = f.options.filter { it != truth }.distinct().ifEmpty { portDecoys.filter { it != truth }.take(2) }
         return f.copy(correct = truth, options = (decoys.take(2) + truth).distinct())

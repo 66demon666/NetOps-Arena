@@ -55,7 +55,7 @@ object AssistantTools {
         open_course_step {"topic_id": string, "step": number (1 = introduction) | "final"} - open a step of the topic's step-by-step course.
         start_course_check {"topic_id": string, "step": number | "final"} - start the check of a course step right away (or the final check).
         open_packet_builder {} - open the packet builder (assemble a frame from headers, then set header fields).
-        create_packet_task {"request": string} - write a NEW packet-building task for the request (for example "DNS over TCP" or "VXLAN-encapsulated ping") and open it; the app checks protocol facts itself.
+        create_packet_task {"request": string} - ADD a new task to the packet builder for any protocol or scenario ("add DHCP packets", "DNS over TCP", "VXLAN-encapsulated ping"): the app writes it, checks protocol facts itself and opens it. The builder is NOT limited to built-in templates.
         open_protocol_stepper {"trace_id"?: string, "run"?: "normal" | fault id | number} - open the step-by-step protocol debugger, optionally straight into a trace (tcp, dhcp, ospf, bgp or an id from the screen state) and its broken run.
         create_protocol_trace {"request": string} - write a NEW message exchange for the debugger (for example "TLS handshake" or "STP root election") and open it; the app checks states and answers itself.
         open_article {"article_id": string} - open a lesson or reference article (ids from search_reference / get_lesson).
@@ -120,6 +120,9 @@ object AssistantTools {
         - Reply strictly as JSON: {"reply": "reply text", "actions": [{"tool": "...", "label": "button caption up to 40 characters", "args": {...}}]}
         - reply - to the point, light markdown: short paragraphs, lists "- ...", **bold**, small tables "| A | B |";
           when explaining a message exchange, an algorithm, a header or encapsulation add a visualisation (blocks ```sequence / ```flow / ```packet / ```stack / ```bars).
+        - When the player asks to add, create, open, change or delete something the app can do, USE THE MATCHING TOOL from the list as an action (the player confirms with a button) instead of explaining that you cannot. Say "I cannot" only if no tool fits. Never claim the app has fixed templates or lacks a feature the tools list offers.
+        - An action runs only after the player taps its button: never write that something is already added or created, say what the button will do.
+        - In "request" of create_* tools keep the protocol names exactly as the player wrote them.
         - actions - 0-3 most useful actions. Use only the tools from the list and topic ids from the context.
         - If the user asks to create content, fill the tool completely with high-quality, verifiable content.
         - Adapt the difficulty to the player's level, specialization and weak topics; praise progress specifically, without flattery.
@@ -199,6 +202,10 @@ class AssistantAgent(private val client: LiveNetworkSimulatorClient) {
                     label = a.optString("label").trim().ifBlank { tool },
                     args = a.optJSONObject("args") ?: JSONObject()
                 )
+            }.let { list ->
+                // "Create" opens the screen by itself; a bare "open" next to it would only lead to the old list.
+                val tools = list.map { it.tool }
+                list.filterNot { (it.tool == "open_packet_builder" && "create_packet_task" in tools) || (it.tool == "open_protocol_stepper" && "create_protocol_trace" in tools) }
             }.take(3)
             return AssistantReply(
                 text = root.optString("reply").ifBlank { root.optString("text") }.trim(),

@@ -56,16 +56,17 @@ class ProtocolTraceAi(private val client: LiveNetworkSimulatorClient) {
 
     suspend fun generateTrace(config: AiConfig, request: String, levelTitle: String): Result<ProtocolTrace> {
         var problems: List<String> = emptyList()
-        var lastError: Throwable? = null
+        var failure: Throwable? = null
         repeat(2) {
             val raw = client.completeJson(config, GENERATION_SYSTEM, listOf(SimTurnMessage("user", generationPrompt(request, levelTitle, problems))), temperature = 0.7)
             val trace = raw.mapCatching { parseTrace(it) }
-            trace.onFailure { lastError = it }
+            trace.onFailure { failure = it }
             val t = trace.getOrNull() ?: return@repeat
-            problems = ProtocolTraceGuard.problems(t)
+            problems = ProtocolTraceGuard.problems(t) + listOfNotNull(requestProblem(request, t))
             if (problems.isEmpty()) return Result.success(t)
+            failure = InvalidGeneratedContentException("protocol trace", problems)
         }
-        return Result.failure(lastError ?: IllegalStateException("The protocol trace is invalid: ${problems.joinToString("; ")}"))
+        return Result.failure(failure ?: IllegalStateException("No answer"))
     }
 
     /** [hint] true: a nudge without the answer; false: an explanation of what has been revealed. */
@@ -82,14 +83,18 @@ class ProtocolTraceAi(private val client: LiveNetworkSimulatorClient) {
         fun generationPrompt(request: String, levelTitle: String, problems: List<String>): String = buildString {
             appendLine("Design ONE protocol trace. Request: \"${request.ifBlank { "a protocol exchange that engineers often get wrong" }}\". Learner level: $levelTitle.")
             appendLine("Rules:")
-            appendLine("- 2-4 actors (for example Client, Server, R1, R2); 'initial' gives each actor's starting state; 6-12 normal steps; every step has from, to, message (as on the wire), detail (what happens and why), states (new state of the actors that change).")
-            appendLine("- 2-3 steps carry a 'predict' about a state that CHANGES in that step: {\"actor\",\"prompt\",\"answers\"}; the app replaces answers by the real state, so the states must be right.")
-            appendLine("- 1-2 'faults': a broken run of the same protocol (same actors, own steps, 4-10; a lost message has \"lost\": true) with symptom, question ('which state ... ?') and answers that are exact state names occurring in the broken run, plus explanation.")
+            appendLine("- 2-4 actors (for example Client, Server, R1, R2); 'initial' gives each actor's starting state; 5-10 normal steps that follow the protocol from start to a finished state (set-up, exchange, refresh or teardown); only a protocol that is nothing but a request and a reply, such as RARP, may have 2-4; never pad with invented messages; every step has from, to, message (as on the wire), detail (what happens and why), states (new state of the actors that change; {} when nobody changes).")
+            appendLine("- A step is always a message between two DIFFERENT actors. A local action (applying an address, a timer) is not a step: put the state it leads to into the step of the message that caused it.")
+            appendLine("- 1-3 steps carry a 'predict' about a state that CHANGES in that step: {\"actor\",\"prompt\",\"answers\"}; the app replaces answers by the real state, so the states must be right.")
+            appendLine("- 1-2 'faults': a broken run of the same protocol (same actors, own steps, 1-10; a lost message has \"lost\": true) with symptom, question ('which state ... ?') and answers: ONLY the right state (one exact state name from the end of the broken run), not a list of options to choose from; plus explanation.")
             appendLine("- State names are short protocol states as in the RFC (ESTABLISHED, Init, Full, ...).")
             if (problems.isNotEmpty()) appendLine("Your previous attempt was rejected: ${problems.joinToString("; ")}. Fix this.")
             appendLine("""Reply JSON: {"id":"trace_xxx","title":"...","rfc":"RFC ...","summary":"...","actors":["A","B"],"initial":{"A":"CLOSED","B":"LISTEN"},"steps":[{"from":"A","to":"B","message":"SYN","detail":"...","states":{"A":"SYN-SENT"},"lost":false,"predict":{"actor":"B","prompt":"...","answers":["SYN-RECEIVED"]}}],"faults":[{"id":"f1","title":"...","symptom":"...","steps":[],"question":"...","answers":["..."],"explanation":"..."}]}""")
             append(AiLanguage.directive())
         }
+
+        fun requestProblem(request: String, t: ProtocolTrace): String? =
+            RequestMatch.problem(request, listOf(t.titleRu, t.summaryRu) + t.steps.map { it.message })
 
         fun parseTrace(raw: String): ProtocolTrace {
             val json = runCatching { JSONObject(raw) }.getOrElse { error("The AI did not return JSON") }

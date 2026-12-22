@@ -98,7 +98,7 @@ fun ProtocolStepperScreen(
         onConsumeOpen()
     }
     DisposableEffect(Unit) { onDispose { onSnapshot(null) } }
-    if (trace == null) LaunchedEffect(Unit) { onSnapshot(StepperSnapshot.listText(allTraces)) }
+    if (trace == null) LaunchedEffect(allTraces.size) { onSnapshot(StepperSnapshot.listText(allTraces)) }
 
     BackHandler {
         if (trace != null) { traceId = null; faultIndex = -1 } else onExit()
@@ -112,7 +112,7 @@ fun ProtocolStepperScreen(
             applyStatusBarInsets = false
         )
         if (trace == null) {
-            TraceList(traces, ai, onGenerate, onDeleteCustom) { traceId = it.id; faultIndex = -1 }
+            TraceList(ai.custom + traces, ai, onGenerate, onDeleteCustom) { traceId = it.id; faultIndex = -1 }
         } else {
             val fault = trace.faults.getOrNull(faultIndex)
             // The key resets all per-run state when the run changes.

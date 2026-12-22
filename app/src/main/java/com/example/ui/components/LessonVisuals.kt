@@ -154,7 +154,7 @@ private fun SequenceDiagram(lines: List<String>) {
                 }
             }
         }
-        val rowH = 40.dp
+        val rowH = 54.dp
         Canvas(Modifier.fillMaxWidth().height(rowH * steps.size + 8.dp)) {
             val colW = size.width / actors.size
             fun x(a: String) = colW * actors.indexOf(a) + colW / 2
@@ -173,7 +173,7 @@ private fun SequenceDiagram(lines: List<String>) {
                 val color = if (st.dashed) replyColor else arrowColor
                 drawArrow(Offset(x1, y), Offset(x2, y), color, st.dashed)
                 val maxW = max(abs(x2 - x1) - 8f, colW * 0.9f).toInt()
-                val layout = measurer.measure(st.label, labelStyle, constraints = Constraints(maxWidth = maxW), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val layout = measurer.measure(st.label, labelStyle, constraints = Constraints(maxWidth = maxW), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val cx = (x1 + x2) / 2 - layout.size.width / 2
                 drawText(layout, topLeft = Offset(cx.coerceIn(0f, size.width - layout.size.width), y - layout.size.height - 2.dp.toPx()))
             }
