@@ -389,28 +389,41 @@ class LiveNetworkSimulatorClient internal constructor(
                 IllegalArgumentException("Set the API key and model in the AI settings first.")
             )
         }
+        val depth = config.depthFor(AiActivity.QUIZ)
         val sys = QuizPrompts.quizSystemPrompt()
+        // DEEP: a cheap planning call first, so the set is varied by design and every task has a named trap.
+        val plan = if (depth == AiDepth.DEEP && count >= 2) {
+            callLlm(
+                config, QuizDeepPrompts.DIRECTOR_SYSTEM,
+                listOf(SimTurnMessage("user", QuizDeepPrompts.directorPrompt(count, focusLabel, QuizPrompts.levelRubric(difficulty), playerContextSummary, avoidTitles))),
+                temperature = DEFAULT_TEMPERATURE
+            ).getOrNull()?.let { QuizDeepPrompts.planLines(extractJsonObject(it)) }.orEmpty().take(count)
+        } else emptyList()
         val userPrompt = QuizPrompts.quizUserPrompt(
             count = count,
             difficulty = difficulty,
             focusLabel = focusLabel,
             playerContextSummary = playerContextSummary,
             angle = QuizPrompts.CREATIVE_ANGLES.random(),
-            avoidTitles = avoidTitles
+            avoidTitles = avoidTitles,
+            plan = plan
         )
 
-        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = TASK_TEMPERATURE)
+        AiStages.retrying(attempts = 2) { callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = TASK_TEMPERATURE) }
             .fold(
                 onSuccess = { raw ->
-                    parseAiQuizQuestions(raw, modelLabel = config.modelName).mapCatching { list -> verifyQuestions(config, list) }
+                    parseAiQuizQuestions(raw, modelLabel = config.modelName).mapCatching { list ->
+                        val checked = if (depth == AiDepth.FAST) list else verifyQuestions(config, list)
+                        if (depth == AiDepth.DEEP) critiqueQuestions(config, checked, difficulty) else checked
+                    }
                 },
                 onFailure = { Result.failure(it) }
             )
     }
 
     /**
-     * Second pass for EXACT_INPUT tasks: the model solves each task WITHOUT seeing the expected answer. A task whose
-     * independent solution does not match any expected answer is dropped (the author's answer key is probably wrong).
+     * Second pass: an independent solver answers each checkable task WITHOUT seeing the key (exact answers,
+     * step order, pairs, faulty hop). A task whose independent solution disagrees is dropped (the key is probably wrong).
      * If the verifier itself fails (network, parse), the task is kept, so verification never blocks generation.
      * Throws only when every task was rejected.
      */
@@ -428,21 +441,30 @@ class LiveNetworkSimulatorClient internal constructor(
 
     private suspend fun isAnswerConfirmed(config: AiConfig, q: ChallengeQuestion): Boolean {
         // Engine-computed answers (SUBNET_CALC) are exact by construction; the model must not second-guess them.
-        if (q.challengeType != ChallengeType.EXACT_INPUT || q.expectedAnswers.isEmpty() || q.id.startsWith("gen_ai_calc_")) return true
-        val solved = solveExactInput(config, q) ?: return true
-        return QuizVerifier.matches(solved, q.expectedAnswers)
+        if (!QuizSolver.canSolve(q)) return true
+        // Rights are shown shuffled so that "same order as the left side" is not a free guess.
+        val rightsOrder = q.matchPairs.indices.shuffled()
+        val raw = callLlm(config, QuizSolver.SYSTEM, listOf(SimTurnMessage("user", QuizSolver.userPrompt(q, rightsOrder))), temperature = VERIFY_TEMPERATURE)
+            .getOrNull() ?: return true
+        val json = runCatching { extractJsonObject(raw) }.getOrNull() ?: return true
+        return QuizSolver.agrees(q, json, rightsOrder)
     }
 
-    private suspend fun solveExactInput(config: AiConfig, q: ChallengeQuestion): String? {
-        val system = "You are a network engineer. Solve the task and return JSON {\"answer\": \"...\"} with the single exact answer in the format the statement asks for. No explanations."
-        val user = buildString {
-            appendLine("Task: ${q.title}")
-            appendLine(q.scenario)
-            q.cliOutput?.takeIf { it.isNotBlank() }?.let { appendLine("Output:\n$it") }
-            if (q.inputHint.isNotBlank()) appendLine("Answer format: ${q.inputHint}")
+    /** DEEP: a critic drops tasks that leak the answer or are ambiguous; if it would drop everything, nothing is dropped. */
+    internal suspend fun critiqueQuestions(config: AiConfig, questions: List<ChallengeQuestion>, difficulty: QuizDifficulty): List<ChallengeQuestion> {
+        val gate = Semaphore(VERIFY_PARALLELISM)
+        val level = if (difficulty == QuizDifficulty.ADAPTIVE) null else QuizPrompts.levelNumber(difficulty)
+        val ok = coroutineScope {
+            questions.map { q ->
+                async {
+                    gate.withPermit {
+                        val raw = callLlm(config, QuizDeepPrompts.CRITIC_SYSTEM, listOf(SimTurnMessage("user", QuizDeepPrompts.criticPrompt(q, level))), temperature = VERIFY_TEMPERATURE).getOrNull()
+                        raw == null || QuizDeepPrompts.criticAccepts(runCatching { extractJsonObject(raw) }.getOrDefault(""))
+                    }
+                }
+            }.awaitAll()
         }
-        val raw = callLlm(config, system, listOf(SimTurnMessage("user", user)), temperature = VERIFY_TEMPERATURE).getOrNull() ?: return null
-        return runCatching { JSONObject(extractJsonObject(raw)).optString("answer") }.getOrNull()?.takeIf { it.isNotBlank() }
+        return questions.filterIndexed { i, _ -> ok[i] }.ifEmpty { questions }
     }
 
     suspend fun generateTopologyChallenge(
@@ -1051,7 +1073,7 @@ class LiveNetworkSimulatorClient internal constructor(
                     parseAiQuizQuestions(raw, modelLabel = config.modelName).mapCatching { list ->
                         val q = list.firstOrNull { it.challengeType == effectiveType }
                             ?: error("The model returned a ${list.first().challengeType.name} task instead of ${effectiveType.name}. Try again.")
-                        verifyQuestions(config, listOf(q))
+                        if (config.depthFor(AiActivity.QUIZ) != AiDepth.FAST) verifyQuestions(config, listOf(q))
                         q.copy(
                             id = existingQuestion?.id ?: q.id,
                             domain = domain,

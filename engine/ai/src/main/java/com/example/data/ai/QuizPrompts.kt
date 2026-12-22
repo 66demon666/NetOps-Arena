@@ -75,9 +75,14 @@ object QuizPrompts {
         focusLabel: String,
         playerContextSummary: String,
         angle: String? = null,
-        avoidTitles: List<String> = emptyList()
+        avoidTitles: List<String> = emptyList(),
+        plan: List<String> = emptyList()
     ): String = buildString {
         appendLine("Write exactly $count tasks.")
+        if (plan.isNotEmpty()) {
+            appendLine("The editor planned the set; follow the plan (type, tested skill, genre, trap) for each task:")
+            plan.forEach { appendLine("- $it") }
+        }
         if (count >= 3) {
             val angles = CREATIVE_ANGLES.shuffled().take(count.coerceAtMost(4))
             appendLine("Variety is mandatory: use at least ${if (count >= 4) 3 else 2} different task types; take different genres, for example: ${angles.joinToString("; ")}.")
@@ -142,7 +147,7 @@ object QuizPrompts {
     fun levelRubric(difficulty: QuizDifficulty): String? =
         if (difficulty == QuizDifficulty.ADAPTIVE) null else com.example.model.LevelPolicy.forDifficulty(difficulty).taskRubric
 
-    private fun levelNumber(difficulty: QuizDifficulty): Int = when (difficulty) {
+    internal fun levelNumber(difficulty: QuizDifficulty): Int = when (difficulty) {
         QuizDifficulty.L1_NOC -> 1
         QuizDifficulty.L2_MIDDLE -> 2
         else -> 3
