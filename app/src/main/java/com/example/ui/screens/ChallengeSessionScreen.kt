@@ -152,7 +152,10 @@ fun ChallengeSessionScreen(
     onDeleteTopologyNode: (nodeId: String) -> Unit = {},
     /** Opens the AI mentor over the session with a prompt about the current case. */
     onAskAssistant: ((String) -> Unit)? = null,
-    onOpenHint: () -> Unit = {}
+    onOpenHint: () -> Unit = {},
+    /** A new AI quiz is being generated from the summary; [replayError] explains why it failed. */
+    isPreparingReplay: Boolean = false,
+    replayError: String? = null
 ) {
     BackHandler { onExit() }
 
@@ -169,6 +172,8 @@ fun ChallengeSessionScreen(
                 SessionSummaryContent(
                     session = session,
                     onReplay = onReplay,
+                    isPreparingReplay = isPreparingReplay,
+                    replayError = replayError,
                     onExit = onExit,
                     modifier = Modifier.weight(1f)
                 )
@@ -1373,6 +1378,8 @@ private fun SequenceStepCard(
 private fun SessionSummaryContent(
     session: ActiveSessionState,
     onReplay: () -> Unit,
+    isPreparingReplay: Boolean,
+    replayError: String?,
     onExit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1487,6 +1494,7 @@ private fun SessionSummaryContent(
 
         Button(
             onClick = onReplay,
+            enabled = !isPreparingReplay,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp)
@@ -1497,10 +1505,9 @@ private fun SessionSummaryContent(
                 contentColor = MaterialTheme.colorScheme.onPrimary
             )
         ) {
-            Icon(Icons.Rounded.Refresh, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
+            com.example.ui.components.BusyButtonIcon(isPreparingReplay, Icons.Rounded.Refresh, size = 24.dp)
             Text(
-                text = when (session.mode) {
+                text = if (isPreparingReplay) stringResource(R.string.progress_quiz) else when (session.mode) {
                     GameMode.SUBNET_BLITZ -> stringResource(R.string.challenge_session_novaya_generaciya_zadach)
                     GameMode.AI_QUIZ -> stringResource(R.string.challenge_session_novyy_ai_kviz)
                     else -> stringResource(R.string.challenge_session_sygrat_esche_raund)
@@ -1508,6 +1515,11 @@ private fun SessionSummaryContent(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold
             )
+        }
+
+        replayError?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
 
         Spacer(Modifier.height(10.dp))

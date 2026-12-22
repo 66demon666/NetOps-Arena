@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.BusySpinner
 import com.example.ui.components.ChipFlow
 import com.example.ui.text.AppText
 
@@ -605,6 +606,9 @@ fun LiveNetworkSessionOverlay(
     BackHandler { onExit() }
 
     var commandInput by remember { mutableStateOf("") }
+    // The post-mortem was requested: its button shows the progress instead of the send button.
+    var finishing by remember { mutableStateOf(false) }
+    LaunchedEffect(sim.isLoading) { if (!sim.isLoading) finishing = false }
     var activeTab by remember { mutableIntStateOf(0) } // 0 = Terminal, 1 = Dedicated Full-Screen Topology
     var selectedTopoNodeId by remember(sim.topologyGraph?.id) {
         mutableStateOf(sim.topologyGraph?.nodes?.firstOrNull()?.id)
@@ -663,12 +667,13 @@ fun LiveNetworkSessionOverlay(
                         }
                         if (!sim.incidentResolved) {
                             OutlinedButton(
-                                onClick = onRequestPostMortem,
+                                onClick = { finishing = true; onRequestPostMortem() },
                                 enabled = !sim.isLoading && sim.logEntries.isNotEmpty(),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 modifier = Modifier.testTag("live_sim_finish_button")
                             ) {
-                                Icon(
+                                if (finishing && sim.isLoading) BusySpinner(size = 16.dp)
+                                else Icon(
                                     Icons.Rounded.FactCheck,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
@@ -969,7 +974,8 @@ fun LiveNetworkSessionOverlay(
                                     .testTag("live_sim_send_button")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(
+                                    if (sim.isLoading && !finishing) BusySpinner(size = 22.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                    else Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.Send,
                                         contentDescription = stringResource(R.string.live_sim_otpravit_komandu),
                                         tint = MaterialTheme.colorScheme.onPrimary

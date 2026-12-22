@@ -164,11 +164,13 @@ fun TodayScreen(
             )
         }
 
+        // Daily duty with AI is generated before it opens; every other plan item opens at once.
+        fun isPreparing(item: PlanItem) = item.kind == PlanKind.DAILY && uiState.isGeneratingAiQuiz
         val hero = coach.plan.firstOrNull { !it.done } ?: coach.plan.firstOrNull()
         val rest = coach.plan.filter { it !== hero }
         if (hero != null) {
             item(key = "continue") {
-                ContinueCard(item = hero, onClick = { onRunPlanItem(hero) }, modifier = Modifier.gutter())
+                ContinueCard(item = hero, busy = isPreparing(hero), onClick = { onRunPlanItem(hero) }, modifier = Modifier.gutter())
             }
         }
         item(key = "level") {
@@ -188,7 +190,7 @@ fun TodayScreen(
                     ListGroup {
                         rest.forEachIndexed { i, item ->
                             if (i > 0) ListDivider()
-                            PlanRow(item = item, onClick = { onRunPlanItem(item) })
+                            PlanRow(item = item, busy = isPreparing(item), onClick = { onRunPlanItem(item) })
                         }
                     }
                 }
@@ -338,7 +340,7 @@ private fun WelcomeCard(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
 
 /** The single dominant action of the day. */
 @Composable
-private fun ContinueCard(item: PlanItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun ContinueCard(item: PlanItem, busy: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth().testTag("today_continue"),
         shape = MaterialTheme.shapes.extraLarge,
@@ -355,13 +357,19 @@ private fun ContinueCard(item: PlanItem, onClick: () -> Unit, modifier: Modifier
             Spacer(Modifier.height(6.dp))
             Button(
                 onClick = onClick,
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("plan_${item.id}"),
                 shape = RoundedCornerShape(14.dp),
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.onPrimary,
-                    contentColor = MaterialTheme.colorScheme.primary
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    disabledContainerColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContentColor = MaterialTheme.colorScheme.primary
                 )
-            ) { Text(stringResource(R.string.today_start)) }
+            ) {
+                com.example.ui.components.BusyButtonIcon(busy)
+                Text(stringResource(if (busy) R.string.progress_quiz else R.string.today_start))
+            }
         }
     }
 }
@@ -377,7 +385,7 @@ private fun planIcon(kind: PlanKind): ImageVector = when (kind) {
 }
 
 @Composable
-private fun PlanRow(item: PlanItem, onClick: () -> Unit) {
+private fun PlanRow(item: PlanItem, busy: Boolean, onClick: () -> Unit) {
     val accent = when (item.kind) {
         PlanKind.WEAK_TOPIC -> MaterialTheme.colorScheme.error
         PlanKind.EXAM -> MaterialTheme.colorScheme.tertiary
@@ -390,6 +398,8 @@ private fun PlanRow(item: PlanItem, onClick: () -> Unit) {
         icon = if (item.done) Icons.Rounded.CheckCircle else planIcon(item.kind),
         accent = if (item.done) MaterialTheme.colorScheme.secondary else accent,
         tag = "plan_${item.id}",
+        enabled = !busy,
+        trailing = if (busy) ({ com.example.ui.components.BusySpinner() }) else null,
         onClick = onClick
     )
 }

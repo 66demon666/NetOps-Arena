@@ -3536,7 +3536,9 @@ class NetOpsViewModel(
     fun startCourseCheck(topicId: String, step: com.example.ui.coach.CourseStep) {
         val state = uiState.value
         val topic = state.topicMastery.firstOrNull { it.topic.id == topicId }?.topic ?: return
-        viewModelScope.launch {
+        // The tasks may be written by AI: a second tap must not start (and pay for) a second request.
+        if (courseCheckJob?.isActive == true) return
+        courseCheckJob = viewModelScope.launch {
             val questions: List<ChallengeQuestion> = if (step.isFinal) {
                 repository.buildQuestionSet(GameMode.TRACK_DRILL, focusTopicId = topicId, difficulty = QuizDifficulty.ADAPTIVE, count = 6)
             } else {
@@ -3569,6 +3571,8 @@ class NetOpsViewModel(
             _openStepKey.value = null
         }
     }
+
+    private var courseCheckJob: kotlinx.coroutines.Job? = null
 
     private suspend fun generateStepTasks(
         topic: com.example.model.TopicNode,

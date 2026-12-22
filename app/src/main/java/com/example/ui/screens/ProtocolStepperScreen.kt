@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import com.example.data.ai.StepperProgress
@@ -56,6 +55,7 @@ import com.example.model.ProtocolStepper
 import com.example.model.ProtocolTrace
 import com.example.model.TraceFault
 import com.example.model.TraceStep
+import com.example.ui.components.BusyButtonIcon
 import com.example.ui.components.InfoNote
 import com.example.ui.components.ListDivider
 import com.example.ui.components.ListGroup
@@ -148,10 +148,10 @@ private fun TraceList(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = { onGenerate(request) }, enabled = !ai.isGenerating, modifier = Modifier.testTag("stepper_ai_generate")) {
+                        BusyButtonIcon(busy = ai.isGenerating)
                         Text(stringResource(R.string.stepper_ai_generate))
                     }
                     if (ai.isGenerating) {
-                        CircularProgressIndicator(modifier = Modifier.height(20.dp), strokeWidth = 2.dp)
                         Text(stringResource(R.string.stepper_ai_generating), style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -197,6 +197,8 @@ private fun TraceRun(
     var input by rememberSaveable { mutableStateOf("") }
     var diagnosisInput by rememberSaveable { mutableStateOf("") }
     var diagnosisResult by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    // Which of the two AI buttons is waiting for the answer.
+    var hintAsked by rememberSaveable { mutableStateOf(true) }
 
     val states = ProtocolStepper.statesAt(trace.initialStates, steps, shown)
     val changed = if (shown > 0) ProtocolStepper.changedActors(trace.initialStates, steps, shown - 1) else emptySet()
@@ -331,13 +333,19 @@ private fun TraceRun(
             PlainCard {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = { onCoach(trace, progress, true) },
+                        onClick = { hintAsked = true; onCoach(trace, progress, true) },
                         enabled = !ai.isCoaching, modifier = Modifier.testTag("stepper_ai_hint")
-                    ) { Text(stringResource(R.string.stepper_ai_hint)) }
+                    ) {
+                        BusyButtonIcon(busy = ai.isCoaching && hintAsked)
+                        Text(stringResource(R.string.stepper_ai_hint))
+                    }
                     OutlinedButton(
-                        onClick = { onCoach(trace, progress, false) },
+                        onClick = { hintAsked = false; onCoach(trace, progress, false) },
                         enabled = !ai.isCoaching && shown > 0, modifier = Modifier.testTag("stepper_ai_explain")
-                    ) { Text(stringResource(R.string.stepper_ai_explain)) }
+                    ) {
+                        BusyButtonIcon(busy = ai.isCoaching && !hintAsked)
+                        Text(stringResource(R.string.stepper_ai_explain))
+                    }
                 }
                 if (ai.isCoaching) Text(stringResource(R.string.stepper_ai_thinking), style = MaterialTheme.typography.bodySmall)
                 ai.coachText?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("stepper_ai_text")) }

@@ -352,7 +352,9 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onCacheQuestionToBank = viewModel::cacheQuestionToBank,
                     onAddTopologyNode = viewModel::addQuestionTopologyNode,
                     onDeleteTopologyNode = viewModel::deleteQuestionTopologyNode,
-                    onAskAssistant = { viewModel.askAssistant(it, openSheet = true) }
+                    onAskAssistant = { viewModel.askAssistant(it, openSheet = true) },
+                    isPreparingReplay = uiState.isGeneratingAiQuiz,
+                    replayError = uiState.aiQuizError?.takeIf { activeSession.mode == GameMode.AI_QUIZ }
                 )
             }
             coach.isCurriculumManagerOpen -> {
@@ -423,7 +425,8 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 onSend = { viewModel.askAssistant(it) },
                 onRunAction = viewModel::runAssistantAction,
                 onOpenAiSettings = viewModel::openAiConnectionSettings,
-                onDismiss = { viewModel.setAssistantSheet(false) }
+                onDismiss = { viewModel.setAssistantSheet(false) },
+                busyTools = busyAssistantTools(uiState, coach)
             )
         }
         coach.revisions?.let { list ->
@@ -445,8 +448,19 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(16.dp)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .windowInsetsPadding(WindowInsets.navigationBars),
+                action = { com.example.ui.components.BusySpinner(Modifier.padding(end = 12.dp), color = MaterialTheme.colorScheme.inversePrimary) }
             ) { Text(stringResource(R.string.main_activity_ii_generiruet_kontent)) }
+        } else if (activeSession == null && activeLiveSim == null) {
+            backgroundWorkLabel(uiState, coach, categoryPageId)?.let {
+                com.example.ui.components.BusyPill(
+                    text = it,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 88.dp)
+                )
+            }
         }
         SnackbarHost(
             hostState = snackbar,
@@ -456,6 +470,27 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         )
       }
     }
+}
+
+/** Assistant tools whose request is running now: their button in the chat shows the progress. */
+private fun busyAssistantTools(uiState: NetOpsUiState, coach: com.example.ui.coach.CoachState): Set<String> = buildSet {
+    if (uiState.isGeneratingAiQuiz) add("start_ai_quiz")
+    if (uiState.isGeneratingTopologyMission) add("start_topology_mission")
+    if (uiState.isGeneratingCurriculum) add("generate_curriculum")
+    if (coach.topicGen.isRunning) addAll(listOf("generate_topic_tasks", "deepen_lesson", "start_course_check"))
+}
+
+/**
+ * Label of an AI request that keeps running while the player is on another screen (started from the chat,
+ * or its page was closed). Null when nothing runs or the open page already shows the status.
+ */
+@Composable
+private fun backgroundWorkLabel(uiState: NetOpsUiState, coach: com.example.ui.coach.CoachState, categoryPageId: String?): String? = when {
+    uiState.isGeneratingAiQuiz -> stringResource(R.string.progress_quiz)
+    uiState.isGeneratingTopologyMission -> stringResource(R.string.progress_topology)
+    coach.topicGen.isRunning && coach.topicPageId != coach.topicGen.topicId && !coach.isCurriculumManagerOpen -> coach.topicGen.message
+    uiState.isGeneratingCurriculum && categoryPageId == null && !coach.isCurriculumManagerOpen -> uiState.curriculumStatus
+    else -> null
 }
 
 @Composable
@@ -540,7 +575,8 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
             onBack = viewModel::closeCourseStep,
             onOpenStep = { viewModel.openCourseStep(topicId, it.key) },
             onCheck = { viewModel.startCourseCheck(topicId, openStep) },
-            onAsk = { viewModel.askAssistant(it, openSheet = true) }
+            onAsk = { viewModel.askAssistant(it, openSheet = true) },
+            gen = coach.topicGen.takeIf { it.topicId == topicId }
         )
         return
     }
@@ -568,7 +604,9 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.example.ui.coach.Co
         },
         onDeepenLesson = { art -> viewModel.deepenLesson(art) },
         course = course,
-        onOpenStep = { step -> viewModel.openCourseStep(topicId, step.key) }
+        onOpenStep = { step -> viewModel.openCourseStep(topicId, step.key) },
+        isGeneratingQuiz = uiState.isGeneratingAiQuiz,
+        quizError = uiState.aiQuizError
     )
     if (showArticleEditor) {
         ManualArticleEditorSheet(
@@ -905,7 +943,8 @@ private fun NetOpsMainShell(
                                 onSend = { viewModel.askAssistant(it) },
                                 onRunAction = viewModel::runAssistantAction,
                                 onClear = viewModel::clearAssistantChat,
-                                onOpenAiSettings = openAiSettings
+                                onOpenAiSettings = openAiSettings,
+                                busyTools = busyAssistantTools(uiState, coach)
                             )
                         }
                     }
