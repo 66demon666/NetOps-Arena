@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Quiz
@@ -40,6 +42,7 @@ import com.example.model.ManualArticle
 import com.example.model.ManualSection
 import com.example.model.TopicHealth
 import com.example.model.TopicMasteryState
+import com.example.ui.components.InfoNote
 import com.example.ui.components.ListDivider
 import com.example.ui.components.ListGroup
 import com.example.ui.components.ListRow
@@ -63,7 +66,12 @@ fun CategoryScreen(
     onBack: () -> Unit,
     onOpenTopic: (String) -> Unit,
     onDrill: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    aiConfigured: Boolean = false,
+    isGenerating: Boolean = false,
+    generationStatus: String? = null,
+    /** Asks AI for one more lesson in this course: (prompt, tier). */
+    onExtendWithAi: (String, Int) -> Unit = { _, _ -> }
 ) {
     BackHandler { onBack() }
     val strong = topics.count { it.health == TopicHealth.STRONG }
@@ -115,6 +123,18 @@ fun CategoryScreen(
                         }
                     }
                 }
+                if (generationStatus != null) {
+                    item(key = "gen_status") {
+                        InfoNote(
+                            text = generationStatus,
+                            icon = if (isGenerating) null else Icons.Rounded.AutoAwesome,
+                            trailing = if (isGenerating) ({
+                                androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            }) else null,
+                            modifier = Modifier.testTag("category_gen_status")
+                        )
+                    }
+                }
                 item(key = "topics_title") {
                     SectionTitle(title = stringResource(R.string.category_topics_title), caption = stringResource(R.string.category_topics_caption))
                 }
@@ -141,6 +161,27 @@ fun CategoryScreen(
                                     onClick = { onOpenTopic(t.topic.id) }
                                 )
                             }
+                        }
+                    }
+                }
+                if (aiConfigured) {
+                    item(key = "extend") {
+                        val titles = topics.joinToString("; ") { it.topic.titleRu }
+                        val tier = (topics.maxOfOrNull { it.topic.tier } ?: 1).coerceIn(1, 3)
+                        ListGroup {
+                            ListRow(
+                                title = stringResource(R.string.category_extend),
+                                subtitle = stringResource(R.string.category_extend_caption),
+                                icon = Icons.Rounded.AutoAwesome,
+                                tag = "category_extend",
+                                enabled = !isGenerating,
+                                onClick = {
+                                    onExtendWithAi(
+                                        "Next lesson for the course \"${category.category.titleRu}\". Do not repeat the existing lessons: $titles",
+                                        tier
+                                    )
+                                }
+                            )
                         }
                     }
                 }
