@@ -199,6 +199,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     autoSpecialization = autoSpec,
                     onSetAutoSpecialization = viewModel::setAutoSpecialization,
                     onApplySpecializationGuess = viewModel::applySpecializationGuess,
+                    backupCard = { com.example.ui.components.BackupCard() },
                     onClose = viewModel::closeProfile,
                     initialSection = viewModel.profileSection.collectAsStateWithLifecycle().value
                 )

@@ -98,6 +98,7 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 | `data/NetOpsRepository.kt` | Combines static content banks with Room overrides/tombstones/custom items, merges `anatomyEmbedJson`, records solved results & SM-2 reviews |
 | `data/local/NetOpsEntities.kt` | 10 Room entities (`engineer_profile`, `question_progress`, `session_history`, `engineer_notes`, `custom_categories`, `custom_topics`, `custom_questions`, `custom_articles`, `saved_topologies`, `custom_lab_items`) with `isDeleted` tombstone support |
 | `data/local/NetOpsDao.kt` | Room DAO queries & reactive `Flow` streams |
+| `data/AppBackup.kt` | Saves all data (database file + settings, never the API key) to a zip and loads it back; UI in `ui/components/BackupCard.kt` |
 | `data/local/NetOpsDatabase.kt` | Room DB **v8** (`netops_arena.db`) with explicit migrations `1->2..7->8` |
 | `data/content/TopicMapBank.kt` | Built-in domain categories (`CategoryInfo`) and prerequisite topic tree (`TopicNode`) |
 | `data/content/ChallengeBank.kt` | Core hands-on L1/L2 questions (`EXACT_INPUT`, `ORDERED_SEQUENCE`, `MATCH_PAIRS`, `TOPOLOGY_FAULT_TAP`) |

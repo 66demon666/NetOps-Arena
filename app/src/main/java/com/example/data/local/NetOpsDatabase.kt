@@ -23,7 +23,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ContentRevisionEntity::class,
         LessonProgressEntity::class
     ],
-    version = 14,
+    version = NetOpsDatabase.VERSION,
     exportSchema = true
 )
 abstract class NetOpsDatabase : RoomDatabase() {
@@ -259,31 +259,35 @@ abstract class NetOpsDatabase : RoomDatabase() {
             }
         }
 
+        /** Version of the schema this build uses; must match the @Database annotation. */
+        const val VERSION = 14
+
+        private val ALL_MIGRATIONS = arrayOf(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6,
+            MIGRATION_6_7,
+            MIGRATION_7_8,
+            MIGRATION_8_9,
+            MIGRATION_9_10,
+            MIGRATION_10_11,
+            MIGRATION_11_12,
+            MIGRATION_12_13,
+            MIGRATION_13_14
+        )
+
         fun getInstance(context: Context): NetOpsDatabase {
             return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    NetOpsDatabase::class.java,
-                    "netops_arena.db"
-                )
-                    .addMigrations(
-                        MIGRATION_1_2,
-                        MIGRATION_2_3,
-                        MIGRATION_3_4,
-                        MIGRATION_4_5,
-                        MIGRATION_5_6,
-                        MIGRATION_6_7,
-                        MIGRATION_7_8,
-                        MIGRATION_8_9,
-                        MIGRATION_9_10,
-                        MIGRATION_10_11,
-                        MIGRATION_11_12,
-                        MIGRATION_12_13,
-                        MIGRATION_13_14
-                    )
-                    .build()
-                    .also { INSTANCE = it }
+                INSTANCE ?: open(context, "netops_arena.db").also { INSTANCE = it }
             }
         }
+
+        /** Opens a database file by name or absolute path, bringing an older schema up to date. */
+        fun open(context: Context, name: String): NetOpsDatabase =
+            Room.databaseBuilder(context.applicationContext, NetOpsDatabase::class.java, name)
+                .addMigrations(*ALL_MIGRATIONS)
+                .build()
     }
 }
