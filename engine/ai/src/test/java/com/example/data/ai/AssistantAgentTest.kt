@@ -36,3 +36,20 @@ class AssistantAgentTest {
         assertTrue("\"level\":\"Junior\"" in p)
     }
 }
+
+class AssistantLookupsTest {
+    @org.junit.Test
+    fun lookupRepliesAreParsedAndFinalRepliesAreNot() {
+        val l = AssistantAgent.parseLookups("""{"lookups":[{"tool":"get_current_task"},{"tool":"drop_database"},{"tool":"get_topic_stats","args":{"topic_id":"t1"}}]}""")
+        org.junit.Assert.assertEquals(listOf("get_current_task", "get_topic_stats"), l.map { it.first })
+        org.junit.Assert.assertEquals("t1", l[1].second.optString("topic_id"))
+        org.junit.Assert.assertTrue(AssistantAgent.parseLookups("""{"reply":"hi","lookups":[{"tool":"get_current_task"}]}""").isEmpty())
+        org.junit.Assert.assertTrue(AssistantAgent.parseLookups("not json").isEmpty())
+    }
+
+    @org.junit.Test
+    fun lookupRulesOnlyAppearInDeepPrompts() {
+        org.junit.Assert.assertFalse(AssistantTools.systemPrompt("{}", "x").contains("get_current_task"))
+        org.junit.Assert.assertTrue(AssistantTools.systemPrompt("{}", "x", withLookups = true).contains("get_current_task"))
+    }
+}
