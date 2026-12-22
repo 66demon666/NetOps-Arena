@@ -389,7 +389,13 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     articles = uiState.manualArticles,
                     onBack = viewModel::closeCategoryPage,
                     onOpenTopic = viewModel::openTopicPage,
-                    onDrill = { viewModel.startSession(GameMode.TRACK_DRILL, focusCategoryId = cat.category.id) }
+                    onDrill = { viewModel.startSession(GameMode.TRACK_DRILL, focusCategoryId = cat.category.id) },
+                    aiConfigured = uiState.aiConfig.isConfigured,
+                    isGenerating = uiState.isGeneratingCurriculum,
+                    generationStatus = uiState.curriculumStatus,
+                    onExtendWithAi = { prompt, tier ->
+                        viewModel.generateCurriculumWithAi(prompt, cat.category.id, cat.category.titleRu, false, tier)
+                    }
                 )
             }
             else -> {
