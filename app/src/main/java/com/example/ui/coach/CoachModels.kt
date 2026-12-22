@@ -64,6 +64,18 @@ data class LabAiUiState(
     val isError: Boolean = false
 )
 
+/** Packet builder with AI: custom tasks, a task being written, and the coach text for the current attempt. */
+@Immutable
+data class PacketAiUiState(
+    val custom: List<com.example.model.PacketScenario> = emptyList(),
+    val isGenerating: Boolean = false,
+    val isCoaching: Boolean = false,
+    val coachText: String? = null,
+    val error: String? = null,
+    /** A task the assistant just created: the screen opens it once and clears this. */
+    val openScenarioId: String? = null
+)
+
 /** Progress of AI generation of tasks (and optionally a lesson) for one topic. */
 @Immutable
 data class TopicGenUiState(

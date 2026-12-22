@@ -112,7 +112,7 @@ class NetOpsViewModel(
     private val quizEditorFlow = MutableStateFlow(QuizEditorBundle())
 
     /** Running AI requests that can be cancelled; cancelling the coroutine also closes the HTTP call. */
-    private enum class AiRequest { LIVE_SIM, QUIZ, TOPOLOGY_MISSION, QUIZ_EDITOR, ASSISTANT, DESIGN_REVIEW }
+    private enum class AiRequest { LIVE_SIM, QUIZ, TOPOLOGY_MISSION, QUIZ_EDITOR, ASSISTANT, DESIGN_REVIEW, PACKET }
     private val aiJobs = HashMap<AiRequest, kotlinx.coroutines.Job>()
 
     private fun launchAi(kind: AiRequest, block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
@@ -2683,6 +2683,12 @@ class NetOpsViewModel(
                     if (action.tool == "open_course_step") openCourseStep(id, step.key) else startCourseCheck(id, step)
                     null
                 }
+                "open_packet_builder" -> { navigateInShell("lab/builder"); null }
+                "create_packet_task" -> {
+                    navigateInShell("lab/builder")
+                    generatePacketScenario(args.optString("request"), openAfter = true)
+                    AppText.get(R.string.assistant_packet_task_generating)
+                }
                 "open_packet_lab" -> {
                     val pid = args.optString("protocol_id")
                     openPacketLab(state.protocols.firstOrNull { it.id == pid }?.id ?: state.protocols.firstOrNull()?.id ?: "proto_ipv4"); null
@@ -2917,6 +2923,77 @@ class NetOpsViewModel(
     }
 
     fun clearLabAiStatus() { labAiFlow.value = com.example.ui.coach.LabAiUiState() }
+
+    // ---------------- Packet builder + AI ----------------
+
+    private val packetAiFlow = MutableStateFlow(com.example.ui.coach.PacketAiUiState())
+    val packetAi: StateFlow<com.example.ui.coach.PacketAiUiState> = packetAiFlow
+    private val packetBuilderAi by lazy { com.example.data.ai.PacketBuilderAi(engines.ai.llm) }
+    private var packetScenariosLoaded = false
+
+    /** Loads the custom packet tasks once (they live in the small AI cache, not in the database). */
+    fun loadPacketScenarios() {
+        if (packetScenariosLoaded) return
+        packetScenariosLoaded = true
+        viewModelScope.launch {
+            val saved = com.example.model.PacketScenarioCodec.decodeAll(aiConfigStore.readCache(PACKET_SCENARIOS_CACHE))
+            packetAiFlow.value = packetAiFlow.value.copy(custom = (saved + packetAiFlow.value.custom).distinctBy { it.id })
+        }
+    }
+
+    fun generatePacketScenario(request: String, openAfter: Boolean = false) {
+        val config = uiState.value.aiConfig
+        if (!config.isConfigured) {
+            packetAiFlow.value = packetAiFlow.value.copy(error = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya))
+            return
+        }
+        loadPacketScenarios()
+        packetAiFlow.value = packetAiFlow.value.copy(isGenerating = true, error = null)
+        launchAi(AiRequest.PACKET) {
+            packetBuilderAi.generateScenario(config, request, coachState.value.skillLevel.titleRu)
+                .onSuccess { s ->
+                    val list = (listOf(s) + packetAiFlow.value.custom).take(MAX_CUSTOM_PACKET_TASKS)
+                    aiConfigStore.writeCache(PACKET_SCENARIOS_CACHE, com.example.model.PacketScenarioCodec.encodeAll(list))
+                    packetAiFlow.value = packetAiFlow.value.copy(
+                        custom = list, isGenerating = false,
+                        openScenarioId = if (openAfter) s.id else packetAiFlow.value.openScenarioId
+                    )
+                }.onFailure {
+                    packetAiFlow.value = packetAiFlow.value.copy(isGenerating = false, error = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message))
+                }
+        }
+    }
+
+    /** [hint] true: a nudge without the answer; false: an explanation with the reference solution. */
+    fun coachPacket(scenario: com.example.model.PacketScenario, progress: com.example.data.ai.PacketBuilderProgress, hint: Boolean) {
+        val config = uiState.value.aiConfig
+        if (!config.isConfigured) {
+            packetAiFlow.value = packetAiFlow.value.copy(error = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya))
+            return
+        }
+        packetAiFlow.value = packetAiFlow.value.copy(isCoaching = true, error = null, coachText = null)
+        launchAi(AiRequest.PACKET) {
+            packetBuilderAi.coach(config, scenario, progress, hint)
+                .onSuccess { packetAiFlow.value = packetAiFlow.value.copy(isCoaching = false, coachText = it) }
+                .onFailure {
+                    packetAiFlow.value = packetAiFlow.value.copy(isCoaching = false, error = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message))
+                }
+        }
+    }
+
+    fun clearPacketCoach() {
+        packetAiFlow.value = packetAiFlow.value.copy(coachText = null, error = null)
+    }
+
+    fun consumeOpenPacketScenario() {
+        packetAiFlow.value = packetAiFlow.value.copy(openScenarioId = null)
+    }
+
+    fun deletePacketScenario(id: String) {
+        val list = packetAiFlow.value.custom.filterNot { it.id == id }
+        packetAiFlow.value = packetAiFlow.value.copy(custom = list)
+        viewModelScope.launch { aiConfigStore.writeCache(PACKET_SCENARIOS_CACHE, com.example.model.PacketScenarioCodec.encodeAll(list)) }
+    }
 
     // ---------------- Architecture review ----------------
 
@@ -3416,3 +3493,6 @@ internal fun QuizDifficulty.levelOrNull(): Int? = when (this) {
     QuizDifficulty.L2_MIDDLE -> 2
     QuizDifficulty.L3_SENIOR -> 3
 }
+
+private const val PACKET_SCENARIOS_CACHE = "packet_scenarios"
+private const val MAX_CUSTOM_PACKET_TASKS = 30

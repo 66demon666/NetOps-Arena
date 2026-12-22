@@ -15,6 +15,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,7 +33,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.ai.PacketBuilderProgress
 import com.example.data.content.PacketBuilderBank
+import com.example.ui.coach.PacketAiUiState
 import com.example.model.OrderCheck
 import com.example.model.PacketBuilder
 import com.example.model.PacketScenario
@@ -48,10 +54,22 @@ import com.example.ui.components.gutter
 @Composable
 fun PacketBuilderScreen(
     onExit: () -> Unit,
-    scenarios: List<PacketScenario> = PacketBuilderBank.scenarios
+    builtIn: List<PacketScenario> = PacketBuilderBank.scenarios,
+    ai: PacketAiUiState = PacketAiUiState(),
+    onGenerate: (String) -> Unit = {},
+    onCoach: (PacketScenario, PacketBuilderProgress, Boolean) -> Unit = { _, _, _ -> },
+    onClearCoach: () -> Unit = {},
+    onDeleteCustom: (String) -> Unit = {},
+    onConsumeOpen: () -> Unit = {},
+    onLoadCustom: () -> Unit = {}
 ) {
     var scenarioId by rememberSaveable { mutableStateOf<String?>(null) }
+    val scenarios = builtIn + ai.custom
     val scenario = scenarios.firstOrNull { it.id == scenarioId }
+    LaunchedEffect(Unit) { onLoadCustom() }
+    LaunchedEffect(ai.openScenarioId) {
+        ai.openScenarioId?.let { scenarioId = it; onConsumeOpen() }
+    }
 
     BackHandler { if (scenario != null) scenarioId = null else onExit() }
 
@@ -63,17 +81,64 @@ fun PacketBuilderScreen(
             applyStatusBarInsets = false
         )
         if (scenario == null) {
-            ScenarioList(scenarios) { scenarioId = it.id }
+            ScenarioList(builtIn, ai, onGenerate, onDeleteCustom) { scenarioId = it.id }
         } else {
-            androidx.compose.runtime.key(scenario.id) { BuilderRun(scenario) }
+            androidx.compose.runtime.key(scenario.id) { BuilderRun(scenario, ai, onCoach, onClearCoach) }
         }
     }
 }
 
 @Composable
-private fun ScenarioList(scenarios: List<PacketScenario>, onOpen: (PacketScenario) -> Unit) {
+private fun ScenarioList(
+    scenarios: List<PacketScenario>,
+    ai: PacketAiUiState,
+    onGenerate: (String) -> Unit,
+    onDeleteCustom: (String) -> Unit,
+    onOpen: (PacketScenario) -> Unit
+) {
+    var request by rememberSaveable { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize().gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { InfoNote(stringResource(R.string.builder_intro), icon = Icons.Rounded.Construction) }
+        item {
+            PlainCard {
+                Text(stringResource(R.string.builder_ai_title), style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    value = request,
+                    onValueChange = { request = it },
+                    placeholder = { Text(stringResource(R.string.builder_ai_request_hint)) },
+                    modifier = Modifier.fillMaxWidth().testTag("builder_ai_request")
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Button(
+                        onClick = { onGenerate(request) },
+                        enabled = !ai.isGenerating,
+                        modifier = Modifier.testTag("builder_ai_generate")
+                    ) { Text(stringResource(R.string.builder_ai_generate)) }
+                    if (ai.isGenerating) {
+                        CircularProgressIndicator(modifier = Modifier.height(20.dp), strokeWidth = 2.dp)
+                        Text(stringResource(R.string.builder_ai_generating), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                ai.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            }
+        }
+        if (ai.custom.isNotEmpty()) {
+            item {
+                Text(stringResource(R.string.builder_ai_custom_group), style = MaterialTheme.typography.titleSmall)
+            }
+            items(ai.custom, key = { it.id }) { s ->
+                PlainCard {
+                    ListRow(
+                        s.titleRu,
+                        subtitle = s.layers.joinToString(" → ") { it.name },
+                        icon = Icons.Rounded.Construction,
+                        tag = "builder_open_${s.id}",
+                        onClick = { onOpen(s) }
+                    )
+                    TextButton(onClick = { onDeleteCustom(s.id) }) { Text(stringResource(R.string.builder_ai_delete)) }
+                }
+            }
+        }
         item {
             ListGroup {
                 scenarios.forEachIndexed { i, s ->
@@ -94,7 +159,13 @@ private fun ScenarioList(scenarios: List<PacketScenario>, onOpen: (PacketScenari
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun BuilderRun(scenario: PacketScenario) {
+private fun BuilderRun(
+    scenario: PacketScenario,
+    ai: PacketAiUiState,
+    onCoach: (PacketScenario, PacketBuilderProgress, Boolean) -> Unit,
+    onClearCoach: () -> Unit
+) {
+    LaunchedEffect(scenario.id) { onClearCoach() }
     var chosen by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var orderCheck by rememberSaveable { mutableStateOf<OrderCheck?>(null) }
     var orderLocked by rememberSaveable { mutableStateOf(false) }
@@ -207,6 +278,26 @@ private fun BuilderRun(scenario: PacketScenario) {
                         accent = if (correctCount == total) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
                     )
                 }
+            }
+        }
+        item {
+            PlainCard {
+                val progress = PacketBuilderProgress(chosen, orderLocked, answers)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { onCoach(scenario, progress, true) },
+                        enabled = !ai.isCoaching && chosen.isNotEmpty(),
+                        modifier = Modifier.testTag("builder_ai_hint")
+                    ) { Text(stringResource(R.string.builder_ai_hint)) }
+                    OutlinedButton(
+                        onClick = { onCoach(scenario, progress, false) },
+                        enabled = !ai.isCoaching && (orderLocked || orderCheck != null),
+                        modifier = Modifier.testTag("builder_ai_explain")
+                    ) { Text(stringResource(R.string.builder_ai_explain)) }
+                }
+                if (ai.isCoaching) Text(stringResource(R.string.builder_ai_thinking), style = MaterialTheme.typography.bodySmall)
+                ai.coachText?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("builder_ai_text")) }
+                ai.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
         }
         item {

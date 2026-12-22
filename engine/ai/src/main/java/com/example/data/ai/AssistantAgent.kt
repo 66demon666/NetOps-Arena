@@ -30,7 +30,7 @@ object AssistantTools {
         "create_lesson", "create_question", "create_topic", "set_weekly_goal",
         "generate_topic_tasks", "set_specialization", "deepen_lesson", "generate_curriculum",
         "set_about_me", "set_track_category", "set_auto_specialization",
-        "set_auto_tasks_with_lessons", "generate_studio_topology"
+        "set_auto_tasks_with_lessons", "generate_studio_topology", "create_packet_task"
     )
 
     val catalog: String = """
@@ -53,6 +53,8 @@ object AssistantTools {
         open_ai_settings {} - open AI settings (key, model).
         open_course_step {"topic_id": string, "step": number (1 = introduction) | "final"} - open a step of the topic's step-by-step course.
         start_course_check {"topic_id": string, "step": number | "final"} - start the check of a course step right away (or the final check).
+        open_packet_builder {} - open the packet builder (assemble a frame from headers, then set header fields).
+        create_packet_task {"request": string} - write a NEW packet-building task for the request (for example "DNS over TCP" or "VXLAN-encapsulated ping") and open it; the app checks protocol facts itself.
         open_packet_lab {"protocol_id"?: string} - protocol header dissection (id from the protocols in the context).
         open_anatomy {"device"?: "SWITCH_L2"|"ROUTER_L3"|"MULTILAYER_SWITCH"} - device anatomy.
         review_design {"requirements": string} - AI review of the current diagram in the topology studio.

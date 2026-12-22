@@ -845,7 +845,16 @@ private fun NetOpsMainShell(
                             com.example.ui.screens.ProtocolStepperScreen(onExit = { navController.popBackStack() })
                         }
                         composable("lab/builder") {
-                            com.example.ui.screens.PacketBuilderScreen(onExit = { navController.popBackStack() })
+                            com.example.ui.screens.PacketBuilderScreen(
+                                onExit = { navController.popBackStack() },
+                                ai = viewModel.packetAi.collectAsStateWithLifecycle().value,
+                                onGenerate = { viewModel.generatePacketScenario(it) },
+                                onCoach = viewModel::coachPacket,
+                                onClearCoach = viewModel::clearPacketCoach,
+                                onDeleteCustom = viewModel::deletePacketScenario,
+                                onConsumeOpen = viewModel::consumeOpenPacketScenario,
+                                onLoadCustom = viewModel::loadPacketScenarios
+                            )
                         }
                         composable("lab/cidr") {
                             Column(Modifier.fillMaxSize()) {
