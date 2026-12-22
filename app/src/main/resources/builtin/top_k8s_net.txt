@@ -1,0 +1,296 @@
+=== topic
+domain: OVERLAY_CLOUD
+tier: 3
+title: Сеть Kubernetes
+short: K8s/CNI
+about: Поды, Service, DNS и NetworkPolicy глазами сетевика, плюс путь пакета через kube-proxy и eBPF
+needs: top_linux_net, top_nat_conntrack
+protocol: proto_vxlan
+=== intro
+«Под не видит сервис». За этими словами может стоять что угодно: DNS, пустой список получателей, политика, MTU, обычная ошибка в приложении.
+
+Хорошая новость: Kubernetes не изобретает сеть заново. Под это пространство имён Linux, Service это DNAT, сетевой плагин это маршруты или VXLAN. Нужно знать, какой слой за что отвечает, и проверять их по порядку.
+=== step 1 Три сети одного кластера
+| Сеть | Пример | Где живёт |
+|---|---|---|
+| Узлы | 10.1.0.0/24 | Настоящие интерфейсы |
+| Поды | 10.244.0.0/16 | Каждому узлу часть, например /24 |
+| Сервисы | 10.96.0.0/12 | **Нигде**, только в правилах |
+
+Каждый под получает свой адрес, и любые два пода видят друг друга **без NAT**. Это главное требование Kubernetes. Как его выполнить, решает сетевой плагин (**CNI**): VXLAN, маршруты BGP или средства облака.
+
+### Адрес сервиса не пингуется
+ClusterIP не назначен ни одному интерфейсу. Он существует как правило: «TCP 80 на 10.96.14.2 перенаправить на один из подов». Для ICMP правила нет, и `ping` молчит у исправного сервиса. Проверяйте нужным портом: `curl` или `nc`.
+
+### Адрес пода временный
+Под пересоздали, и адрес сменился. Поэтому адреса подов не вписывают в настройки и правила внешнего экрана. Для постоянства есть Service, а для экрана отдельный выход (egress gateway).
+
+@q ClusterIP отвечает на curl, но не на ping. Для какого протокола у сервиса нет правила? => icmp ## Правила создают только для портов сервиса.
+@q Под на узле A обращается к поду на узле B. Чей адрес источника увидит B: пода или узла A? => пода | под | адрес пода ## Между подами NAT нет.
+@pair Адрес пода == Меняется при пересоздании
+@pair ClusterIP == Существует только как правило перенаправления
+@pair CNI-плагин == Соединяет поды разных узлов
+@pair ping до сервиса == Ничего не доказывает
+=== step 2 Service: от имени до пода
+```sequence
+Под -> CoreDNS: Адрес payments.shop?
+CoreDNS --> Под: 10.96.14.2
+Под -> Узел: SYN к 10.96.14.2:80
+note: Узел меняет назначение на 10.244.3.8:8080
+Узел -> Под payments: SYN к 10.244.3.8:8080
+```
+
+Правило создаёт kube-proxy (iptables, IPVS, nftables) или сам плагин на eBPF.
+
+### Три объекта, которые должны сойтись
+```
+$ kubectl get svc payments -o wide
+NAME      TYPE       CLUSTER-IP   PORT(S)  SELECTOR
+payments  ClusterIP  10.96.14.2   80/TCP   app=payments
+$ kubectl get endpointslices -l kubernetes.io/service-name=payments
+NAME            PORTS  ENDPOINTS
+payments-x7k2p  8080   <unset>
+$ kubectl get pods --show-labels
+payments-7f9b   1/1  Running  app=payment
+```
+Список получателей пуст, потому что метка `app=payment` не равна `app=payments`. Пустые endpoints это причина номер один. Вторая: под не прошёл **readiness** и исключён из списка.
+
+### port и targetPort
+`port` это порт сервиса, `targetPort` порт приложения в поде. Ошибка во втором даёт «Connection refused» от живого пода.
+
+@q У сервиса нет endpoints, поды в состоянии Running, но READY 0/1. Какая проверка не проходит? => readiness | readinessprobe | readiness probe ## Неготовые поды в список получателей не попадают.
+@q port: 80, targetPort: 8080, приложение слушает 9090. Что нужно поменять в сервисе? => targetport | target port ## Он должен указывать на реальный порт приложения.
+@pair Пустые endpoints == Не совпали метки или поды не готовы
+@pair Connection refused от сервиса == Скорее всего, неверный targetPort
+@pair Таймаут к сервису == Политика, маршрут или мёртвый под
+@order Под не может открыть сервис. Расставьте проверку. :: Имя разрешается в адрес ;; У сервиса есть endpoints ;; Под отвечает по своему адресу и порту ;; Политики разрешают этот трафик ;; Правила на узле перенаправляют ClusterIP
+=== step 2 DNS в кластере: пять запросов вместо одного
+В `/etc/resolv.conf` пода лежит:
+```
+search shop.svc.cluster.local svc.cluster.local cluster.local
+options ndots:5
+```
+`ndots:5` значит: если в имени меньше пяти точек, сначала перебрать все суффиксы. Поэтому `api.example.com` превращается в четыре попытки, и на каждую по запросу A и AAAA. Итого **восемь** запросов вместо двух.
+
+Под нагрузкой это перегружает CoreDNS и таблицу conntrack. Признак: «DNS иногда отвечает 5 секунд». Пять секунд это таймаут повтора: первый пакет потерялся.
+
+### Что делать
+- внешние имена писать с точкой в конце: `api.example.com.`;
+- снизить `ndots` до 2 для подов, которые ходят наружу;
+- включить NodeLocal DNSCache: запросы не уходят с узла.
+
+### Имена сервисов
+Полное имя: `сервис.пространство.svc.cluster.local`. Из соседнего пространства имён короткое `payments` не найдётся, нужно `payments.shop`.
+
+@q Под в пространстве web обращается к сервису payments из пространства shop. Какое самое короткое имя сработает? => payments.shop ## Суффикс svc.cluster.local добавится из search.
+@q Запрос внешнего имени иногда занимает ровно 5 секунд. Это задержка сети или таймаут повтора? => таймаут | таймаут повтора | повтор ## Клиент ждёт 5 секунд и отправляет запрос ещё раз.
+@pair ndots:5 == Сначала перебираются внутренние суффиксы
+@pair Точка в конце имени == Перебора не будет
+@pair NodeLocal DNSCache == Отвечает на узле, не нагружая CoreDNS
+=== step 2 NetworkPolicy: запретили всё, включая DNS
+По умолчанию всем разрешено всё. Как только под выбран **хоть одной** политикой для направления, для этого направления действует правило «запрещено, кроме перечисленного».
+
+```
+kind: NetworkPolicy
+metadata: { name: api, namespace: shop }
+spec:
+  podSelector: { matchLabels: { app: api } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from:
+    - podSelector: { matchLabels: { app: web } }
+    ports: [{ port: 8080 }]
+  egress:
+  - to:
+    - podSelector: { matchLabels: { app: db } }
+    ports: [{ port: 5432 }]
+```
+Здесь две ловушки.
+
+**DNS.** Egress разрешён только к db, поэтому имя `db` не разрешится. Нужно открыть UDP и TCP 53 к kube-system.
+
+**Пространства имён.** `podSelector` без `namespaceSelector` ищет только в своём пространстве. Под web из другого пространства не пройдёт.
+
+### Дефис решает
+Два элемента списка (`- namespaceSelector` и `- podSelector`) это **или**. Один элемент с двумя полями это **и**. Один лишний дефис открывает доступ всему пространству.
+
+Политики складываются: они только разрешают, отменить чужое разрешение нельзя. И работают они, лишь если плагин их поддерживает.
+
+@q Включили политику Egress только к базе, и приложение перестало находить её по имени. Какой порт забыли открыть? => 53 | udp/53 | udp 53 ## Запросы к CoreDNS тоже исходящий трафик.
+@q В политике from два отдельных элемента: namespaceSelector и podSelector. Это «и» или «или»? => или | or ## Отдельные элементы списка объединяются через «или».
+@pair Нет ни одной политики == Разрешено всё
+@pair Под выбран политикой Ingress == Входящее запрещено, кроме перечисленного
+@pair podSelector без namespaceSelector == Только своё пространство имён
+=== step 3 eBPF, внешний адрес клиента и асимметрия
+### Почему уходят от iptables
+Правила iptables просматриваются по порядку, и обновление переписывает всю таблицу. На 10 тысячах сервисов это секунды. **Cilium** хранит сервисы в хеш-таблице eBPF: поиск не зависит от количества. Правда, привычный `iptables -L` теперь ничего не покажет, смотрите `cilium-dbg service list` и `hubble observe`.
+
+### Кто пришёл снаружи
+Клиент обращается к NodePort узла 1, а под живёт на узле 2.
+
+| Режим | Адрес клиента | Ответ идёт |
+|---|---|---|
+| externalTrafficPolicy: Cluster | Теряется (SNAT) | Через узел 1 |
+| externalTrafficPolicy: Local | Сохраняется | Только с узла, где есть под |
+| DSR | Сохраняется | Напрямую с узла 2 |
+
+`Local` требует, чтобы балансировщик проверял узлы: на узле без пода трафик отбрасывается.
+
+`DSR` быстрее, но ответ приходит с **другого** узла, хотя и с адресом сервиса. Строгий uRPF или экран с состоянием на пути такой ответ отбросит. Облачные сети часто тоже: они проверяют адрес источника.
+
+### Политика по личности, а не адресу
+Cilium назначает набору меток номер (**identity**) и сравнивает номера. В журнале ищите именно их:
+```
+$ hubble observe --verdict DROPPED -n shop
+web-5d9 (ID:4120) -> api-7f9 (ID:8891) tcp 8080
+  Policy denied DROPPED (TCP Flags: SYN)
+```
+
+@q Нужно видеть настоящий адрес клиента, не включая DSR. Какое значение externalTrafficPolicy выбрать? => local ## Трафик обрабатывает узел, где есть под, SNAT не нужен.
+@q После включения DSR внешние клиенты получают таймаут, внутри всё работает. На пути стоит экран с состоянием. Что он видит: запрос без ответа или ответ без запроса? => ответ без запроса ## Ответ приходит с другого узла другим путём.
+@pair externalTrafficPolicy Cluster == Работает с любого узла, адрес клиента теряется
+@pair externalTrafficPolicy Local == Адрес клиента сохранён, нужны проверки узлов
+@pair DSR == Ответ уходит напрямую с узла пода
+@pair Identity в Cilium == Номер набора меток, по нему решает политика
+@order Внешний клиент не открывает сервис через балансировщик. Расставьте проверку. :: Балансировщик считает узлы живыми ;; Узел получает пакеты на NodePort ;; На этом узле есть под или разрешена пересылка ;; Политика пропускает адрес клиента ;; Ответ возвращается тем же путём
+=== points
+- ClusterIP это правило, а не интерфейс, ping до него ничего не доказывает.
+- Пустые endpoints: проверьте метки и readiness.
+- Политика Egress без порта 53 ломает имена.
+- Отдельные элементы from складываются через «или».
+- ndots:5 умножает внешние DNS-запросы.
+- externalTrafficPolicy Local сохраняет адрес клиента, но требует проверок узлов.
+=== cli
+kubectl get svc,endpointslices -n shop -o wide
+kubectl get pods -o wide --show-labels
+kubectl debug -it pod/api-7f9 --image=nicolaka/netshoot
+kubectl get networkpolicy -A
+# Cilium
+cilium-dbg status
+cilium-dbg service list
+hubble observe --verdict DROPPED -n shop
+# kube-proxy
+iptables-save | grep payments
+conntrack -L -d 10.96.14.2
+=== sources
+Kubernetes — Services, Networking, DNS for Services and Pods
+Kubernetes — Network Policies
+Cilium — документация проекта (cilium.io)
+RFC 7348 — VXLAN
+=== guide man_k8s_net
+Под не видит сервис: пять шагов.
+@fault Имя не разрешается => kubectl exec POD -- nslookup payments.shop => Нет ответа: CoreDNS или политика без порта 53.
+@fault Имя есть, ответа нет => kubectl get endpointslices -l kubernetes.io/service-name=payments => Пусто: метки или readiness.
+@fault Под отвечает сам, сервис нет => kubectl get svc payments -o yaml => Неверный targetPort.
+@fault Таймаут между подами => hubble observe --verdict DROPPED => Policy denied: читайте, кто и на какой порт.
+@fault Между узлами не проходят большие ответы => kubectl exec POD -- ip link show eth0 => MTU пода не уменьшен на размер туннеля.
+@num ClusterIP не отвечает на ping
+@num VXLAN: MTU пода 1450 при 1500 на узле
+@num ndots:5 даёт четыре попытки на внешнее имя
+=== task k8s_ping_service 1 1
+title: Сервис не пингуется
+text: Коллега открыл аварию: сервис orders не отвечает на ping. Прежде чем закрыть аварию как ложную, объясните её: введите протокол, для которого у сервиса просто нет правила.
+cli:
+$ kubectl exec web-5d9 -- ping -c2 10.96.40.7
+2 packets transmitted, 0 received
+$ kubectl exec web-5d9 -- curl -s -o /dev/null -w '%{http_code}\n' http://10.96.40.7/health
+200
+$ kubectl get endpointslices -l kubernetes.io/service-name=orders
+orders-9kq  8080  10.244.1.14,10.244.2.31
+hint: Сокращение
+answer: icmp
+why: Сервис отвечает кодом 200, получатели есть. ClusterIP не принадлежит интерфейсу, правила созданы только для порта сервиса, поэтому ICMP остаётся без ответа.
+ref: Kubernetes Services
+=== task k8s_label_mismatch 1 2
+title: Сервис без получателей
+text: Сервис cart отвечает отказом. Введите значение метки app, которое нужно поставить в селекторе сервиса, чтобы он нашёл поды.
+cli:
+$ kubectl get svc cart -o jsonpath='{.spec.selector}'
+{"app":"cart-api"}
+$ kubectl get endpointslices -l kubernetes.io/service-name=cart
+cart-2m4  8080  <unset>
+$ kubectl get pods --show-labels
+cart-68c-1   1/1 Running   app=cart,tier=backend
+cart-68c-2   1/1 Running   app=cart,tier=backend
+hint: Значение метки
+answer: cart | app=cart
+why: Поды готовы, но сервис ищет `app=cart-api`, а у них `app=cart`. Список получателей пуст. Исправить можно и метки подов, но тогда их пришлось бы пересоздать, а селектор меняется на ходу.
+ref: Kubernetes Services
+=== task k8s_dns_namespace 1 3
+title: Имя работает у соседей
+text: Под из пространства web не находит сервис auth, который живёт в пространстве platform. Введите самое короткое рабочее имя.
+cli:
+web$ nslookup auth
+** server can't find auth: NXDOMAIN
+web$ cat /etc/resolv.conf
+search web.svc.cluster.local svc.cluster.local cluster.local
+options ndots:5
+hint: Два слова через точку
+answer: auth.platform
+why: К короткому имени подставляется своё пространство web, а там такого сервиса нет. К `auth.platform` подставится второй суффикс `svc.cluster.local`, и имя станет полным: auth.platform.svc.cluster.local.
+ref: Kubernetes DNS
+=== task ovl_k8s_cilium_ebpf 2 4
+title: Политика отрезала базу
+text: После включения политики под api не подключается к базе. Введите номер порта, который нужно разрешить в egress.
+cli:
+api$ psql -h db -U app
+could not translate host name "db" to address
+api$ nc -zv 10.244.5.8 5432
+10.244.5.8 5432 open
+$ hubble observe --verdict DROPPED -n shop --last 3
+api-7f9 (ID:8891) -> kube-system/coredns-5d (ID:1204) udp 53  Policy denied
+api-7f9 (ID:8891) -> 203.0.113.10 (ID:world) tcp 443  Policy denied
+hint: Число
+answer: 53 | udp/53 | udp 53
+why: К базе по адресу подключение есть, порт 5432 открыт. Не работает имя: запросы к CoreDNS на UDP 53 отброшены. Запрет 443 наружу относится к телеметрии и к этой жалобе отношения не имеет. Обычно открывают и TCP 53 для больших ответов.
+ref: Kubernetes Network Policies
+=== task k8s_policy_dash 2 4
+title: Открыли больше, чем хотели
+text: Нужно было пустить только поды prometheus из пространства monitoring. Проверка показала, что в api ходит любой под из monitoring. Сколько элементов должно быть в списке from правильной политики?
+cli:
+ingress:
+- from:
+  - namespaceSelector:
+      matchLabels: { name: monitoring }
+  - podSelector:
+      matchLabels: { app: prometheus }
+  ports: [{ port: 9100 }]
+hint: Число
+answer: 1 | один
+why: Сейчас элементов два, и они объединены через «или»: любой под из monitoring или под prometheus из своего пространства. Если убрать дефис перед podSelector, получится один элемент с двумя условиями, то есть «и».
+ref: Kubernetes Network Policies
+=== task k8s_overlay_mtu 2 1
+title: Большие ответы не доходят
+text: Узлы используют MTU 1500, плагин работает через VXLAN поверх IPv4. Маленькие ответы проходят, большие между узлами зависают. Введите верный MTU для интерфейсов подов.
+cli:
+node1$ ip link show eth0 | grep mtu        # 1500
+pod$ ip link show eth0 | grep mtu          # 1500
+pod$ ping -M do -s 1422 10.244.5.8         # ok   (другой узел)
+pod$ ping -M do -s 1423 10.244.5.8         # 100% loss
+pod$ ping -M do -s 1472 10.244.1.9         # ok   (тот же узел)
+hint: Число
+answer: 1450
+why: 1422 + 28 = 1450: больше между узлами не проходит, потому что VXLAN добавляет 50 байт к 1500. Внутри узла туннеля нет, поэтому там проходит полный размер. MTU подов задают в настройках плагина, а поды пересоздают.
+ref: RFC 7348
+=== task hc_cilium_dsr_pairs 3 5
+title: Четыре способа впустить клиента
+text: Сопоставьте требование или последствие с режимом.
+pairs:
+В журнале приложения все клиенты имеют адрес узла == externalTrafficPolicy: Cluster
+Четыре узла из десяти балансировщик считает мёртвыми, и это нормально == externalTrafficPolicy: Local
+Внешний экран отбрасывает ответы, хотя запросы дошли == DSR
+Правил сервиса нет в iptables, но сервис работает == Замена kube-proxy на eBPF
+why: Cluster подменяет источник, чтобы ответ вернулся через тот же узел. При Local живыми считаются только узлы с подами. При DSR ответ уходит с другого узла, и экран не видит начала сессии. При eBPF сервисы лежат в картах, а не в правилах iptables.
+ref: Kubernetes • Cilium
+=== task k8s_conntrack_dns_order 3 3
+title: DNS по пять секунд в час пик
+text: На нагруженных узлах часть внешних запросов длится чуть больше 5 секунд. Перезапускать приложения в рабочее время нельзя. Расставьте действия от доказательства к постоянному решению.
+order:
+Измерить время разрешения имён отдельно от времени ответа сервера
+Проверить на узлах insert_failed в conntrack и потери UDP 53
+Подсчитать, сколько запросов даёт одно внешнее имя
+Включить NodeLocal DNSCache на части узлов и сравнить
+Распространить кеш на все узлы
+В окно обслуживания снизить ndots и поставить точку в конце внешних имён
+why: Сначала доказывают, что виноват DNS, а не сервер. Пять секунд это таймаут повтора, а insert_failed объясняет, куда делся первый пакет: параллельные запросы A и AAAA мешают друг другу в conntrack. Кеш на узле помогает без перезапуска приложений, а ndots требует пересоздать поды.
+ref: Kubernetes DNS

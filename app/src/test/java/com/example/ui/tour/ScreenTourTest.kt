@@ -190,6 +190,8 @@ class ScreenTourTest {
         shot("30e_packet_step")
         rule.runOnIdle { vm.closeCourseStep(); vm.openArticle("course_top_vlan_stp") }
         shot("30f_article_reader")
+        rule.runOnIdle { vm.closeArticle(); vm.openArticle("man_ospf_states") }
+        shot("30g_cheat_sheet")
         rule.runOnIdle { vm.closeArticle() }
         // Built-in course step with a native sequence diagram and a callout.
         rule.runOnIdle { vm.closeTopicPage(); vm.openTopicPage("top_dns_tcp"); vm.openCourseStep("top_dns_tcp", "course_top_dns_tcp#0") }

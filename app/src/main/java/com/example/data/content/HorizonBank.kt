@@ -53,7 +53,7 @@ object HorizonBank {
             title = "eBPF/XDP: сеть внутри ядра Linux",
             summary = "eBPF запускает проверенные программы прямо в ядре. XDP обрабатывает пакет ещё в драйвере — так строят DDoS-фильтры и балансировщики на миллионы пакетов в секунду.",
             whyItMatters = "Kubernetes-сети (Cilium), наблюдаемость и балансировка всё чаще работают на eBPF, а не на iptables.",
-            relatedTopicId = "top_bgp_evpn",
+            relatedTopicId = "top_k8s_net",
             aiPrompt = "Сравни путь пакета через iptables и через XDP/eBPF и предложи задачу на отладку с bpftool."
         ),
         HorizonCard(
@@ -112,7 +112,7 @@ object HorizonBank {
             title = "Anycast и CDN",
             summary = "Один IP анонсируется из многих точек мира, и BGP приводит пользователя к ближайшей. Так работают корневые DNS-серверы и CDN.",
             whyItMatters = "Показывает BGP как инструмент доставки контента и защиты от DDoS, а не только как протокол между провайдерами.",
-            relatedTopicId = "top_bgp_ops",
+            relatedTopicId = "top_load_balancing",
             aiPrompt = "Как anycast распределяет DDoS-атаку по точкам присутствия и что ломается при длинных TCP-сессиях?"
         ),
         HorizonCard(
@@ -121,7 +121,7 @@ object HorizonBank {
             title = "Сеть Kubernetes: Pod, Service, Ingress",
             summary = "Каждый Pod получает свой IP, Service даёт стабильный виртуальный адрес и балансировку, CNI-плагин решает, как пакеты ходят между узлами (overlay или маршрутизация).",
             whyItMatters = "Сетевые инженеры всё чаще отвечают за связность кластеров и их стык с фабрикой ЦОД.",
-            relatedTopicId = "top_vxlan_base",
+            relatedTopicId = "top_k8s_net",
             aiPrompt = "Проследи путь пакета от Pod A на узле 1 до Pod B на узле 2 при CNI с VXLAN и при CNI с BGP."
         ),
         HorizonCard(
@@ -182,7 +182,7 @@ object HorizonBank {
             title = "DNS в эксплуатации: TTL, кеши, split-horizon",
             summary = "DNS-ответы кешируются на всех уровнях согласно TTL. Split-horizon отдаёт разные ответы внутренним и внешним клиентам, а неудачный TTL растягивает миграцию на часы.",
             whyItMatters = "«Это всегда DNS» — в инцидентах сначала проверяют разрешение имён.",
-            relatedTopicId = "top_dns_tcp",
+            relatedTopicId = "top_dns",
             aiPrompt = "Спланируй миграцию сервиса на новый IP с минимальным простоем: что сделать с TTL и когда?"
         ),
         HorizonCard(
@@ -216,7 +216,7 @@ object HorizonBank {
             title = "MPLS L3VPN: VRF, RD и RT",
             summary = "Провайдер изолирует клиентов через VRF; RD делает префиксы уникальными, RT решает, в какие VRF импортировать маршрут. Метки MPLS переносят трафик через ядро без IP-поиска.",
             whyItMatters = "Классика операторских сетей и основа понимания EVPN, где используются те же RD/RT.",
-            relatedTopicId = "top_bgp_evpn",
+            relatedTopicId = "top_mpls_sr",
             aiPrompt = "Сравни RD и RT на примере двух клиентов с одинаковыми адресами 10.0.0.0/24."
         ),
         HorizonCard(

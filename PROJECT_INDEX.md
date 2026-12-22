@@ -102,7 +102,7 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 | `data/local/NetOpsDatabase.kt` | Room DB **v8** (`netops_arena.db`) with explicit migrations `1->2..7->8` |
 | `data/content/TopicMapBank.kt` | Built-in domain categories (`CategoryInfo`) and prerequisite topic tree (`TopicNode`) |
 | `data/content/ChallengeBank.kt` | Core hands-on L1/L2 questions (`EXACT_INPUT`, `ORDERED_SEQUENCE`, `MATCH_PAIRS`, `TOPOLOGY_FAULT_TAP`) |
-| `data/content/SeniorHardcoreBank.kt` | L3/Senior diagnostic & RFC/BGP/kernel scenarios |
+| `data/content/BuiltInContent.kt` | Reads built-in lessons, cheat sheets and tasks from `src/main/resources/builtin` (format: `docs/builtin-content.md`) |
 | `data/content/ProtocolHeaderBank.kt` | RFC packet bit-grids, hex frames, and Wire Lab dissection tasks |
 | `data/content/TopologyChallengeBank.kt` | Interactive brownfield & greenfield (`topo_build_*_scratch`) `TOPOLOGY_BUILD` lab missions with initial graphs, device configs, and evaluation objectives |
 | `data/content/FieldManualBank.kt` | Reference guides + authoritative RFC/man-page primary sources + mapped `anatomyScenarioId` embeds |
@@ -152,7 +152,7 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 
 | Task | Primary Files |
 |---|---|
-| Add, edit, or test quiz questions | `QuizManagerScreen.kt`, `QuizQuestionEditorSheet.kt`, `ChallengeBank.kt`, `SeniorHardcoreBank.kt`, `TopologyChallengeBank.kt` |
+| Add, edit, or test quiz questions | `QuizManagerScreen.kt`, `QuizQuestionEditorSheet.kt`, `resources/builtin/*.txt`, `TopologyChallengeBank.kt` |
 | Edit networking theory, guides, or AI article writer | `TheoryBank.kt`, `FieldManualBank.kt`, `ManualScreen.kt`, `ManualArticleEditorSheet.kt` |
 | Change XP, SM-2 intervals, or competency scoring | `engine/quiz/src/main/java/com/example/engine/quiz/ModularQuizEngine.kt` |
 | Customize zoom/pan, fullscreen rotation, or charts | `engine/visualization/src/main/java/com/example/engine/visualization/` (`VisualizationViewport.kt`, `UnifiedPathTraceVisualizer.kt`, `UnifiedCompetencyVisualizer.kt`) |

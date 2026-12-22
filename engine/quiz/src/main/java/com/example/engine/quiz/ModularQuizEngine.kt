@@ -165,12 +165,7 @@ class ModularQuizEngine(
             focusCategoryId != null -> allQuestions.filter { it.categoryId == focusCategoryId }
             focusDomain != null -> allQuestions.filter { it.domain == focusDomain }
             mode == GameMode.TRACK_DRILL -> allQuestions
-            mode == GameMode.HARDCORE_LAB -> allQuestions.filter {
-                it.difficulty == 3 ||
-                    it.challengeType == ChallengeType.EXACT_INPUT ||
-                    it.challengeType == ChallengeType.ORDERED_SEQUENCE ||
-                    it.challengeType == ChallengeType.MATCH_PAIRS
-            }
+            mode == GameMode.HARDCORE_LAB -> allQuestions.filter { it.difficulty == 3 }
             mode == GameMode.INCIDENT_LAB -> allQuestions.filter {
                 it.modeTag == GameMode.INCIDENT_LAB || it.cliOutput != null
             }

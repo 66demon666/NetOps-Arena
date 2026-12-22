@@ -1,5 +1,6 @@
 package com.example.data.content.course
 
+import com.example.data.content.BuiltInContent
 import com.example.model.ChallengeQuestion
 import com.example.model.ChallengeType
 import com.example.model.GameMode
@@ -61,53 +62,8 @@ data class TopicCourseContent(
     )
 }
 
-// ------------------------------------------------------------------------------------------------
-// DSL
-// ------------------------------------------------------------------------------------------------
-
-class SectionBuilder(private val title: String, private val level: Int) {
-    var body: String = ""
-    private val pairs = mutableListOf<CourseFactPair>()
-    private val values = mutableListOf<CourseFactValue>()
-    private val sequences = mutableListOf<CourseFactSequence>()
-
-    fun pair(left: String, right: String) { pairs += CourseFactPair(left, right) }
-    fun value(prompt: String, vararg answers: String, hint: String = "", explanation: String = "") {
-        values += CourseFactValue(prompt, answers.toList(), hint, explanation)
-    }
-    fun sequence(prompt: String, vararg steps: String, explanation: String = "") {
-        sequences += CourseFactSequence(prompt, steps.toList(), explanation)
-    }
-
-    fun build() = CourseSectionContent(title, body.trimIndent().trim(), level, pairs, values, sequences)
-}
-
-class CourseBuilderDsl(private val topicId: String, private val domain: NetworkDomain, private val title: String) {
-    var intro: String = ""
-    var diagnostics: String = ""
-    private val sections = mutableListOf<CourseSectionContent>()
-    private val keyPoints = mutableListOf<String>()
-    private val sources = mutableListOf<String>()
-
-    fun section(title: String, level: Int = 1, block: SectionBuilder.() -> Unit) {
-        sections += SectionBuilder(title, level).apply(block).build()
-    }
-    fun keyPoints(vararg items: String) { keyPoints += items }
-    fun sources(vararg items: String) { sources += items }
-
-    fun build() = TopicCourseContent(
-        topicId, domain, title, intro.trimIndent().trim(), sections, keyPoints, diagnostics.trimIndent().trim(), sources
-    )
-}
-
-fun course(topicId: String, domain: NetworkDomain, title: String, block: CourseBuilderDsl.() -> Unit): TopicCourseContent =
-    CourseBuilderDsl(topicId, domain, title).apply(block).build()
-
 object CourseBank {
-    val courses: List<TopicCourseContent> by lazy {
-        CourseContentL2.courses + CourseContentIp.courses + CourseContentRouting.courses +
-            CourseContentSecurity.courses + CourseContentServices.courses + CourseContentOverlay.courses
-    }
+    val courses: List<TopicCourseContent> by lazy { BuiltInContent.topics.map { it.course } }
 
     private val byTopic by lazy { courses.associateBy { it.topicId } }
     private val byArticle by lazy { courses.associateBy { it.articleId } }
