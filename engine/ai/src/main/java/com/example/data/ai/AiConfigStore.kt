@@ -65,12 +65,17 @@ data class AiConfig(
     val apiKey: String = "",
     val modelName: String = AiProvider.GEMINI.defaultModel,
     val baseUrl: String = AiProvider.GEMINI.defaultBaseUrl,
-    val depth: AiDepthPrefs = AiDepthPrefs()
+    val depth: AiDepthPrefs = AiDepthPrefs(),
+    val reasoning: AiReasoning = AiReasoning()
 ) {
     fun depthFor(activity: AiActivity): AiDepth = depth[activity]
 
     val isConfigured: Boolean
         get() = apiKey.isNotBlank() && modelName.isNotBlank()
+
+    /** What the chosen model lets the player set. */
+    val reasoningSupport: ReasoningSupport
+        get() = ReasoningSupport.of(modelName)
 
     val displayModelLabel: String
         get() = modelName
@@ -97,6 +102,7 @@ class AiConfigStore(
         val MODEL_NAME = stringPreferencesKey("ai_model_name")
         val BASE_URL = stringPreferencesKey("ai_base_url")
         val DEPTH = stringPreferencesKey("ai_depth")
+        val REASONING = stringPreferencesKey("ai_reasoning")
         val DARK_THEME = booleanPreferencesKey("ui_dark_theme")
         val DYNAMIC_COLOR = booleanPreferencesKey("ui_dynamic_color")
         val CACHE_MODE = stringPreferencesKey("ai_cache_mode")
@@ -171,7 +177,8 @@ class AiConfigStore(
             apiKey = secrets.open(prefs[Keys.API_KEY]),
             modelName = prefs[Keys.MODEL_NAME]?.takeIf { it.isNotBlank() } ?: provider.defaultModel,
             baseUrl = prefs[Keys.BASE_URL]?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl,
-            depth = AiDepthPrefs.decode(prefs[Keys.DEPTH])
+            depth = AiDepthPrefs.decode(prefs[Keys.DEPTH]),
+            reasoning = AiReasoning.decode(prefs[Keys.REASONING])
         )
     }
 
@@ -201,6 +208,7 @@ class AiConfigStore(
             prefs[Keys.MODEL_NAME] = config.modelName.trim().ifEmpty { config.provider.defaultModel }
             prefs[Keys.BASE_URL] = config.baseUrl.trim().ifEmpty { config.provider.defaultBaseUrl }
             prefs[Keys.DEPTH] = config.depth.encode()
+            prefs[Keys.REASONING] = config.reasoning.encode()
         }
     }
 

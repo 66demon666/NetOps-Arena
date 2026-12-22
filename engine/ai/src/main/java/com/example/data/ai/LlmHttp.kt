@@ -9,6 +9,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -29,21 +30,26 @@ internal class LlmHttp(
         val isSuccessful: Boolean get() = code in 200..299
     }
 
-    suspend fun execute(request: Request): Reply {
+    /**
+     * [patient]: the model was asked to think hard, so the first byte may take many minutes. Such a request
+     * gets a longer read timeout and is not repeated after it, which would only double the wait and the bill.
+     */
+    suspend fun execute(request: Request, patient: Boolean = false): Reply {
+        val caller = if (patient) patientClient else client
         var attempt = 0
         var lastError: IOException? = null
         while (attempt < maxAttempts) {
             attempt++
             val isLast = attempt == maxAttempts
             try {
-                val (reply, retryAfterSec) = await(request)
+                val (reply, retryAfterSec) = await(caller, request)
                 if (!isRetryable(reply.code) || isLast) return reply
                 sleeper(backoff(attempt, retryAfterSec))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
                 lastError = e
-                if (isLast) throw e
+                if (isLast || (patient && e is InterruptedIOException)) throw e
                 sleeper(backoff(attempt, null))
             }
         }
@@ -57,9 +63,14 @@ internal class LlmHttp(
         return baseDelayMs shl (attempt - 1).coerceAtMost(4)
     }
 
-    private suspend fun await(request: Request): Pair<Reply, Long?> =
+    /** Shares the connection pool with [client]. */
+    private val patientClient: OkHttpClient by lazy {
+        client.newBuilder().readTimeout(PATIENT_READ_TIMEOUT_MIN, TimeUnit.MINUTES).build()
+    }
+
+    private suspend fun await(caller: OkHttpClient, request: Request): Pair<Reply, Long?> =
         suspendCancellableCoroutine { cont ->
-            val call = client.newCall(request)
+            val call = caller.newCall(request)
             cont.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
@@ -82,6 +93,7 @@ internal class LlmHttp(
 
     companion object {
         private const val MAX_RETRY_AFTER_SEC = 8L
+        private const val PATIENT_READ_TIMEOUT_MIN = 10L
 
         fun isRetryable(code: Int): Boolean = code == 429 || (code in 500..599 && code != 501)
 

@@ -1565,7 +1565,10 @@ class NetOpsViewModel(
             aiTestStatusFlow.value = true to AppText.get(R.string.net_ops_view_model_proveryaem_podklyuchenie)
             val result = engines.ai.testConnection(config)
             aiTestStatusFlow.value = false to result.fold(
-                onSuccess = { msg -> "OK: $msg" },
+                onSuccess = { msg ->
+                    val replaced = engines.ai.llm.reasoningInUse(config) != config.reasoningSupport.fit(config.reasoning)
+                    "OK: $msg" + if (replaced) "\n" + AppText.get(R.string.ai_reasoning_replaced) else ""
+                },
                 onFailure = { err -> AppText.get(R.string.ai_test_error, err.message ?: AppText.get(R.string.ai_test_unknown)) }
             )
         }
