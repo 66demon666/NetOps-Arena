@@ -1247,8 +1247,9 @@ class LiveNetworkSimulatorClient internal constructor(
                     append(". Context of the current task: \"${q.title}\" - ${q.scenario}")
                 }
             }
+            val topologyConfig = config.forActivity(AiActivity.TOPOLOGY)
             return@withContext generateTopologyChallenge(
-                config = config,
+                config = topologyConfig,
                 requirementsPrompt = combinedPrompt,
                 difficulty = diffEnum,
                 buildFromScratch = true,
@@ -1263,7 +1264,7 @@ class LiveNetworkSimulatorClient internal constructor(
                     difficulty = difficulty.coerceIn(1, 3),
                     isCustom = existingQuestion?.isCustom ?: true,
                     isOverridden = existingQuestion?.let { !it.isCustom } ?: false,
-                    sourceLabel = "AI (${config.modelName})"
+                    sourceLabel = "AI (${topologyConfig.modelName})"
                 )
             }
         }

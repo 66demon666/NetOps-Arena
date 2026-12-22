@@ -51,7 +51,7 @@ object AssistantTools {
         open_tab {"tab": "TODAY"|"LEARN"|"LAB"|"ASSISTANT"} - switch to a tab.
         open_profile {} - open the profile (achievements, "About me", specialization, AI cache).
         open_curriculum_manager {} - open curriculum and track management.
-        open_ai_settings {} - open AI settings (key, model).
+        open_ai_settings {} - open AI settings (saved models, keys, model and depth per activity).
         open_course_step {"topic_id": string, "step": number (1 = introduction) | "final"} - open a step of the topic's step-by-step course.
         start_course_check {"topic_id": string, "step": number | "final"} - start the check of a course step right away (or the final check).
         open_packet_builder {} - open the packet builder (assemble a frame from headers, then set header fields).
@@ -96,7 +96,7 @@ object AssistantTools {
         get_studio_diagram {} - the diagram currently in the topology studio (nodes and links).
         get_live_incident {} - the live incident the player is working on: title, alert, what is on the diagram and the last commands with their output.
         next_hint {} - the next step of the hint ladder for the task or incident the player has open (1 = name the concept, 2 = point to the part of the data to look at, 3 = describe the method without the result). Call it BEFORE giving a hint and write the hint exactly at the returned level; never skip levels.
-        get_settings {} - AI depth per activity, cache mode, callsign.
+        get_settings {} - AI depth and model per activity, cache mode, callsign.
         To use one, reply ONLY {"lookups": [{"tool": "...", "args": {...}}]} (at most 3) and wait; do not mix lookups with a final reply.
         Never reveal the answer of the task the player is solving: hints in steps.
     """.trimIndent()

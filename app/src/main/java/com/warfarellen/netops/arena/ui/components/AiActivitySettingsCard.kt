@@ -23,6 +23,7 @@ import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiDepth
 import com.warfarellen.netops.arena.data.ai.AiDepthPrefs
+import com.warfarellen.netops.arena.data.ai.AiModels
 
 @StringRes
 private fun AiActivity.titleRes(): Int = when (this) {
@@ -49,23 +50,29 @@ private fun AiDepth.hintRes(): Int = when (this) {
     AiDepth.DEEP -> R.string.ai_depth_deep_hint
 }
 
-/** One 3-position slider (fast / standard / deep) per kind of AI activity. */
+/**
+ * Per kind of AI activity: one 3-position slider (fast / standard / deep) and, once there is a choice,
+ * the model that does this work.
+ */
 @Composable
-fun AiDepthSettingsCard(
+fun AiActivitySettingsCard(
     depth: AiDepthPrefs,
-    onChange: (AiDepthPrefs) -> Unit,
+    models: AiModels,
+    onDepth: (AiActivity, AiDepth) -> Unit,
+    onModel: (AiActivity, modelId: String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val labels = aiModelLabels(models.list)
     Surface(
-        modifier = modifier.fillMaxWidth().testTag("ai_depth_card"),
+        modifier = modifier.fillMaxWidth().testTag("ai_activity_card"),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.ai_depth_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.ai_activity_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(
-                stringResource(R.string.ai_depth_subtitle),
+                stringResource(if (models.list.size > 1) R.string.ai_activity_subtitle_models else R.string.ai_activity_subtitle),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -85,7 +92,7 @@ fun AiDepthSettingsCard(
                         value = current.ordinal.toFloat(),
                         onValueChange = { v ->
                             val next = AiDepth.entries[v.toInt().coerceIn(0, AiDepth.entries.size - 1)]
-                            if (next != current) onChange(depth.with(activity, next))
+                            if (next != current) onDepth(activity, next)
                         },
                         valueRange = 0f..(AiDepth.entries.size - 1).toFloat(),
                         steps = AiDepth.entries.size - 2,
@@ -96,6 +103,25 @@ fun AiDepthSettingsCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (models.list.size > 1) {
+                        val chosen = models.byActivity[activity]
+                        FilterDropdown(
+                            label = stringResource(R.string.ai_activity_model),
+                            options = listOf(stringResource(R.string.ai_activity_model_default)) +
+                                models.list.map { labels.getValue(it.id) },
+                            selectedIndex = models.list.indexOfFirst { it.id == chosen } + 1,
+                            onSelect = { i -> onModel(activity, models.list.getOrNull(i - 1)?.id) },
+                            tags = listOf("ai_model_${activity.name}_default") + models.list.map { "ai_model_${activity.name}_${it.id}" },
+                            tag = "ai_model_for_${activity.name}"
+                        )
+                        if (models.find(chosen)?.isConfigured == false) {
+                            Text(
+                                stringResource(R.string.ai_activity_model_no_key),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                 }
             }
         }

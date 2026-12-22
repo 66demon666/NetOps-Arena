@@ -573,7 +573,7 @@ class NetOpsViewModel(
         if (aiQuizStatusFlow.value.first) return
         cancelPendingLaunches()
         val stateSnap = uiState.value
-        val config = stateSnap.aiConfig
+        val config = stateSnap.aiConfig.forActivity(AiActivity.QUIZ)
         if (!config.isConfigured) {
             aiQuizStatusFlow.value = false to AppText.get(R.string.net_ops_view_model_snachala_nastroyte_api_klyuch)
             return
@@ -697,7 +697,7 @@ class NetOpsViewModel(
         if (topologyMissionStatusFlow.value.first) return
         cancelPendingLaunches()
         val stateSnap = uiState.value
-        val config = stateSnap.aiConfig
+        val config = stateSnap.aiConfig.forActivity(AiActivity.TOPOLOGY)
         if (!config.isConfigured) {
             topologyMissionStatusFlow.value = false to AppText.get(R.string.net_ops_view_model_snachala_nastroyte_api_klyuch)
             return
@@ -1049,7 +1049,7 @@ class NetOpsViewModel(
             return
         }
         if (curriculumStatusFlow.value.first) return
-        val config = uiState.value.aiConfig
+        val config = uiState.value.aiConfig.forActivity(AiActivity.CURRICULUM)
         if (createNewCategory) {
             generateCategorySeries(config, cleanTopic)
             return
@@ -1548,16 +1548,24 @@ class NetOpsViewModel(
 
     // ==================== LIVE NETWORK AI ====================
 
-    fun saveAiConfig(config: AiConfig) {
-        viewModelScope.launch {
-            aiConfigStore.saveConfig(config)
-            aiTestStatusFlow.value = false to null
-        }
+    /** What the AI settings screen can do with the saved models. */
+    val aiModelActions = AiModelActions(
+        save = { viewModelScope.launch { aiConfigStore.saveModel(it) } },
+        delete = { viewModelScope.launch { aiConfigStore.deleteModel(it) } },
+        makeDefault = { viewModelScope.launch { aiConfigStore.setDefaultModel(it) } },
+        assign = { activity, id -> viewModelScope.launch { aiConfigStore.setModelFor(activity, id) } },
+        setDepth = ::setAiDepth,
+        test = { testAiConnection(uiState.value.aiConfig.with(it)) },
+        loadNames = { loadAiModels(uiState.value.aiConfig.with(it)) }
+    )
+
+    private fun setAiDepth(activity: AiActivity, depth: AiDepth) {
+        viewModelScope.launch { aiConfigStore.setDepth(activity, depth) }
     }
 
+    /** Checks a connection without saving it. */
     fun testAiConnection(config: AiConfig) {
         viewModelScope.launch {
-            aiConfigStore.saveConfig(config)
             if (config.baseUrl.trim().startsWith("http://", ignoreCase = true)) {
                 aiTestStatusFlow.value = false to AppText.get(R.string.ai_test_error, AppText.get(R.string.ai_http_not_allowed))
                 return@launch
@@ -1579,7 +1587,7 @@ class NetOpsViewModel(
         focusLabel: String = AppText.get(R.string.live_sim_adaptivno_po_slabym_mestam)
     ) {
         val state = uiState.value
-        val config = state.aiConfig
+        val config = state.aiConfig.forActivity(AiActivity.INCIDENT)
         if (!config.isConfigured) {
             liveSimFlow.value = LiveSimSessionState(
                 difficulty = difficulty,
@@ -1651,7 +1659,7 @@ class NetOpsViewModel(
         if (currentSim.isLoading) return
 
         val state = uiState.value
-        val config = state.aiConfig
+        val config = state.aiConfig.forActivity(AiActivity.INCIDENT)
         val playerContext = buildPlayerProgressSummary(state)
 
         liveSimFlow.update { it?.copy(isLoading = true, errorMessage = null) }
@@ -1820,7 +1828,7 @@ class NetOpsViewModel(
         val clean = prompt.trim()
         if (clean.isEmpty()) return
         if (studioStateFlow.value.isGenerating) return
-        val config = uiState.value.aiConfig
+        val config = uiState.value.aiConfig.forActivity(AiActivity.TOPOLOGY)
         studioStateFlow.update { it.copy(isGenerating = true, statusMessage = AppText.get(R.string.net_ops_view_model_model_stroit_2d_topologiyu)) }
         viewModelScope.launch {
             val res = engines.ai.generateTopologyGraph(config, clean)
@@ -2094,7 +2102,7 @@ class NetOpsViewModel(
         archType: DeviceArchitectureType,
         customInstruction: String = ""
     ) {
-        val config = uiState.value.aiConfig
+        val config = uiState.value.aiConfig.forActivity(AiActivity.LESSON)
         if (!config.isConfigured) {
             articleAnatomyFlow.value = null to AppText.get(R.string.net_ops_view_model_snachala_nastroyte_api_klyuch)
             return
@@ -2180,7 +2188,7 @@ class NetOpsViewModel(
         categoryId: String,
         includeAnatomyEmbed: Boolean = true
     ) {
-        val config = uiState.value.aiConfig
+        val config = uiState.value.aiConfig.forActivity(AiActivity.LESSON)
         if (!config.isConfigured) {
             articleEditorFlow.update {
                 it.copy(isAiGenerating = false, aiError = AppText.get(R.string.net_ops_view_model_nastroyte_api_klyuch_i_2))
@@ -2332,7 +2340,7 @@ class NetOpsViewModel(
         preferredType: ChallengeType,
         difficulty: Int
     ) {
-        val config = uiState.value.aiConfig
+        val config = uiState.value.aiConfig.forActivity(AiActivity.QUIZ)
         if (!config.isConfigured) {
             quizEditorFlow.update {
                 it.copy(isAiGenerating = false, aiError = AppText.get(R.string.net_ops_view_model_nastroyte_api_klyuch_i_2))
@@ -2697,7 +2705,7 @@ class NetOpsViewModel(
     fun askAssistant(prompt: String, openSheet: Boolean = false) {
         val text = prompt.trim()
         if (text.isEmpty() || assistantFlow.value.isThinking) return
-        val config = uiState.value.aiConfig
+        val config = uiState.value.aiConfig.forActivity(AiActivity.ASSISTANT)
         assistantFlow.update {
             it.copy(messages = it.messages + com.warfarellen.netops.arena.ui.coach.ChatMessage(++chatIds, true, text), isThinking = config.isConfigured)
         }
@@ -2799,6 +2807,7 @@ class NetOpsViewModel(
             "get_settings" -> {
                 val c = state.aiConfig
                 "depth: " + com.warfarellen.netops.arena.data.ai.AiActivity.entries.joinToString(", ") { "${it.name}=${c.depth[it].name}" } +
+                    "; models: " + AiActivity.entries.joinToString(", ") { "${it.name}=${c.forActivity(it).modelName}" } +
                     "; cache mode: ${state.aiCachePrefs.cacheMode.name}"
             }
             else -> "unknown lookup"
@@ -2971,7 +2980,7 @@ class NetOpsViewModel(
                         ?: error(args.optString("activity"))
                     val depth = com.warfarellen.netops.arena.data.ai.AiDepth.entries.firstOrNull { it.name == args.optString("depth").uppercase() }
                         ?: error(args.optString("depth"))
-                    saveAiConfig(state.aiConfig.copy(depth = state.aiConfig.depth.with(activity, depth)))
+                    setAiDepth(activity, depth)
                     AppText.get(R.string.assistant_depth_set, activity.name, depth.name)
                 }
                 "set_cache_mode" -> {
@@ -3152,7 +3161,7 @@ class NetOpsViewModel(
     // ---------------- AI for Wire Lab protocols and anatomy scenarios ----------------
 
     fun generateProtocolWithAi(instruction: String, existing: ProtocolBlueprint?) {
-        val config = uiState.value.aiConfig
+        val config = uiState.value.aiConfig.forActivity(AiActivity.LESSON)
         if (!config.isConfigured) {
             labAiFlow.value = com.warfarellen.netops.arena.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya), isError = true)
             return
@@ -3193,7 +3202,7 @@ class NetOpsViewModel(
         instruction: String,
         existing: PacketTraversalScenario?
     ) {
-        val config = uiState.value.aiConfig
+        val config = uiState.value.aiConfig.forActivity(AiActivity.LESSON)
         if (!config.isConfigured) {
             labAiFlow.value = com.warfarellen.netops.arena.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya), isError = true)
             return
@@ -3261,7 +3270,7 @@ class NetOpsViewModel(
     }
 
     fun generatePacketScenario(request: String, openAfter: Boolean = false) {
-        val config = uiState.value.aiConfig
+        val config = uiState.value.aiConfig.forActivity(AiActivity.QUIZ)
         if (!config.isConfigured) {
             packetAiFlow.value = packetAiFlow.value.copy(error = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya))
             return
@@ -3285,7 +3294,7 @@ class NetOpsViewModel(
 
     /** [hint] true: a nudge without the answer; false: an explanation with the reference solution. */
     fun coachPacket(scenario: com.warfarellen.netops.arena.model.PacketScenario, progress: com.warfarellen.netops.arena.data.ai.PacketBuilderProgress, hint: Boolean) {
-        val config = uiState.value.aiConfig
+        val config = uiState.value.aiConfig.forActivity(AiActivity.ASSISTANT)
         if (!config.isConfigured) {
             packetAiFlow.value = packetAiFlow.value.copy(error = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya))
             return
@@ -3331,7 +3340,7 @@ class NetOpsViewModel(
     }
 
     fun generateProtocolTrace(request: String, openAfter: Boolean = false) {
-        val config = uiState.value.aiConfig
+        val config = uiState.value.aiConfig.forActivity(AiActivity.LESSON)
         if (!config.isConfigured) {
             stepperAiFlow.value = stepperAiFlow.value.copy(error = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya))
             return
@@ -3354,7 +3363,7 @@ class NetOpsViewModel(
     }
 
     fun coachProtocol(trace: com.warfarellen.netops.arena.model.ProtocolTrace, progress: com.warfarellen.netops.arena.data.ai.StepperProgress, hint: Boolean) {
-        val config = uiState.value.aiConfig
+        val config = uiState.value.aiConfig.forActivity(AiActivity.ASSISTANT)
         if (!config.isConfigured) {
             stepperAiFlow.value = stepperAiFlow.value.copy(error = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya))
             return
@@ -3400,7 +3409,7 @@ class NetOpsViewModel(
     // ---------------- Architecture review ----------------
 
     fun reviewStudioTopology(requirements: String) {
-        val config = uiState.value.aiConfig
+        val config = uiState.value.aiConfig.forActivity(AiActivity.DESIGN_REVIEW)
         if (!config.isConfigured) {
             designReviewFlow.value = com.warfarellen.netops.arena.ui.coach.DesignReviewUiState(error = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya))
             return
@@ -3512,7 +3521,7 @@ class NetOpsViewModel(
             if (withLesson) {
                 val coach = coachState.value
                 lessonWriter.write(
-                    config = config,
+                    config = config.forActivity(AiActivity.LESSON),
                     topicTitle = topic.titleRu,
                     topicDescription = topic.descriptionRu,
                     domain = topic.domain,
@@ -3542,7 +3551,7 @@ class NetOpsViewModel(
                 }
             }
             engines.ai.generateAiQuizSession(
-                config = config,
+                config = config.forActivity(AiActivity.QUIZ),
                 difficulty = concreteDifficulty(difficulty, topic.id),
                 focusLabel = focus,
                 playerContextSummary = buildPlayerProgressSummary(state),
@@ -3651,7 +3660,7 @@ class NetOpsViewModel(
         topic: com.warfarellen.netops.arena.model.TopicNode,
         step: com.warfarellen.netops.arena.ui.coach.CourseStep
     ): List<ChallengeQuestion>? {
-        val config = uiState.value.aiConfig
+        val config = uiState.value.aiConfig.forActivity(AiActivity.QUIZ)
         topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(topic.id, isRunning = true, message = AppText.get(R.string.net_ops_view_model_ii_gotovit_proverku_shaga, step.title))
         val focus = AppText.get(R.string.net_ops_view_model_tema_prover_ponimanie_odnogo, topic.titleRu, step.title) +
             AppText.get(R.string.net_ops_view_model_zadachi_strogo_po_etomu, step.body.take(2500))
@@ -3736,7 +3745,7 @@ class NetOpsViewModel(
 
     /** Extends an existing lesson (built-in or custom) with the sections it lacks; old version stays in history. */
     fun deepenLesson(article: ManualArticle, focus: String = "") {
-        val config = uiState.value.aiConfig
+        val config = uiState.value.aiConfig.forActivity(AiActivity.LESSON)
         val key = article.topicId ?: article.id
         if (!config.isConfigured) {
             topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(key, message = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya_2), isError = true)
@@ -3807,7 +3816,7 @@ class NetOpsViewModel(
                 appendLine(AppText.get(R.string.net_ops_view_model_temy_uchebnogo_plana_id) + state.topicMastery.joinToString("; ") { "${it.topic.id} — ${it.topic.titleRu}" })
             }
             engines.ai.llm.completeJson(
-                state.aiConfig, system,
+                state.aiConfig.forActivity(AiActivity.LESSON), system,
                 listOf(com.warfarellen.netops.arena.data.ai.SimTurnMessage("user", user)),
                 temperature = 0.9
             ).onSuccess { json ->

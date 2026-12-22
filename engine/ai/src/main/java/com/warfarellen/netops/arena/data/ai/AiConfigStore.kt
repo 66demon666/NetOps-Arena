@@ -3,12 +3,14 @@ package com.warfarellen.netops.arena.data.ai
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONObject
@@ -59,6 +61,10 @@ data class AiCachePrefs(
     val autoBindTopic: Boolean = true
 )
 
+/**
+ * What one AI request needs: the connection to use plus the depth settings. The settings screen and
+ * "is AI set up" checks look at the default model; requests take [forActivity] first.
+ */
 @Immutable
 data class AiConfig(
     val provider: AiProvider = AiProvider.GEMINI,
@@ -66,8 +72,20 @@ data class AiConfig(
     val modelName: String = AiProvider.GEMINI.defaultModel,
     val baseUrl: String = AiProvider.GEMINI.defaultBaseUrl,
     val depth: AiDepthPrefs = AiDepthPrefs(),
-    val reasoning: AiReasoning = AiReasoning()
+    val reasoning: AiReasoning = AiReasoning(),
+    val models: AiModels = AiModels()
 ) {
+    /** The same settings with the model the player chose for this kind of work. */
+    fun forActivity(activity: AiActivity): AiConfig = models.forActivity(activity)?.let(::with) ?: this
+
+    fun with(model: AiModel): AiConfig = copy(
+        provider = model.provider,
+        apiKey = model.apiKey,
+        modelName = model.modelName,
+        baseUrl = model.baseUrl,
+        reasoning = model.reasoning
+    )
+
     fun depthFor(activity: AiActivity): AiDepth = depth[activity]
 
     val isConfigured: Boolean
@@ -97,8 +115,16 @@ class AiConfigStore(
     }
 
     private object Keys {
+        val MODELS = stringPreferencesKey("ai_models")
+        val DEFAULT_MODEL = stringPreferencesKey("ai_default_model")
+        val MODEL_BY_ACTIVITY = stringPreferencesKey("ai_model_by_activity")
+        /** Every API key is stored under a name that starts like this; such names never go to the data copy. */
+        const val API_KEY_PREFIX = "ai_api_key"
+        fun apiKey(modelId: String) = stringPreferencesKey("${API_KEY_PREFIX}_$modelId")
+
+        // The single connection of versions before the model list; read once and then replaced by the list.
         val PROVIDER = stringPreferencesKey("ai_provider")
-        val API_KEY = stringPreferencesKey("ai_api_key")
+        val API_KEY = stringPreferencesKey(API_KEY_PREFIX)
         val MODEL_NAME = stringPreferencesKey("ai_model_name")
         val BASE_URL = stringPreferencesKey("ai_base_url")
         val DEPTH = stringPreferencesKey("ai_depth")
@@ -169,17 +195,74 @@ class AiConfigStore(
         context.aiDataStore.edit { it[Keys.AUTO_TASKS_WITH_LESSONS] = enabled }
     }
 
-    val configFlow: Flow<AiConfig> = context.aiDataStore.data.map { prefs ->
-        val providerName = prefs[Keys.PROVIDER] ?: AiProvider.GEMINI.name
-        val provider = AiProvider.entries.firstOrNull { it.name == providerName } ?: AiProvider.GEMINI
-        AiConfig(
-            provider = provider,
-            apiKey = secrets.open(prefs[Keys.API_KEY]),
-            modelName = prefs[Keys.MODEL_NAME]?.takeIf { it.isNotBlank() } ?: provider.defaultModel,
-            baseUrl = prefs[Keys.BASE_URL]?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl,
-            depth = AiDepthPrefs.decode(prefs[Keys.DEPTH]),
-            reasoning = AiReasoning.decode(prefs[Keys.REASONING])
+    val configFlow: Flow<AiConfig> = context.aiDataStore.data
+        // Keys are decrypted here, so unrelated writes (chat, caches) must not trigger it.
+        .distinctUntilChangedBy { prefs -> prefs.asMap().filterKeys { it.name.startsWith("ai_") } }
+        .map { prefs ->
+            val stored = readModels(prefs)
+            val models = stored.copy(list = stored.list.map { it.copy(apiKey = secrets.open(it.apiKey)) })
+            val config = AiConfig(depth = AiDepthPrefs.decode(prefs[Keys.DEPTH]), models = models)
+            models.default?.let(config::with) ?: config
+        }
+
+    /** The saved models with their keys as they are on disk (encrypted). */
+    private fun readModels(prefs: Preferences): AiModels {
+        val list = prefs[Keys.MODELS]
+        if (list != null) {
+            val models = AiModels.decode(list, prefs[Keys.DEFAULT_MODEL], prefs[Keys.MODEL_BY_ACTIVITY])
+            return models.copy(list = models.list.map { it.copy(apiKey = prefs[Keys.apiKey(it.id)].orEmpty()) })
+        }
+        if (prefs[Keys.PROVIDER] == null && prefs[Keys.API_KEY] == null) return AiModels()
+        val provider = AiProvider.entries.firstOrNull { it.name == prefs[Keys.PROVIDER] } ?: AiProvider.GEMINI
+        return AiModels().save(
+            AiModel(
+                id = "main",
+                provider = provider,
+                apiKey = prefs[Keys.API_KEY].orEmpty(),
+                modelName = prefs[Keys.MODEL_NAME]?.takeIf { it.isNotBlank() } ?: provider.defaultModel,
+                baseUrl = prefs[Keys.BASE_URL]?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl,
+                reasoning = AiReasoning.decode(prefs[Keys.REASONING])
+            )
         )
+    }
+
+    private fun writeModels(prefs: MutablePreferences, models: AiModels) {
+        prefs.asMap().keys.filter { it.name.startsWith(Keys.API_KEY_PREFIX) }.forEach { prefs.remove(it) }
+        listOf(Keys.PROVIDER, Keys.MODEL_NAME, Keys.BASE_URL, Keys.REASONING).forEach { prefs.remove(it) }
+        prefs[Keys.MODELS] = models.encodeList()
+        prefs[Keys.DEFAULT_MODEL] = models.defaultId.orEmpty()
+        prefs[Keys.MODEL_BY_ACTIVITY] = models.encodeActivities()
+        models.list.filter { it.apiKey.isNotEmpty() }.forEach { m ->
+            prefs[Keys.apiKey(m.id)] = if (m.apiKey.startsWith(SecretBox.PREFIX)) m.apiKey else secrets.seal(m.apiKey)
+        }
+    }
+
+    private suspend fun editModels(change: (AiModels) -> AiModels) {
+        context.aiDataStore.edit { prefs -> writeModels(prefs, change(readModels(prefs))) }
+    }
+
+    /** Adds the model or replaces the one with the same id. The first model becomes the default one. */
+    suspend fun saveModel(model: AiModel) = editModels {
+        it.save(
+            model.copy(
+                apiKey = model.apiKey.trim(),
+                modelName = model.modelName.trim().ifEmpty { model.provider.defaultModel },
+                baseUrl = model.baseUrl.trim().ifEmpty { model.provider.defaultBaseUrl }
+            )
+        )
+    }
+
+    suspend fun deleteModel(id: String) = editModels { it.remove(id) }
+
+    suspend fun setDefaultModel(id: String) = editModels { it.withDefault(id) }
+
+    /** [modelId] = null: the activity uses the default model. */
+    suspend fun setModelFor(activity: AiActivity, modelId: String?) = editModels { it.assign(activity, modelId) }
+
+    suspend fun setDepth(activity: AiActivity, depth: AiDepth) {
+        context.aiDataStore.edit { prefs ->
+            prefs[Keys.DEPTH] = AiDepthPrefs.decode(prefs[Keys.DEPTH]).with(activity, depth).encode()
+        }
     }
 
     val appearanceFlow: Flow<UiAppearancePrefs> = context.aiDataStore.data.map { prefs ->
@@ -199,17 +282,6 @@ class AiConfigStore(
             deduplicateByTitle = prefs[Keys.CACHE_DEDUP_TITLE] ?: true,
             autoBindTopic = prefs[Keys.CACHE_AUTO_BIND_TOPIC] ?: true
         )
-    }
-
-    suspend fun saveConfig(config: AiConfig) {
-        context.aiDataStore.edit { prefs ->
-            prefs[Keys.PROVIDER] = config.provider.name
-            prefs[Keys.API_KEY] = secrets.seal(config.apiKey.trim())
-            prefs[Keys.MODEL_NAME] = config.modelName.trim().ifEmpty { config.provider.defaultModel }
-            prefs[Keys.BASE_URL] = config.baseUrl.trim().ifEmpty { config.provider.defaultBaseUrl }
-            prefs[Keys.DEPTH] = config.depth.encode()
-            prefs[Keys.REASONING] = config.reasoning.encode()
-        }
     }
 
     suspend fun saveCachePrefs(cachePrefs: AiCachePrefs) {
@@ -235,12 +307,12 @@ class AiConfigStore(
     }
 
     /**
-     * Every setting and cached AI result as JSON, for the backup file. The API key is never included.
+     * Every setting and cached AI result as JSON, for the backup file. API keys are never included.
      */
     suspend fun exportSettings(): String {
         val out = JSONObject()
         context.aiDataStore.data.first().asMap().forEach { (key, value) ->
-            if (key == Keys.API_KEY) return@forEach
+            if (key.name.startsWith(Keys.API_KEY_PREFIX)) return@forEach
             check(value is String || value is Boolean) { "Setting ${key.name} has a type the backup cannot store" }
             out.put(key.name, value)
         }
@@ -248,29 +320,32 @@ class AiConfigStore(
     }
 
     /**
-     * Replaces all settings with the ones from [exportSettings]. The API key already entered here survives
-     * only if the imported settings use the same provider and address: a file must not be able to redirect it.
+     * Replaces all settings with the ones from [exportSettings]. An imported model gets an API key already entered
+     * here only if that key belongs to the same provider and address: a file must not be able to redirect it.
+     * A file without any models leaves the current ones alone.
      */
     suspend fun importSettings(json: String) {
         val imported = JSONObject(json)
         context.aiDataStore.edit { prefs ->
-            val key = prefs[Keys.API_KEY]
-            val before = endpointOf(prefs)
+            val before = readModels(prefs)
             prefs.clear()
             imported.keys().forEach { name ->
-                if (name == Keys.API_KEY.name) return@forEach
+                if (name.startsWith(Keys.API_KEY_PREFIX)) return@forEach
                 when (val value = imported.get(name)) {
                     is String -> prefs[stringPreferencesKey(name)] = value
                     is Boolean -> prefs[booleanPreferencesKey(name)] = value
                     else -> throw IllegalArgumentException("Unexpected value type for setting $name")
                 }
             }
-            if (key != null && endpointOf(prefs) == before) prefs[Keys.API_KEY] = key
+            val models = readModels(prefs)
+            writeModels(
+                prefs,
+                if (models.list.isEmpty()) before
+                else models.copy(list = models.list.map { m ->
+                    val sameAddress = before.list.filter { it.apiKey.isNotEmpty() && it.endpoint == m.endpoint }
+                    m.copy(apiKey = (sameAddress.firstOrNull { it.id == m.id } ?: sameAddress.firstOrNull())?.apiKey.orEmpty())
+                })
+            )
         }
-    }
-
-    private fun endpointOf(prefs: Preferences): Pair<AiProvider, String> {
-        val provider = AiProvider.entries.firstOrNull { it.name == prefs[Keys.PROVIDER] } ?: AiProvider.GEMINI
-        return provider to (prefs[Keys.BASE_URL]?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl)
     }
 }
