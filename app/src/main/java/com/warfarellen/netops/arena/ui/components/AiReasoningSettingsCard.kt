@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -30,7 +31,7 @@ import com.warfarellen.netops.arena.data.ai.ReasoningSupport
 import kotlin.math.roundToInt
 
 @StringRes
-private fun titleRes(effort: ReasoningEffort?): Int = when (effort) {
+internal fun reasoningTitleRes(effort: ReasoningEffort?): Int = when (effort) {
     null -> R.string.ai_reasoning_auto
     ReasoningEffort.LOW -> R.string.ai_reasoning_low
     ReasoningEffort.MEDIUM -> R.string.ai_reasoning_medium
@@ -99,7 +100,7 @@ fun AiReasoningSettingsCard(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.ai_reasoning_effort), style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            stringResource(titleRes(current)),
+                            stringResource(reasoningTitleRes(current)),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -124,6 +125,6 @@ fun AiReasoningSettingsCard(
 }
 
 @Composable
-private fun Note(text: String) {
-    Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun Note(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Text(text, style = MaterialTheme.typography.labelSmall, color = color)
 }

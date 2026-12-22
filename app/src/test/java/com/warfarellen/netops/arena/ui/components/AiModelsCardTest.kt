@@ -1,0 +1,111 @@
+package com.warfarellen.netops.arena.ui.components
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import com.warfarellen.netops.arena.data.ai.AiActivity
+import com.warfarellen.netops.arena.data.ai.AiDepthPrefs
+import com.warfarellen.netops.arena.data.ai.AiModel
+import com.warfarellen.netops.arena.data.ai.AiModels
+import com.warfarellen.netops.arena.data.ai.AiProvider
+import com.warfarellen.netops.arena.ui.AiModelActions
+import com.warfarellen.netops.arena.ui.coach.ModelListUi
+import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w392dp-h850dp-hdpi")
+class AiModelsCardTest {
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private var models by mutableStateOf(AiModels())
+    private val actions = AiModelActions(
+        save = { models = models.save(it) },
+        delete = { models = models.remove(it) },
+        makeDefault = { models = models.withDefault(it) },
+        assign = { activity, id -> models = models.assign(activity, id) }
+    )
+
+    private fun show() = rule.setContent {
+        NetOpsArenaTheme(darkTheme = true, dynamicColor = false) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                AiModelsCard(models, actions, ModelListUi(), isTesting = false, testStatus = null)
+                AiActivitySettingsCard(AiDepthPrefs(), models, actions.setDepth, actions.assign)
+            }
+        }
+    }
+
+    private fun click(tag: String, scroll: Boolean = true) {
+        rule.onNodeWithTag(tag).run { if (scroll) performScrollTo() else this }.performClick()
+        rule.waitForIdle()
+    }
+
+    private fun type(tag: String, text: String) {
+        rule.onNodeWithTag(tag).performScrollTo().performTextClearance()
+        rule.onNodeWithTag(tag).performTextInput(text)
+    }
+
+    @Test
+    fun `first model, second model with the same key, choice for lessons, removal`() {
+        show()
+        rule.onNodeWithTag("save_ai_config_button").performScrollTo().assertIsNotEnabled()
+        type("ai_api_key_input", "k1")
+        click("save_ai_config_button")
+        rule.onNodeWithTag("ai_model_for_LESSON").assertDoesNotExist()
+
+        click("ai_model_add")
+        rule.onNodeWithTag("save_ai_config_button").assertIsNotEnabled()
+        type("ai_model_input", "gemini-3.5-flash")
+        rule.onNodeWithTag("save_ai_config_button").performScrollTo().assertIsEnabled()
+        click("save_ai_config_button")
+        rule.runOnIdle {
+            assertEquals(listOf("gemini-3.5-flash-lite", "gemini-3.5-flash"), models.list.map { it.modelName })
+            assertEquals(listOf("k1", "k1"), models.list.map { it.apiKey })
+        }
+
+        val second = models.list[1].id
+        click("ai_model_for_LESSON")
+        click("ai_model_LESSON_$second", scroll = false)
+        rule.runOnIdle { assertEquals(mapOf(AiActivity.LESSON to second), models.byActivity) }
+
+        click("ai_model_$second")
+        click("ai_model_delete")
+        click("ai_model_delete_confirm", scroll = false)
+        rule.runOnIdle {
+            assertEquals(1, models.list.size)
+            assertEquals(emptyMap<AiActivity, String>(), models.byActivity)
+        }
+    }
+
+    @Test
+    fun `a filled in key does not go to another address`() {
+        models = AiModels().save(AiModel("a", AiProvider.OPENAI_COMPATIBLE, "k1", "gpt-x", "https://api.openai.com/v1"))
+        show()
+        click("ai_model_add")
+        type("ai_model_input", "other")
+        rule.onNodeWithTag("save_ai_config_button").performScrollTo().assertIsEnabled()
+        type("ai_base_url_input", "https://openrouter.ai/api/v1")
+        rule.onNodeWithTag("save_ai_config_button").performScrollTo().assertIsNotEnabled()
+        type("ai_base_url_input", "https://api.openai.com/v1")
+        rule.onNodeWithTag("save_ai_config_button").performScrollTo().assertIsEnabled()
+    }
+}

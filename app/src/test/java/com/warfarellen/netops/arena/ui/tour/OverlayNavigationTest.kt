@@ -107,6 +107,6 @@ class OverlayNavigationTest {
         openWorkshopFromPractice()
         rule.runOnIdle { vm.navigateInShell("lab/live") }
         settle()
-        assertShown("toggle_ai_config_button")
+        assertShown("ai_models_card")
     }
 }
