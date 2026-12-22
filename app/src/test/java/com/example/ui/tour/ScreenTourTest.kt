@@ -143,6 +143,10 @@ class ScreenTourTest {
         settle()
         rule.runOnIdle { vm.openTopicPage(topicId!!) }; shot("30_topic")
         rule.mainClock.autoAdvance = true
+        // Full texts are folded under the course list; unfold them first.
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("topic_toggle_articles"))
+        rule.onNodeWithTag("topic_toggle_articles").performClick()
         rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
             .performScrollToNode(androidx.compose.ui.test.hasText("Тестовый урок: OSPF по шагам"))
         rule.onNodeWithText("Тестовый урок: OSPF по шагам").performClick()

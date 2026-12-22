@@ -805,6 +805,12 @@
     <string name="topic_kakie_tipichnye_oshibki_i">Какие типичные ошибки и инциденты бывают в теме «%1$s» и как их диагностировать?</string>
     <string name="topic_keysov_v_banke">Кейсов в банке: %1$s</string>
     <string name="topic_kurs_temy">Курс темы</string>
+    <string name="topic_uroki_temy">Уроки темы</string>
+    <string name="topic_polnye_teksty_i_pravka">Полные тексты и правка (%1$d)</string>
+    <string name="topic_polnye_teksty_caption">Читать статью целиком, править, история, углубить с ИИ</string>
+    <string name="topic_dobavit_urok">Добавить урок</string>
+    <string name="topic_propustit">Пропустить</string>
+    <string name="topic_luchshe_posle_predyduschego_shaga">Лучше после предыдущего шага, но можно открыть сейчас</string>
     <string name="topic_luchshiy_rezultat"> • лучший результат %1$s</string>
     <string name="topic_malo_uglubit_urok_s">Мало? Углубить урок с ИИ</string>
     <string name="topic_min"> • ~%1$s мин</string>
@@ -821,7 +827,6 @@
     <string name="topic_obyasni_podrobnee_shag_temy">Объясни подробнее шаг «%1$s» темы «%2$s», с примером. Затем задай мне один контрольный вопрос.</string>
     <string name="topic_obyasni_prosche_s_analogiey">Объясни проще, с аналогией</string>
     <string name="topic_obyasni_temu_prostymi_slovami">Объясни тему «%1$s» простыми словами с аналогией, затем коротко по-инженерному.</string>
-    <string name="topic_otkroetsya_posle_predyduschego_shaga">Откроется после предыдущего шага</string>
     <string name="topic_po_teme_poka_net">По теме пока нет задач</string>
     <string name="topic_polevye_gaydy">Полевые гайды</string>
     <string name="topic_predlozhi_uluchshennoe_opisanie_temy">Предложи улучшенное описание темы «%1$s» (topic_id=%2$s) и 2 недостающие подтемы. Если уместно — создай тему через create_topic.</string>
