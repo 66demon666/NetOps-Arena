@@ -2402,6 +2402,11 @@ class NetOpsViewModel(
         screenContextLabel = label
     }
 
+    private val categoryPageFlow = MutableStateFlow<String?>(null)
+    val categoryPageId: StateFlow<String?> = categoryPageFlow
+    fun openCategoryPage(categoryId: String) { categoryPageFlow.value = categoryId }
+    fun closeCategoryPage() { categoryPageFlow.value = null }
+
     fun openTopicPage(topicId: String) { topicPageFlow.value = topicId }
     fun closeTopicPage() { topicPageFlow.value = null }
     fun openHorizon() { horizonOpenFlow.value = true }

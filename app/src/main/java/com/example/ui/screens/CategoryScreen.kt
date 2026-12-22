@@ -1,0 +1,162 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.model.DomainMastery
+import com.example.model.ManualArticle
+import com.example.model.ManualSection
+import com.example.model.TopicHealth
+import com.example.model.TopicMasteryState
+import com.example.ui.components.ListDivider
+import com.example.ui.components.ListGroup
+import com.example.ui.components.ListRow
+import com.example.ui.components.ScreenTopBar
+import com.example.ui.components.SectionTitle
+
+/** Order of a category course: tier 1 -> 2 -> 3, then the map order. */
+internal fun orderedCategoryTopics(all: List<TopicMasteryState>, categoryId: String): List<TopicMasteryState> =
+    all.filter { it.topic.categoryId == categoryId }.sortedBy { it.topic.tier }
+
+/** The topic to continue with: the first one in course order that is not mastered yet. */
+internal fun nextCategoryTopic(topics: List<TopicMasteryState>): TopicMasteryState? =
+    topics.firstOrNull { it.health != TopicHealth.STRONG } ?: topics.firstOrNull()
+
+/** Page of one category as a course: topics in order with status, one "continue" button. */
+@Composable
+fun CategoryScreen(
+    category: DomainMastery,
+    topics: List<TopicMasteryState>,
+    articles: List<ManualArticle>,
+    onBack: () -> Unit,
+    onOpenTopic: (String) -> Unit,
+    onDrill: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler { onBack() }
+    val strong = topics.count { it.health == TopicHealth.STRONG }
+    val next = nextCategoryTopic(topics)
+    val lessonCounts = articles.filter { it.section != ManualSection.GUIDE }.groupingBy { it.topicId }.eachCount()
+    Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
+            ScreenTopBar(
+                title = category.category.titleRu,
+                subtitle = category.category.subtitleRu.ifBlank { null },
+                onBack = onBack,
+                backTag = "category_back"
+            )
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.testTag("category_screen")
+            ) {
+                item(key = "head") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            stringResource(R.string.category_progress, strong, topics.size),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        LinearProgressIndicator(
+                            progress = { if (topics.isEmpty()) 0f else strong.toFloat() / topics.size },
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(99.dp)),
+                            strokeCap = StrokeCap.Round,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {}
+                        )
+                        if (next != null) {
+                            Button(
+                                onClick = { onOpenTopic(next.topic.id) },
+                                modifier = Modifier.fillMaxWidth().height(52.dp).testTag("category_continue"),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    stringResource(
+                                        if (next.attempts == 0) R.string.category_start else R.string.category_continue,
+                                        next.topic.titleRu
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+                item(key = "topics_title") {
+                    SectionTitle(title = stringResource(R.string.category_topics_title), caption = stringResource(R.string.category_topics_caption))
+                }
+                if (topics.isEmpty()) {
+                    item(key = "empty") {
+                        Text(stringResource(R.string.category_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    item(key = "topics") {
+                        ListGroup {
+                            topics.forEachIndexed { i, t ->
+                                if (i > 0) ListDivider(inset = 60.dp)
+                                val lessons = lessonCounts[t.topic.id] ?: 0
+                                ListRow(
+                                    title = "${i + 1}. ${t.topic.titleRu}",
+                                    subtitle = buildString {
+                                        append(t.health.labelRu)
+                                        append(" • ")
+                                        append(stringResource(R.string.category_lessons_count, lessons))
+                                    },
+                                    icon = if (t.health == TopicHealth.STRONG) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.MenuBook,
+                                    accent = if (t.health == TopicHealth.STRONG) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                                    tag = "category_topic_$i",
+                                    onClick = { onOpenTopic(t.topic.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+                item(key = "drill") {
+                    ListGroup {
+                        ListRow(
+                            title = stringResource(R.string.category_drill),
+                            subtitle = stringResource(R.string.category_drill_caption),
+                            icon = Icons.Rounded.Quiz,
+                            tag = "category_drill",
+                            onClick = onDrill
+                        )
+                    }
+                }
+                item(key = "spacer") { Spacer(Modifier.height(16.dp)) }
+            }
+        }
+    }
+}
