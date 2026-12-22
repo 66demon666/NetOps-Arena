@@ -24,6 +24,15 @@ class CategoryScreenTest {
     }
 
     @Test
+    fun ownLessonsFollowTheirChainInsideATier() {
+        fun own(id: String, vararg after: String) = topic(id, "A", 2, TopicHealth.UNEXPLORED).let {
+            it.copy(topic = it.topic.copy(isCustom = true, prerequisites = after.toList()))
+        }
+        val all = listOf(own("added later"), own("b", "c"), own("c"), own("z", "b"))
+        assertEquals(listOf("c", "b", "z", "added later"), orderedCategoryTopics(all, "A").map { it.topic.id })
+    }
+
+    @Test
     fun continuesWithFirstNotMastered() {
         val t = listOf(topic("a", "A", 1, TopicHealth.STRONG), topic("b", "A", 2, TopicHealth.WEAK), topic("c", "A", 3, TopicHealth.UNEXPLORED))
         assertEquals("b", nextCategoryTopic(t)?.topic?.id)

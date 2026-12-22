@@ -5,6 +5,13 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.NetOpsRepository
 import com.example.data.ai.AiConfig
+import com.example.data.ai.SyllabusLesson
+import com.example.data.ai.ImportedCurriculumPackDto
+import com.example.data.ai.CurriculumTransfer
+import com.example.data.ai.CurriculumCategoryDto
+import com.example.data.ai.CategorySyllabus
+import com.example.data.ai.CategoryReviewStep
+import com.example.data.ai.CategoryReviewResult
 import com.example.data.ai.AiConfigStore
 import com.example.data.ai.AiProvider
 import com.example.data.ai.SecretBox
@@ -33,6 +40,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,6 +66,23 @@ class NetOpsViewModelAiTest {
             config: AiConfig, difficulty: QuizDifficulty, focusLabel: String, playerContextSummary: String,
             count: Int, avoidTitles: List<String>
         ) = quiz.await()
+
+        override suspend fun generateCategorySyllabus(config: AiConfig, categoryPrompt: String, lessonCount: Int) = Result.success(
+            CategorySyllabus(CurriculumCategoryDto("ROUTING_L3", "New course", "NEW", ""), listOf(SyllabusLesson("One", 1, ""), SyllabusLesson("Two", 1, "")))
+        )
+
+        /** Every lesson comes back with the same ids and the same task, as small models do. */
+        override suspend fun generateCurriculumPack(
+            config: AiConfig, topicPrompt: String, targetCategoryId: String, targetCategoryTitle: String,
+            createNewCategory: Boolean, tier: Int, courseContext: String
+        ) = CurriculumTransfer.parseCurriculumPackJson(
+            """{"topic":{"id":"top_custom_custom","titleRu":"T"},"article":{"title":"A","summary":"text"},"questions":[
+                {"challengeType":"EXACT_INPUT","title":"Q","scenario":"the same question","expectedAnswers":["1"]}]}"""
+        )
+
+        override suspend fun reviewCategory(
+            config: AiConfig, categoryTitle: String, packs: List<ImportedCurriculumPackDto>, onStep: (CategoryReviewStep) -> Unit
+        ) = CategoryReviewResult(listOf(packs[1], packs[0].copy(questions = emptyList())), duplicates = 1, reordered = true)
 
         override suspend fun generateTopologyGraph(config: AiConfig, architecturePrompt: String) = graph.await()
     }
@@ -118,6 +143,20 @@ class NetOpsViewModelAiTest {
         Thread.sleep(300)
         assertEquals(GameMode.SUBNET_BLITZ, vm.uiState.value.activeSession!!.mode)
         assertEquals(started.startedAtMillis, vm.uiState.value.activeSession!!.startedAtMillis)
+    }
+
+    @Test
+    fun `a new category is saved under its own id and checked as a whole`() {
+        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        val done = awaitState { !it.isGeneratingCurriculum && it.curriculumStatus?.contains("New course") == true }
+        assertTrue(done.curriculumStatus!!.contains("Убрано повторов: 1."))
+        val dao = db.netOpsDao()
+        val category = runBlocking { dao.getCustomCategoriesOnce().single().id }
+        assertTrue(category.startsWith("ROUTING_L3_"))
+        val topics = runBlocking { dao.getCustomTopicsOnce() }
+        assertEquals(setOf(category), topics.map { it.categoryId }.toSet())
+        assertEquals(topics.first { it.titleRu == "Two" }.id, topics.first { it.titleRu == "One" }.prerequisitesCsv)
+        assertEquals(1, runBlocking { dao.getCustomQuestionsOnce().size })
     }
 
     @Test

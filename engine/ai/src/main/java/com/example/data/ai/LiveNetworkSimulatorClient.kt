@@ -1021,7 +1021,8 @@ class LiveNetworkSimulatorClient internal constructor(
         targetCategoryId: String,
         targetCategoryTitle: String,
         createNewCategory: Boolean,
-        tier: Int
+        tier: Int,
+        courseContext: String = ""
     ): Result<ImportedCurriculumPackDto> = withContext(Dispatchers.IO) {
         if (!config.isConfigured) {
             return@withContext Result.failure(
@@ -1052,6 +1053,7 @@ class LiveNetworkSimulatorClient internal constructor(
             Include the "article" block for the Reference screen: a detailed protocol walk-through, a CLI/packet cheat sheet, key takeaways, a list of primary sources ("sources": at least 2-4 authoritative RFC/IEEE/vendor-doc standards) AND a step-by-step diagram of the processes inside a switch/router "anatomyEmbed" (use strictly the componentIds from the catalog: ${AnatomyJsonCodec.buildPromptComponentCatalog()}).
             Write 4 to 8 deep questions for the module. Choose the task types yourself from EXACT_INPUT, MATCH_PAIRS and ORDERED_SEQUENCE, and the sizes (number of pairs, steps, accepted answers) are up to you. Only two conditions are mandatory: the questions must test understanding (not rote constants), and at least one of them must be a diagnostic analysis of a real artefact (CLI, tcpdump, hex, log).
             The EXACT_INPUT answer must not appear in the statement; expectedAnswers lists every reasonable spelling of one answer.
+            $courseContext
 
             JSON format:
             ${CurriculumTransfer.buildExternalAiPromptTemplate(topicPrompt, targetCategoryId)}
@@ -1090,6 +1092,16 @@ class LiveNetworkSimulatorClient internal constructor(
                 pack.copy(questions = pack.questions.mapIndexed { i, q -> verdicts[i]?.let { q.copy(difficulty = it.level) } ?: q })
             }
     }
+
+    /** Checks a generated category as a whole (repeats, contradictions, order) and fixes what it finds. */
+    suspend fun reviewCategory(
+        config: AiConfig,
+        categoryTitle: String,
+        packs: List<ImportedCurriculumPackDto>,
+        onStep: (CategoryReviewStep) -> Unit = {}
+    ): CategoryReviewResult = CategoryReviewer { system, user, temperature ->
+        completeJson(config, system, listOf(SimTurnMessage("user", user)), temperature)
+    }.review(categoryTitle, packs, config.depthFor(AiActivity.CURRICULUM), onStep)
 
     suspend fun generateCategorySyllabus(
         config: AiConfig,

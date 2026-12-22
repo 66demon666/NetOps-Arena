@@ -2,6 +2,8 @@ package com.example.data
 
 import com.example.data.ai.AiCacheMode
 import com.example.data.ai.AiCachePrefs
+import com.example.data.ai.CurriculumArticleDto
+import com.example.data.ai.CurriculumQuestionDto
 import com.example.data.ai.ImportedCurriculumPackDto
 import com.example.data.content.ChallengeBank
 import com.example.data.content.FieldManualBank
@@ -995,53 +997,92 @@ class NetOpsRepository(
         val newQuestions = pack.questions.filter { known.add(taskKey(it.title, it.scenario)) }
         if (newQuestions.isNotEmpty()) {
             dao.upsertCustomQuestions(
-                newQuestions.map { q ->
-                    CustomQuestionEntity(
-                        id = q.id,
-                        categoryId = q.categoryId,
-                        topicId = q.topicId,
-                        difficulty = q.difficulty,
-                        challengeTypeName = q.challengeTypeName,
-                        title = q.title,
-                        scenario = q.scenario,
-                        cliOutput = q.cliOutput,
-                        optionsJson = q.optionsJson,
-                        correctIndex = q.correctIndex,
-                        correctIndicesCsv = q.correctIndicesCsv,
-                        expectedAnswersJson = q.expectedAnswersJson,
-                        inputHint = q.inputHint,
-                        correctOrderCsv = q.correctOrderCsv,
-                        topologyJson = q.topologyJson,
-                        postMortem = q.postMortem,
-                        standardRef = q.standardRef,
-                        sourceLabel = q.sourceLabel
-                    )
-                }
+                newQuestions.map(::packQuestionToEntity)
             )
         }
         pack.article?.let { art ->
             // An article for a built-in lesson is added next to it instead of replacing it.
             val articleId = if (art.id in builtInArticleIds) "${art.id}_import" else art.id
             snapshotBefore(ContentKind.ARTICLE, articleId, origin)
-            dao.upsertCustomArticle(
-                CustomArticleEntity(
-                    id = articleId,
-                    categoryId = art.categoryId,
-                    topicId = art.topicId,
-                    sectionName = art.sectionName,
-                    title = art.title,
-                    summary = art.summary,
-                    cliSnippet = art.cliSnippet,
-                    keyPointsJson = art.keyPointsJson,
-                    sourcesJson = art.sourcesJson,
-                    sourceLabel = art.sourceLabel,
-                    anatomyJson = art.anatomyEmbedJson,
-                    isDeleted = false
-                )
-            )
+            dao.upsertCustomArticle(packArticleToEntity(art, articleId))
         }
         newQuestions.size
     }
+
+    /**
+     * Applies the check of a generated category: [before] is what was imported, [after] the checked version in course order.
+     * Lessons, tasks and texts the player has changed or deleted in the meantime are left alone.
+     */
+    suspend fun applyCategoryReview(before: List<ImportedCurriculumPackDto>, after: List<ImportedCurriculumPackDto>) = atomic {
+        val old = before.associateBy { it.topic.id }
+        val topics = dao.getCustomTopicsOnce().filterNot { it.isDeleted }.associateBy { it.id }
+        val articles = dao.getCustomArticlesOnce().associateBy { it.id }
+        val present = after.filter { it.topic.id in topics }
+        present.forEachIndexed { index, pack ->
+            val was = old[pack.topic.id] ?: return@forEachIndexed
+            val topic = topics.getValue(pack.topic.id)
+            // The previous lesson as a prerequisite is what keeps the course order inside one tier.
+            val next = topic.copy(
+                tier = if (pack.topic.tier != was.topic.tier) pack.topic.tier else topic.tier,
+                prerequisitesCsv = topic.prerequisitesCsv.ifBlank { present.getOrNull(index - 1)?.topic?.id.orEmpty() }
+            )
+            if (next != topic) dao.upsertCustomTopic(next)
+
+            val keptIds = pack.questions.mapTo(HashSet()) { it.id }
+            was.questions.filter { it.id !in keptIds }.forEach { q ->
+                snapshotBefore(ContentKind.QUESTION, q.id, "Проверка курса")
+                dao.deleteCustomQuestion(q.id)
+            }
+            val oldIds = was.questions.mapTo(HashSet()) { it.id }
+            val added = pack.questions.filter { it.id !in oldIds }
+            if (added.isNotEmpty()) dao.upsertCustomQuestions(added.map(::packQuestionToEntity))
+
+            val article = pack.article
+            val stored = article?.let { articles[it.id] }
+            if (article != null && article != was.article && stored != null && !stored.isDeleted && stored.summary == was.article?.summary) {
+                snapshotBefore(ContentKind.ARTICLE, article.id, "Проверка курса")
+                dao.upsertCustomArticle(packArticleToEntity(article, article.id))
+            }
+        }
+    }
+
+    private fun packQuestionToEntity(q: CurriculumQuestionDto) =
+        CustomQuestionEntity(
+            id = q.id,
+            categoryId = q.categoryId,
+            topicId = q.topicId,
+            difficulty = q.difficulty,
+            challengeTypeName = q.challengeTypeName,
+            title = q.title,
+            scenario = q.scenario,
+            cliOutput = q.cliOutput,
+            optionsJson = q.optionsJson,
+            correctIndex = q.correctIndex,
+            correctIndicesCsv = q.correctIndicesCsv,
+            expectedAnswersJson = q.expectedAnswersJson,
+            inputHint = q.inputHint,
+            correctOrderCsv = q.correctOrderCsv,
+            topologyJson = q.topologyJson,
+            postMortem = q.postMortem,
+            standardRef = q.standardRef,
+            sourceLabel = q.sourceLabel
+        )
+
+    private fun packArticleToEntity(art: CurriculumArticleDto, articleId: String) =
+        CustomArticleEntity(
+            id = articleId,
+            categoryId = art.categoryId,
+            topicId = art.topicId,
+            sectionName = art.sectionName,
+            title = art.title,
+            summary = art.summary,
+            cliSnippet = art.cliSnippet,
+            keyPointsJson = art.keyPointsJson,
+            sourcesJson = art.sourcesJson,
+            sourceLabel = art.sourceLabel,
+            anatomyJson = art.anatomyEmbedJson,
+            isDeleted = false
+        )
 
     private fun taskKey(title: String, scenario: String): String = normalizeTitleKey(title) + "|" + normalizeTitleKey(scenario)
 
