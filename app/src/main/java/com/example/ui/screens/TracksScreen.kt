@@ -118,7 +118,7 @@ fun TracksScreen(
     trackCategoryIds: Set<String> = emptySet()
 ) {
     var onlyTrack by remember(specialization) { mutableStateOf(specialization != com.example.model.Specialization.GENERALIST) }
-    var selectedSection by remember { mutableIntStateOf(0) } // 0 = Topics Map, 1 = Categories
+    var selectedSection by remember { mutableIntStateOf(1) } // 0 = All topics, 1 = Courses (categories); courses first
     var filterHealth by remember { mutableStateOf<TopicHealth?>(null) }
     var selectedTopic by remember { mutableStateOf<TopicMasteryState?>(null) }
 
@@ -172,18 +172,20 @@ fun TracksScreen(
         item(key = "tracks_switch", contentType = "switch") {
             SingleChoiceSegmentedButtonRow(modifier = Modifier.gutter().fillMaxWidth()) {
                 SegmentedButton(
-                    selected = selectedSection == 0,
-                    onClick = { selectedSection = 0 },
-                    shape = SegmentedButtonDefaults.itemShape(0, 2),
-                    icon = {},
-                    label = { Text(stringResource(R.string.tracks_temy, uiState.topicMastery.size)) }
-                )
-                SegmentedButton(
                     selected = selectedSection == 1,
                     onClick = { selectedSection = 1 },
+                    shape = SegmentedButtonDefaults.itemShape(0, 2),
+                    icon = {},
+                    label = { Text(stringResource(R.string.tracks_courses_segment, uiState.domainMastery.size)) },
+                    modifier = Modifier.testTag("tracks_segment_courses")
+                )
+                SegmentedButton(
+                    selected = selectedSection == 0,
+                    onClick = { selectedSection = 0 },
                     shape = SegmentedButtonDefaults.itemShape(1, 2),
                     icon = {},
-                    label = { Text(stringResource(R.string.tracks_kategorii, uiState.domainMastery.size)) }
+                    label = { Text(stringResource(R.string.tracks_all_topics_segment, uiState.topicMastery.size)) },
+                    modifier = Modifier.testTag("tracks_segment_topics")
                 )
             }
         }
@@ -284,6 +286,33 @@ fun TracksScreen(
                 }
             }
         } else {
+            val continueTopic = run {
+                val order = uiState.domainMastery
+                    .filter { !onlyTrack || it.category.id in trackCategoryIds }
+                    .ifEmpty { uiState.domainMastery }
+                order.firstNotNullOfOrNull { dm ->
+                    uiState.topicMastery
+                        .filter { it.topic.categoryId == dm.category.id }
+                        .sortedBy { it.topic.tier }
+                        .firstOrNull { it.health != TopicHealth.STRONG }
+                }
+            }
+            if (continueTopic != null && onOpenTopic != null) {
+                item(key = "cats_continue", contentType = "continue") {
+                    InfoNote(
+                        text = stringResource(
+                            if (continueTopic.attempts == 0) R.string.tracks_start_topic else R.string.tracks_continue_topic,
+                            continueTopic.topic.titleRu,
+                            continueTopic.topic.categoryTitle
+                        ),
+                        icon = Icons.Rounded.PlayArrow,
+                        accent = MaterialTheme.colorScheme.primary,
+                        onClick = { onOpenTopic(continueTopic.topic.id) },
+                        trailing = { Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                        modifier = Modifier.gutter().testTag("tracks_continue")
+                    )
+                }
+            }
             item(key = "cats_add", contentType = "action") {
                 SectionTitle(
                     title = stringResource(R.string.tracks_kategorii_2),
