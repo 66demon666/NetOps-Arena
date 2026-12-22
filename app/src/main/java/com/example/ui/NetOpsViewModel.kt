@@ -11,7 +11,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.NetOpsRepository
 import com.example.data.ai.AiCacheMode
 import com.example.data.ai.AiCachePrefs
+import com.example.data.ai.AiActivity
 import com.example.data.ai.AiConfig
+import com.example.data.ai.AiDepth
 import com.example.data.ai.AiConfigStore
 import com.example.data.ai.SimTurnMessage
 import com.example.data.ai.UiAppearancePrefs
@@ -1040,6 +1042,10 @@ class NetOpsViewModel(
         }
         if (curriculumStatusFlow.value.first) return
         val config = uiState.value.aiConfig
+        if (createNewCategory) {
+            generateCategorySeries(config, cleanTopic)
+            return
+        }
         curriculumStatusFlow.value = true to AppText.get(R.string.net_ops_view_model_generiruem_temu_razdel_spravki)
 
         viewModelScope.launch {
@@ -1061,6 +1067,67 @@ class NetOpsViewModel(
                         AppText.get(R.string.ai_test_error, err.message ?: AppText.get(R.string.err_topic_gen))
                 }
             )
+        }
+    }
+
+    /** New category from AI: plan a syllabus first, then generate every lesson (topic + article + tasks) into that category. */
+    private fun generateCategorySeries(config: AiConfig, categoryPrompt: String) {
+        val lessonCount = when (config.depthFor(AiActivity.CURRICULUM)) {
+            AiDepth.FAST -> 4
+            AiDepth.STANDARD -> 6
+            AiDepth.DEEP -> 8
+        }
+        curriculumStatusFlow.value = true to AppText.get(R.string.series_planning)
+        viewModelScope.launch {
+            val syllabus = engines.ai.generateCategorySyllabus(config, categoryPrompt, lessonCount).getOrElse { err ->
+                curriculumStatusFlow.value = false to
+                    AppText.get(R.string.ai_test_error, err.message ?: AppText.get(R.string.err_topic_gen))
+                return@launch
+            }
+            val category = syllabus.category
+            var done = 0
+            var cases = 0
+            var lastError: String? = null
+            val usedTopicIds = HashSet<String>()
+            syllabus.lessons.forEachIndexed { index, lesson ->
+                curriculumStatusFlow.value = true to
+                    AppText.get(R.string.series_progress, index + 1, syllabus.lessons.size, lesson.title)
+                val prompt = buildString {
+                    append(lesson.title)
+                    if (lesson.focus.isNotBlank()) append(". ").append(lesson.focus)
+                    append(" (lesson ${index + 1} of ${syllabus.lessons.size} in the course \"${category.titleRu}\")")
+                }
+                val res = engines.ai.generateCurriculumPack(
+                    config = config,
+                    topicPrompt = prompt,
+                    targetCategoryId = category.id,
+                    targetCategoryTitle = category.titleRu,
+                    // The category is created with the first lesson that succeeds; later lessons reuse it.
+                    createNewCategory = false,
+                    tier = lesson.tier
+                ).mapCatching { pack ->
+                    // The model may reuse a topic id; keep every lesson of the series distinct.
+                    var topicId = pack.topic.id
+                    if (!usedTopicIds.add(topicId)) {
+                        topicId = "${topicId}_${index + 1}"
+                        usedTopicIds.add(topicId)
+                    }
+                    val fixed = pack.copy(
+                        // The category is created with the first lesson that imports; later ones only reference it.
+                        category = if (done == 0) category.copy(sourceLabel = pack.topic.sourceLabel) else null,
+                        topic = pack.topic.copy(id = topicId, categoryId = category.id, titleRu = lesson.title),
+                        questions = pack.questions.map { it.copy(categoryId = category.id, topicId = topicId) },
+                        article = pack.article?.copy(id = "man_$topicId", categoryId = category.id, topicId = topicId)
+                    )
+                    fixed to repository.importCurriculumPack(fixed)
+                }
+                res.onSuccess { (_, added) -> done++; cases += added }
+                    .onFailure { lastError = it.message }
+            }
+            curriculumStatusFlow.value = false to when {
+                done == 0 -> AppText.get(R.string.ai_test_error, lastError ?: AppText.get(R.string.err_topic_gen))
+                else -> AppText.get(R.string.series_done, category.titleRu, done, syllabus.lessons.size, cases)
+            }
         }
     }
 

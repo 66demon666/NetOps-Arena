@@ -71,6 +71,14 @@ data class ImportedCurriculumPackDto(
     val article: CurriculumArticleDto? = null
 )
 
+data class SyllabusLesson(val title: String, val tier: Int, val focus: String)
+
+/** A planned series of lessons for one new category. */
+data class CategorySyllabus(
+    val category: CurriculumCategoryDto,
+    val lessons: List<SyllabusLesson>
+)
+
 object CurriculumTransfer {
 
     fun buildExternalAiPromptTemplate(topicQuery: String, categoryIdHint: String): String = """
@@ -514,6 +522,37 @@ Return a STRICTLY valid JSON object with no text before or after it (all human-r
     }
 
     private val nonSlugChars = Regex("[^a-z0-9]+")
+
+    /** Parses the syllabus planner reply. Lessons are ordered, tiers are clamped to 1..3, duplicates and blanks dropped. */
+    fun parseCategorySyllabus(rawText: String, fallbackPrompt: String, maxLessons: Int = 10): Result<CategorySyllabus> = runCatching {
+        val start = rawText.indexOf('{')
+        val end = rawText.lastIndexOf('}')
+        require(start >= 0 && end > start) { "The AI returned no JSON plan" }
+        val root = org.json.JSONObject(rawText.substring(start, end + 1))
+        val cat = root.optJSONObject("category")
+        val title = cat?.optString("titleRu").orEmpty().trim().ifBlank { fallbackPrompt.trim() }
+        val id = cat?.optString("id").orEmpty().trim().ifBlank { "CAT_${slugify(title).uppercase()}" }
+        val arr = root.optJSONArray("lessons") ?: org.json.JSONArray()
+        val seen = HashSet<String>()
+        val lessons = ArrayList<SyllabusLesson>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val t = o.optString("title").trim()
+            if (t.isEmpty() || !seen.add(t.lowercase(Locale.US))) continue
+            lessons += SyllabusLesson(t, o.optInt("tier", 2).coerceIn(1, 3), o.optString("focus").trim())
+            if (lessons.size >= maxLessons) break
+        }
+        require(lessons.isNotEmpty()) { "The AI plan has no lessons" }
+        CategorySyllabus(
+            category = CurriculumCategoryDto(
+                id = id,
+                titleRu = title,
+                shortCode = cat?.optString("shortCode").orEmpty().trim().ifBlank { title.take(8) }.take(10),
+                subtitleRu = cat?.optString("subtitleRu").orEmpty().trim()
+            ),
+            lessons = lessons
+        )
+    }
 
     fun slugify(input: String): String {
         val clean = input.lowercase(Locale.US)

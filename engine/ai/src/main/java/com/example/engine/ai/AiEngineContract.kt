@@ -1,6 +1,7 @@
 package com.example.engine.ai
 
 import com.example.data.ai.AiConfig
+import com.example.data.ai.CategorySyllabus
 import com.example.data.ai.CurriculumTransfer
 import com.example.data.ai.ImportedCurriculumPackDto
 import com.example.data.ai.LiveNetworkSimulatorClient
@@ -71,6 +72,13 @@ interface AiEngineContract {
         createNewCategory: Boolean,
         tier: Int
     ): Result<ImportedCurriculumPackDto>
+
+    /** Plans a series of lessons for a brand-new category: the category itself plus an ordered list of lessons. */
+    suspend fun generateCategorySyllabus(
+        config: AiConfig,
+        categoryPrompt: String,
+        lessonCount: Int
+    ): Result<CategorySyllabus>
 
     suspend fun generateAnatomyEmbedForArticle(
         config: AiConfig,
@@ -209,6 +217,12 @@ class ModularAiEngine(
         createNewCategory = createNewCategory,
         tier = tier
     )
+
+    override suspend fun generateCategorySyllabus(
+        config: AiConfig,
+        categoryPrompt: String,
+        lessonCount: Int
+    ): Result<CategorySyllabus> = client.generateCategorySyllabus(config, categoryPrompt, lessonCount)
 
     override suspend fun generateAnatomyEmbedForArticle(
         config: AiConfig,

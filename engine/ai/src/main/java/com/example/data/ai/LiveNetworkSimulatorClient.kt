@@ -992,6 +992,38 @@ class LiveNetworkSimulatorClient internal constructor(
             )
     }
 
+    suspend fun generateCategorySyllabus(
+        config: AiConfig,
+        categoryPrompt: String,
+        lessonCount: Int
+    ): Result<CategorySyllabus> = withContext(Dispatchers.IO) {
+        if (!config.isConfigured) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Set the API key and model in the AI settings first.")
+            )
+        }
+        val sys = """
+            You are a Principal Network Architect who designs course syllabi for network engineers.
+            Reply with one JSON object and no text around it.
+            ${AiLanguage.directive()}
+        """.trimIndent()
+        val n = lessonCount.coerceIn(3, 10)
+        val userPrompt = """
+            Design a course category on the subject: "$categoryPrompt".
+            Plan exactly $n lessons in a logical learning order: start from fundamentals and move to troubleshooting and design (tier 1 = basics, 2 = working knowledge, 3 = advanced). Each lesson must be one narrow, self-contained topic; lessons must not overlap.
+            JSON format (human-readable values in the output language, ids in Latin):
+            {
+              "category": {"id": "CAT_SHORT_LATIN", "titleRu": "Category title", "shortCode": "up to 10 chars", "subtitleRu": "Key technologies of the category"},
+              "lessons": [{"title": "Lesson topic", "tier": 1, "focus": "One sentence: what the lesson covers and which failures or artefacts it practises"}]
+            }
+        """.trimIndent()
+        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = CREATIVE_TEMPERATURE)
+            .fold(
+                onSuccess = { raw -> CurriculumTransfer.parseCategorySyllabus(raw, categoryPrompt, maxLessons = n) },
+                onFailure = { Result.failure(it) }
+            )
+    }
+
     suspend fun generateAnatomyEmbedForArticle(
         config: AiConfig,
         articleTitle: String,

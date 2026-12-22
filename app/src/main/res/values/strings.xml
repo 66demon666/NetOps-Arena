@@ -1168,4 +1168,7 @@
     <string name="builder_ai_thinking">ИИ смотрит на ваш пакет…</string>
     <string name="builder_ai_custom_group">Свои задачи (ИИ)</string>
     <string name="builder_ai_delete">Удалить</string>
+    <string name="series_planning">Планируем серию уроков для новой категории...</string>
+    <string name="series_progress">Урок %1$d из %2$d: «%3$s»...</string>
+    <string name="series_done">Категория «%1$s»: создано уроков %2$d из %3$d (+%4$d кейсов)</string>
 </resources>
