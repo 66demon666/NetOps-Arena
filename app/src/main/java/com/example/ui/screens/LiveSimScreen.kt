@@ -136,12 +136,11 @@ fun LiveSimLobbyScreen(
     var showKey by remember { mutableStateOf(false) }
     var showConfigPanel by remember(savedConfig.isConfigured) { mutableStateOf(connectionOnly || !savedConfig.isConfigured) }
 
-    val draftConfig = AiConfig(
+    val draftConfig = savedConfig.copy(
         provider = provider,
         apiKey = apiKey,
         modelName = modelName,
-        baseUrl = baseUrl,
-        depth = savedConfig.depth
+        baseUrl = baseUrl
     )
 
     val focusPresets = remember {
@@ -392,6 +391,15 @@ fun LiveSimLobbyScreen(
                     }
                 }
             }
+        }
+
+        item(key = "sim_ai_reasoning", contentType = "ai_reasoning") {
+            com.example.ui.components.AiReasoningSettingsCard(
+                modelName = savedConfig.displayModelLabel,
+                support = savedConfig.reasoningSupport,
+                reasoning = savedConfig.reasoning,
+                onChange = { onSaveAiConfig(savedConfig.copy(reasoning = it)) }
+            )
         }
 
         item(key = "sim_ai_depth", contentType = "ai_depth") {

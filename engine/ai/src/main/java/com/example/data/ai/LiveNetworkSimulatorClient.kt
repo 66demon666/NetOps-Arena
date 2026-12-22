@@ -27,6 +27,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -77,6 +78,9 @@ class LiveNetworkSimulatorClient internal constructor(
     /** Optional request fields each endpoint + model has refused, so the next call skips them right away. */
     private val refusedFields = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
 
+    /** The reasoning setting an endpoint + model really took, by the one that was asked for. */
+    private val acceptedReasoning = java.util.concurrent.ConcurrentHashMap<String, ReasoningChoice>()
+
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     internal companion object {
@@ -98,6 +102,10 @@ class LiveNetworkSimulatorClient internal constructor(
         private const val FIELD_TEMPERATURE = "temperature"
         private const val FIELD_RESPONSE_FORMAT = "response_format"
         private val OPTIONAL_FIELDS = listOf(FIELD_TEMPERATURE, FIELD_RESPONSE_FORMAT)
+        private const val ANTHROPIC_HOST = "api.anthropic.com"
+        private const val ANTHROPIC_VERSION = "2023-06-01"
+        /** Thinking tokens count towards this limit, so it leaves room for both the thoughts and a long lesson. */
+        private const val ANTHROPIC_MAX_TOKENS = 32_000
         private const val DIAGRAM_NOTE = "\n\n[Engineer edited the diagram"
 
         /**
@@ -174,7 +182,14 @@ class LiveNetworkSimulatorClient internal constructor(
                     val rawBase = config.baseUrl.trim().trimEnd('/').removeSuffix("/chat/completions")
                     val reply = http.execute(
                         Request.Builder().url("$rawBase/models")
-                            .addHeader("Authorization", "Bearer ${config.apiKey.trim()}").get().build()
+                            .apply {
+                                if (isAnthropic(config)) {
+                                    addHeader("x-api-key", config.apiKey.trim())
+                                    addHeader("anthropic-version", ANTHROPIC_VERSION)
+                                } else {
+                                    addHeader("Authorization", "Bearer ${config.apiKey.trim()}")
+                                }
+                            }.get().build()
                     )
                     if (!reply.isSuccessful) error("API HTTP ${reply.code}: ${extractApiError(reply.body)}")
                     val arr = JSONObject(reply.body).optJSONArray("data") ?: JSONArray()
@@ -1550,8 +1565,134 @@ class LiveNetworkSimulatorClient internal constructor(
     ): Result<String> {
         return when (config.provider) {
             AiProvider.GEMINI -> callGemini(config, systemPrompt, messages, temperature)
-            AiProvider.OPENAI_COMPATIBLE -> callOpenAiCompatible(config, systemPrompt, messages, temperature)
+            // Anthropic's OpenAI-compatible endpoint ignores the effort level, so Claude is called through its own API.
+            AiProvider.OPENAI_COMPATIBLE ->
+                if (isAnthropic(config)) callAnthropic(config, systemPrompt, messages)
+                else callOpenAiCompatible(config, systemPrompt, messages, temperature)
         }
+    }
+
+    private fun hostOf(config: AiConfig): String = config.baseUrl.trim().toHttpUrlOrNull()?.host.orEmpty()
+
+    private fun isAnthropic(config: AiConfig): Boolean = hostOf(config) == ANTHROPIC_HOST
+
+    private fun reasoningKey(config: AiConfig, asked: ReasoningChoice) =
+        "${config.baseUrl.trim()}|${config.modelName.trim()}|$asked"
+
+    /** The setting the last successful request really used: it differs from the wish if the provider refused it. */
+    fun reasoningInUse(config: AiConfig): ReasoningChoice {
+        val asked = config.reasoningSupport.fit(config.reasoning)
+        return acceptedReasoning[reasoningKey(config, asked)] ?: asked
+    }
+
+    /**
+     * Sends a request with the player's reasoning setting. If the provider refuses the setting, milder ones are
+     * tried down to "nothing sent", and the accepted one is remembered: a setting must never break the AI features.
+     */
+    private suspend fun withReasoning(
+        config: AiConfig,
+        send: suspend (choice: ReasoningChoice, patient: Boolean) -> LlmHttp.Reply
+    ): LlmHttp.Reply {
+        suspend fun attempt(choice: ReasoningChoice) =
+            send(choice, choice is ReasoningChoice.Level && choice.effort >= ReasoningEffort.HIGH)
+
+        val asked = config.reasoningSupport.fit(config.reasoning)
+        var choice = reasoningInUse(config)
+        var reply = attempt(choice)
+        while ((reply.code == 400 || reply.code == 422) && choice != ReasoningChoice.ModelDefault && refusesReasoning(reply.body)) {
+            choice = choice.afterRefusal()
+            reply = attempt(choice)
+            if (reply.isSuccessful) acceptedReasoning[reasoningKey(config, asked)] = choice
+        }
+        return reply
+    }
+
+    private fun refusesReasoning(body: String): Boolean =
+        listOf("reasoning", "thinking", "effort").any { body.contains(it, ignoreCase = true) }
+
+    /** Gemini `thinkingConfig`: a level for Gemini 3 and later, a token budget for 2.5. */
+    private fun geminiThinking(support: ReasoningSupport, choice: ReasoningChoice): JSONObject? = when (choice) {
+        ReasoningChoice.ModelDefault -> null
+        ReasoningChoice.Off ->
+            if (support.usesBudget) JSONObject().put("thinkingBudget", 0) else JSONObject().put("thinkingLevel", "minimal")
+        is ReasoningChoice.Level ->
+            if (support.usesBudget) JSONObject().put("thinkingBudget", budgetFor(choice.effort))
+            else JSONObject().put("thinkingLevel", choice.effort.name.lowercase())
+    }
+
+    private fun budgetFor(effort: ReasoningEffort): Int = when (effort) {
+        ReasoningEffort.LOW -> 2_048
+        ReasoningEffort.MEDIUM -> 8_192
+        else -> 16_384
+    }
+
+    /** Claude Messages API. Sampling parameters are left out: current Claude models refuse them. */
+    private suspend fun callAnthropic(
+        config: AiConfig,
+        systemPrompt: String,
+        messages: List<SimTurnMessage>
+    ): Result<String> {
+        return try {
+            val support = config.reasoningSupport
+            val msgArray = JSONArray()
+            messages.forEach { msg ->
+                msgArray.put(JSONObject().put("role", if (msg.role == "model") "assistant" else "user").put("content", msg.rawText))
+            }
+            val reply = withReasoning(config) { choice, patient ->
+                val payload = JSONObject()
+                    .put("model", config.modelName.trim())
+                    .put("max_tokens", ANTHROPIC_MAX_TOKENS)
+                    .put("system", systemPrompt)
+                    .put("messages", msgArray)
+                when (choice) {
+                    ReasoningChoice.ModelDefault -> Unit
+                    ReasoningChoice.Off -> {
+                        // Claude Sonnet 5.5 has its own name for "thinking off".
+                        val isSonnet55 = config.modelName.trim().startsWith("claude-sonnet-5-5")
+                        payload.put("thinking", JSONObject().put("type", if (isSonnet55) "between_tools" else "disabled"))
+                    }
+                    is ReasoningChoice.Level ->
+                        if (support.usesBudget) {
+                            payload.put("thinking", JSONObject().put("type", "enabled").put("budget_tokens", budgetFor(choice.effort)))
+                        } else {
+                            payload.put("thinking", JSONObject().put("type", "adaptive"))
+                            payload.put("output_config", JSONObject().put("effort", choice.effort.name.lowercase()))
+                        }
+                }
+                val request = Request.Builder()
+                    .url("https://$ANTHROPIC_HOST/v1/messages")
+                    .addHeader("x-api-key", config.apiKey.trim())
+                    .addHeader("anthropic-version", ANTHROPIC_VERSION)
+                    .post(payload.toString().toRequestBody(jsonMediaType))
+                    .build()
+                http.execute(request, patient)
+            }
+            if (!reply.isSuccessful) {
+                return Result.failure(IllegalStateException("Claude HTTP ${reply.code}: ${extractApiError(reply.body)}"))
+            }
+            extractClaudeText(reply.body)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: java.io.InterruptedIOException) {
+            Result.failure(IllegalStateException("Claude did not answer in time (the model is thinking for too long). Lower the effort level or use a lighter model.", e))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Joined text blocks of a Messages API reply; thinking blocks are skipped. */
+    private fun extractClaudeText(body: String): Result<String> = runCatching {
+        val root = JSONObject(body)
+        when (root.optString("stop_reason")) {
+            "refusal" -> error("Claude declined to answer this request")
+            "max_tokens" -> error("The reply was cut off: the model ran out of tokens (often spent on reasoning)")
+        }
+        val content = root.optJSONArray("content") ?: JSONArray()
+        val text = (0 until content.length()).mapNotNull { content.optJSONObject(it) }
+            .filter { it.optString("type") == "text" }
+            .joinToString("") { it.optString("text") }
+        if (text.isBlank()) error("Empty reply from the model")
+        text
     }
 
     private suspend fun callGemini(
@@ -1575,7 +1716,7 @@ class LiveNetworkSimulatorClient internal constructor(
                 )
             }
 
-            val payload = JSONObject()
+            fun payload(choice: ReasoningChoice) = JSONObject()
                 .put(
                     "systemInstruction",
                     JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
@@ -1586,15 +1727,17 @@ class LiveNetworkSimulatorClient internal constructor(
                     JSONObject()
                         .put("temperature", temperature)
                         .put("responseMimeType", "application/json")
+                        .putOpt("thinkingConfig", geminiThinking(config.reasoningSupport, choice))
                 )
 
-            val request = Request.Builder()
-                .url(url)
-                .addHeader("x-goog-api-key", config.apiKey.trim())
-                .post(payload.toString().toRequestBody(jsonMediaType))
-                .build()
-
-            val reply = http.execute(request)
+            val reply = withReasoning(config) { choice, patient ->
+                val request = Request.Builder()
+                    .url(url)
+                    .addHeader("x-goog-api-key", config.apiKey.trim())
+                    .post(payload(choice).toString().toRequestBody(jsonMediaType))
+                    .build()
+                http.execute(request, patient)
+            }
             if (!reply.isSuccessful) {
                 return Result.failure(IllegalStateException("Gemini HTTP ${reply.code}: ${extractApiError(reply.body)}"))
             }
@@ -1628,7 +1771,11 @@ class LiveNetworkSimulatorClient internal constructor(
             val resolvedModel = config.modelName.trim().ifBlank { "gpt-4o-mini" }
             val wantsJson = systemPrompt.contains("json", ignoreCase = true) || messages.any { it.rawText.contains("json", ignoreCase = true) }
 
-            suspend fun send(skip: Set<String>): LlmHttp.Reply {
+            // OpenRouter has its own field for the effort level; everyone else follows OpenAI.
+            val isOpenRouter = hostOf(config) == "openrouter.ai"
+            val offName = if (config.reasoningSupport.offIsMinimal) "minimal" else "none"
+
+            suspend fun send(skip: Set<String>, choice: ReasoningChoice, patient: Boolean): LlmHttp.Reply {
                 val payload = JSONObject()
                     .put("model", resolvedModel)
                     .put("messages", msgArray)
@@ -1636,26 +1783,38 @@ class LiveNetworkSimulatorClient internal constructor(
                 if (wantsJson && FIELD_RESPONSE_FORMAT !in skip) {
                     payload.put(FIELD_RESPONSE_FORMAT, JSONObject().put("type", "json_object"))
                 }
+                val effort = when (choice) {
+                    ReasoningChoice.ModelDefault -> null
+                    ReasoningChoice.Off -> offName
+                    is ReasoningChoice.Level -> choice.effort.name.lowercase()
+                }
+                if (effort != null) {
+                    if (isOpenRouter) payload.put("reasoning", JSONObject().put("effort", effort))
+                    else payload.put("reasoning_effort", effort)
+                }
                 val reqBuilder = Request.Builder()
                     .url(url)
                     .post(payload.toString().toRequestBody(jsonMediaType))
                 if (config.apiKey.isNotBlank()) {
                     reqBuilder.addHeader("Authorization", "Bearer ${config.apiKey.trim()}")
                 }
-                return http.execute(reqBuilder.build())
+                return http.execute(reqBuilder.build(), patient)
             }
 
             // Reasoning models refuse a custom temperature and some servers do not know JSON mode:
             // drop exactly the field the error names and remember it.
             val endpoint = "$url|$resolvedModel"
             var skip = refusedFields[endpoint].orEmpty()
-            var reply = send(skip)
-            while (reply.code == 400 || reply.code == 422) {
-                val refused = OPTIONAL_FIELDS.filter { it !in skip && reply.body.contains(it) }
-                if (refused.isEmpty()) break
-                skip = skip + refused
-                reply = send(skip)
-                if (reply.isSuccessful) refusedFields[endpoint] = skip
+            val reply = withReasoning(config) { choice, patient ->
+                var answer = send(skip, choice, patient)
+                while (answer.code == 400 || answer.code == 422) {
+                    val refused = OPTIONAL_FIELDS.filter { it !in skip && answer.body.contains(it) }
+                    if (refused.isEmpty()) break
+                    skip = skip + refused
+                    answer = send(skip, choice, patient)
+                    if (answer.isSuccessful) refusedFields[endpoint] = skip
+                }
+                answer
             }
             if (!reply.isSuccessful) {
                 return Result.failure(IllegalStateException("API HTTP ${reply.code}: ${extractApiError(reply.body)}"))

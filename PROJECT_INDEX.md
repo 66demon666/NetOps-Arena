@@ -159,6 +159,7 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 | Modify CIDR math or Subnet Blitz generator | `engine/subnet/src/main/java/com/example/engine/subnet/` (`IpCidrCalculator.kt`, `SubnetQuizGenerator.kt`) |
 | Adjust topology validation, shortest path, or JSON schema | `engine/topology/src/main/java/com/example/engine/topology/` (`TopologyAnalyzer.kt`, `TopologyMutator.kt`, `TopologyJsonCodec.kt`) |
 | Edit L2/L3/MLS hardware blocks, Wire Lab protocols & codecs | `engine/anatomy/src/main/java/com/example/engine/anatomy/` (`DeviceAnatomyEngine.kt`, `AnatomyJsonCodec.kt`, `ProtocolLabCodec.kt`), `DeviceAnatomyScreen.kt`, `PacketLabScreen.kt` |
+| Change what thinking models offer (on/off, effort levels) | `engine/ai/src/main/java/com/example/data/ai/AiReasoning.kt` (table by model id), `LiveNetworkSimulatorClient.withReasoning` |
 | Modify AI prompts, response parsing, or provider settings | `engine/ai/src/main/java/com/example/data/ai/LiveNetworkSimulatorClient.kt`, `CurriculumTransfer.kt`, `AiConfigStore.kt` |
 | Add a Room table or field | `app/.../data/local/NetOpsEntities.kt`, `NetOpsDao.kt`, `NetOpsDatabase.kt` (increment version + add `Migration`) |
 | Add tests (non-Robolectric unit tests) | `engine/*/src/test/...` or `app/src/test/java/com/example/SubnetEngineTest.kt` |
