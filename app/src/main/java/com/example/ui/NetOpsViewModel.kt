@@ -1830,6 +1830,7 @@ class NetOpsViewModel(
         com.example.data.ai.LessonWriter.Stage.PLAN -> AppText.get(R.string.lesson_stage_plan)
         com.example.data.ai.LessonWriter.Stage.FIND_GAPS -> AppText.get(R.string.lesson_stage_gaps)
         com.example.data.ai.LessonWriter.Stage.SECTION -> AppText.get(R.string.lesson_stage_section, p.index, p.count, p.detail)
+        com.example.data.ai.LessonWriter.Stage.REVIEW -> AppText.get(R.string.lesson_stage_review, p.index, p.count, p.detail)
         com.example.data.ai.LessonWriter.Stage.SOURCES -> AppText.get(R.string.lesson_stage_sources)
     }
 

@@ -18,7 +18,7 @@ import org.json.JSONObject
  */
 class LessonWriter(private val client: LiveNetworkSimulatorClient) {
 
-    enum class Stage { PLAN, FIND_GAPS, SECTION, SOURCES }
+    enum class Stage { PLAN, FIND_GAPS, SECTION, REVIEW, SOURCES }
 
     /** Language-neutral progress: the UI turns [stage] (+ [index]/[count]/[detail]) into a localized label. */
     data class Progress(
@@ -56,12 +56,14 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
     ): Result<ManualArticle> = runCatching {
         onProgress(Progress(1, 3, Stage.PLAN))
         val plan = JSONObject(
-            client.completeJson(
-                config,
-                authorRules,
-                listOf(SimTurnMessage("user", planPrompt(topicTitle, topicDescription, levelTitle, specializationTitle, extraInstruction))),
-                temperature = 0.5
-            ).getOrThrow()
+            AiStages.retrying {
+                client.completeJson(
+                    config,
+                    authorRules,
+                    listOf(SimTurnMessage("user", planPrompt(topicTitle, topicDescription, levelTitle, specializationTitle, extraInstruction))),
+                    temperature = 0.5
+                )
+            }.getOrThrow()
         )
         val title = plan.optString("title").ifBlank { topicTitle }
         val outline = plan.optJSONArray("sections").toObjects()
@@ -70,16 +72,30 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
             .take(10)
         require(outline.size >= 3) { "The AI returned a lesson plan that is too short" }
 
-        val total = outline.size + 2
+        val depth = config.depthFor(AiActivity.LESSON)
+        val reviewSteps = if (depth == AiDepth.DEEP) outline.size else 0
+        val total = (if (depth == AiDepth.FAST) 1 else outline.size) + reviewSteps + 2
+        var step = 1
         val sections = mutableListOf<LessonSection>()
-        outline.forEachIndexed { i, (secTitle, goal) ->
-            onProgress(Progress(i + 2, total, Stage.SECTION, i + 1, outline.size, secTitle))
-            val body = writeSection(config, title, topicDescription, levelTitle, outline.map { it.first }, secTitle, goal, sections)
-            sections += LessonSection(secTitle, body)
+        if (depth == AiDepth.FAST) {
+            onProgress(Progress(++step, total, Stage.SECTION, 1, 1, title))
+            sections += writeAllSections(config, title, topicDescription, levelTitle, outline)
+        } else {
+            outline.forEachIndexed { i, (secTitle, goal) ->
+                onProgress(Progress(++step, total, Stage.SECTION, i + 1, outline.size, secTitle))
+                val body = writeSection(config, title, topicDescription, levelTitle, outline.map { it.first }, secTitle, goal, sections)
+                sections += LessonSection(secTitle, body)
+            }
+            if (depth == AiDepth.DEEP) {
+                sections.indices.forEach { i ->
+                    onProgress(Progress(++step, total, Stage.REVIEW, i + 1, sections.size, sections[i].title))
+                    sections[i] = reviewSection(config, title, sections[i])
+                }
+            }
         }
 
         onProgress(Progress(total, total, Stage.SOURCES))
-        val sources = checkSources(config, title, plan.optJSONArray("sources").toStrings())
+        val sources = if (depth == AiDepth.FAST) plan.optJSONArray("sources").toStrings() else checkSources(config, title, plan.optJSONArray("sources").toStrings())
 
         ManualArticle(
             id = "th_ai_${CurriculumTransfer.slugify(title).take(32)}_${java.util.UUID.randomUUID().toString().take(6)}",
@@ -128,15 +144,22 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
             .take(6)
         require(outline.isNotEmpty()) { "The AI found nothing to add" }
 
-        val total = outline.size + 2
+        val deep = config.depthFor(AiActivity.LESSON) == AiDepth.DEEP
+        val total = outline.size * (if (deep) 2 else 1) + 2
+        var step = 1
         val sections = article.sections.toMutableList()
         val allTitles = existingTitles + outline.map { it.first }
         outline.forEachIndexed { i, (secTitle, goal) ->
-            onProgress(Progress(i + 2, total, Stage.SECTION, i + 1, outline.size, secTitle))
-            sections += LessonSection(
+            onProgress(Progress(++step, total, Stage.SECTION, i + 1, outline.size, secTitle))
+            var written = LessonSection(
                 secTitle,
                 writeSection(config, article.title, article.summary, levelTitle, allTitles, secTitle, goal, sections)
             )
+            if (deep) {
+                onProgress(Progress(++step, total, Stage.REVIEW, i + 1, outline.size, secTitle))
+                written = reviewSection(config, article.title, written)
+            }
+            sections += written
         }
         onProgress(Progress(total, total, Stage.SOURCES))
         val sources = checkSources(config, article.title, (article.sources + gaps.optJSONArray("sources").toStrings()).distinct())
@@ -200,8 +223,50 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
             appendLine("Be concrete: numbers, header fields, states, timers, real symptoms in command output.")
             append("""Reply JSON: {"body": "section text"}""")
         }
-        val raw = client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt)), temperature = 0.6).getOrThrow()
+        val raw = AiStages.retrying { client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt)), temperature = 0.6) }.getOrThrow()
         return JSONObject(raw).optString("body").trim().ifBlank { error("Empty section \"$sectionTitle\"") }
+    }
+
+    /** FAST: one call writes every section (shorter), for weak models and tight quotas. */
+    private suspend fun writeAllSections(
+        config: AiConfig,
+        lessonTitle: String,
+        intro: String,
+        levelTitle: String,
+        outline: List<Pair<String, String>>
+    ): List<LessonSection> {
+        val prompt = buildString {
+            appendLine("Lesson \"$lessonTitle\". Introduction: ${intro.take(800)}")
+            appendLine("Reader level: $levelTitle.")
+            appendLine("Write ALL sections of the outline, each 150-350 words, light markdown (### subheadings, lists, **bold**, code blocks with the platform named in a first-line comment).")
+            outline.forEach { (t, g) -> appendLine("- \"$t\": ${g.ifBlank { t }}") }
+            append("""Reply JSON: {"sections":[{"title":"exactly as in the outline","body":"section text"}]}""")
+        }
+        val raw = AiStages.retrying { client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt)), temperature = 0.6) }.getOrThrow()
+        val byTitle = JSONObject(raw).optJSONArray("sections").toObjects()
+            .associate { it.optString("title").trim() to it.optString("body").trim() }
+        val result = outline.mapNotNull { (t, _) -> byTitle[t]?.takeIf { it.isNotBlank() }?.let { LessonSection(t, it) } }
+        require(result.size >= (outline.size + 1) / 2) { "The AI returned too few lesson sections" }
+        return result
+    }
+
+    /**
+     * DEEP: an independent low-temperature fact check of one section (commands, timers, RFC numbers, header
+     * fields). The corrected text replaces the original only if it is a plausible full rewrite; any failure keeps the original.
+     */
+    private suspend fun reviewSection(config: AiConfig, lessonTitle: String, section: LessonSection): LessonSection {
+        val prompt = """
+            Lesson "$lessonTitle", section "${section.title}". You are a strict technical reviewer.
+            Check the text below for factual errors: CLI syntax per platform, timer/default values, header fields, protocol states, RFC numbers, wrong claims.
+            Fix ONLY what is wrong or unverifiable (replace a doubtful detail by a description of the mechanism). Keep the structure, markdown, code blocks and visual blocks.
+            Reply JSON: {"body": "the full corrected section text", "changed": true|false}
+
+            ${section.body}
+        """.trimIndent()
+        val raw = client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt)), temperature = 0.1).getOrNull()
+            ?: return section
+        val body = runCatching { JSONObject(raw).optString("body").trim() }.getOrDefault("")
+        return if (isPlausibleRewrite(section.body, body)) section.copy(body = body) else section
     }
 
     private suspend fun checkSources(config: AiConfig, lessonTitle: String, candidates: List<String>): List<String> {
@@ -216,6 +281,9 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
             .mapCatching { JSONObject(it).optJSONArray("sources").toStrings() }
             .getOrDefault(candidates)
     }
+
+    internal fun isPlausibleRewrite(original: String, rewritten: String): Boolean =
+        rewritten.isNotBlank() && rewritten.length >= original.length * 0.6
 
     private fun JSONArray?.toObjects(): List<JSONObject> =
         if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }

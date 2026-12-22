@@ -63,8 +63,11 @@ data class AiConfig(
     val provider: AiProvider = AiProvider.GEMINI,
     val apiKey: String = "",
     val modelName: String = AiProvider.GEMINI.defaultModel,
-    val baseUrl: String = AiProvider.GEMINI.defaultBaseUrl
+    val baseUrl: String = AiProvider.GEMINI.defaultBaseUrl,
+    val depth: AiDepthPrefs = AiDepthPrefs()
 ) {
+    fun depthFor(activity: AiActivity): AiDepth = depth[activity]
+
     val isConfigured: Boolean
         get() = apiKey.isNotBlank() && modelName.isNotBlank()
 
@@ -92,6 +95,7 @@ class AiConfigStore(
         val API_KEY = stringPreferencesKey("ai_api_key")
         val MODEL_NAME = stringPreferencesKey("ai_model_name")
         val BASE_URL = stringPreferencesKey("ai_base_url")
+        val DEPTH = stringPreferencesKey("ai_depth")
         val DARK_THEME = booleanPreferencesKey("ui_dark_theme")
         val DYNAMIC_COLOR = booleanPreferencesKey("ui_dynamic_color")
         val CACHE_MODE = stringPreferencesKey("ai_cache_mode")
@@ -165,7 +169,8 @@ class AiConfigStore(
             provider = provider,
             apiKey = secrets.open(prefs[Keys.API_KEY]),
             modelName = prefs[Keys.MODEL_NAME]?.takeIf { it.isNotBlank() } ?: provider.defaultModel,
-            baseUrl = prefs[Keys.BASE_URL]?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl
+            baseUrl = prefs[Keys.BASE_URL]?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl,
+            depth = AiDepthPrefs.decode(prefs[Keys.DEPTH])
         )
     }
 
@@ -194,6 +199,7 @@ class AiConfigStore(
             prefs[Keys.API_KEY] = secrets.seal(config.apiKey.trim())
             prefs[Keys.MODEL_NAME] = config.modelName.trim().ifEmpty { config.provider.defaultModel }
             prefs[Keys.BASE_URL] = config.baseUrl.trim().ifEmpty { config.provider.defaultBaseUrl }
+            prefs[Keys.DEPTH] = config.depth.encode()
         }
     }
 
