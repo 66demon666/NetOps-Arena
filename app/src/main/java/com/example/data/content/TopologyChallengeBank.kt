@@ -20,7 +20,7 @@ object TopologyChallengeBank {
         ChallengeQuestion(
             id = "topo_l2_stp_loop",
             domain = NetworkDomain.SWITCHING_L2,
-            topicId = "top_vlan_stp",
+            topicId = "top_stp",
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 1,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
@@ -67,7 +67,7 @@ object TopologyChallengeBank {
         ChallengeQuestion(
             id = "topo_cfg_stp_root_and_loop",
             domain = NetworkDomain.SWITCHING_L2,
-            topicId = "top_vlan_stp",
+            topicId = "top_stp",
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 2,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
@@ -233,8 +233,8 @@ object TopologyChallengeBank {
 
         ChallengeQuestion(
             id = "topo_dmz_firewall_chokepoint",
-            domain = NetworkDomain.OVERLAY_CLOUD,
-            topicId = "top_bgp_evpn",
+            domain = NetworkDomain.SECURITY_VPN,
+            topicId = "top_acl_firewall",
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 2,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
@@ -478,8 +478,8 @@ object TopologyChallengeBank {
 
         ChallengeQuestion(
             id = "topo_srv6_ring_resilience",
-            domain = NetworkDomain.MODERN_PROTOCOLS,
-            topicId = "top_telemetry_srv6",
+            domain = NetworkDomain.ROUTING_L3,
+            topicId = "top_mpls_sr",
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 3,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
@@ -518,7 +518,7 @@ object TopologyChallengeBank {
         ChallengeQuestion(
             id = "topo_build_dmz_from_scratch",
             domain = NetworkDomain.SECURITY_VPN,
-            topicId = "top_nac_ports",
+            topicId = "top_acl_firewall",
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 2,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
@@ -572,7 +572,7 @@ object TopologyChallengeBank {
         ChallengeQuestion(
             id = "topo_build_campus_tree_scratch",
             domain = NetworkDomain.SWITCHING_L2,
-            topicId = "top_vlan_stp",
+            topicId = "top_stp",
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 1,
             challengeType = ChallengeType.TOPOLOGY_BUILD,

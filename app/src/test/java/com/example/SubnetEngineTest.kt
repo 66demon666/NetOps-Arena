@@ -3,7 +3,6 @@ package com.example
 import com.example.data.ai.CurriculumTransfer
 import com.example.data.ai.LiveNetworkSimulatorClient
 import com.example.data.content.ChallengeBank
-import com.example.data.content.SeniorHardcoreBank
 import com.example.data.content.TheoryBank
 import com.example.data.content.TopicMapBank
 import com.example.data.content.TopologyChallengeBank
@@ -138,8 +137,7 @@ class SubnetEngineTest {
             assertTrue("Topic ${topic.id} has no questions", count >= 1)
         }
 
-        assertTrue(SeniorHardcoreBank.hardcoreQuestions.size >= 10)
-        assertTrue(ChallengeBank.questionsForMode(GameMode.HARDCORE_LAB).isNotEmpty())
+        assertTrue(ChallengeBank.questionsForMode(GameMode.HARDCORE_LAB).let { q -> q.size >= 20 && q.all { it.difficulty == 3 } })
         assertTrue(TopologyChallengeBank.topologyQuestions.size >= 10)
         assertTrue(ChallengeBank.questionsForMode(GameMode.TOPOLOGY_LAB).size >= 10)
     }
@@ -395,12 +393,11 @@ class SubnetEngineTest {
     }
 
     @Test
-    fun `theory bank covers network and device theory with unique ids and valid anatomy links`() {
+    fun `theory bank covers device theory with unique ids and valid anatomy links`() {
         val engines = com.example.engine.NetOpsEngines()
         val theory = TheoryBank.articles
-        assertTrue("TheoryBank should have >= 8 articles", theory.size >= 8)
-        assertTrue(theory.any { it.section == ManualSection.THEORY_NETWORK })
-        assertTrue(theory.any { it.section == ManualSection.THEORY_DEVICE })
+        assertTrue("TheoryBank should have >= 4 articles", theory.size >= 4)
+        assertTrue(theory.all { it.section == ManualSection.THEORY_DEVICE })
 
         val combinedIds = (com.example.data.content.FieldManualBank.articles + theory).map { it.id }
         assertEquals("Manual + Theory article IDs must be unique", combinedIds.size, combinedIds.distinct().size)

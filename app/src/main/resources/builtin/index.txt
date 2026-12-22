@@ -1,0 +1,35 @@
+# L2
+top_ethernet_arp
+top_vlan_stp
+top_stp
+top_lacp_mtu
+# IP
+top_ip_forwarding
+top_cidr_vlsm
+top_dhcp
+top_nat_conntrack
+top_ipv6_nat
+# Routing
+top_ospf_core
+top_bgp_ops
+top_fhrp_bfd
+top_bgp_policy
+top_ecmp_clos
+top_mpls_sr
+# Overlay and cloud
+top_linux_net
+top_vxlan_base
+top_bgp_evpn
+top_k8s_net
+# Security
+top_acl_firewall
+top_nac_ports
+top_vpn_wireguard
+top_ipsec
+top_rpki_urpf
+# Stack and services
+top_dns_tcp
+top_dns
+top_quic_tls
+top_load_balancing
+top_telemetry_srv6

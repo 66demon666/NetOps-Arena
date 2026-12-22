@@ -157,41 +157,54 @@ private fun SequenceDiagram(lines: List<String>) {
     val textColor = MaterialTheme.colorScheme.onSurface
     val labelStyle = TextStyle(fontSize = 11.sp, fontFamily = JetBrainsMonoFontFamily, color = textColor)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             actors.forEach { a ->
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                         Text(
                             a, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                         )
                     }
                 }
             }
         }
-        val rowH = 54.dp
-        Canvas(Modifier.fillMaxWidth().height(rowH * steps.size + 8.dp)) {
-            val colW = size.width / actors.size
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val density = LocalDensity.current
+            val width = constraints.maxWidth.toFloat()
+            val colW = width / actors.size
             fun x(a: String) = colW * actors.indexOf(a) + colW / 2
-            actors.forEach { a ->
-                drawLine(lineColor, Offset(x(a), 0f), Offset(x(a), size.height), strokeWidth = 1.5f,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
-            }
-            steps.forEachIndexed { i, st ->
-                val y = rowH.toPx() * (i + 1) - 6.dp.toPx()
-                if (st.note) {
-                    val layout = measurer.measure(st.label, labelStyle.copy(color = noteColor), constraints = Constraints(maxWidth = size.width.toInt()))
-                    drawText(layout, topLeft = Offset((size.width - layout.size.width) / 2, y - layout.size.height))
-                    return@forEachIndexed
+            // Labels wrap instead of being cut, so every row is as tall as its own text.
+            val labels = remember(steps, width, labelStyle, noteColor, density) {
+                steps.map { st ->
+                    val maxW = if (st.note) width else max(abs(x(st.to) - x(st.from)) - 8f, colW * 0.9f)
+                    measurer.measure(
+                        st.label, if (st.note) labelStyle.copy(color = noteColor) else labelStyle,
+                        constraints = Constraints(maxWidth = maxW.toInt().coerceAtLeast(1)), density = density
+                    )
                 }
-                val x1 = x(st.from); val x2 = x(st.to)
-                val color = if (st.dashed) replyColor else arrowColor
-                drawArrow(Offset(x1, y), Offset(x2, y), color, st.dashed)
-                val maxW = max(abs(x2 - x1) - 8f, colW * 0.9f).toInt()
-                val layout = measurer.measure(st.label, labelStyle, constraints = Constraints(maxWidth = maxW), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val cx = (x1 + x2) / 2 - layout.size.width / 2
-                drawText(layout, topLeft = Offset(cx.coerceIn(0f, size.width - layout.size.width), y - layout.size.height - 2.dp.toPx()))
+            }
+            val gap = with(density) { 18.dp.toPx() }
+            val baselines = labels.runningFold(0f) { y, l -> y + l.size.height + gap }.drop(1)
+            val height = with(density) { (baselines.lastOrNull() ?: 0f).toDp() } + 12.dp
+            Canvas(Modifier.fillMaxWidth().height(height)) {
+                actors.forEach { a ->
+                    drawLine(lineColor, Offset(x(a), 0f), Offset(x(a), size.height), strokeWidth = 1.5f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+                }
+                steps.forEachIndexed { i, st ->
+                    val y = baselines[i]
+                    val layout = labels[i]
+                    if (st.note) {
+                        drawText(layout, topLeft = Offset((size.width - layout.size.width) / 2, y - layout.size.height))
+                        return@forEachIndexed
+                    }
+                    val x1 = x(st.from); val x2 = x(st.to)
+                    drawArrow(Offset(x1, y), Offset(x2, y), if (st.dashed) replyColor else arrowColor, st.dashed)
+                    val cx = (x1 + x2) / 2 - layout.size.width / 2
+                    drawText(layout, topLeft = Offset(cx.coerceIn(0f, size.width - layout.size.width), y - layout.size.height - 2.dp.toPx()))
+                }
             }
         }
     }

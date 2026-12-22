@@ -68,7 +68,7 @@ class NetOpsRepository(
     val builtInQuestionIds: Set<String> = ChallengeBank.allQuestions.map { it.id }.toSet()
     private val builtInQuestionById: Map<String, ChallengeQuestion> = ChallengeBank.allQuestions.associateBy { it.id }
     private val allBuiltInArticles: List<ManualArticle> =
-        TheoryBank.articles + com.example.data.content.TheoryBankExtra.articles + FieldManualBank.articles +
+        TheoryBank.articles + FieldManualBank.articles +
             com.example.data.content.course.CourseBank.articles
     val builtInArticleIds: Set<String> = allBuiltInArticles.map { it.id }.toSet()
     private val builtInArticleById: Map<String, ManualArticle> = allBuiltInArticles.associateBy { it.id }
