@@ -16,19 +16,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
@@ -37,7 +35,7 @@ sealed interface MdBlock {
     data class Heading(val text: String) : MdBlock
     data class Paragraph(val text: String) : MdBlock
     data class Bullets(val items: List<String>) : MdBlock
-    data class Numbered(val items: List<String>) : MdBlock
+    data class Numbered(val items: List<String>, val start: Int = 1) : MdBlock
     data class Code(val code: String, val lang: String = "") : MdBlock
     data class Table(val header: List<String>, val rows: List<List<String>>) : MdBlock
     /** Diagram written as a fenced block (see LessonVisuals). */
@@ -52,7 +50,7 @@ object MarkdownLite {
     private val calloutMarker = Regex("""^\[!(\w+)]\s*""")
     private val tableDivider = Regex(":?-{2,}:?")
     private val whitespace = Regex("\\s+")
-    private val numbered = Regex("^\\s*\\d+[.)]\\s+")
+    private val numbered = Regex("^\\s*\\d{1,3}[.)]\\s+")
     private val bullet = Regex("^\\s*[-*•]\\s+")
 
     fun parse(text: String): List<MdBlock> {
@@ -114,23 +112,18 @@ object MarkdownLite {
                     i--
                     if (rows.isNotEmpty()) blocks += MdBlock.Table(rows.first(), rows.drop(1))
                 }
-                bullet.find(line)?.range?.first == 0 -> {
+                bullet.find(line) != null -> {
                     flushPara()
-                    val items = mutableListOf<String>()
-                    while (i < lines.size && bullet.find(lines[i])?.range?.first == 0) {
-                        items += lines[i].replaceFirst(bullet, "").trim(); i++
-                    }
-                    i--
+                    val (items, next) = readList(lines, i, bullet)
                     blocks += MdBlock.Bullets(items)
+                    i = next - 1
                 }
-                numbered.find(line)?.range?.first == 0 -> {
+                numbered.find(line) != null -> {
                     flushPara()
-                    val items = mutableListOf<String>()
-                    while (i < lines.size && numbered.find(lines[i])?.range?.first == 0) {
-                        items += lines[i].replaceFirst(numbered, "").trim(); i++
-                    }
-                    i--
-                    blocks += MdBlock.Numbered(items)
+                    val start = line.trim().takeWhile { it.isDigit() }.toIntOrNull() ?: 1
+                    val (items, next) = readList(lines, i, numbered)
+                    blocks += MdBlock.Numbered(items, start)
+                    i = next - 1
                 }
                 trimmed.isEmpty() -> flushPara()
                 else -> para.append(if (para.isEmpty()) trimmed else " $trimmed")
@@ -141,15 +134,53 @@ object MarkdownLite {
         return blocks
     }
 
-    /** **bold** and `code` inline spans. */
-    fun inline(text: String, codeColor: Color): AnnotatedString = buildAnnotatedString {
+    /**
+     * Reads list items from [from]; returns them with the index of the first line after the list.
+     * A wrapped source line stays in its item, and a blank line between two items does not split the list.
+     */
+    private fun readList(lines: List<String>, from: Int, marker: Regex): Pair<List<String>, Int> {
+        val items = mutableListOf<String>()
+        var i = from
+        while (i < lines.size) {
+            val line = lines[i]
+            when {
+                marker.find(line) != null -> items += line.replaceFirst(marker, "").trim()
+                line.isBlank() -> {
+                    val next = (i until lines.size).firstOrNull { lines[it].isNotBlank() } ?: return items to lines.size
+                    if (marker.find(lines[next]) == null) return items to i
+                    i = next
+                    continue
+                }
+                startsBlock(line) -> return items to i
+                else -> items[items.lastIndex] = "${items.last()} ${line.trim()}".trim()
+            }
+            i++
+        }
+        return items to i
+    }
+
+    private fun startsBlock(line: String): Boolean {
+        val t = line.trim()
+        return t.startsWith("```") || t.startsWith(">") || t.startsWith("#") || t.startsWith("|") ||
+            bullet.find(line) != null || numbered.find(line) != null
+    }
+
+    /** **bold**, *italic* and `code` inline spans; bold and italic may contain the other spans. */
+    fun inline(text: String, codeColor: Color): AnnotatedString = buildAnnotatedString { appendInline(text, codeColor) }
+
+    private fun AnnotatedString.Builder.appendInline(text: String, codeColor: Color) {
         var i = 0
         while (i < text.length) {
+            val italicEnd = if (text[i] == '*') italicEnd(text, i) else -1
             when {
                 text.startsWith("**", i) && text.indexOf("**", i + 2) > i -> {
                     val end = text.indexOf("**", i + 2)
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(text.substring(i + 2, end)) }
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { appendInline(text.substring(i + 2, end), codeColor) }
                     i = end + 2
+                }
+                italicEnd > 0 -> {
+                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { appendInline(text.substring(i + 1, italicEnd), codeColor) }
+                    i = italicEnd + 1
                 }
                 text[i] == '`' && text.indexOf('`', i + 1) > i -> {
                     val end = text.indexOf('`', i + 1)
@@ -161,74 +192,39 @@ object MarkdownLite {
         }
     }
 
+    /**
+     * End of an *italic* span opened at [open], or -1. Asterisks that are not emphasis stay as they are:
+     * multicast "(*, G)" and "(*,G)", "2*3*4", "* * *".
+     */
+    private fun italicEnd(text: String, open: Int): Int {
+        if (open > 0 && (text[open - 1].isLetterOrDigit() || text[open - 1] == '*')) return -1
+        val first = text.getOrNull(open + 1) ?: return -1
+        if (!first.isLetterOrDigit() && first !in "«\"(`") return -1
+        var j = open + 1
+        while (j < text.length) {
+            when {
+                text[j] == '`' -> j = text.indexOf('`', j + 1).takeIf { it > 0 } ?: return -1
+                text[j] == '*' -> {
+                    val closes = !text[j - 1].isWhitespace() && text[j - 1] !in "(," &&
+                        text.getOrNull(j + 1).let { it == null || (!it.isLetterOrDigit() && it != '*') }
+                    return if (closes) j else -1
+                }
+            }
+            j++
+        }
+        return -1
+    }
+
     fun wordCount(text: String): Int = text.split(whitespace).count { it.isNotBlank() }
 }
 
-/**
- * Lesson text renderer. Long texts with several headings fold into sections (the first one open),
- * so a long lesson reads as a list of short parts instead of a wall of text.
- */
+/** Lesson text renderer. Everything is shown in place: the reading pages have no collapsed parts. */
 @Composable
-fun MarkdownLiteText(text: String, modifier: Modifier = Modifier, foldLongSections: Boolean = true) {
+fun MarkdownLiteText(text: String, modifier: Modifier = Modifier) {
     val blocks = remember(text) { MarkdownLite.parse(text) }
     val codeColor = MaterialTheme.colorScheme.primary
-    val headings = blocks.count { it is MdBlock.Heading }
-    val fold = foldLongSections && headings >= 2 && MarkdownLite.wordCount(text) > 350
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (!fold) {
-            blocks.forEach { MdBlockView(it, codeColor) }
-        } else {
-            val preface = blocks.takeWhile { it !is MdBlock.Heading }
-            preface.forEach { MdBlockView(it, codeColor) }
-            val groups = mutableListOf<Pair<MdBlock.Heading, MutableList<MdBlock>>>()
-            blocks.drop(preface.size).forEach { b ->
-                if (b is MdBlock.Heading) groups += b to mutableListOf() else groups.last().second += b
-            }
-            groups.forEachIndexed { gi, (head, body) ->
-                FoldSection(head.text, body, codeColor, initiallyOpen = gi == 0)
-            }
-        }
-    }
-}
-
-@Composable
-private fun FoldSection(title: String, body: List<MdBlock>, codeColor: Color, initiallyOpen: Boolean) {
-    var open by androidx.compose.runtime.saveable.rememberSaveable(title) { androidx.compose.runtime.mutableStateOf(initiallyOpen) }
-    val words = remember(body) {
-        body.sumOf { b ->
-            when (b) {
-                is MdBlock.Paragraph -> MarkdownLite.wordCount(b.text)
-                is MdBlock.Bullets -> b.items.sumOf { MarkdownLite.wordCount(it) }
-                is MdBlock.Numbered -> b.items.sumOf { MarkdownLite.wordCount(it) }
-                is MdBlock.Callout -> MarkdownLite.wordCount(b.text)
-                else -> 0
-            }
-        }
-    }
-    val visuals = body.count { it is MdBlock.Visual || it is MdBlock.Table }
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = if (open) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                Modifier.fillMaxWidth().clickable { open = !open }.testTag("md_fold"),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(MarkdownLite.inline(title, codeColor), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                    Text(
-                        stringResource(R.string.md_read_minutes, (words / 180).coerceAtLeast(1)) + if (visuals > 0) " • " + stringResource(R.string.md_visuals_count, visuals) else "",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text(if (open) "▴" else "▾", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            }
-            if (open) body.forEach { MdBlockView(it, codeColor) }
-        }
+        blocks.forEach { MdBlockView(it, codeColor) }
     }
 }
 
@@ -242,26 +238,25 @@ private fun MdBlockView(block: MdBlock, codeColor: Color) {
             modifier = Modifier.padding(top = 4.dp)
         )
         is MdBlock.Paragraph -> Text(MarkdownLite.inline(block.text, codeColor), style = MaterialTheme.typography.bodyLarge)
-        is MdBlock.Bullets -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            block.items.forEach { item ->
-                Row {
-                    Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(18.dp))
-                    Text(MarkdownLite.inline(item, codeColor), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+        is MdBlock.Bullets -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            block.items.forEach { item -> ListItemRow("•", 18.dp, item, codeColor) }
         }
-        is MdBlock.Numbered -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            block.items.forEachIndexed { idx, item ->
-                Row {
-                    Text("${idx + 1}.", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(24.dp))
-                    Text(MarkdownLite.inline(item, codeColor), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+        is MdBlock.Numbered -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            block.items.forEachIndexed { idx, item -> ListItemRow("${block.start + idx}.", 26.dp, item, codeColor) }
         }
         is MdBlock.Code -> CliTerminalBox(code = block.code, headerLabel = block.lang.ifBlank { stringResource(R.string.md_code_example) })
         is MdBlock.Table -> MdTable(block, codeColor)
         is MdBlock.Visual -> LessonVisual(block.kind, block.lines)
         is MdBlock.Callout -> CalloutBox(block, codeColor)
+    }
+}
+
+/** Marker and text share the paragraph style, so list text matches the body and the baselines line up. */
+@Composable
+private fun ListItemRow(marker: String, markerWidth: Dp, item: String, codeColor: Color) {
+    Row {
+        Text(marker, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.widthIn(min = markerWidth))
+        Text(MarkdownLite.inline(item, codeColor), style = MaterialTheme.typography.bodyLarge)
     }
 }
 

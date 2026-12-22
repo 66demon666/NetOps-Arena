@@ -8,6 +8,10 @@ import androidx.compose.ui.res.stringResource
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -173,7 +177,8 @@ fun ManualScreen(
             onClearAnatomyError = onClearArticleAnatomyError,
             onEditArticle = { editingArticle = readerArticle; showArticleEditor = true },
             onDeleteOrHideArticle = { onDeleteOrHideArticle(readerArticle.id); readerId = null; onReaderExit?.invoke() },
-            onBack = { readerId = null; onReaderExit?.invoke() }
+            onBack = { readerId = null; onReaderExit?.invoke() },
+            fullScreen = onReaderExit != null
         )
     } else Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -756,16 +761,25 @@ private fun ManualArticleReader(
     onClearAnatomyError: () -> Unit,
     onEditArticle: () -> Unit,
     onDeleteOrHideArticle: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    /** True when the page covers the whole window (opened from a topic), so it handles the system bars itself. */
+    fullScreen: Boolean = false
 ) {
     androidx.activity.compose.BackHandler { onBack() }
-    Column(Modifier.fillMaxSize().testTag("manual_article_reader")) {
+    val inlineCode = MaterialTheme.colorScheme.primary
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .then(if (fullScreen) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
+            .testTag("manual_article_reader")
+    ) {
         com.example.ui.components.ScreenTopBar(
             title = article.title,
             subtitle = categoryShortCode,
             onBack = onBack,
             backTag = "manual_reader_back",
-            applyStatusBarInsets = false
+            applyStatusBarInsets = fullScreen
         )
         Column(
             modifier = Modifier
@@ -773,12 +787,11 @@ private fun ManualArticleReader(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            Text(
-                text = article.summary,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 16.dp)
-            )
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant
+            ) {
+                com.example.ui.components.MarkdownLiteText(article.summary, modifier = Modifier.padding(bottom = 16.dp))
+            }
                     article.sections.forEachIndexed { idx, sec ->
                         Text("${idx + 1}. ${sec.title}", style = MaterialTheme.typography.titleMedium)
                         com.example.ui.components.MarkdownLiteText(sec.body, modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
@@ -787,7 +800,7 @@ private fun ManualArticleReader(
                     Spacer(Modifier.height(12.dp))
                     article.keyPoints.forEach { point ->
                         Text(
-                            text = "• $point",
+                            text = com.example.ui.components.MarkdownLite.inline("• $point", inlineCode),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(vertical = 3.dp)

@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.ui.graphics.Color
 import com.example.data.content.course.CourseBank
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -23,6 +24,21 @@ class LessonVisualsTest {
         val rows = LessonVisuals.packRows(LessonVisuals.parsePacket(listOf("Dst: 48", "PCP: 3", "DEI: 1", "VLAN ID: 12", "Type: 16")))
         assertEquals(listOf(48), rows[0].map { it.bits })
         assertEquals(listOf(3, 1, 12, 16), rows[1].map { it.bits })
+    }
+
+    @Test
+    fun packetSizesInBytesAreNotShownAsBits() {
+        val f = LessonVisuals.parsePacket(listOf("Payload: 46-1500 bytes", "Payload: 46", "FCS: 4 байта", "EtherType: 16 bits", "Data: 32"))
+        assertEquals(listOf("46–1500", "46", "4", null, null), f.map { it.bytes })
+        assertEquals(listOf(368, 368, 32, 16, 32), f.map { it.bits })
+    }
+
+    @Test
+    fun diagramTextIsReadableOnAnyPalette() {
+        val lilac = Color(0xFFE0CCFC)
+        assertEquals(Color.Black, readableOn(lilac, Color(0xFFE3E3E8)))
+        assertEquals(Color.White, readableOn(Color(0xFF101418), Color(0xFF303030)))
+        assertEquals(Color(0xFF22005D), readableOn(lilac, Color(0xFF22005D)))
     }
 
     @Test

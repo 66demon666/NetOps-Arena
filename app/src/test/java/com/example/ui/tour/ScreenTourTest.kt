@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -159,6 +160,17 @@ class ScreenTourTest {
         rule.runOnIdle { vm.openCourseStep(topicId!!, "art_tour_deep#0") }
         shot("30c_course_step")
         rule.runOnIdle { vm.closeCourseStep() }
+        // Built-in step with a packet diagram (1-bit field), italics and wrapped list items; then the full-screen reader.
+        rule.runOnIdle { vm.openCourseStep("top_vlan_stp", "course_top_vlan_stp#1"); vm.openTopicPage("top_vlan_stp") }
+        settle()
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithTag("lesson_visual_packet").performScrollTo()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        shot("30e_packet_step")
+        rule.runOnIdle { vm.closeCourseStep(); vm.openArticle("course_top_vlan_stp") }
+        shot("30f_article_reader")
+        rule.runOnIdle { vm.closeArticle() }
         // Built-in course step with a native sequence diagram and a callout.
         rule.runOnIdle { vm.closeTopicPage(); vm.openTopicPage("top_dns_tcp"); vm.openCourseStep("top_dns_tcp", "course_top_dns_tcp#0") }
         settle()
