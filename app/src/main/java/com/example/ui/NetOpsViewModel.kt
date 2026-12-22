@@ -2553,7 +2553,7 @@ class NetOpsViewModel(
         val context = buildAssistantContext()
         val screen = screenContextLabel
         launchAi(AiRequest.ASSISTANT) {
-            val result = assistantAgent.reply(config, history, context, screen)
+            val result = assistantAgent.reply(config, history, context, screen, assistantLookups())
             assistantFlow.update { st ->
                 val msg = result.fold(
                     onSuccess = { com.example.ui.coach.ChatMessage(++chatIds, false, it.text.ifBlank { AppText.get(R.string.net_ops_view_model_gotovo) }, it.actions) },
@@ -2561,6 +2561,36 @@ class NetOpsViewModel(
                 )
                 st.copy(messages = st.messages + msg, isThinking = false)
             }
+        }
+    }
+
+    /** Read-only data the assistant may ask for in DEEP depth. The task statement is given without its answer key. */
+    private fun assistantLookups() = com.example.data.ai.AssistantAgent.LookupProvider { tool, args ->
+        val state = uiState.value
+        when (tool) {
+            "get_current_task" -> {
+                val q = state.activeSession?.currentQuestion
+                if (q == null) "no task is open" else buildString {
+                    appendLine("type: ${q.challengeType.name}; title: ${q.title}")
+                    appendLine("scenario: ${q.scenario}")
+                    q.cliOutput?.takeIf { it.isNotBlank() }?.let { appendLine("output:\n$it") }
+                    if (q.options.isNotEmpty() && q.challengeType != com.example.model.ChallengeType.ORDERED_SEQUENCE) appendLine("options: ${q.options.joinToString(" | ")}")
+                    if (q.inputHint.isNotBlank()) appendLine("input hint: ${q.inputHint}")
+                }
+            }
+            "get_topic_stats" -> {
+                val id = args.optString("topic_id")
+                val sk = coachState.value.skills[id]
+                val health = state.topicMastery.firstOrNull { it.topic.id == id }?.health
+                if (sk == null && health == null) "unknown topic" else "rating ${sk?.rating?.toInt()}, correct ${sk?.correct}/${sk?.answered}, health $health"
+            }
+            "list_recent_mistakes" -> {
+                val active = state.activeSession?.currentQuestion?.id
+                val byId = state.allEditableQuestions.associateBy { it.id }
+                state.unresolvedMistakeIds.filter { it != active }.mapNotNull { byId[it] }.take(8)
+                    .joinToString("\n") { "- ${it.title.take(80)} [${it.standardRef}]" }.ifBlank { "none" }
+            }
+            else -> "unknown lookup"
         }
     }
 

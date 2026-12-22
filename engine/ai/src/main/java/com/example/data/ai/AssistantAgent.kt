@@ -70,7 +70,17 @@ object AssistantTools {
         ${LessonVisualSpec.RULE}
     """.trimIndent()
 
-    fun systemPrompt(playerContext: String, screenContext: String, language: String = AiLanguage.current()): String = """
+    /** Read-only tools of the DEEP depth: the model asks, the app answers from its own data, the model then replies. */
+    val LOOKUP_RULES: String = """
+        Read-only lookups (ask when the answer needs facts you do not have; the app answers, then you reply):
+        get_current_task {} - the statement of the task the player is solving right now (never its answer).
+        get_topic_stats {"topic_id": string} - rating, correct/answered and health of one topic.
+        list_recent_mistakes {} - tasks the player currently gets wrong.
+        To use one, reply ONLY {"lookups": [{"tool": "...", "args": {...}}]} (at most 3) and wait; do not mix lookups with a final reply.
+        Never reveal the answer of the task the player is solving: hints in steps.
+    """.trimIndent()
+
+    fun systemPrompt(playerContext: String, screenContext: String, language: String = AiLanguage.current(), withLookups: Boolean = false): String = """
         You are an AI mentor in the NetOps Arena app for network engineers (from Junior to Architect).
         Your job: explain, give theory, pick challenges for the player's level, broaden their horizons
         (adjacent areas: Linux, cloud, security, SRE, wireless, automation) and motivate.
@@ -78,6 +88,7 @@ object AssistantTools {
 
         Tools:
         $catalog
+        ${if (withLookups) LOOKUP_RULES else ""}
 
         Player context (JSON):
         $playerContext
@@ -101,19 +112,49 @@ object AssistantTools {
 
 class AssistantAgent(private val client: LiveNetworkSimulatorClient) {
 
+    /** Answers a read-only lookup from app data; returns the text the model gets back. */
+    fun interface LookupProvider { suspend fun lookup(tool: String, args: JSONObject): String }
+
     suspend fun reply(
         config: AiConfig,
         history: List<SimTurnMessage>,
         playerContext: String,
-        screenContext: String
+        screenContext: String,
+        lookups: LookupProvider? = null
     ): Result<AssistantReply> {
-        val system = AssistantTools.systemPrompt(playerContext, screenContext)
-        return client.completeJson(config, system, trimChat(history))
-            .mapCatching { parse(it) }
+        val deep = lookups != null && config.depthFor(AiActivity.ASSISTANT) == AiDepth.DEEP
+        val system = AssistantTools.systemPrompt(playerContext, screenContext, withLookups = deep)
+        var messages = trimChat(history)
+        repeat(if (deep) MAX_LOOKUP_ROUNDS else 0) {
+            val raw = client.completeJson(config, system, messages).getOrElse { return Result.failure(it) }
+            val requested = parseLookups(raw)
+            if (requested.isEmpty()) return runCatching { parse(raw) }
+            val answers = StringBuilder()
+            for ((tool, args) in requested) {
+                val text = runCatching { lookups!!.lookup(tool, args) }.getOrElse { "error: ${it.message}" }
+                answers.appendLine("$tool -> $text")
+            }
+            messages = messages + SimTurnMessage("model", raw) + SimTurnMessage("user", "[App lookup results]\n$answers\nNow give the final reply JSON.")
+        }
+        // Rounds used up (or lookups off): the model must answer now.
+        return client.completeJson(config, system, messages).mapCatching { parse(it) }
     }
 
     companion object {
         private const val MAX_CHAT_MESSAGES = 16
+        private const val MAX_LOOKUP_ROUNDS = 2
+        private val LOOKUP_TOOLS = setOf("get_current_task", "get_topic_stats", "list_recent_mistakes")
+
+        /** Lookups requested by a reply that has no final text; empty for a normal reply. */
+        fun parseLookups(raw: String): List<Pair<String, JSONObject>> {
+            val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyList()
+            if (root.optString("reply").isNotBlank()) return emptyList()
+            val arr = root.optJSONArray("lookups") ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                .filter { it.optString("tool") in LOOKUP_TOOLS }
+                .map { it.optString("tool") to (it.optJSONObject("args") ?: JSONObject()) }
+                .take(3)
+        }
 
         /** The latest messages, starting with a question: providers expect the user to open the dialogue. */
         internal fun trimChat(history: List<SimTurnMessage>): List<SimTurnMessage> =
