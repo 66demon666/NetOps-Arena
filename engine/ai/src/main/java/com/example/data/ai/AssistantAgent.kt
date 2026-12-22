@@ -65,6 +65,7 @@ object AssistantTools {
         set_ai_depth {"activity": "LESSON"|"QUIZ"|"TOPOLOGY"|"INCIDENT"|"ASSISTANT"|"DESIGN_REVIEW"|"CURRICULUM", "depth": "FAST"|"STANDARD"|"DEEP"} - AI depth for one kind of activity.
         set_cache_mode {"mode": "ALL_GENERATED"|"ONLY_SOLVED"|"MANUAL_ONLY"} - how AI-made tasks are cached.
         set_callsign {"callsign": string} - the player's callsign.
+        start_due_review {} - start a review session of the questions that are due or answered wrongly (weak spots first).
         open_packet_lab {"protocol_id"?: string} - protocol header dissection (id from the protocols in the context).
         open_anatomy {"device"?: "SWITCH_L2"|"ROUTER_L3"|"MULTILAYER_SWITCH"} - device anatomy.
         review_design {"requirements": string} - AI review of the current diagram in the topology studio.
@@ -93,6 +94,8 @@ object AssistantTools {
         search_questions {"query": string} - questions of the bank that match (ids, titles, topics; never answers).
         cidr_calc {"ip": string, "prefix": number} - exact subnet maths (network, mask, hosts) computed by the app; use it instead of calculating yourself.
         get_studio_diagram {} - the diagram currently in the topology studio (nodes and links).
+        get_live_incident {} - the live incident the player is working on: title, alert, what is on the diagram and the last commands with their output.
+        next_hint {} - the next step of the hint ladder for the task or incident the player has open (1 = name the concept, 2 = point to the part of the data to look at, 3 = describe the method without the result). Call it BEFORE giving a hint and write the hint exactly at the returned level; never skip levels.
         get_settings {} - AI depth per activity, cache mode, callsign.
         To use one, reply ONLY {"lookups": [{"tool": "...", "args": {...}}]} (at most 3) and wait; do not mix lookups with a final reply.
         Never reveal the answer of the task the player is solving: hints in steps.
@@ -163,7 +166,8 @@ class AssistantAgent(private val client: LiveNetworkSimulatorClient) {
         private const val MAX_LOOKUP_ROUNDS = 2
         private val LOOKUP_TOOLS = setOf(
             "get_current_task", "get_topic_stats", "list_recent_mistakes",
-            "get_lesson", "search_reference", "search_questions", "cidr_calc", "get_studio_diagram", "get_settings"
+            "get_lesson", "search_reference", "search_questions", "cidr_calc", "get_studio_diagram", "get_settings",
+            "get_live_incident", "next_hint"
         )
 
         /** Lookups requested by a reply that has no final text; empty for a normal reply. */

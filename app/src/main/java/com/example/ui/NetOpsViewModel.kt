@@ -2478,8 +2478,21 @@ class NetOpsViewModel(
         append(screenContextLabel)
         screenSnapshot?.takeIf { it.isNotBlank() }?.let { append("\nScreen state: ").append(it.take(1800)) }
         uiState.value.activeSession?.currentQuestion?.let {
-            append("\nThe player is solving a task now: \"${it.title.take(100)}\" (the answer is hidden from you).")
+            append("\nThe player is solving a task now: \"${it.title.take(100)}\" (the answer is hidden from you). Hints given so far: ${hintLadder[it.id] ?: 0} of ${com.example.data.ai.HintLadder.MAX_LEVEL}.")
         }
+        liveSimFlow.value?.takeIf { !it.isLoading || it.logEntries.isNotEmpty() }?.let { append("\n").append(liveIncidentText(it)) }
+    }
+
+    private val hintLadder = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** What the player sees in the live incident; the hidden root cause lives only in the model's own history. */
+    private fun liveIncidentText(sim: LiveSimSessionState): String = buildString {
+        appendLine("Live incident: ${sim.incidentTitle}. Alert: ${sim.alertSummary.take(300)}")
+        if (sim.incidentResolved) appendLine("The player marked it resolved.")
+        sim.topologyGraph?.let { g -> appendLine("Diagram: " + g.nodes.joinToString("; ") { "${it.label} (${it.type.name}, ${it.status.name})" } + ". Links: " + g.links.joinToString("; ") { "${it.fromId}-${it.toId} ${it.status.name}" }) }
+        val log = sim.logEntries.takeLast(5)
+        if (log.isNotEmpty()) appendLine("Last commands:\n" + log.joinToString("\n") { "> ${it.command.orEmpty()}\n${it.output.take(300)}" })
+        append("Hints given so far: ${hintLadder["live:${sim.startedAtMillis}"] ?: 0} of ${com.example.data.ai.HintLadder.MAX_LEVEL}.")
     }
 
     private val categoryPageFlow = MutableStateFlow<String?>(null)
@@ -2710,6 +2723,18 @@ class NetOpsViewModel(
                 "nodes: " + g.nodes.joinToString("; ") { "${it.id}=${it.label} (${it.type.name})" } +
                     "\nlinks: " + g.links.joinToString("; ") { "${it.fromId}-${it.toId} ${it.label} ${it.status.name}" }
             }
+            "get_live_incident" -> liveSimFlow.value?.let(::liveIncidentText) ?: "no live incident is open"
+            "next_hint" -> {
+                val q = state.activeSession?.currentQuestion
+                val sim = liveSimFlow.value
+                val key = when {
+                    q != null && state.activeSession?.isRevealed != true -> q.id
+                    sim != null -> "live:${sim.startedAtMillis}"
+                    else -> null
+                }
+                if (key == null) "nothing to hint: no unsolved task or incident is open"
+                else com.example.data.ai.HintLadder.instruction(com.example.data.ai.HintLadder.next(hintLadder, key))
+            }
             "get_settings" -> {
                 val c = state.aiConfig
                 "depth: " + com.example.data.ai.AiActivity.entries.joinToString(", ") { "${it.name}=${c.depth[it].name}" } +
@@ -2895,6 +2920,10 @@ class NetOpsViewModel(
                     if (name.isBlank()) error(AppText.get(R.string.assistant_section_empty))
                     updateCallsign(name)
                     AppText.get(R.string.assistant_callsign_set, name)
+                }
+                "start_due_review" -> {
+                    if (state.dueReviewCount == 0) AppText.get(R.string.assistant_no_due_review)
+                    else { startSession(GameMode.DAILY_INCIDENT); null }
                 }
                 "open_packet_builder" -> { navigateInShell("lab/builder"); null }
                 "create_packet_task" -> {

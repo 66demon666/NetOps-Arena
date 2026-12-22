@@ -114,3 +114,21 @@ class ProtocolTraceAi(private val client: LiveNetworkSimulatorClient) {
         }
     }
 }
+
+/** Graded hints: each request for a hint on the same task moves one rung up; the rung is chosen by code, the wording by the model. */
+object HintLadder {
+    const val MAX_LEVEL = 3
+
+    fun instruction(level: Int): String = when (level.coerceIn(1, MAX_LEVEL)) {
+        1 -> "Hint level 1 of 3: only name the concept or area to think about. No data from the task, no method."
+        2 -> "Hint level 2 of 3: point to the exact part of the shown data (a line of the output, an option, a state) to look at, and ask a leading question. Do not say what it means."
+        else -> "Hint level 3 of 3: describe the method step by step, still without stating the final answer or the exact value to enter. If the player is still stuck, offer to explain after the answer is revealed."
+    }
+
+    /** The next level for [key], updating [counters]. */
+    fun next(counters: MutableMap<String, Int>, key: String): Int {
+        val level = ((counters[key] ?: 0) + 1).coerceAtMost(MAX_LEVEL)
+        counters[key] = level
+        return level
+    }
+}

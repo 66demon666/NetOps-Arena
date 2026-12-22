@@ -1191,4 +1191,5 @@
     <string name="assistant_depth_set">Глубина ИИ: %1$s → %2$s</string>
     <string name="assistant_cache_set">Кеш ИИ: %1$s</string>
     <string name="assistant_callsign_set">Позывной: %1$s</string>
+    <string name="assistant_no_due_review">Повторять пока нечего: нет вопросов к сроку</string>
 </resources>
