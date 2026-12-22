@@ -117,7 +117,8 @@ fun CategoryScreen(
                                         if (next.attempts == 0) R.string.category_start else R.string.category_continue,
                                         next.topic.titleRu
                                     ),
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
                             }
                         }

@@ -285,8 +285,7 @@ private fun ChatBubble(msg: ChatMessage, onRunAction: (Int) -> Unit) {
                     // Assistant answers may contain lists, tables, callouts and diagrams.
                     com.example.ui.components.MarkdownLiteText(
                         msg.text,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        foldLongSections = false
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     )
                 }
             }

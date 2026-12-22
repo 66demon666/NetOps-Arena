@@ -3500,7 +3500,12 @@ class NetOpsViewModel(
                     topicId,
                     message = buildString {
                         if (withLesson && savedLesson != null) append(AppText.get(R.string.net_ops_view_model_urok_i))
-                        append(AppText.get(R.string.net_ops_view_model_zadach_dobavleno_v_temu, bound.size, topic.titleRu))
+                        append(
+                            AppText.get(
+                                AppText.pluralId(bound.size, R.string.tasks_added_one, R.string.tasks_added_few, R.string.tasks_added_many),
+                                bound.size, topic.titleRu
+                            )
+                        )
                     }
                 )
                 if (startAfter) startSession(GameMode.TRACK_DRILL, focusTopicId = topic.id, difficultyOverride = QuizDifficulty.ADAPTIVE)

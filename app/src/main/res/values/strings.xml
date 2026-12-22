@@ -115,7 +115,7 @@
     <string name="coach_models_navyki_uzhe_na_urovne">Навыки уже на уровне %1$s — подтвердите его</string>
     <string name="coach_models_novaya_tema">Новая тема: %1$s</string>
     <string name="coach_models_pora_osvezhit_poka_ne">Пора освежить, пока не забылось</string>
-    <string name="coach_models_povtorenie_keysov">Повторение: %1$s кейсов</string>
+    <string name="coach_models_povtorenie_keysov">Кейсов на повторение: %1$s</string>
     <string name="coach_models_proektirovanie_topologiy_po_tz">Проектирование топологий по ТЗ</string>
     <string name="coach_models_rasshiryayte_kartu_tema_esche">Расширяйте карту: тема ещё не открыта</string>
     <string name="coach_models_samaya_slabaya_tema_verno">Самая слабая тема: верно %1$s из %2$s</string>
@@ -540,7 +540,9 @@
     <string name="net_ops_view_model_vse_zadachi_strogo_po" translatable="false">Every task must stay STRICTLY on this topic, no drifting into neighbouring ones. </string>
     <string name="net_ops_view_model_vstavte_json_otvet_ot">Вставьте JSON-ответ от нейросети</string>
     <string name="net_ops_view_model_vvedite_temu_ili_protokol">Введите тему или протокол для генерации</string>
-    <string name="net_ops_view_model_zadach_dobavleno_v_temu">%1$s задач добавлено в тему «%2$s»</string>
+    <string name="tasks_added_one">%1$d задача добавлена в тему «%2$s»</string>
+    <string name="tasks_added_few">%1$d задачи добавлены в тему «%2$s»</string>
+    <string name="tasks_added_many">%1$d задач добавлено в тему «%2$s»</string>
     <string name="net_ops_view_model_zadacha">Задача: %1$s</string>
     <string name="net_ops_view_model_zadacha_dobavlena_v_bank">Задача «%1$s» добавлена в банк квизов и задач</string>
     <string name="net_ops_view_model_zadacha_dobavlena_v_bank_2">Задача добавлена в банк</string>
@@ -831,9 +833,7 @@
     <string name="topic_polevye_gaydy">Полевые гайды</string>
     <string name="topic_predlozhi_uluchshennoe_opisanie_temy">Предложи улучшенное описание темы «%1$s» (topic_id=%2$s) и 2 недостающие подтемы. Если уместно — создай тему через create_topic.</string>
     <string name="topic_prodolzhit">Продолжить: %1$s</string>
-    <string name="topic_proverit_po_zadacham_temy">Проверить по задачам темы</string>
-    <string name="topic_proverit_ponimanie">Проверить понимание</string>
-    <string name="topic_proverit_ponimanie_ii_sostavit">Проверить понимание (ИИ составит задачи)</string>
+    <string name="topic_check_yourself">Проверить себя</string>
     <string name="topic_proydeno_iz">Пройдено %1$s из %2$s</string>
     <string name="topic_razberi_gayd_tipichnye_oshibki">Разбери гайд «%1$s»: типичные ошибки и как их диагностировать.</string>
     <string name="topic_razbor_zagolovkov_protokola_po">Разбор заголовков протокола по битам</string>
@@ -865,7 +865,7 @@
     <string name="topic_uroka_poka_net_dobavte">Урока пока нет — добавьте вручную или с ИИ</string>
     <string name="topic_uroki_celikom">Уроки целиком</string>
     <string name="topic_uroven">%1$s • уровень %2$s</string>
-    <string name="topic_v_teme_zadach_auto">В теме %1$s задач • AUTO держит ~70%% успеха</string>
+    <string name="topic_v_teme_zadach_auto">Задач в теме: %1$s • AUTO держит ~70%% успеха</string>
     <string name="topic_verno_iz_reyting">верно %1$s из %2$s • рейтинг %3$s</string>
     <string name="topic_voprosy_kak_na_sobesedovanii">Вопросы как на собеседовании</string>
     <string name="topic_vstroennoe">Встроенное</string>
@@ -1004,7 +1004,7 @@
     <string name="tracks_uroven_3_sovremennyy_stek">Уровень 3 • Современный стек</string>
     <string name="tracks_vse">Все</string>
     <string name="tracks_wire_lab_bity_paketa">Wire Lab: биты пакета</string>
-    <string name="topic_practice_offline_caption">В банке %1$s задач + новые задачи из курса темы при каждом запуске (без ИИ)</string>
+    <string name="topic_practice_offline_caption">Задач в банке: %1$s + новые задачи из курса темы при каждом запуске (без ИИ)</string>
     <string name="ach_solved_5">Первый пакет в продакшне</string>
     <string name="ach_solved_100">Сотня инцидентов</string>
     <string name="ach_solved_500">Пятьсот пакетов</string>
@@ -1113,8 +1113,6 @@
     <string name="ai_test_error">Ошибка: %1$s</string>
     <string name="ai_test_unknown">Не удалось подключиться</string>
     <string name="node_ip_unset">IP не задан</string>
-    <string name="md_read_minutes">~%1$d мин</string>
-    <string name="md_visuals_count">схем: %1$d</string>
     <string name="md_code_example">пример</string>
     <string name="md_callout_tip">Совет</string>
     <string name="md_callout_warn">Осторожно</string>
@@ -1122,6 +1120,7 @@
     <string name="md_callout_tldr">Кратко</string>
     <string name="md_callout_note">Заметка</string>
     <string name="bits_count">%1$d бит</string>
+    <string name="bytes_count">%1$s байт</string>
     <string name="topo_delete_hint_link">Тапните по бейджу линка, чтобы удалить.</string>
     <string name="topo_delete_hint_node">Тапните по бейджу линка или узлу, чтобы удалить.</string>
     <string name="answer_given_correct">я ответил верно</string>

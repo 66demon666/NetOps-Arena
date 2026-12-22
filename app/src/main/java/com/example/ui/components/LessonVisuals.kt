@@ -7,6 +7,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +29,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -43,13 +48,14 @@ import kotlin.math.max
  * Native visuals for lessons, written as fenced blocks so both built-in courses and AI lessons can use them:
  * ```sequence  A -> B: SYN   (--> dashed reply, "note: text" full-width note)
  * ```flow      one step per line, or A -> B -> C; a line starting with "?" is a decision
- * ```packet    Field: bits   (packed into 32-bit rows like RFC header diagrams)
+ * ```packet    Field: bits, or Field: 46-1500 bytes   (packed into 32-bit rows like RFC header diagrams)
  * ```stack     outer header first: Ethernet | IP | UDP | VXLAN | inner frame (encapsulation)
  * ```bars      label: value [unit]
  */
 object LessonVisuals {
     private val arrow = Regex("""^(.+?)\s*(-->|->)\s*(.+?)\s*(?::\s*(.*))?$""")
-    private val digits = Regex("\\d+")
+    private val fieldSize = Regex("""(\d+)(?:\s*(?:[-–—]|\.\.+)\s*(\d+))?\s*(bytes?|octets?|байт\p{L}*|октет\p{L}*|B(?![\p{L}]))?""", RegexOption.IGNORE_CASE)
+    private val payloadName = Regex("payload|\\bdata\\b|данные|нагрузк", RegexOption.IGNORE_CASE)
     private val number = Regex("""-?\d+(?:[.,]\d+)?""")
     val KINDS = setOf("sequence", "flow", "packet", "stack", "bars")
 
@@ -74,14 +80,24 @@ object LessonVisuals {
     fun parseFlow(lines: List<String>): List<String> =
         lines.flatMap { line -> line.split("->").map { it.trim() } }.filter { it.isNotEmpty() }
 
-    data class Field(val name: String, val bits: Int)
+    /** [bytes] is set when the size is given in bytes, e.g. "46–1500"; the diagram then shows bytes. */
+    data class Field(val name: String, val bits: Int, val bytes: String? = null)
 
     fun parsePacket(lines: List<String>): List<Field> = lines.mapNotNull { line ->
         val parts = line.split(':', '|').map { it.trim() }
         if (parts.size < 2) return@mapNotNull null
-        val bits = digits.find(parts[1])?.value?.toIntOrNull() ?: return@mapNotNull null
-        Field(parts[0], bits.coerceIn(1, 4096))
+        val m = fieldSize.find(parts[1]) ?: return@mapNotNull null
+        val (from, to, unit) = m.destructured
+        val size = from.toIntOrNull()?.coerceIn(1, 100_000) ?: return@mapNotNull null
+        // Payload is always whole bytes, so "Payload: 46" is the 46-byte Ethernet minimum without its unit.
+        val inBytes = unit.isNotEmpty() || (size % 8 != 0 && payloadName.containsMatchIn(parts[0]))
+        if (inBytes) Field(parts[0], size * 8, if (to.isEmpty()) from else "$from–$to") else Field(parts[0], size)
     }
+
+    /** Layout weight of a field: its bits, but never too narrow to hold a short label (1-bit flags). */
+    fun fieldWeight(f: Field): Float = f.bits.coerceAtMost(32).toFloat().coerceAtLeast(MIN_FIELD_WEIGHT)
+
+    private const val MIN_FIELD_WEIGHT = 4f
 
     /** Packs fields into 32-bit rows; a field longer than a row gets a row of its own. */
     fun packRows(fields: List<Field>): List<List<Field>> {
@@ -193,20 +209,22 @@ private fun DrawScope.drawArrow(from: Offset, to: Offset, color: Color, dashed: 
 
 @Composable
 private fun FlowDiagram(steps: List<String>) {
+    val palette = diagramPalette()
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         steps.forEachIndexed { i, raw ->
             val decision = raw.startsWith("?")
             val text = raw.removePrefix("?").trim()
+            val (bg, fg) = if (decision) palette[2] else palette[1]
             Surface(
                 shape = RoundedCornerShape(if (decision) 18.dp else 10.dp),
-                color = if (decision) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                color = bg,
                 modifier = Modifier.fillMaxWidth(0.88f)
             ) {
                 Text(
                     (if (decision) "◇ " else "") + text,
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
-                    color = if (decision) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = fg,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
@@ -215,38 +233,87 @@ private fun FlowDiagram(steps: List<String>) {
     }
 }
 
+/** [preferred] when it reads well on [background], otherwise black or white. Some phones' dynamic palettes pair them badly. */
+internal fun readableOn(background: Color, preferred: Color): Color {
+    fun contrast(a: Color, b: Color): Float {
+        val la = a.luminance() + 0.05f
+        val lb = b.luminance() + 0.05f
+        return if (la > lb) la / lb else lb / la
+    }
+    if (contrast(preferred, background) >= 4.5f) return preferred
+    return if (contrast(Color.Black, background) >= contrast(Color.White, background)) Color.Black else Color.White
+}
+
+/** Container colours of the diagrams, each with a text colour that is readable on it. */
+@Composable
+private fun diagramPalette(): List<Pair<Color, Color>> = with(MaterialTheme.colorScheme) {
+    listOf(
+        primaryContainer to onPrimaryContainer,
+        secondaryContainer to onSecondaryContainer,
+        tertiaryContainer to onTertiaryContainer
+    ).map { (bg, fg) -> bg to readableOn(bg, fg) }
+}
+
+@Composable
+private fun fieldSizeText(f: LessonVisuals.Field): String =
+    if (f.bytes != null) stringResource(R.string.bytes_count, f.bytes) else stringResource(R.string.bits_count, f.bits)
+
 @Composable
 private fun PacketDiagram(fields: List<LessonVisuals.Field>) {
     val rows = remember(fields) { LessonVisuals.packRows(fields) }
-    val palette = listOf(
-        MaterialTheme.colorScheme.primaryContainer,
-        MaterialTheme.colorScheme.secondaryContainer,
-        MaterialTheme.colorScheme.tertiaryContainer
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            Text("0", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
-            Text("15", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-            Text("31", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
-        }
-        var colorIdx = 0
-        rows.forEach { row ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                val total = row.sumOf { it.bits }.coerceAtLeast(1)
-                row.forEach { f ->
-                    val c = palette[colorIdx++ % palette.size]
-                    Box(
-                        Modifier.weight(if (f.bits >= 32) 32f else f.bits.toFloat()).heightIn(min = 40.dp)
-                            .background(c, RoundedCornerShape(6.dp)).padding(4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(f.name, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
-                            Text(stringResource(R.string.bits_count, f.bits), style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFontFamily)
+    val palette = diagramPalette()
+    val gap = 3.dp
+    val cellPadding = 3.dp
+    val labelStyle = MaterialTheme.typography.labelSmall
+    val nameStyle = labelStyle.copy(fontWeight = FontWeight.SemiBold)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val full = maxWidth
+        // Fields too narrow for their name or size are spelled out under the diagram.
+        val legend = mutableListOf<LessonVisuals.Field>()
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            Row(Modifier.fillMaxWidth()) {
+                Text("0", style = labelStyle, modifier = Modifier.weight(1f))
+                Text("15", style = labelStyle, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                Text("31", style = labelStyle, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+            }
+            var colorIdx = 0
+            rows.forEach { row ->
+                val spare = (32 - row.sumOf { it.bits }).coerceAtLeast(0)
+                val totalWeight = row.sumOf { LessonVisuals.fieldWeight(it).toDouble() }.toFloat() + spare
+                val cells = row.size + if (spare > 0) 1 else 0
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    row.forEach { f ->
+                        val (bg, fg) = palette[colorIdx++ % palette.size]
+                        val weight = LessonVisuals.fieldWeight(f)
+                        val room = with(density) { ((full - gap * (cells - 1)) * (weight / totalWeight) - cellPadding * 2).toPx() }
+                        fun fits(text: String, style: TextStyle) =
+                            text.split(' ').all { measurer.measure(it, style, softWrap = false).size.width <= room }
+                        val size = fieldSizeText(f)
+                        val sizeFits = measurer.measure(size, labelStyle, softWrap = false).size.width <= room
+                        if (!sizeFits || !fits(f.name, nameStyle)) legend += f
+                        Column(
+                            Modifier.weight(weight).fillMaxHeight().heightIn(min = 40.dp)
+                                .background(bg, RoundedCornerShape(6.dp)).padding(horizontal = cellPadding, vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(f.name, style = nameStyle, color = fg, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(if (sizeFits) size else f.bytes ?: f.bits.toString(), style = labelStyle, color = fg, maxLines = 1)
                         }
                     }
+                    if (spare > 0) Box(Modifier.weight(spare.toFloat()))
                 }
-                if (total < 32) Box(Modifier.weight((32 - total).toFloat()))
+            }
+            if (legend.isNotEmpty()) {
+                val parts = legend.map { "${it.name} — ${fieldSizeText(it)}" }
+                Text(
+                    parts.joinToString(" • "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp).testTag("packet_legend")
+                )
             }
         }
     }
@@ -254,19 +321,16 @@ private fun PacketDiagram(fields: List<LessonVisuals.Field>) {
 
 @Composable
 private fun StackDiagram(layers: List<String>) {
-    val colors = listOf(
-        MaterialTheme.colorScheme.primaryContainer,
-        MaterialTheme.colorScheme.secondaryContainer,
-        MaterialTheme.colorScheme.tertiaryContainer,
-        MaterialTheme.colorScheme.surfaceContainerHighest
-    )
+    val colors = diagramPalette() +
+        (MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurface)
     @Composable
     fun Layer(i: Int) {
+        val (bg, fg) = colors[i % colors.size]
         Column(
-            Modifier.fillMaxWidth().background(colors[i % colors.size], RoundedCornerShape(10.dp)).padding(6.dp),
+            Modifier.fillMaxWidth().background(bg, RoundedCornerShape(10.dp)).padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(layers[i], style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Text(layers[i], style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = fg)
             if (i < layers.lastIndex) Layer(i + 1)
         }
     }

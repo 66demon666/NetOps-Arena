@@ -67,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.EngineerLevel
 import com.example.model.ManualArticle
@@ -500,7 +501,7 @@ private fun CourseBlock(
             ) {
                 Icon(Icons.Rounded.PlayArrow, null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (course.passedCount == 0) stringResource(R.string.topic_nachat, cur.title) else stringResource(R.string.topic_prodolzhit, cur.title), maxLines = 1)
+                Text(if (course.passedCount == 0) stringResource(R.string.topic_nachat, cur.title) else stringResource(R.string.topic_prodolzhit, cur.title), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         ListGroup {
@@ -628,7 +629,7 @@ fun CourseStepScreen(
                             .height(52.dp)
                             .testTag("step_next"),
                         shape = RoundedCornerShape(16.dp)
-                    ) { Text(if (next != null) stringResource(R.string.topic_dalshe, next.title) else stringResource(R.string.net_ops_design_system_gotovo), maxLines = 1) }
+                    ) { Text(if (next != null) stringResource(R.string.topic_dalshe, next.title) else stringResource(R.string.net_ops_design_system_gotovo), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     step.isPassed && next != null && next.isUnlocked -> {
                         androidx.compose.material3.OutlinedButton(
                             onClick = onCheck,
@@ -663,11 +664,10 @@ fun CourseStepScreen(
                         Text(
                             when {
                                 step.isFinal -> stringResource(R.string.topic_nachat_itogovyy_kontrol)
-                                step.ownTaskCount > 0 -> stringResource(R.string.topic_proverit_ponimanie)
-                                aiConfigured -> stringResource(R.string.topic_proverit_ponimanie_ii_sostavit)
-                                else -> stringResource(R.string.topic_proverit_po_zadacham_temy)
+                                else -> stringResource(R.string.topic_check_yourself)
                             },
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     }

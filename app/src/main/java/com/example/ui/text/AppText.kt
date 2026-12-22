@@ -21,4 +21,16 @@ object AppText {
         val res = resources ?: error("AppText.init(context) was not called")
         return if (args.isEmpty()) res.getString(id) else res.getString(id, *args)
     }
+
+    /**
+     * Picks the Russian form for [n]: 1 задача, 2 задачи, 5 задач. Not an Android plural, because those follow
+     * the phone's language while the texts are always Russian.
+     */
+    @StringRes
+    fun pluralId(n: Int, @StringRes one: Int, @StringRes few: Int, @StringRes many: Int): Int = when {
+        n % 100 in 11..14 -> many
+        n % 10 == 1 -> one
+        n % 10 in 2..4 -> few
+        else -> many
+    }
 }
