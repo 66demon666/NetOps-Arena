@@ -83,7 +83,8 @@ fun AssistantScreen(
     onRunAction: (messageId: Long, actionIndex: Int) -> Unit,
     onClear: () -> Unit,
     onOpenAiSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    busyTools: Set<String> = emptySet()
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         TabRootHeader(
@@ -104,6 +105,7 @@ fun AssistantScreen(
             onSend = onSend,
             onRunAction = onRunAction,
             onOpenAiSettings = onOpenAiSettings,
+            busyTools = busyTools,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
@@ -119,7 +121,8 @@ fun AssistantSheet(
     onSend: (String) -> Unit,
     onRunAction: (messageId: Long, actionIndex: Int) -> Unit,
     onOpenAiSettings: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    busyTools: Set<String> = emptySet()
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -142,6 +145,7 @@ fun AssistantSheet(
                 onSend = onSend,
                 onRunAction = onRunAction,
                 onOpenAiSettings = onOpenAiSettings,
+                busyTools = busyTools,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -159,10 +163,14 @@ fun AssistantChat(
     onRunAction: (messageId: Long, actionIndex: Int) -> Unit,
     onOpenAiSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    starters: List<String> = DefaultAssistantStarters
+    starters: List<String> = DefaultAssistantStarters,
+    /** Tools whose request is still running: the button that started it shows a spinner. */
+    busyTools: Set<String> = emptySet()
 ) {
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
+    // Only the latest applied action can be the one running; older ones of the same tool are finished.
+    val busyMessage = state.messages.lastOrNull { it.busyAction(busyTools) != null }
     LaunchedEffect(state.messages.size, state.isThinking) {
         val count = state.messages.size + if (state.isThinking) 1 else 0
         if (count > 0) listState.animateScrollToItem(count - 1)
@@ -205,7 +213,7 @@ fun AssistantChat(
                 }
             }
             items(state.messages, key = { it.id }) { msg ->
-                ChatBubble(msg = msg, onRunAction = { idx -> onRunAction(msg.id, idx) })
+                ChatBubble(msg = msg, busyAction = if (msg.id == busyMessage?.id) msg.busyAction(busyTools) else null, onRunAction = { idx -> onRunAction(msg.id, idx) })
             }
             if (state.isThinking) {
                 item(key = "thinking") {
@@ -246,15 +254,19 @@ fun AssistantChat(
                         .size(48.dp)
                         .testTag("assistant_send")
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = stringResource(R.string.assistant_otpravit))
+                    if (state.isThinking) com.example.ui.components.BusySpinner(size = 22.dp)
+                    else Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = stringResource(R.string.assistant_otpravit))
                 }
             }
         }
     }
 }
 
+private fun ChatMessage.busyAction(busyTools: Set<String>): Int? =
+    appliedActions.filter { actions.getOrNull(it)?.tool in busyTools }.maxOrNull()
+
 @Composable
-private fun ChatBubble(msg: ChatMessage, onRunAction: (Int) -> Unit) {
+private fun ChatBubble(msg: ChatMessage, busyAction: Int?, onRunAction: (Int) -> Unit) {
     val mine = msg.fromUser
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
@@ -301,7 +313,8 @@ private fun ChatBubble(msg: ChatMessage, onRunAction: (Int) -> Unit) {
                     ),
                     modifier = Modifier.testTag("assistant_action_${msg.id}_$idx")
                 ) {
-                    Icon(
+                    if (idx == busyAction) com.example.ui.components.BusySpinner()
+                    else Icon(
                         imageVector = when {
                             applied -> Icons.Rounded.CheckCircle
                             action.changesContent -> Icons.Rounded.EditNote

@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +38,7 @@ import com.example.ui.coach.PacketAiUiState
 import com.example.model.OrderCheck
 import com.example.model.PacketBuilder
 import com.example.model.PacketScenario
+import com.example.ui.components.BusyButtonIcon
 import com.example.ui.components.InfoNote
 import com.example.ui.components.ListDivider
 import com.example.ui.components.ListGroup
@@ -113,9 +113,11 @@ private fun ScenarioList(
                         onClick = { onGenerate(request) },
                         enabled = !ai.isGenerating,
                         modifier = Modifier.testTag("builder_ai_generate")
-                    ) { Text(stringResource(R.string.builder_ai_generate)) }
+                    ) {
+                        BusyButtonIcon(busy = ai.isGenerating)
+                        Text(stringResource(R.string.builder_ai_generate))
+                    }
                     if (ai.isGenerating) {
-                        CircularProgressIndicator(modifier = Modifier.height(20.dp), strokeWidth = 2.dp)
                         Text(stringResource(R.string.builder_ai_generating), style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -172,6 +174,8 @@ private fun BuilderRun(
     // key = "layerId.fieldId"
     var answers by rememberSaveable { mutableStateOf<Map<String, String>>(emptyMap()) }
     var fieldsChecked by rememberSaveable { mutableStateOf(false) }
+    // Which of the two AI buttons is waiting for the answer.
+    var hintAsked by rememberSaveable { mutableStateOf(true) }
 
     val pool = PacketBuilder.pool(scenario)
     val byId = (scenario.layers + scenario.distractors).associateBy { it.id }
@@ -285,15 +289,21 @@ private fun BuilderRun(
                 val progress = PacketBuilderProgress(chosen, orderLocked, answers)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = { onCoach(scenario, progress, true) },
+                        onClick = { hintAsked = true; onCoach(scenario, progress, true) },
                         enabled = !ai.isCoaching && chosen.isNotEmpty(),
                         modifier = Modifier.testTag("builder_ai_hint")
-                    ) { Text(stringResource(R.string.builder_ai_hint)) }
+                    ) {
+                        BusyButtonIcon(busy = ai.isCoaching && hintAsked)
+                        Text(stringResource(R.string.builder_ai_hint))
+                    }
                     OutlinedButton(
-                        onClick = { onCoach(scenario, progress, false) },
+                        onClick = { hintAsked = false; onCoach(scenario, progress, false) },
                         enabled = !ai.isCoaching && (orderLocked || orderCheck != null),
                         modifier = Modifier.testTag("builder_ai_explain")
-                    ) { Text(stringResource(R.string.builder_ai_explain)) }
+                    ) {
+                        BusyButtonIcon(busy = ai.isCoaching && !hintAsked)
+                        Text(stringResource(R.string.builder_ai_explain))
+                    }
                 }
                 if (ai.isCoaching) Text(stringResource(R.string.builder_ai_thinking), style = MaterialTheme.typography.bodySmall)
                 ai.coachText?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("builder_ai_text")) }

@@ -74,6 +74,8 @@ import com.example.model.ManualArticle
 import com.example.model.ManualSection
 import com.example.model.TopicMasteryState
 import com.example.ui.coach.CoachState
+import com.example.ui.components.BusyButtonIcon
+import com.example.ui.components.BusySpinner
 import com.example.ui.components.CliTerminalBox
 import com.example.ui.components.InfoNote
 import com.example.ui.components.ListDivider
@@ -111,11 +113,17 @@ fun TopicScreen(
     onGenerateTasks: (withLesson: Boolean, startAfter: Boolean) -> Unit = { _, _ -> },
     onDeepenLesson: (ManualArticle) -> Unit = {},
     course: com.example.ui.coach.TopicCourse = com.example.ui.coach.TopicCourse(topic.topic.id, emptyList()),
-    onOpenStep: (com.example.ui.coach.CourseStep) -> Unit = {}
+    onOpenStep: (com.example.ui.coach.CourseStep) -> Unit = {},
+    isGeneratingQuiz: Boolean = false,
+    quizError: String? = null
 ) {
     val gen = coach.topicGen.takeIf { it.topicId == topic.topic.id }
     BackHandler { onBack() }
     val t = topic.topic
+    // The button that started the running generation shows the spinner; the status line above names the stage.
+    var startedBy by androidx.compose.runtime.saveable.rememberSaveable(t.id) { mutableStateOf("") }
+    fun isBusy(action: String) = gen?.isRunning == true && startedBy == action
+    var quizAsked by androidx.compose.runtime.saveable.rememberSaveable(t.id) { mutableStateOf(false) }
     val skill = coach.skills[t.id]
     var menuOpen by remember { mutableStateOf(false) }
     var topicTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
@@ -263,8 +271,8 @@ fun TopicScreen(
                             text = if (aiConfigured) stringResource(R.string.topic_ii_napishet_urok_teoriya)
                             else stringResource(R.string.topic_dobavte_urok_vruchnuyu_ili),
                             icon = Icons.Rounded.AutoAwesome,
-                            onClick = if (aiConfigured) ({ onGenerateTasks(true, false) }) else null,
-                            trailing = if (aiConfigured) ({ Text(stringResource(R.string.topic_urok_zadachi), color = MaterialTheme.colorScheme.primary) }) else null,
+                            onClick = if (aiConfigured && gen?.isRunning != true) ({ startedBy = "lesson"; onGenerateTasks(true, false) }) else null,
+                            trailing = if (isBusy("lesson")) ({ BusySpinner() }) else if (aiConfigured) ({ Text(stringResource(R.string.topic_urok_zadachi), color = MaterialTheme.colorScheme.primary) }) else null,
                             modifier = Modifier.testTag("topic_generate_lesson_tasks")
                         )
                     }
@@ -279,7 +287,8 @@ fun TopicScreen(
                             onImproveWithAi = {
                                 onAsk(AppText.get(R.string.topic_chto_v_uroke_tema, art.title, t.id))
                             },
-                            onDeepen = if (aiConfigured && gen?.isRunning != true) ({ onDeepenLesson(art) }) else null
+                            onDeepen = if (aiConfigured && gen?.isRunning != true) ({ startedBy = "deepen_${art.id}"; onDeepenLesson(art) }) else null,
+                            isDeepening = isBusy("deepen_${art.id}")
                         )
                     }
                 }
@@ -302,7 +311,8 @@ fun TopicScreen(
                                     onEdit = { onEditArticle(g) },
                                     onHistory = { onArticleHistory(g) },
                                     onImproveWithAi = { onAsk(AppText.get(R.string.topic_razberi_gayd_tipichnye_oshibki, g.title)) },
-                                    onDeepen = if (aiConfigured && gen?.isRunning != true) ({ onDeepenLesson(g) }) else null
+                                    onDeepen = if (aiConfigured && gen?.isRunning != true) ({ startedBy = "deepen_${g.id}"; onDeepenLesson(g) }) else null,
+                                    isDeepening = isBusy("deepen_${g.id}")
                                 )
                             }
                         }
@@ -322,7 +332,7 @@ fun TopicScreen(
                         Button(
                             onClick = {
                                 if (topicTaskCount > 0 || hasOfflineTasks) onPractice(null)
-                                else if (aiConfigured) onGenerateTasks(false, true)
+                                else if (aiConfigured) { startedBy = "practice"; onGenerateTasks(false, true) }
                             },
                             enabled = (topicTaskCount > 0 || hasOfflineTasks || aiConfigured) && gen?.isRunning != true,
                             modifier = Modifier
@@ -331,8 +341,7 @@ fun TopicScreen(
                                 .testTag("topic_practice_auto"),
                             shape = RoundedCornerShape(16.dp)
                         ) {
-                            Icon(if (topicTaskCount > 0 || hasOfflineTasks) Icons.Rounded.PlayArrow else Icons.Rounded.AutoAwesome, null)
-                            Spacer(Modifier.width(8.dp))
+                            BusyButtonIcon(isBusy("practice"), if (topicTaskCount > 0 || hasOfflineTasks) Icons.Rounded.PlayArrow else Icons.Rounded.AutoAwesome, size = 24.dp)
                             Text(
                                 when {
                                     topicTaskCount > 0 || hasOfflineTasks -> stringResource(R.string.topic_reshat_zadachi_etoy_temy)
@@ -357,14 +366,26 @@ fun TopicScreen(
                                     stringResource(R.string.topic_esche_zadachi_po_teme), subtitle = stringResource(R.string.topic_sohranyatsya_v_bank_etoy),
                                     icon = Icons.Rounded.AutoAwesome, tag = "topic_more_tasks",
                                     enabled = gen?.isRunning != true,
-                                    onClick = { onGenerateTasks(false, false) }
+                                    trailing = if (isBusy("more")) ({ BusySpinner() }) else null,
+                                    onClick = { startedBy = "more"; onGenerateTasks(false, false) }
                                 )
                                 ListDivider()
                             }
                             ListRow(
-                                stringResource(R.string.topic_razovyy_kviz_ot_ii), subtitle = if (aiConfigured) stringResource(R.string.topic_novye_zadachi_bez_sohraneniya) else stringResource(R.string.topic_nuzhen_api_klyuch),
-                                icon = Icons.Rounded.Quiz, tag = "topic_ai_quiz", onClick = onAiQuiz
+                                stringResource(R.string.topic_razovyy_kviz_ot_ii), subtitle = if (isGeneratingQuiz) stringResource(R.string.progress_quiz) else if (aiConfigured) stringResource(R.string.topic_novye_zadachi_bez_sohraneniya) else stringResource(R.string.topic_nuzhen_api_klyuch),
+                                icon = Icons.Rounded.Quiz, tag = "topic_ai_quiz",
+                                enabled = !isGeneratingQuiz,
+                                trailing = if (isGeneratingQuiz) ({ BusySpinner() }) else null,
+                                onClick = { quizAsked = true; onAiQuiz() }
                             )
+                            quizError?.takeIf { quizAsked && !isGeneratingQuiz }?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("topic_ai_quiz_error")
+                                )
+                            }
                             ListDivider()
                             ListRow(
                                 stringResource(R.string.topic_zhivoy_incident), subtitle = stringResource(R.string.topic_set_lomaetsya_po_etoy),
@@ -417,7 +438,8 @@ private fun LessonCard(
     onEdit: () -> Unit,
     onHistory: () -> Unit,
     onImproveWithAi: () -> Unit,
-    onDeepen: (() -> Unit)? = null
+    onDeepen: (() -> Unit)? = null,
+    isDeepening: Boolean = false
 ) {
     var menu by remember { mutableStateOf(false) }
     val words = remember(article) {
@@ -442,6 +464,7 @@ private fun LessonCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (isDeepening) BusySpinner()
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.topic_deystviya_s_urokom)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -545,8 +568,14 @@ fun CourseStepScreen(
     onOpenStep: (com.example.ui.coach.CourseStep) -> Unit,
     onCheck: () -> Unit,
     onAsk: (String) -> Unit,
+    gen: com.example.ui.coach.TopicGenUiState? = null
 ) {
     BackHandler { onBack() }
+    // Without own tasks the check is written by AI first: the button waits, a failure is shown above it.
+    var checkAsked by androidx.compose.runtime.saveable.rememberSaveable(step.key) { mutableStateOf(false) }
+    val preparingCheck = checkAsked && gen?.isRunning == true
+    val checkError = gen?.message?.takeIf { checkAsked && gen.isError }
+    val startCheck = { checkAsked = true; onCheck() }
     val next = course.steps.getOrNull(step.index + 1)
     val prev = course.steps.getOrNull(step.index - 1)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -615,6 +644,13 @@ fun CourseStepScreen(
                     }
                 }
             }
+            checkError?.let {
+                InfoNote(
+                    text = it,
+                    accent = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("step_check_error")
+                )
+            }
             com.example.ui.components.StickyActionBar {
                 if (prev != null) {
                     IconButton(onClick = { onOpenStep(prev) }, modifier = Modifier.testTag("step_prev")) {
@@ -632,10 +668,14 @@ fun CourseStepScreen(
                     ) { Text(if (next != null) stringResource(R.string.topic_dalshe, next.title) else stringResource(R.string.net_ops_design_system_gotovo), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     step.isPassed && next != null && next.isUnlocked -> {
                         androidx.compose.material3.OutlinedButton(
-                            onClick = onCheck,
+                            onClick = startCheck,
+                            enabled = !preparingCheck,
                             modifier = Modifier.height(52.dp),
                             shape = RoundedCornerShape(16.dp)
-                        ) { Text(stringResource(R.string.topic_esche_raz)) }
+                        ) {
+                            BusyButtonIcon(preparingCheck)
+                            Text(stringResource(R.string.topic_esche_raz))
+                        }
                         Button(
                             onClick = { onOpenStep(next) },
                             modifier = Modifier
@@ -654,14 +694,17 @@ fun CourseStepScreen(
                         ) { Text(stringResource(R.string.topic_propustit)) }
                     }
                     Button(
-                        onClick = onCheck,
+                        onClick = startCheck,
+                        enabled = !preparingCheck,
                         modifier = Modifier
                             .weight(1f)
                             .height(52.dp)
                             .testTag("step_check"),
                         shape = RoundedCornerShape(16.dp)
                     ) {
-                        Text(
+                        BusyButtonIcon(preparingCheck)
+                        if (preparingCheck) Text(stringResource(R.string.progress_step_check), maxLines = 1)
+                        else Text(
                             when {
                                 step.isFinal -> stringResource(R.string.topic_nachat_itogovyy_kontrol)
                                 else -> stringResource(R.string.topic_check_yourself)

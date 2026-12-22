@@ -7,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -55,6 +56,7 @@ import com.example.model.Specialization
 import com.example.model.TopicNode
 import com.example.ui.NetOpsUiState
 import com.example.ui.coach.CoachState
+import com.example.ui.components.BusySpinner
 import com.example.ui.components.ListDivider
 import com.example.ui.components.ListGroup
 import com.example.ui.components.ListRow
@@ -145,7 +147,7 @@ fun CurriculumManagerScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionTitle(title = stringResource(R.string.curriculum_manager_popolnit_plan))
                         ListGroup {
-                            ListRow(stringResource(R.string.curriculum_manager_kurs_po_teme_s), subtitle = stringResource(R.string.curriculum_manager_tema_urok_so_istochnikami), icon = Icons.Rounded.AutoAwesome, tag = "curriculum_ai_course", onClick = onGenerateCourse)
+                            ListRow(stringResource(R.string.curriculum_manager_kurs_po_teme_s), subtitle = stringResource(R.string.curriculum_manager_tema_urok_so_istochnikami), icon = Icons.Rounded.AutoAwesome, tag = "curriculum_ai_course", trailing = if (uiState.isGeneratingCurriculum) ({ BusySpinner() }) else null, onClick = onGenerateCourse)
                             ListDivider()
                             ListRow(stringResource(R.string.curriculum_manager_novaya_tema_vruchnuyu), subtitle = if (coach.autoTasksWithLessons && uiState.aiConfig.isConfigured) stringResource(R.string.curriculum_manager_ii_sam_dopishet_urok) else stringResource(R.string.curriculum_manager_urok_i_zadachi_dobavite), icon = Icons.Rounded.Add, tag = "curriculum_add_topic", onClick = { onAddTopic(null) })
                             ListDivider()
@@ -203,7 +205,8 @@ fun CurriculumManagerScreen(
                             onHideTopic = onHideTopic,
                             onTopicHistory = onTopicHistory,
                             onOpenTopic = onOpenTopic,
-                            onFillTopicWithAi = onFillTopicWithAi
+                            onFillTopicWithAi = onFillTopicWithAi,
+                            topicGen = coach.topicGen
                         )
                     }
                 }
@@ -268,7 +271,8 @@ private fun CategoryBlock(
     onHideTopic: (TopicNode) -> Unit,
     onTopicHistory: (TopicNode) -> Unit,
     onOpenTopic: (String) -> Unit,
-    onFillTopicWithAi: (String) -> Unit
+    onFillTopicWithAi: (String) -> Unit,
+    topicGen: com.example.ui.coach.TopicGenUiState
 ) {
     var expanded by remember { mutableStateOf(inSpec) }
     PlainCard(accent = if (inSpec) MaterialTheme.colorScheme.primary else null, contentPadding = PaddingValues(12.dp)) {
@@ -330,9 +334,19 @@ private fun CategoryBlock(
                                     textDecoration = TextDecoration.None
                                 )
                             }
+                            topicGen.message?.takeIf { topicGen.topicId == tp.id }?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (topicGen.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
-                        if (aiConfigured && (!hasLesson || tasks < 3)) {
-                            IconButton(onClick = { onFillTopicWithAi(tp.id) }, modifier = Modifier.testTag("fill_topic_${tp.id}")) {
+                        val filling = topicGen.isRunning && topicGen.topicId == tp.id
+                        if (filling) {
+                            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { BusySpinner(size = 22.dp) }
+                        } else if (aiConfigured && (!hasLesson || tasks < 3)) {
+                            IconButton(onClick = { onFillTopicWithAi(tp.id) }, enabled = !topicGen.isRunning, modifier = Modifier.testTag("fill_topic_${tp.id}")) {
                                 Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.curriculum_manager_napolnit_s_ii), tint = MaterialTheme.colorScheme.primary)
                             }
                         }
