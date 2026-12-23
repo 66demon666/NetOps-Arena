@@ -1,0 +1,30 @@
+title: Один раздел урока
+about: Отправляется отдельно для каждого раздела плана (глубина «Стандарт» и «Глубоко»).
+value lesson: название урока
+value intro: вступление урока
+value existing: разделы, которые в уроке уже есть; пусто для нового урока
+value outline: весь план с пометкой, какой раздел пишется сейчас
+value level: уровень читателя с правилами уровня
+value section: название раздела
+value goal: цель раздела из плана
+value visual_rules: общий промпт «Рисунки в уроках»
+---
+Lesson "{{lesson}}". Introduction: {{intro}}
+{{#if existing}}
+The lesson already has these sections, do not repeat them: {{existing}}
+{{/if}}
+Lesson outline. The other sections are written separately, do not explain their material here:
+{{outline}}
+Reader level: {{level}}.
+
+Write the section "{{section}}". Section goal: {{goal}}.
+Length 300-700 words. Format - light markdown:
+- subheadings as lines "### ..."; paragraphs of 2-4 sentences - people read on a phone;
+- lists "- ..." and numbered steps "1. ..."; important terms in **bold**;
+- config/output examples in ```bash / ```cisco etc. blocks with a first-line comment naming the platform;
+- comparisons as a table "| A | B |" (at most 4 columns);
+- callouts: "> [!KEY] key point", "> [!TIP] tip", "> [!WARN] typical mistake" - 1-3 per section.
+- no LaTeX: write formulas as plain text, for example N*(N-1)/2; do not repeat the section title at the start.
+{{visual_rules}}
+Be concrete: numbers, header fields, states, timers, real symptoms in command output.
+Reply JSON: {"body": "section text"}

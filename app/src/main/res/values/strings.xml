@@ -227,7 +227,8 @@
     <string name="interactive_topology_canvas_peretaskivayte_uzly_tap_po">Перетаскивайте узлы • тап по бейджу линка (UP ↔ BLK) • тап по узлу открывает конфиг.</string>
     <string name="interactive_topology_canvas_petlya_cikl">ПЕТЛЯ / ЦИКЛ</string>
     <string name="interactive_topology_canvas_put_paketa">Путь пакета</string>
-    <string name="interactive_topology_canvas_sbros">Сброс</string>
+    <string name="interactive_topology_canvas_arrange">Разложить</string>
+    <string name="interactive_topology_canvas_grid">Сетка</string>
     <string name="interactive_topology_canvas_shema_v_obzornom_rezhime">Схема в обзорном режиме • тапните по узлу для инспекции или раскройте во весь экран.</string>
     <string name="interactive_topology_canvas_soedinit">Соединить</string>
     <string name="interactive_topology_canvas_topologiya_uzlov_linkov">Топология: %1$s узлов, %2$s линков</string>
@@ -440,9 +441,7 @@
     <string name="net_ops_view_model_ai_topologiya">AI Топология • %1$s</string>
     <string name="net_ops_view_model_ai_zadachi_temy">AI • задачи темы</string>
     <string name="net_ops_view_model_anatomiya_paketov">Анатомия пакетов</string>
-    <string name="net_ops_view_model_bytestart_byteend_dolzhny_popadat">byteStart/byteEnd должны попадать в sampleBytes; kind заданий — из тех же значений, что в образце.</string>
     <string name="net_ops_view_model_chtoby_ya_mog_otvechat">Чтобы я мог отвечать и действовать в приложении, добавьте API-ключ: Лаборатория → Сеть AI.</string>
-    <string name="net_ops_view_model_componentid_i_checktargetcomponentid_beri">componentId и checkTargetComponentId бери только из каталога:\n</string>
     <string name="net_ops_view_model_dlya_proverki_net_zadach">Для проверки нет задач: добавьте их в банк или настройте ИИ</string>
     <string name="net_ops_view_model_dobavleno_keysov_razdel_v">Добавлено: «%1$s» (+%2$s кейсов + раздел в Справке)</string>
     <string name="net_ops_view_model_dobavleno_razdelov_prezhnyaya_versiya">Добавлено разделов: %1$s. Прежняя версия — в истории.</string>
@@ -477,7 +476,7 @@
     <string name="net_ops_view_model_net_etalonnogo_otveta">Нет эталонного ответа</string>
     <string name="net_ops_view_model_net_par">Нет пар</string>
     <string name="net_ops_view_model_nuzhen_api_klyuch_laboratoriya">Нужен API-ключ (Лаборатория → Сеть AI)</string>
-    <string name="net_ops_view_model_nuzhen_api_klyuch_laboratoriya_2">Нужен API-ключ (Профиль → Настройки → Подключения ИИ)</string>
+    <string name="net_ops_view_model_nuzhen_api_klyuch_laboratoriya_2">Нужен API-ключ (Профиль → Настройки → Настройки ИИ)</string>
     <string name="net_ops_view_model_nuzhno_minimum_2_pary">Нужно минимум 2 пары</string>
     <string name="net_ops_view_model_nuzhno_minimum_3_shaga">Нужно минимум 3 шага</string>
     <string name="net_ops_view_model_oshibka">Ошибка: %1$s</string>
@@ -493,34 +492,27 @@
     <string name="net_ops_view_model_polzovatelskaya_kategoriya">Пользовательская категория</string>
     <string name="net_ops_view_model_postroit_otkazoustoychivuyu_set_filial">Построить отказоустойчивую сеть филиал — ЦОД с фильтрацией на межсетевом экране</string>
     <string name="net_ops_view_model_postroyte_i_nastroyte_topologiyu">Постройте и настройте топологию сети согласно спецификации требований.</string>
-    <string name="net_ops_view_model_protokol_dlya_wire_lab">протокол для Wire Lab: строки битовой структуры заголовка (rows/fields с byteStart/byteEnd), пример байт sampleBytes и учебные задания challenges</string>
     <string name="net_ops_view_model_protokol_sohranen">Протокол «%1$s» сохранён</string>
     <string name="net_ops_view_model_provayder_ne_vernul_ni">Провайдер не вернул ни одной модели</string>
     <string name="net_ops_view_model_proverka_ne_sozdana">Проверка не создана: %1$s</string>
     <string name="net_ops_view_model_proverka_shaga">Проверка шага: %1$s</string>
     <string name="net_ops_view_model_proveryaem_podklyuchenie">Проверяем подключение...</string>
     <string name="net_ops_view_model_pustoy_zagolovok">Пустой заголовок</string>
-    <string name="net_ops_view_model_rang_xp" translatable="false">Rank: %1$s, XP: %2$s; </string>
     <string name="net_ops_view_model_razbor_ne_ukazan">Разбор не указан</string>
     <string name="net_ops_view_model_razdel_spravochnika_dlya_n"># Раздел справочника для «%1$s»\n# Дополните примерами CLI и дампов при необходимости</string>
-    <string name="net_ops_view_model_scenariy_prohozhdeniya_paketa_cherez">сценарий прохождения пакета через внутренние блоки устройства (%1$s) с шагами, таблицами железа и проверочным вопросом</string>
     <string name="net_ops_view_model_scenariy_sohranen">Сценарий «%1$s» сохранён</string>
     <string name="net_ops_view_model_sgeneriruy_incident_dlya_fokusa">Сгенерируй инцидент для фокуса: %1$s</string>
     <string name="net_ops_view_model_snachala_nastroyte_api_klyuch">Сначала настройте API-ключ и модель во вкладке «Сеть AI».</string>
     <string name="net_ops_view_model_specializaciya">Специализация: %1$s</string>
-    <string name="net_ops_view_model_specializaciya_2" translatable="false">Specialization: %1$s (%2$s).</string>
-    <string name="net_ops_view_model_specializaciya_po_umolchaniyu_derzhis" translatable="false">%1$s Specialization: %2$s (%3$s) — by default stay within its areas.</string>
     <string name="net_ops_view_model_standartnaya_kategoriya_vosstanovlena">Стандартная категория восстановлена</string>
     <string name="net_ops_view_model_standartnaya_tema_vosstanovlena">Стандартная тема восстановлена</string>
     <string name="net_ops_view_model_standartnye_kategorii_i_temy">Стандартные категории и темы восстановлены</string>
-    <string name="net_ops_view_model_tema" translatable="false">Topic "%1$s" (%2$s). %3$s. </string>
     <string name="net_ops_view_model_tema_dobavlena_v_uchebnyy">Тема добавлена в учебный план</string>
     <string name="net_ops_view_model_tema_i_razdel_spravki">Тема «%1$s» и раздел Справки сохранены</string>
     <string name="net_ops_view_model_tema_ne_naydena">Тема %1$s не найдена</string>
     <string name="net_ops_view_model_tema_ne_naydena_2">Тема не найдена</string>
     <string name="net_ops_view_model_tema_prover_ponimanie_odnogo">Тема «%1$s». Проверь понимание ОДНОГО шага урока «%2$s». </string>
     <string name="net_ops_view_model_tema_udalena_skryta">Тема удалена / скрыта</string>
-    <string name="net_ops_view_model_temy_uchebnogo_plana_id" translatable="false">Curriculum topics (id — title): </string>
     <string name="net_ops_view_model_topologiya_narisovana_uzlov">Топология «%1$s» нарисована (%2$s узлов)</string>
     <string name="net_ops_view_model_topologiya_sohranena_v_biblioteku">Топология «%1$s» сохранена в библиотеку</string>
     <string name="net_ops_view_model_topologiya_udalena">Топология удалена</string>
@@ -531,8 +523,6 @@
     <string name="net_ops_view_model_urok_ne_sozdan">Урок не создан: %1$s</string>
     <string name="net_ops_view_model_urok_sohranen_v_spravochnik">Урок сохранён в справочник темы</string>
     <string name="net_ops_view_model_urok_sohranen_zadachi_po">Урок сохранён, задачи по нему генерируются</string>
-    <string name="net_ops_view_model_uroven_ohvat_oblastey_uchebnogo" translatable="false">Level: %1$s. Curriculum area coverage: %2$s%%.</string>
-    <string name="net_ops_view_model_vse_zadachi_strogo_po" translatable="false">Every task must stay STRICTLY on this topic, no drifting into neighbouring ones. </string>
     <string name="net_ops_view_model_vstavte_json_otvet_ot">Вставьте JSON-ответ от нейросети</string>
     <string name="net_ops_view_model_vvedite_temu_ili_protokol">Введите тему или протокол для генерации</string>
     <string name="tasks_added_one">%1$d задача добавлена в тему «%2$s»</string>
@@ -541,7 +531,6 @@
     <string name="net_ops_view_model_zadacha">Задача: %1$s</string>
     <string name="net_ops_view_model_zadacha_dobavlena_v_bank">Задача «%1$s» добавлена в банк квизов и задач</string>
     <string name="net_ops_view_model_zadacha_dobavlena_v_bank_2">Задача добавлена в банк</string>
-    <string name="net_ops_view_model_zadachi_dolzhny_proveryat_ponimanie" translatable="false">Tasks must check understanding of the lesson "%1$s": %2$s </string>
     <string name="net_ops_view_model_zadachi_ne_sozdany">Задачи не созданы: %1$s</string>
     <string name="net_ops_view_model_zadachi_strogo_po_etomu">Задачи строго по этому тексту, без материала из других шагов: %1$s</string>
     <string name="net_ops_view_model_zagruzhena_shema_uzlov_linkov">Загружена схема «%1$s» (%2$s узлов, %3$s линков)</string>
@@ -1123,11 +1112,11 @@
     <string name="horizon_ask_more">Расскажи подробнее про «%1$s» для сетевого инженера.</string>
     <string name="builder_title">Конструктор пакета</string>
     <string name="builder_subtitle">Соберите заголовки по слоям</string>
-    <string name="builder_intro">Соберите кадр как матрёшку: каждый протокол вкладывается внутрь предыдущего. Затем заполните отмеченные ячейки заголовков. Среди слоёв есть лишние.</string>
+    <string name="builder_intro">Соберите кадр как матрёшку: каждый протокол вкладывается внутрь предыдущего. Затем заполните заголовки по техническому заданию: изменить можно любое поле. Среди слоёв есть лишние.</string>
     <string name="builder_open_row">Конструктор пакета</string>
     <string name="builder_open_row_sub">Соберите кадр по слоям и заполните поля заголовков</string>
     <string name="builder_check_order">Проверить порядок</string>
-    <string name="builder_order_ok">Порядок верный. Теперь заполните отмеченные ячейки.</string>
+    <string name="builder_order_ok">Порядок верный. Теперь заполните заголовки по заданию. Проверьте и те поля, где уже стоят обычные значения.</string>
     <string name="builder_order_bad">Есть ошибки, они отмечены в пакете.</string>
     <string name="builder_order_missing">Не хватает слоёв: %1$d.</string>
     <string name="builder_check_fields">Проверить поля</string>

@@ -2,7 +2,6 @@ package com.warfarellen.netops.arena.data.ai
 
 import com.warfarellen.netops.arena.engine.anatomy.AnatomyJsonCodec
 import com.warfarellen.netops.arena.engine.anatomy.DeviceArchitectureType
-import com.warfarellen.netops.arena.model.AiLanguage
 import com.warfarellen.netops.arena.model.ChallengeType
 import com.warfarellen.netops.arena.model.LessonSectionsCodec
 import com.warfarellen.netops.arena.model.ManualSection
@@ -84,126 +83,10 @@ data class CategorySyllabus(
 
 object CurriculumTransfer {
 
-    private val DIAGRAM_TEMPLATE = """
-  "anatomyEmbed": {
-    "architectureType": "SWITCH_L2",
-    "scenario": {
-      "titleRu": "Internal packet path in a switch for the topic",
-      "subtitleRu": "ASIC Data Plane vs Control Plane CPU",
-      "outcome": "FAST_PATH",
-      "steps": [
-        {"componentId": "sw_phy_in", "actionTitleRu": "Frame reception", "detailRu": "Explanation of the PHY stage", "packetBadge": "RX", "l2HeaderSummary": "Src -> Dst", "l3HeaderSummary": "Proto info", "pathKind": "FAST_PATH", "stepLatencyNs": 40},
-        {"componentId": "sw_parser", "actionTitleRu": "Parsing and ACL", "detailRu": "Header parsing", "packetBadge": "PARSE", "l2HeaderSummary": "Tag / EtherType", "l3HeaderSummary": "Policy OK", "pathKind": "FAST_PATH", "stepLatencyNs": 90},
-        {"componentId": "sw_cam", "actionTitleRu": "Table lookup", "detailRu": "CAM / TCAM lookup", "packetBadge": "HIT", "l2HeaderSummary": "Out Port", "l3HeaderSummary": "Table Match", "pathKind": "FAST_PATH", "stepLatencyNs": 120}
-      ],
-      "hardwareTables": [
-        {"tableTitleRu": "ASIC hardware table", "columns": ["Key", "Target", "Action"], "rows": [{"cells": ["Entry-1", "Port 24", "Forward"], "isHighlighted": true}]}
-      ],
-      "checkQuestionRu": "Which block performs the key lookup?",
-      "checkTargetComponentId": "sw_cam",
-      "checkExplanationRu": "Explanation of the block's role."
-    }
-  },
-    """.trim('\n', ' ')
-
-    private val ARTICLE_TEMPLATE = """
-  "article": {
-    "section": "THEORY_NETWORK",
-    "title": "Reference and architecture: %TOPIC%",
-    "summary": "Introduction of 4-6 sentences: what it is, why it is needed, what the reader will learn",
-    "sections": [
-      {"title": "Section title", "body": "300-700 words of light markdown: ### subheadings, short paragraphs, lists, **bold**, ```bash code```, tables. Write 5-8 sections: mechanism step by step, formats and timers, comparisons, typical mistakes, diagnostics"}
-    ],
-    "cliSnippet": "# Key CLI commands, packet structure or tcpdump filters",
-    "keyPoints": [
-      "Key engineering fact #1 about how the protocol works",
-      "Typical production failure cause and how to check it",
-      "Security or performance recommendation"
-    ],
-    "sources": [
-      "RFC XXXX — Official Protocol Specification (ietf.org)",
-      "IEEE / Vendor Reference — Architecture & Troubleshooting Guide"
-    ]
-  },
-    """.trim('\n', ' ')
-
     /** [withArticle] is off when the lesson text is written separately and only the topic, its tasks and the diagram are needed. */
-    fun buildExternalAiPromptTemplate(topicQuery: String, categoryIdHint: String, withArticle: Boolean = true): String = """
-Generate a learning module for a Mid/Senior network engineer on the topic: "$topicQuery".
-IMPORTANT: No multiple-choice questions! Use only interactive types: EXACT_INPUT, MATCH_PAIRS, ORDERED_SEQUENCE and TOPOLOGY_BUILD.
-Questions must NOT contain the answer or numeric hints to it in the scenario wording or in inputHint.
-${AiLanguage.directive()}
-Return a STRICTLY valid JSON object with no text before or after it (all human-readable values in the language you are asked to answer in; keys, ids and CLI stay in English):
-{
-  "category": {
-    "id": "$categoryIdHint",
-    "titleRu": "Category title (if new)",
-    "shortCode": "CODE/8",
-    "subtitleRu": "Key technologies of the category"
-  },
-  "topic": {
-    "id": "top_custom_${slugify(topicQuery)}",
-    "categoryId": "$categoryIdHint",
-    "tier": 2,
-    "titleRu": "$topicQuery",
-    "shortLabel": "${topicQuery.take(12)}",
-    "descriptionRu": "Detailed engineering description of the protocol, headers and typical failures"
-  },
-${if (withArticle) ARTICLE_TEMPLATE.replace("%TOPIC%", topicQuery) + "\n" + DIAGRAM_TEMPLATE else DIAGRAM_TEMPLATE}
-  "questions": [
-    {
-      "id": "q_1",
-      "challengeType": "EXACT_INPUT",
-      "difficulty": 3,
-      "title": "Task title (structure/diagnostics)",
-      "scenario": "Scenario and a question requiring exact input of a CLI/port/CIDR/field without hinting the answer",
-      "cliOutput": "tcpdump / show / hex fragment",
-      "expectedAnswers": ["exact_value", "alternative_format"],
-      "inputHint": "Answer format",
-      "postMortem": "Detailed technical analysis with RFC references",
-      "standardRef": "RFC XXXX"
-    },
-    {
-      "id": "q_2",
-      "challengeType": "MATCH_PAIRS",
-      "difficulty": 2,
-      "title": "Matching fields / states / causes",
-      "scenario": "Match each mechanism on the left with its behaviour on the right:",
-      "pairs": [
-        {"left": "Item 1", "right": "Behaviour / Value 1"},
-        {"left": "Item 2", "right": "Behaviour / Value 2"},
-        {"left": "Item 3", "right": "Behaviour / Value 3"},
-        {"left": "Item 4", "right": "Behaviour / Value 4"}
-      ],
-      "postMortem": "Analysis of all 4 pairs",
-      "standardRef": "RFC XXXX"
-    },
-    {
-      "id": "q_3",
-      "challengeType": "ORDERED_SEQUENCE",
-      "difficulty": 2,
-      "title": "Protocol operation / packet processing order",
-      "scenario": "Put the stages in the correct order:",
-      "options": ["Step C", "Step A", "Step D", "Step B"],
-      "correctOrderIndices": [1, 3, 0, 2],
-      "postMortem": "Explanation of the sequence",
-      "standardRef": "RFC XXXX"
-    },
-    {
-      "id": "q_4",
-      "challengeType": "EXACT_INPUT",
-      "difficulty": 3,
-      "title": "Header field / diagnostic filter analysis",
-      "scenario": "Give the exact value of the flag/timer/command from the log:",
-      "cliOutput": "device log",
-      "expectedAnswers": ["answer_1", "answer_2"],
-      "inputHint": "Short value",
-      "postMortem": "Post-mortem analysis",
-      "standardRef": "RFC XXXX"
-    }
-  ]
-}
-    """.trimIndent()
+    fun buildExternalAiPromptTemplate(topicQuery: String, categoryIdHint: String, withArticle: Boolean = true): String = AiPrompt.MODULE_FORMAT.text(
+        "topic" to topicQuery, "topic_id" to slugify(topicQuery), "short_topic" to topicQuery.take(12), "category_id" to categoryIdHint, "with_article" to withArticle
+    )
 
     /**
      * Ready-to-fill JSON skeleton for the manual import button: a topic, a short article and one

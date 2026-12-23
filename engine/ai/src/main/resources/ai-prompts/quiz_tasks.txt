@@ -1,0 +1,36 @@
+title: Набор задач
+value count: сколько задач
+value plan: план редактора; пусто, если его нет
+value genres: жанры на выбор; пусто, если задач меньше трёх
+value type_count: сколько разных видов задач нужно
+value avoid: задачи, которые уже есть; может быть пустым
+value topic: тема
+value difficulty: код сложности
+value level_number: сложность числом от 1 до 3
+value level_rules: правила уровня; пусто для «по моему уровню»
+value player: что приложение знает об игроке
+value genre: жанр-подсказка; может быть пустым
+---
+Write exactly {{count}} tasks.
+{{#if plan}}
+The editor planned the set; follow the plan (type, tested skill, genre, trap) for each task:
+{{plan}}
+{{/if}}
+{{#if genres}}
+Variety is mandatory: use at least {{type_count}} different task types; take different genres, for example: {{genres}}.
+{{/if}}
+{{#if avoid}}
+These tasks already exist in the bank - do not repeat their ideas or wording: {{avoid}}.
+{{/if}}
+Starting topic: "{{topic}}".
+Difficulty guide: {{difficulty}}.
+{{#if level_rules}}
+Level rules (mandatory for every task; set the difficulty field to {{level_number}}):
+{{level_rules}}
+{{/if}}
+Player context (adapt to the gaps, but do not be literal): {{player}}.
+{{#if genre}}
+For variety you may start from the genre: "{{genre}}". It is only an idea; pick whatever reveals the topic best.
+{{/if}}
+
+Return {"questions":[ {...}, ... ]}, where each task is an object following the schema of its type.

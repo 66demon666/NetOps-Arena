@@ -1,0 +1,7 @@
+title: Независимое решение задач раздела
+value tasks: задачи без ответов
+---
+Solve every task on its own. Compute masks, costs and hex values step by step before you answer.
+
+{{tasks}}
+Reply JSON: {"answers":[{"task":1,"answer":"the single exact answer"}]}

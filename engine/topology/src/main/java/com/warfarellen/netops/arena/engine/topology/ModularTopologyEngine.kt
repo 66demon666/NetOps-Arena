@@ -15,6 +15,8 @@ class ModularTopologyEngine(
 
     override fun autoLayout(graph: TopologyGraph): TopologyGraph = mutator.autoLayout(graph)
 
+    override fun arrange(graph: TopologyGraph): TopologyGraph = mutator.arrange(graph)
+
     override fun moveNode(graph: TopologyGraph, nodeId: String, nx: Float, ny: Float): TopologyGraph =
         mutator.moveNode(graph, nodeId, nx, ny)
 
@@ -79,6 +81,8 @@ class ModularTopologyEngine(
     override fun exportObjectiveObject(objective: TopologyObjective): JSONObject =
         codec.exportObjectiveObject(objective)
 
+    override fun fromPlacedJson(rawText: String): TopologyGraph? = codec.fromPlacedJson(rawText)
+
     override fun fromJson(rawText: String, fallbackTitle: String): Result<TopologyGraph> =
         codec.fromJson(rawText, fallbackTitle)
 
@@ -88,16 +92,4 @@ class ModularTopologyEngine(
     override fun parseObjectiveObject(obj: JSONObject?): TopologyObjective? =
         codec.parseObjectiveObject(obj)
 
-    override fun buildTopologyDrawPromptTemplate(request: String): String =
-        codec.buildTopologyDrawPromptTemplate(request)
-
-    override fun buildTopologyChallengePromptTemplate(
-        requirementsPrompt: String,
-        buildFromScratch: Boolean,
-        difficultyBadge: String
-    ): String = codec.buildTopologyChallengePromptTemplate(
-        requirementsPrompt = requirementsPrompt,
-        buildFromScratch = buildFromScratch,
-        difficultyBadge = difficultyBadge
-    )
 }

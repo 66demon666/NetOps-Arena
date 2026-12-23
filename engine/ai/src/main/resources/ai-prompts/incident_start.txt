@@ -1,0 +1,43 @@
+title: Начало инцидента
+value topic: тема инцидента
+value difficulty: код сложности
+value player: что приложение знает об игроке
+---
+Generate a new realistic network incident for the simulation.
+Focus/topic: {{topic}}.
+Difficulty level: {{difficulty}}.
+Player progress context: {{player}}.
+
+Build the initial network state as strict JSON without any text outside it:
+{
+  "incidentTitle": "INC-XXXX: short title",
+  "alertSummary": "2-3 sentences: service complaints and monitoring alerts without revealing the hidden cause",
+  "terminalOutput": "initial syslog/monitoring output on the jumpbox",
+  "networkEventNote": "nodes available for diagnosis, for example R1, SW1, FW1, SRV1",
+  "topology": [
+    {"label": "Client", "role": "10.10.1.50", "status": "OK"},
+    {"label": "SW-LEAF", "role": "VLAN 20", "status": "OK"},
+    {"label": "R1-CORE", "role": "BGP AS65010", "status": "OK"},
+    {"label": "Service", "role": "10.90.0.10", "status": "OK"}
+  ],
+  "topologyGraph": {
+    "title": "Lab diagram",
+    "nodes": [
+      {"id": "c1", "label": "Client", "role": "10.10.1.50", "type": "CLIENT", "status": "OK", "config": {"managementIp": "10.10.1.50/24", "vlanId": 20, "mtu": 1500, "adminUp": true}},
+      {"id": "sw1", "label": "SW-LEAF", "role": "VLAN 20", "type": "SWITCH", "status": "OK", "config": {"managementIp": "10.10.1.2/24", "vlanId": 20, "stpPriority": 4096, "mtu": 1500, "adminUp": true}},
+      {"id": "r1", "label": "R1-CORE", "role": "AS65010", "type": "ROUTER", "status": "OK", "config": {"managementIp": "10.255.0.1/32", "bgpAsn": 65010, "mtu": 1500, "adminUp": true}},
+      {"id": "s1", "label": "Service", "role": "10.90.0.10", "type": "SERVER", "status": "OK", "config": {"managementIp": "10.90.0.10/24", "mtu": 1500, "adminUp": true}}
+    ],
+    "links": [
+      {"id": "l1", "from": "c1", "to": "sw1", "label": "1G", "cost": 10, "status": "UP"},
+      {"id": "l2", "from": "sw1", "to": "r1", "label": "10G", "cost": 10, "status": "UP"},
+      {"id": "l3", "from": "r1", "to": "s1", "label": "10G", "cost": 10, "status": "UP"}
+    ]
+  },
+  "suggestedCommands": ["show ip bgp summary", "ping -c 3 10.90.0.10", "mtr -rn 10.90.0.10", "ip route get 10.90.0.10"],
+  "hiddenState": {"rootCause": "the true root cause (one or two sentences)", "faultyDevice": "node id/name", "expectedFix": "which change repairs the fault", "falseTrails": ["false trail 1"]},
+  "incidentResolved": false,
+  "postMortemVerdict": ""
+}
+Fix hiddenState now and never change it until the session ends: it is hidden from the engineer, but the whole simulation that follows rests on it.
+{{language_rule}}

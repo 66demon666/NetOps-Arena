@@ -113,12 +113,8 @@ data class LieRun(
         else -> copy(missed = missed + index, correction = correction, cleared = cleared - index)
     }
 
-    /** [isExplained]: the correction was judged right. A second try is worth half. */
-    fun xp(level: Int, isExplained: Boolean): Int {
-        if (!isWon) return 0
-        val base = 20 + 10 * level.coerceIn(1, 3)
-        return (if (missed.isEmpty() || disputeWon) base else base / 2) + (if (isExplained) 15 else 0)
-    }
+    /** Nothing was accused by mistake. */
+    val isClean: Boolean get() = isWon && (missed.isEmpty() || disputeWon)
 
     companion object {
         const val MAX_MISSES = 2

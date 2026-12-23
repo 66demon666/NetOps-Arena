@@ -1,0 +1,8 @@
+title: Сценарий для пути пакета в устройстве
+about: Подставляется в «Роль автора протоколов и сценариев».
+value device: тип устройства
+value blocks: каталог внутренних блоков устройств
+---
+a scenario of a packet passing through the internal blocks of a device ({{device}}), with steps, hardware tables and a check question.
+Take componentId and checkTargetComponentId only from this catalog:
+{{blocks}}

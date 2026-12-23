@@ -137,6 +137,7 @@ fun ChallengeSessionScreen(
     onSelectTopologyNode: (String?) -> Unit,
     onUpdateTopologyNodeConfig: (String, TopologyDeviceConfig) -> Unit,
     onMoveTopologyNode: (String, Float, Float) -> Unit,
+    onArrangeTopology: () -> Unit,
     onAddTopologyLink: (String, String) -> Unit,
     onToggleTopologyLink: (String) -> Unit,
     onDeleteTopologyLink: (String) -> Unit,
@@ -207,6 +208,7 @@ fun ChallengeSessionScreen(
                     onSelectTopologyNode = onSelectTopologyNode,
                     onUpdateTopologyNodeConfig = onUpdateTopologyNodeConfig,
                     onMoveTopologyNode = onMoveTopologyNode,
+                    onArrangeTopology = onArrangeTopology,
                     onAddTopologyNode = onAddTopologyNode,
                     onDeleteTopologyNode = onDeleteTopologyNode,
                     onAddTopologyLink = onAddTopologyLink,
@@ -647,6 +649,7 @@ private fun TopologyBuildWorkspaceContent(
     onSelectTopologyNode: (String?) -> Unit,
     onUpdateTopologyNodeConfig: (String, TopologyDeviceConfig) -> Unit,
     onMoveTopologyNode: (String, Float, Float) -> Unit,
+    onArrangeTopology: () -> Unit,
     onAddTopologyNode: (String, TopologyNodeType) -> Unit,
     onDeleteTopologyNode: (String) -> Unit,
     onAddTopologyLink: (String, String) -> Unit,
@@ -896,7 +899,7 @@ private fun TopologyBuildWorkspaceContent(
                         onDeleteLink = onDeleteTopologyLink,
                         onDeleteNode = onDeleteTopologyNode,
                         onNodeSelected = { node -> onSelectTopologyNode(node.id) },
-                        onResetGraph = null,
+                        onArrange = onArrangeTopology,
                         modifier = Modifier.gutter()
                     )
                 }

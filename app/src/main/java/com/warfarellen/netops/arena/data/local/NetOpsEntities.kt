@@ -182,6 +182,18 @@ data class LessonProgressEntity(
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
 
+/** A proof of a skill, see Evidence. */
+@Entity(tableName = "skill_evidence")
+data class SkillEvidenceEntity(
+    @PrimaryKey val id: String,
+    val mode: String,
+    val skillsCsv: String,
+    val title: String,
+    val fact: String,
+    val points: Int,
+    val atMillis: Long
+)
+
 /** The career game "Head of the network": one row with the whole game and what stays after it ends. */
 @Entity(tableName = "career_games")
 data class CareerGameEntity(

@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- A job that needs the network asks for this. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- AI generation goes on while the app is minimised. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -36,6 +38,10 @@
             android:name=".work.AiWorkService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".career.CareerJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver
             android:name=".career.CareerReceiver"
             android:exported="false">

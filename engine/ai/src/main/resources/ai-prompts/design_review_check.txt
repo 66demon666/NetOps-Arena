@@ -1,0 +1,8 @@
+title: Перепроверка рецензии
+about: Только при глубине «Глубоко». Добавляется к промпту рецензии.
+value draft: первая рецензия (JSON)
+---
+Draft review to verify:
+{{draft}}
+
+Check every claim of the draft against the diagram: remove or fix anything that mentions a node, link or property that is not in the diagram, and fix criteria scores that do not follow from the comments. Reply with the corrected review in the same JSON format.

@@ -1,0 +1,11 @@
+title: Виды задач и их поля
+about: Какие задачи приложение умеет проверять. Вставляется в промпты, которые пишут задачи.
+value domains: коды областей
+---
+Common fields of every task: "challengeType", "domain" ({{domains}}), "difficulty" (1..3), "title", "scenario", "postMortem", "standardRef" (optional, RFC/document).
+Fields by type:
+• EXACT_INPUT - the engineer types the answer by hand. Fields: "expectedAnswers" [strings], "inputHint" (answer format without revealing the answer), "cliOutput" (optional).
+• MATCH_PAIRS - one-to-one matching. Fields: "pairs" [{"left","right"}], 3-6 pairs, all "right" values distinct and unambiguously tied to their "left".
+• ORDERED_SEQUENCE - put steps in order. Fields: "options" [3-8 steps in arbitrary order], "correctOrderIndices" [a permutation of the indices of options in the correct order].
+• SUBNET_CALC - any IPv4 calculation. Fields: "ip", "prefix" (0..32), "ask" (NETWORK|BROADCAST|FIRST_HOST|LAST_HOST|MASK|WILDCARD|HOSTS). Do NOT write the answer: the app computes it. Describe the situation and the question in "scenario" without revealing the answer.
+• TOPOLOGY_FAULT_TAP - find the faulty node on a packet's path. Fields: "topologyHops" [{"label","role","status":"OK|SUSPECT|FAIL"}] (3-8 hops), "faultHopIndex" (index of the guilty hop), "cliOutput" (optional).

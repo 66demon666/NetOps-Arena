@@ -33,9 +33,13 @@ class CareerNotifications(private val context: Context) {
                     isUrgent = h.isUrgent && !isLost, uid = h.uid.takeIf { !isLost }
                 )
             }
+        happenings.filter { it.kind == Happening.Kind.DELIVERED }.forEach { post("$TAG${it.uid}", context.getString(R.string.career_note_delivered_title), context.getString(R.string.career_note_delivered_text, it.title)) }
+        // Work comes often: one line for all of it, and silently.
+        happenings.filter { it.kind == Happening.Kind.OFFER }.lastOrNull()?.let { post("$TAG:offer", context.getString(R.string.career_note_offer_title), it.title, isSilent = true) }
+        happenings.filter { it.kind == Happening.Kind.JOB_LOST }.forEach { post("$TAG${it.uid}", context.getString(R.string.career_job_lost), it.title) }
+        happenings.filter { it.kind == Happening.Kind.JOB_DONE }.lastOrNull()?.let { post("$TAG:offer", context.getString(R.string.career_note_job_done, it.text), it.title, isSilent = true) }
         when {
             happenings.any { it.kind == Happening.Kind.OVER } -> post(TAG, context.getString(R.string.career_note_over), context.getString(R.string.career_note_over_text))
-            happenings.any { it.kind == Happening.Kind.AWAY } -> post(TAG, context.getString(R.string.career_note_away), context.getString(R.string.career_note_away_text))
             happenings.any { it.kind == Happening.Kind.CHAPTER } -> post(TAG, context.getString(R.string.career_note_chapter), context.getString(R.string.career_note_chapter_text))
             happenings.any { it.kind == Happening.Kind.DAY } ->
                 post(TAG, context.getString(R.string.career_day_title, state.day - 1), context.getString(R.string.career_note_day_text, state.money), isSilent = true)
@@ -45,6 +49,7 @@ class CareerNotifications(private val context: Context) {
     /** The game is in front of the player: everything in the shade is already on the screen. */
     fun clear(state: CareerState) {
         manager.cancel(TAG, ID)
+        manager.cancel("$TAG:offer", ID)
         (state.open.map { it.uid } + (1 until state.nextId).toList().takeLast(CLEARED)).toSet().forEach { manager.cancel("$TAG$it", ID) }
     }
 

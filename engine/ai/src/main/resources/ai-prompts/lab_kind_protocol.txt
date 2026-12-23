@@ -1,0 +1,5 @@
+title: Протокол для разбора заголовков
+about: Подставляется в «Роль автора протоколов и сценариев».
+---
+a protocol for Wire Lab: the rows of the bit structure of the header (rows/fields with byteStart/byteEnd), sample bytes in sampleBytes and training tasks in challenges.
+byteStart/byteEnd must fall within sampleBytes. Take the kind of the tasks only from the values used in the sample.

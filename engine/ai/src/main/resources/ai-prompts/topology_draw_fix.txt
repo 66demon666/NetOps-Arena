@@ -1,0 +1,8 @@
+title: Исправить схему
+about: Отправляется, если приложение нашло в нарисованной схеме ошибки.
+value problems: найденные ошибки, по одной в строке
+---
+Your previous version does not match the request. Problems found:
+{{problems}}
+
+Fix them and return the COMPLETE new JSON (not just the changes) in the same format.

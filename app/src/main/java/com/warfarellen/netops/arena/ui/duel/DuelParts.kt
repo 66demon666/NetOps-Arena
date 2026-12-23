@@ -24,7 +24,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.model.EngineerLevel
+import com.warfarellen.netops.arena.model.Evidence
+import com.warfarellen.netops.arena.ui.career.ShownRow
 import com.warfarellen.netops.arena.ui.components.BusyButtonIcon
 import com.warfarellen.netops.arena.ui.components.FilterDropdown
 import com.warfarellen.netops.arena.ui.components.ListRow
@@ -86,16 +89,29 @@ internal fun CaseRow(id: String, title: String, subtitle: String, best: DuelBest
 
 /** Stays above the talk. */
 @Composable
-internal fun StepProgress(done: Int, total: Int, title: String, note: String?) = Column(Modifier.gutter().padding(vertical = 8.dp).testTag("step_progress"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+internal fun StepProgress(done: Int, total: Int, title: String, note: String?, more: @Composable () -> Unit = {}) = Column(Modifier.gutter().padding(vertical = 8.dp).testTag("step_progress"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
         if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     LinearProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth(), drawStopIndicator = {})
+    more()
 }
 
 /** Ready lines instead of the input field. */
 @Composable
 internal fun ReadyAnswers(options: List<String>, used: Set<Int>, tag: String, onPick: (Int) -> Unit) = Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     options.forEachIndexed { i, text -> if (i !in used) PlainCard(Modifier.testTag("${tag}_$i"), onClick = { onPick(i) }) { Text(text, style = MaterialTheme.typography.bodyMedium) } }
+}
+
+/** What the result has proven, instead of points. */
+@Composable
+internal fun Proof(e: Evidence, company: LogEntry? = null) = Column(Modifier.testTag("duel_proof"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Text(stringResource(R.string.proof_title, e.skills.joinToString(", ") { it.title }), style = MaterialTheme.typography.titleSmall, color = successColor())
+    Text(e.fact, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (company != null) Column(Modifier.padding(top = 10.dp).testTag("duel_company"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.career_gain_title), style = MaterialTheme.typography.titleSmall)
+        company.shown.forEach { ShownRow(it) }
+        if (e.mode == Evidence.Mode.INTERVIEW) Text(stringResource(R.string.career_gain_offer), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

@@ -20,7 +20,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -38,6 +37,7 @@ import androidx.compose.material.icons.rounded.Schema
 import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -93,8 +93,8 @@ fun LabScreen(
     onHideWork: (com.warfarellen.netops.arena.work.AiTask) -> Unit = {},
     onOpenAiSettings: () -> Unit = {},
     onOpenLie: () -> Unit = {},
-    onOpenExplain: () -> Unit = {},
-    onOpenInterview: () -> Unit = {},
+    onOpenDialog: () -> Unit = {},
+    onOpenSkills: () -> Unit = {},
     careerCard: (@Composable () -> Unit)? = null
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -181,13 +181,13 @@ fun LabScreen(
                     )
                     ListDivider()
                     ListRow(
-                        stringResource(R.string.explain_title), subtitle = stringResource(R.string.explain_row),
-                        icon = Icons.Rounded.RecordVoiceOver, accent = tertiary, tag = "open_explain", onClick = onOpenExplain
+                        stringResource(R.string.dialog_title), subtitle = stringResource(R.string.dialog_row),
+                        icon = Icons.Rounded.RecordVoiceOver, accent = tertiary, tag = "open_dialog", onClick = onOpenDialog
                     )
                     ListDivider()
                     ListRow(
-                        stringResource(R.string.interview_title), subtitle = stringResource(R.string.interview_row),
-                        icon = Icons.Rounded.Badge, accent = tertiary, tag = "open_interview", onClick = onOpenInterview
+                        stringResource(R.string.skills_title), subtitle = stringResource(R.string.skills_row),
+                        icon = Icons.Rounded.Verified, accent = primary, tag = "open_skills", onClick = onOpenSkills
                     )
                 }
             }

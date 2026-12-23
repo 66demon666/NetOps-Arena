@@ -61,7 +61,7 @@ class AiModelsCardTest {
         NetOpsArenaTheme(darkTheme = true, dynamicColor = false) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 AiModelsCard(models, actions, ModelListUi(), isTesting = false, testStatus = null)
-                AiModeSettingsContent(listOf(AiActivity.LESSON), AiModeSettings(config(), actions, onOpenConnections = { connectionsOpened++ }))
+                AiModeSettingsContent(listOf(AiActivity.LESSON), AiModeSettings(config(), actions, onOpenAll = { connectionsOpened++ }))
             }
         }
     }

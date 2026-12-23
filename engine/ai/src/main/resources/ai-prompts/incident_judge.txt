@@ -1,0 +1,12 @@
+title: Устранена ли причина
+about: Независимая проверка перед зачётом (глубина «Стандарт» и «Глубоко»).
+value hidden_cause: скрытая причина инцидента
+value actions: всё, что делал игрок, по порядку
+value output: последний вывод сети
+---
+Hidden truth of the incident (the engineer has not seen it): {{hidden_cause}}
+Everything the engineer did, oldest first (commands and diagram edits):
+{{actions}}
+Last network output: {{output}}
+Question: did the engineer's OWN configuration change or diagram edit remove the root cause (not only read commands, not a guess in a ticket)?
+Reply JSON: {"fixed": true|false, "reason": "one sentence"}

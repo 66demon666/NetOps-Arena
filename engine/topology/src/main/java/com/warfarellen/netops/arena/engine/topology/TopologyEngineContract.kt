@@ -12,7 +12,11 @@ import org.json.JSONObject
  * Separates layout/mutations, device config updates, path/loop verification, and JSON serialization.
  */
 interface TopologyEngineContract {
+    /** Lays the scheme out if its nodes have no usable positions. */
     fun autoLayout(graph: TopologyGraph): TopologyGraph
+
+    /** Lays the scheme out anew even if its nodes are placed well. */
+    fun arrange(graph: TopologyGraph): TopologyGraph
 
     fun moveNode(graph: TopologyGraph, nodeId: String, nx: Float, ny: Float): TopologyGraph
     fun addNode(
@@ -51,13 +55,10 @@ interface TopologyEngineContract {
 
     fun exportJson(graph: TopologyGraph): String
     fun exportObjectiveObject(objective: TopologyObjective): JSONObject
+    /** Scheme that this app wrote: nodes stay exactly where they were. Null if it can't be read or has no positions. */
+    fun fromPlacedJson(rawText: String): TopologyGraph?
+
     fun fromJson(rawText: String, fallbackTitle: String = "Топология"): Result<TopologyGraph>
     fun parseGraphObject(obj: JSONObject, fallbackTitle: String = "Топология"): TopologyGraph
     fun parseObjectiveObject(obj: JSONObject?): TopologyObjective?
-    fun buildTopologyDrawPromptTemplate(request: String): String
-    fun buildTopologyChallengePromptTemplate(
-        requirementsPrompt: String,
-        buildFromScratch: Boolean = true,
-        difficultyBadge: String = "MED"
-    ): String
 }

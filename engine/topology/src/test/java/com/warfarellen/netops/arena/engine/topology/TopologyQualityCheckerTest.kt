@@ -55,16 +55,8 @@ class TopologyQualityCheckerTest {
     }
 
     @Test
-    fun `everything sent to the model is in English except the request itself`() {
+    fun `problems sent to the model are in English`() {
         val cyrillic = Regex("[А-Яа-яЁё]")
-        val codec = ModularTopologyEngine()
-        val draw = codec.buildTopologyDrawPromptTemplate("Dual-ISP edge")
-        assertTrue(cyrillic.find(draw)?.value.toString(), !cyrillic.containsMatchIn(draw))
-        assertTrue(draw.contains("Output language:"))
-        listOf(true, false).forEach {
-            val p = codec.buildTopologyChallengePromptTemplate("Dual-ISP edge", buildFromScratch = it)
-            assertTrue(cyrillic.find(p)?.value.toString(), !cyrillic.containsMatchIn(p))
-        }
         val g = TopologyGraph(nodes = listOf(node("a", TopologyNodeType.ROUTER), node("b", TopologyNodeType.ROUTER), node("c", TopologyNodeType.ROUTER)))
         val issues = checker.check(g, "отказоустойчивая сеть с двумя ISP, firewall, коммутатор, сервер, клиент").issues
         assertTrue(issues.size > 5)

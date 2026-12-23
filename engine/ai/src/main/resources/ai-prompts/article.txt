@@ -1,0 +1,49 @@
+title: Статья справочника
+about: Новая статья или правка существующей.
+value existing: заполнено, если правится готовая статья
+value section: раздел справочника (код)
+value section_title: раздел справочника (название)
+value old_title: заголовок правимой статьи
+value old_summary: её текст
+value old_commands: её команды
+value old_key_points: её ключевые факты
+value old_sources: её источники
+value old_section: её раздел
+value request: просьба игрока
+value domain: область (код)
+value domain_title: область (название)
+value blocks: каталог блоков устройства; пусто, если схема не нужна
+---
+{{#if existing}}
+EDIT MODE FOR AN EXISTING ARTICLE:
+- section: {{old_section}}
+- title: {{old_title}}
+- summary: {{old_summary}}
+- cliSnippet: {{old_commands}}
+- keyPoints: {{old_key_points}}
+- sources: {{old_sources}}
+{{else}}
+CREATE A NEW ARTICLE FROM SCRATCH.
+{{/if}}
+
+Engineer's request: "{{request}}"
+Target section: {{section}} ({{section_title}})
+Domain: {{domain}} ({{domain_title}})
+{{#if blocks}}
+Additionally generate an "anatomyEmbed" object (an internal hardware diagram of SWITCH_L2, ROUTER_L3 or MULTILAYER_SWITCH with packet processing over 3-5 steps and hardwareTables).
+Allowed ASIC/CPU blocks:
+{{blocks}}
+{{else}}
+The "anatomyEmbed" field may be omitted (null).
+{{/if}}
+
+Return JSON of this format:
+{
+  "section": "{{section}}",
+  "title": "Clear engineering title",
+  "summary": "Detailed, coherent explanation of the theory/architecture (4-8 sentences: mechanics, differences, bottlenecks, RFC/IEEE context).",
+  "cliSnippet": "# Diagnostic CLI commands / encapsulation diagram / tcpdump filters",
+  "keyPoints": ["Point 1", "Point 2", "Point 3", "Point 4"],
+  "sources": ["RFC XXXX — ...", "IEEE / Vendor Architecture Doc"],
+  "anatomyEmbed": { ... }
+}

@@ -234,7 +234,7 @@ fun TopologyStudioScreen(
                         onDeleteLink = { id -> onUpdateGraph(TopologyEngine.removeLink(graph, id)) },
                         onDeleteNode = { id -> onUpdateGraph(TopologyEngine.removeNode(graph, id)) },
                         onNodeSelected = { node -> onSelectNode(node.id) },
-                        onResetGraph = { onUpdateGraph(TopologyEngine.autoLayout(graph)) }
+                        onArrange = { onUpdateGraph(TopologyEngine.arrange(graph)) }
                     )
                 }
 
@@ -597,7 +597,7 @@ fun TopologyStudioScreen(
                             }
                             OutlinedButton(
                                 onClick = {
-                                    val prompt = TopologyEngine.buildTopologyDrawPromptTemplate(aiPromptText)
+                                    val prompt = com.warfarellen.netops.arena.data.ai.AiPrompt.TOPOLOGY_DRAW.text("request" to aiPromptText)
                                     copyToClipboard(context, "Topology AI Prompt", prompt)
                                 },
                                 modifier = Modifier.weight(1f)

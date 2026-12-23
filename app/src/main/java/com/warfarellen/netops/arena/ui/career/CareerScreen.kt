@@ -18,15 +18,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PauseCircle
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.RunningWithErrors
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -36,13 +38,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.ui.components.StickyActionBar
 import com.warfarellen.netops.arena.career.CareerGame
 import com.warfarellen.netops.arena.career.CareerNotifications
 import com.warfarellen.netops.arena.career.CareerSave
@@ -68,13 +70,15 @@ import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.CareerStatus
 import com.warfarellen.netops.arena.engine.career.EntityKind
+import com.warfarellen.netops.arena.engine.career.Firm
+import com.warfarellen.netops.arena.engine.career.Incident
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.OpenEvent
-import com.warfarellen.netops.arena.engine.career.Pace
-import com.warfarellen.netops.arena.engine.career.PauseReason
+import com.warfarellen.netops.arena.engine.career.Pressure
+import com.warfarellen.netops.arena.engine.career.Start
 import com.warfarellen.netops.arena.engine.career.Stat
 import com.warfarellen.netops.arena.ui.components.AiModeButton
-import com.warfarellen.netops.arena.ui.components.FilterDropdown
+import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.ui.components.InfoNote
 import com.warfarellen.netops.arena.ui.components.ListDivider
 import com.warfarellen.netops.arena.ui.components.ListGroup
@@ -84,6 +88,7 @@ import com.warfarellen.netops.arena.ui.components.PlainCard
 import com.warfarellen.netops.arena.ui.components.ScreenTopBar
 import com.warfarellen.netops.arena.ui.components.SectionTitle
 import com.warfarellen.netops.arena.ui.components.gutter
+import com.warfarellen.netops.arena.ui.duel.DialogController
 import com.warfarellen.netops.arena.work.AiWorkNotifications
 import kotlinx.coroutines.delay
 
@@ -92,15 +97,25 @@ private const val PEOPLE = "people"
 private const val NETWORK = "network"
 private const val DEBTS = "debts"
 private const val JOURNAL = "journal"
+private const val INCIDENTS = "incidents"
 private const val EVENT = "event:"
 private const val ENTRY = "entry:"
 private const val WORK = "work:"
 private const val TALK = "talk:"
+private const val ASK = "ask:"
 private const val REBUILD = "rebuild"
+private const val JOBS = "jobs"
+private const val JOB = "job:"
+private const val BASE = "base"
+private const val BASE_WIRE = "base_wire"
+private const val TEAM = "team"
 
-/** The career game: a new game, the main page of a running one, its events and lists, and the end. */
+/**
+ * The career game: a new game, the main page of a running one, its events and lists, and the end. [onWrite] asks a model
+ * for the incident the game waits for.
+ */
 @Composable
-fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, onExit: () -> Unit) {
+fun CareerScreen(game: CareerGame, talk: DialogController, onWrite: (CareerGame) -> Unit, hasModel: Boolean, onOpenMode: (Evidence.Mode) -> Unit = {}, onExit: () -> Unit) {
     val context = LocalContext.current
     val save by game.saved.collectAsStateWithLifecycle(initialValue = null)
     // Pages from the main one to the current one, separated by spaces.
@@ -108,6 +123,7 @@ fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, on
     val page = path.substringAfterLast(' ')
     var wall by remember { mutableLongStateOf(game.clock()) }
     var isResumed by remember { mutableStateOf(false) }
+    var networkTab by rememberSaveable { mutableStateOf(0) }
     var newChapter by rememberSaveable { mutableStateOf(false) }
     val state = save?.state
     fun open(next: String) { path = "$path $next".trim() }
@@ -124,7 +140,7 @@ fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, on
     LaunchedEffect(isResumed, hasModel) {
         while (isResumed) {
             wall = game.clock()
-            game.refresh(isSeen = true)?.let { CareerNotifications(context).clear(it); if (hasModel) ai.direct(game, it) }
+            game.refresh()?.let { CareerNotifications(context).clear(it); if (it.aiWantedAt != null) onWrite(game) }
             delay(10_000)
         }
     }
@@ -141,8 +157,14 @@ fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, on
                 PEOPLE -> stringResource(R.string.career_people)
                 NETWORK -> stringResource(R.string.career_network)
                 REBUILD -> stringResource(R.string.career_rebuild)
+                BASE, BASE_WIRE -> stringResource(R.string.career_base)
+                TEAM -> stringResource(R.string.career_team_page)
+                JOBS -> stringResource(R.string.career_jobs)
+                "$JOB${page.substringAfter(JOB)}" -> stringResource(R.string.career_job)
                 DEBTS -> stringResource(R.string.career_debts)
                 JOURNAL -> stringResource(R.string.career_journal)
+                INCIDENTS -> stringResource(R.string.career_incidents)
+                "$ASK${page.substringAfter(ASK)}" -> stringResource(R.string.career_ask_title, state?.get(page.removePrefix(ASK))?.name.orEmpty())
                 "$TALK${page.substringAfter(TALK)}" -> state?.get(page.removePrefix(TALK))?.name.orEmpty()
                 else -> stringResource(R.string.career_title)
             },
@@ -151,7 +173,7 @@ fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, on
             applyStatusBarInsets = false,
             actions = {
                 if (page == MAIN) AiModeButton(AiActivity.CAREER)
-                if (state != null && page == MAIN) GameMenu(state, game, hasModel)
+                if (state != null && page == MAIN) GameMenu(state, game)
             }
         )
         val s = save
@@ -164,56 +186,48 @@ fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, on
                 onOpenEntry = { open("$ENTRY$it") }, onGone = { path = "" }, onWork = { open("$WORK$it") }, onTalk = if (hasModel) { { open("$TALK$it") } } else null
             )
             page.startsWith(WORK) -> page.removePrefix(WORK).split('.').mapNotNull { it.toIntOrNull() }.let { (uid, choice) ->
-                WorkPage(state, game, wall, uid, choice, onDone = { entry -> path = "$ENTRY${entry.id}" }, onGone = { path = "" })
+                val done = { entry: LogEntry -> path = "$ENTRY${entry.id}" }
+                if (game.engine.fault(state, uid) != null) FaultPage(state, game, wall, uid, choice, done) else WorkPage(state, game, wall, uid, choice, done, onGone = { path = "" })
             }
+            page == JOBS -> JobsPage(state, game, wall) { open("$JOB$it") }
+            page.startsWith(JOB) -> JobPage(
+                state, game, wall, page.removePrefix(JOB).toIntOrNull() ?: 0,
+                onDone = { entry -> path = (path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}").trim() }, onGone = back
+            )
+            page == BASE -> BasePage(state, game) { open(BASE_WIRE) }
+            page == BASE_WIRE -> BaseWirePage(state, game, back)
+            page == TEAM -> TeamPage(state, game) { open(BASE) }
             page == REBUILD -> RebuildPage(state, game) { path = NETWORK }
             page.startsWith(ENTRY) -> state.entry(page.removePrefix(ENTRY).toIntOrNull())?.let { e ->
                 EntryPage(state, e, if (newChapter) stringResource(R.string.career_new_chapter, chapterName(state.chapter)) else null, { open("$ENTRY$it") }, back)
             }
-            page.startsWith(TALK) -> TalkPage(state, game, ai, page.removePrefix(TALK), onDone = { entry -> path = path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}"; path = path.trim() }, onLeave = back)
-            page == PEOPLE -> PeoplePage(state, game, hasModel) { open("$TALK$it") }
-            page == NETWORK -> NetworkPage(state) { open(REBUILD) }
+            page.startsWith(TALK) -> TalkPage(state, game, talk, page.removePrefix(TALK), onDone = { entry -> path = path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}"; path = path.trim() }, onLeave = back)
+            page == PEOPLE -> PeoplePage(state, game, hasModel, onAsk = { open("$ASK$it") }, onMode = { mode, who -> game.student = who; onOpenMode(mode) }) { open("$TALK$it") }
+            page.startsWith(ASK) -> AskPage(state, game, page.removePrefix(ASK), onDone = { entry -> path = (path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}").trim() })
+            page == NETWORK -> NetworkPage(state, game, networkTab, { networkTab = it }, onRebuild = { open(REBUILD) }, onOpenEvent = { open("$EVENT$it") }, onOpenEntry = { open("$ENTRY$it") })
             page == DEBTS -> DebtsPage(state) { open("$ENTRY$it") }
+            page == INCIDENTS -> IncidentsPage(state, game, hasModel, onOpenEntry = { open("$ENTRY$it") }, onOpenEvent = { open("$EVENT$it") })
             page == JOURNAL -> JournalPage(state) { open("$ENTRY$it") }
             state.status != CareerStatus.PLAYING && !state.isFreePlay -> EndPage(state, game) { open("$ENTRY$it") }
-            else -> MainPage(state, game, wall, ai, ::open)
+            else -> MainPage(state, game, wall, ::open)
         }
     }
 }
 
 @Composable
 internal fun chapterName(chapter: Int): String = stringResource(
-    when (chapter) { 1 -> R.string.career_chapter_1; 2 -> R.string.career_chapter_2; 3 -> R.string.career_chapter_3; else -> R.string.career_chapter_4 }
+    when (chapter) { 0 -> R.string.career_chapter_0; 1 -> R.string.career_chapter_1; 2 -> R.string.career_chapter_2; 3 -> R.string.career_chapter_3; else -> R.string.career_chapter_4 }
 )
 
 @Composable
-private fun paceName(pace: Pace): String = stringResource(
-    when (pace) { Pace.CALM -> R.string.career_pace_calm; Pace.NORMAL -> R.string.career_pace_normal; Pace.FLOOD -> R.string.career_pace_flood }
-)
-
-@Composable
-private fun GameMenu(state: CareerState, game: CareerGame, hasModel: Boolean) {
+private fun GameMenu(state: CareerState, game: CareerGame) {
     var isOpen by remember { mutableStateOf(false) }
     var asksNew by remember { mutableStateOf(false) }
     val isOver = state.status != CareerStatus.PLAYING && !state.isFreePlay
     if (!isOver) {
-        IconButton(onClick = { game.launch { setPaused(state.paused == null) } }, modifier = Modifier.testTag("career_pause")) {
-            if (state.paused == null) Icon(Icons.Rounded.Pause, stringResource(R.string.career_pause))
-            else Icon(Icons.Rounded.PlayArrow, stringResource(R.string.career_resume))
-        }
         Box {
             IconButton(onClick = { isOpen = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.career_menu)) }
             DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
-                Pace.entries.forEach { p ->
-                    DropdownMenuItem(
-                        text = { Text(paceName(p), fontWeight = if (p == state.pace) FontWeight.Bold else null) },
-                        onClick = { isOpen = false; game.launch { setPace(p) } }
-                    )
-                }
-                if (hasModel || state.isDirected) DropdownMenuItem(
-                    text = { Text(stringResource(if (state.isDirected) R.string.career_ai_off else R.string.career_ai_on)) },
-                    onClick = { isOpen = false; game.launch { setDirected(!state.isDirected) } }, modifier = Modifier.testTag("career_ai_toggle")
-                )
                 DropdownMenuItem(text = { Text(stringResource(R.string.career_new_game)) }, onClick = { isOpen = false; asksNew = true })
             }
         }
@@ -229,93 +243,81 @@ private fun GameMenu(state: CareerState, game: CareerGame, hasModel: Boolean) {
 
 @Composable
 private fun StartPage(game: CareerGame, hasModel: Boolean) {
-    var isDirected by rememberSaveable { mutableStateOf(true) }
-    var pace by rememberSaveable { mutableStateOf(Pace.NORMAL) }
-    var from by rememberSaveable { mutableIntStateOf(9) }
-    var to by rememberSaveable { mutableIntStateOf(21) }
+    var aiShare by rememberSaveable { mutableStateOf(50) }
     var isStarting by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val begin = { isStarting = true; game.launch { start(pace, from, to, isDirected && hasModel) } }
+    var from by rememberSaveable { mutableStateOf(Start.TECH) }
+    val begin = { isStarting = true; game.launch { start(aiShare, from) } }
     // The game begins whatever the answer is: without notifications the events still wait inside.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { begin() }
-    val hours = (0..24).toList()
-    LazyColumn(Modifier.fillMaxSize().gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.weight(1f).gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             PlainCard {
                 Text(stringResource(R.string.career_intro), style = MaterialTheme.typography.bodyLarge)
                 Text(stringResource(R.string.career_intro_rules), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        item {
-            PlainCard {
-                FilterDropdown(stringResource(R.string.career_pace), Pace.entries.map { paceName(it) }, pace.ordinal, { pace = Pace.entries[it] }, tag = "career_pace")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val starts = hours.filter { it <= 24 - MIN_HOURS }
-                    FilterDropdown(stringResource(R.string.career_from), starts.map { stringResource(R.string.career_hour, it) }, starts.indexOf(from), { from = starts[it]; to = maxOf(to, from + MIN_HOURS) })
-                    val ends = hours.filter { it >= from + MIN_HOURS }
-                    FilterDropdown(stringResource(R.string.career_to), ends.map { stringResource(R.string.career_hour, it) }, ends.indexOf(to), { to = ends[it] })
-                }
-                Text(stringResource(R.string.career_hours_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.career_ai), style = MaterialTheme.typography.bodyLarge)
-                        Text(stringResource(if (hasModel) R.string.career_ai_note else R.string.career_ai_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    val label = stringResource(R.string.career_ai)
-                    Switch(checked = isDirected && hasModel, onCheckedChange = { isDirected = it }, enabled = hasModel, modifier = Modifier.semantics { contentDescription = label })
-                }
-                Button(
-                    onClick = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !AiWorkNotifications(context).canPost) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else begin()
-                    },
-                    enabled = !isStarting,
-                    modifier = Modifier.fillMaxWidth().testTag("career_start")
-                ) { Text(stringResource(R.string.career_start)) }
+        item { SectionTitle(stringResource(R.string.career_from)) }
+        items(Start.entries) { s ->
+            PickCard(from == s, "career_from_${s.name.lowercase()}", { from = s }) {
+                Text(stringResource(when (s) { Start.TECH -> R.string.career_from_tech; Start.PEOPLE -> R.string.career_from_people; Start.SAVER -> R.string.career_from_saver }), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.career_from_stats, s.money, s.tech, s.soft), style = MaterialTheme.typography.bodySmall)
             }
         }
+        item { PlainCard { SourceSlider(aiShare, hasModel) { aiShare = it } } }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+    StickyActionBar(applyNavigationBarInsets = false) {
+        Button(
+            onClick = { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !AiWorkNotifications(context).canPost) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else begin() },
+            enabled = !isStarting, modifier = Modifier.weight(1f).testTag("career_start")
+        ) { Text(stringResource(R.string.career_start)) }
+    }
     }
 }
 
-/** A shorter day would turn into several game days within an evening. */
-private const val MIN_HOURS = 4
+/** Who invents the incidents: five positions from the model alone to the base alone. */
+@Composable
+internal fun SourceSlider(aiShare: Int, hasModel: Boolean, onChange: (Int) -> Unit) {
+    val position = (4 - aiShare / 25).coerceIn(0, 4)
+    val names = listOf(R.string.career_source_ai, R.string.career_source_more_ai, R.string.career_source_equal, R.string.career_source_more_base, R.string.career_source_base)
+    val label = stringResource(R.string.career_source)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(names[position]), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+        Slider(
+            value = position.toFloat(), onValueChange = { v -> (100 - Math.round(v) * 25).let { if (it != aiShare) onChange(it) } }, valueRange = 0f..4f, steps = 3,
+            modifier = Modifier.fillMaxWidth().testTag("career_source").semantics { contentDescription = label }
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf(R.string.career_source_left, R.string.career_source_right).forEach { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Text(
+            stringResource(if (hasModel) R.string.career_source_note else R.string.career_source_no_model), style = MaterialTheme.typography.bodySmall,
+            color = if (hasModel || aiShare == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary
+        )
+    }
+}
 
 @Composable
-private fun MainPage(state: CareerState, game: CareerGame, wall: Long, ai: CareerAiController, onOpen: (String) -> Unit) {
+private fun MainPage(state: CareerState, game: CareerGame, wall: Long, onOpen: (String) -> Unit) {
     val context = LocalContext.current
     var canPost by remember { mutableStateOf(AiWorkNotifications(context).canPost) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { canPost = it }
     LazyColumn(Modifier.fillMaxSize().gutter().testTag("career_main"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (state.paused != null) item(key = "paused") {
-            InfoNote(
-                stringResource(if (state.paused == PauseReason.AWAY) R.string.career_away else R.string.career_paused), icon = Icons.Rounded.PauseCircle,
-                trailing = { TextButton(onClick = { game.launch { setPaused(false) } }, modifier = Modifier.testTag("career_resume")) { Text(stringResource(R.string.career_resume)) } }
-            )
-        }
-        item(key = "director") {
-            val busy by ai.ui.collectAsStateWithLifecycle()
-            if (state.isDirected && busy.directorError != null) InfoNote(
-                stringResource(R.string.career_ai_failed, busy.directorError.orEmpty()), accent = MaterialTheme.colorScheme.error,
-                trailing = { TextButton(onClick = { ai.direct(game, state, isRetry = true) }) { Text(stringResource(R.string.career_ai_retry)) } }
-            )
-        }
         item(key = "events") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(stringResource(R.string.career_events))
                 if (state.open.isEmpty()) PlainCard {
-                    val now = remember(wall) { java.util.Calendar.getInstance().apply { timeInMillis = wall }.get(java.util.Calendar.HOUR_OF_DAY) }
-                    val isNight = now < state.fromHour || now >= state.toHour
-                    Text(
-                        if (isNight) stringResource(R.string.career_quiet_night, state.fromHour) else stringResource(R.string.career_quiet),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    if (state.paused == null) OutlinedButton(onClick = { game.launch { skip() } }, modifier = Modifier.testTag("career_skip")) { Text(stringResource(R.string.career_skip)) }
+                    Text(stringResource(R.string.career_quiet), style = MaterialTheme.typography.bodyMedium)
                 } else ListGroup {
                     state.open.sortedBy { it.deadline }.forEachIndexed { i, e ->
                         if (i > 0) ListDivider()
                         val event = game.engine.event(state, e)
                         val isUrgent = event?.isUrgent == true
                         ListRow(
-                            game.engine.text(state, event?.title.orEmpty(), e.who),
+                            game.engine.text(state, event?.title.orEmpty(), e.who, e.uid),
                             subtitle = senderName(state, game, e) + " · " + deadlineText(state, game, e, wall),
                             icon = if (isUrgent) Icons.Rounded.PriorityHigh else Icons.Rounded.Schedule,
                             accent = if (isUrgent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
@@ -325,20 +327,53 @@ private fun MainPage(state: CareerState, game: CareerGame, wall: Long, ai: Caree
                 }
             }
         }
+        item(key = "jobs") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle(stringResource(R.string.career_jobs))
+                ListGroup {
+                    state.jobs.filter { it.isTaken && it.worker == null }.sortedBy { it.until }.forEach { j ->
+                        ListRow(
+                            j.title, subtitle = j.client + " · " + momentText(state, game, j.until, wall), icon = Icons.Rounded.Handyman,
+                            accent = MaterialTheme.colorScheme.tertiary, tag = "career_taken_${j.id}", onClick = { onOpen("$JOB${j.id}") }
+                        )
+                        ListDivider()
+                    }
+                    ListRow(stringResource(R.string.career_board), subtitle = stringResource(R.string.career_board_sub, state.jobs.count { !it.isTaken }), icon = Icons.Rounded.Search, tag = "career_board", onClick = { onOpen(JOBS) })
+                }
+            }
+        }
         item(key = "status") { StatusCard(state) }
+        if (!state.hasContract) item(key = "growth") { GrowthCard(state, game) }
+        item(key = "pressure") { PressureCard(remember(state) { game.engine.pressure(state) }) }
         item(key = "world") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(stringResource(R.string.career_world))
                 ListGroup {
                     ListRow(stringResource(R.string.career_people), subtitle = stringResource(R.string.career_people_sub), icon = Icons.Rounded.Groups, tag = "career_people", onClick = { onOpen(PEOPLE) })
                     ListDivider()
-                    val down = state.entities.count { !it.isUp }
+                    val firm = remember(state) { Firm(state) }
+                    val owned = Firm.shop.filter { state.has(it.node.id) }
+                    val idle = owned.count { !firm.works(it.node.id) }
+                    ListRow(
+                        stringResource(R.string.career_base), icon = Icons.Rounded.Dns, tag = "career_base_row",
+                        subtitle = if (owned.isEmpty()) stringResource(R.string.career_base_sub_none) else stringResource(R.string.career_base_sub, owned.size - idle, owned.size),
+                        accent = if (idle > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary, onClick = { onOpen(BASE) }
+                    )
+                    ListDivider()
+                    ListRow(
+                        stringResource(R.string.career_team_page), icon = Icons.Rounded.Badge, tag = "career_team_row",
+                        subtitle = if (state.candidates.isNotEmpty()) stringResource(R.string.career_team_sub_wait, state.candidates.size) else stringResource(R.string.career_team_sub, state.of(EntityKind.STAFF).size), onClick = { onOpen(TEAM) }
+                    )
+                    ListDivider()
+                    if (state.hasContract) {
+                    val down = state.entities.count { !it.isUp } + state.infected.size
                     ListRow(
                         stringResource(R.string.career_network), icon = Icons.Rounded.Hub, tag = "career_network",
                         subtitle = if (down > 0) stringResource(R.string.career_network_down, down) else stringResource(R.string.career_network_sub),
                         accent = if (down > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, onClick = { onOpen(NETWORK) }
                     )
                     ListDivider()
+                    }
                     ListRow(
                         stringResource(R.string.career_debts), icon = Icons.Rounded.RunningWithErrors, accent = MaterialTheme.colorScheme.tertiary, tag = "career_debts",
                         subtitle = if (state.debts.isEmpty()) stringResource(R.string.career_debts_none) else stringResource(R.string.career_debts_sub, state.debts.size),
@@ -348,6 +383,12 @@ private fun MainPage(state: CareerState, game: CareerGame, wall: Long, ai: Caree
                     ListRow(
                         stringResource(R.string.career_journal), subtitle = stringResource(R.string.career_journal_sub, state.log.count { it.kind == LogEntry.Kind.DECISION }),
                         icon = Icons.Rounded.EventNote, tag = "career_journal", onClick = { onOpen(JOURNAL) }
+                    )
+                    ListDivider()
+                    val byAi = state.incidents.count { it.source == Incident.Source.AI }
+                    ListRow(
+                        stringResource(R.string.career_incidents), subtitle = stringResource(R.string.career_incidents_sub, state.incidents.size, byAi),
+                        icon = Icons.Rounded.History, tag = "career_incidents", onClick = { onOpen(INCIDENTS) }
                     )
                 }
             }
@@ -364,24 +405,54 @@ private fun MainPage(state: CareerState, game: CareerGame, wall: Long, ai: Caree
 
 @Composable
 private fun StatusCard(state: CareerState) = PlainCard {
-    Text(stringResource(R.string.career_chapter, state.chapter, chapterName(state.chapter)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Text(chapterName(state.chapter), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     Text(
         stringResource(if (state.isFreePlay) R.string.career_free else R.string.career_day, state.day),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val income = state["company"]?.get(Stat.INCOME) ?: 0
+        val income = remember(state) { Firm(state).day.sumOf { it.second } }
         MetricCell(
             "${state.money}", stringResource(R.string.career_money) + "\n" + stringResource(R.string.career_income, income), Modifier.weight(1f),
             if (state.money < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
         )
         MetricCell("${state["me"]?.get(Stat.HOURS) ?: 0}", stringResource(R.string.career_hours_left), Modifier.weight(1f))
     }
+    DayMoneyLines(state)
     Meter(stringResource(R.string.career_energy), state["me"]?.get(Stat.ENERGY) ?: 0)
-    Meter(stringResource(R.string.career_boss), state["boss"]?.get(Stat.TRUST) ?: 0)
-    Meter(stringResource(R.string.career_users), state["users"]?.get(Stat.TRUST) ?: 0)
+    Meter(stringResource(R.string.career_reputation), state["city"]?.get(Stat.TRUST) ?: 0)
+    state["boss"]?.let { Meter(stringResource(R.string.career_boss), it[Stat.TRUST]) }
+    state["users"]?.let { Meter(stringResource(R.string.career_users), it[Stat.TRUST]) }
     state.teamTrust?.let { Meter(stringResource(R.string.career_team), it) }
     state.of(EntityKind.CLIENT).takeIf { it.isNotEmpty() }?.let { c -> Meter(stringResource(R.string.career_clients), c.sumOf { it[Stat.TRUST] } / c.size) }
+}
+
+/** Why trouble is more or less frequent now. Only what is true at this moment, nothing about what is coming. */
+@Composable
+private fun PressureCard(pressure: Pair<Int, List<Pair<Pressure, Int>>>) = PlainCard(Modifier.testTag("career_pressure")) {
+    val (level, reasons) = pressure
+    Text(stringResource(R.string.career_pressure), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Meter(stringResource(when { level < 30 -> R.string.career_pressure_low; level < 60 -> R.string.career_pressure_middle; else -> R.string.career_pressure_high }), level, isGoodWhenLow = true)
+    Text(
+        if (reasons.isEmpty()) stringResource(R.string.career_pressure_none)
+        else stringResource(R.string.career_pressure_why, reasons.map { stringResource(pressureText(it.first)) }.joinToString(", ")),
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+private fun pressureText(p: Pressure): Int = when (p) {
+    Pressure.DOWN -> R.string.career_pressure_down
+    Pressure.TROUBLE -> R.string.career_pressure_trouble
+    Pressure.INFECTED -> R.string.career_pressure_infected
+    Pressure.WORN -> R.string.career_pressure_worn
+    Pressure.OVERLOAD -> R.string.career_pressure_overload
+    Pressure.DEBTS -> R.string.career_pressure_debts
+    Pressure.BOSS -> R.string.career_pressure_boss
+    Pressure.USERS -> R.string.career_pressure_users
+    Pressure.TEAM -> R.string.career_pressure_team
+    Pressure.MONEY -> R.string.career_pressure_money
+    Pressure.TIRED -> R.string.career_pressure_tired
+    Pressure.SILENCE -> R.string.career_pressure_silence
 }
 
 /** A number from 0 to 100; it turns red where the game may end because of it. */
@@ -403,12 +474,14 @@ internal fun senderName(state: CareerState, game: CareerGame, open: OpenEvent): 
     ?: stringResource(if (game.engine.event(state, open)?.from == "self") R.string.career_from_self else R.string.career_from_monitor)
 
 @Composable
-internal fun deadlineText(state: CareerState, game: CareerGame, open: OpenEvent, wall: Long): String {
-    val end = remember(open, state.lastWall, state.time) { game.wallOf(state, open.deadline) }
+internal fun deadlineText(state: CareerState, game: CareerGame, open: OpenEvent, wall: Long): String = momentText(state, game, open.deadline, wall)
+
+@Composable
+internal fun momentText(state: CareerState, game: CareerGame, moment: Long, wall: Long): String {
+    val end = remember(moment, state.lastWall, state.time) { game.wallOf(state, moment) }
     val left = (end - wall).coerceAtLeast(0)
     val format = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
     return when {
-        state.paused != null -> (open.deadline - state.time).coerceAtLeast(0).let { stringResource(R.string.career_time_left, (it / CareerState.HOUR).toInt(), (it % CareerState.HOUR / 60_000).toInt()) }
         left < CareerState.HOUR -> stringResource(R.string.career_minutes_left, (left / 60_000).toInt())
         android.text.format.DateUtils.isToday(end) -> stringResource(R.string.career_until, format.format(end))
         else -> stringResource(R.string.career_until_later, format.format(end), java.text.SimpleDateFormat("d MMMM", java.util.Locale.getDefault()).format(end))
@@ -435,7 +508,7 @@ private fun EndPage(state: CareerState, game: CareerGame, onOpenEntry: (Int) -> 
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.status == CareerStatus.WON) Button(onClick = { game.launch { freePlay() } }, modifier = Modifier.fillMaxWidth().testTag("career_free")) { Text(stringResource(R.string.career_free_play)) }
+                if (state.isWon) Button(onClick = { game.launch { freePlay() } }, modifier = Modifier.fillMaxWidth().testTag("career_free")) { Text(stringResource(R.string.career_free_play)) }
                 OutlinedButton(onClick = { game.launch { leave() } }, modifier = Modifier.fillMaxWidth().testTag("career_again")) { Text(stringResource(R.string.career_new_game)) }
                 Spacer(Modifier.height(24.dp))
             }
@@ -449,6 +522,7 @@ internal fun endingTitle(status: CareerStatus): Int = when (status) {
     CareerStatus.BANKRUPT -> R.string.career_end_bankrupt
     CareerStatus.BURNOUT -> R.string.career_end_burnout
     CareerStatus.ALONE -> R.string.career_end_alone
+    CareerStatus.FREE -> R.string.career_end_free
     CareerStatus.WON, CareerStatus.PLAYING -> R.string.career_end_won
 }
 
@@ -458,6 +532,7 @@ private fun endingText(status: CareerStatus): Int = when (status) {
     CareerStatus.BANKRUPT -> R.string.career_end_bankrupt_text
     CareerStatus.BURNOUT -> R.string.career_end_burnout_text
     CareerStatus.ALONE -> R.string.career_end_alone_text
+    CareerStatus.FREE -> R.string.career_end_free_text
     CareerStatus.WON, CareerStatus.PLAYING -> R.string.career_end_won_text
 }
 
@@ -473,7 +548,6 @@ fun CareerCard(game: CareerGame, modifier: Modifier = Modifier, onOpen: () -> Un
             subtitle = when {
                 s == null -> stringResource(R.string.career_card_new)
                 !isRunning -> stringResource(endingTitle(s.status))
-                s.paused != null -> chapterName(s.chapter) + ". " + stringResource(R.string.career_card_paused)
                 s.open.isEmpty() -> chapterName(s.chapter) + ". " + stringResource(R.string.career_card_quiet)
                 else -> chapterName(s.chapter) + ". " + stringResource(R.string.career_card_waiting, s.open.size)
             },

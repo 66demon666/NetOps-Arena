@@ -1,0 +1,22 @@
+title: Правила уровня для уроков
+value junior: заполнено для уровня Junior
+value middle: заполнено для уровня Middle
+value senior: заполнено для уровня Senior
+value architect: заполнено для уровня Architect
+---
+{{#if junior}}
+Reader is a Junior: explain from scratch with analogies and step-by-step examples; define every new term;
+one or two basic commands with a walk-through of their output; less implementation internals, more "why" and "how to verify".
+{{/if}}
+{{#if middle}}
+Reader is a Middle engineer: protocol mechanisms and states, typical failures and log-based diagnosis,
+vendor comparisons, "symptom -> cause -> check" tables.
+{{/if}}
+{{#if senior}}
+Reader is a Senior engineer: implementation internals (FIB/ASIC, timers, state machines), edge cases,
+scale and performance, real outage analyses, configuration trade-offs.
+{{/if}}
+{{#if architect}}
+Reader is an Architect: design and trade-offs, reference architectures, fault tolerance,
+scaling, migrations, technology selection criteria.
+{{/if}}

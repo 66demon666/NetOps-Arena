@@ -1,0 +1,8 @@
+title: Игрок изменил схему
+about: Добавляется к действию игрока, если он правил схему на стенде.
+value action: действие или команда игрока
+value diagram: схема после правки (JSON)
+---
+{{action}}
+
+[Engineer edited the diagram on the bench, current state (JSON): {{diagram}}]

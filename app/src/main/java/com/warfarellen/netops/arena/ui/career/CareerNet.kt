@@ -37,7 +37,9 @@ import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.career.CareerGame
 import com.warfarellen.netops.arena.engine.career.CareerState
+import com.warfarellen.netops.arena.engine.career.Flow
 import com.warfarellen.netops.arena.engine.career.Goal
+import com.warfarellen.netops.arena.engine.career.Lab
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.Net
 import com.warfarellen.netops.arena.engine.career.NetChange
@@ -55,12 +57,16 @@ import com.warfarellen.netops.arena.ui.components.InfoNote
 import com.warfarellen.netops.arena.ui.components.InteractiveTopologyCanvas
 import com.warfarellen.netops.arena.ui.components.PlainCard
 import com.warfarellen.netops.arena.ui.components.StickyActionBar
+import com.warfarellen.netops.arena.ui.components.rememberTopologyLayout
 import com.warfarellen.netops.arena.ui.components.gutter
 import com.warfarellen.netops.arena.ui.components.successColor
 import org.json.JSONObject
 
+/** Less loaded cables stay without a number, so that the map is readable. */
+private const val SHOWN_LOAD = 40
+
 /** The rules of the map live in [NetView]; this is only its picture for the shared canvas. */
-private fun NetView.graph(title: String, positions: Map<String, Pair<Float, Float>>): TopologyGraph = TopologyGraph(
+private fun NetView.graph(title: String, positions: Map<String, Pair<Float, Float>>, flows: Map<String, Flow>): TopologyGraph = TopologyGraph(
     id = "career", title = title, nodes = nodes.map { n ->
         val (x, y) = positions[n.id] ?: (n.x to n.y)
         TopologyNodeSpec(
@@ -74,31 +80,36 @@ private fun NetView.graph(title: String, positions: Map<String, Pair<Float, Floa
             )
         )
     },
-    links = links.map { TopologyLinkSpec(it.id, it.a, it.b, label = "", status = if (it.isUp && isUp(it.a) && isUp(it.b)) TopologyLinkStatus.UP else TopologyLinkStatus.DOWN) }
+    links = links.map { TopologyLinkSpec(it.id, it.a, it.b, label = flows[it.id]?.percent?.takeIf { p -> p >= SHOWN_LOAD }?.let { p -> "$p%" }.orEmpty(), status = if (it.isUp && isUp(it.a) && isUp(it.b)) TopologyLinkStatus.UP else TopologyLinkStatus.DOWN) }
 )
 
 @Composable
 internal fun NetMap(state: CareerState, net: Net, selected: String? = null, onSelect: ((String) -> Unit)? = null, onChange: ((NetChange) -> Unit)? = null) {
     val view = remember(state.entities, net) { NetView.of(state, net) }
-    // Dragging is for reading the picture, so it is not a change of the network and is not saved.
-    var positions by remember { mutableStateOf(emptyMap<String, Pair<Float, Float>>()) }
+    // Dragging is for reading the picture: it changes no network, but the picture stays as it was left.
+    val layout = rememberTopologyLayout("career:" + when (val site = state.site) {
+        null -> "client"
+        else -> if (site.nodes.any { it.id == "my_internet" }) "own" else site.nodes.joinToString { "${it.name}${it.x}${it.y}" }.hashCode().toString()
+    })
+    val positions = layout.positions
     val title = stringResource(R.string.career_map_title)
-    val graph = remember(view, positions) { view.graph(title, positions) }
+    val flows = remember(state.entities, state.day, net) { Lab(state.copy(net = net)).flows }
+    val graph = remember(view, positions, flows) { view.graph(title, positions, flows) }
     InteractiveTopologyCanvas(
         graph = graph, canvasHeight = if (graph.nodes.size > 11) 580.dp else 460.dp, editable = onChange != null, modifier = Modifier.testTag("career_map"),
         allowToggleLink = false, externalSelectedNodeId = selected, showLoopWarning = view.hasLoop(), animated = false, showPorts = false,
-        onMoveNode = { id, x, y -> positions = positions + (id to (x to y)) },
+        onMoveNode = layout::move, onArrange = layout::reset,
         onAddLink = { a, b -> onChange?.invoke(NetChange.Wire(a, b, true)) },
         onDeleteLink = { id -> view.links.firstOrNull { it.id == id && !it.isProvider }?.let { onChange?.invoke(NetChange.Wire(it.a, it.b, false)) } },
         onNodeSelected = { onSelect?.invoke(it.id) }
     )
 }
 
-private val netSaver = Saver<Net, String>(save = { it.toJson().toString() }, restore = { Net.fromJson(JSONObject(it)) })
+internal val netSaver = Saver<Net, String>(save = { it.toJson().toString() }, restore = { Net.fromJson(JSONObject(it)) })
 
 /** The map and the settings of the chosen node. */
 @Composable
-private fun NetEditor(state: CareerState, net: Net, onChange: (Net) -> Unit) {
+internal fun NetEditor(state: CareerState, net: Net, onChange: (Net) -> Unit) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val change: (NetChange) -> Unit = { onChange(net.with(it, state).within(state)) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -136,9 +147,28 @@ private fun Passes(view: NetView, onChange: (NetChange) -> Unit) {
 }
 
 @Composable
-private fun Toggle(label: String, isOn: Boolean, tag: String, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+internal fun Toggle(label: String, isOn: Boolean, tag: String, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
     Switch(checked = isOn, onCheckedChange = onChange, modifier = Modifier.testTag(tag).semantics { contentDescription = label })
+}
+
+/** What the map has to do. Whether it does is told only after an attempt. */
+@Composable
+internal fun GoalsCard(goals: List<Pair<Goal, Boolean>>, isTried: Boolean) = PlainCard {
+    Text(stringResource(R.string.career_goals), style = MaterialTheme.typography.titleSmall)
+    GoalLines(goals, isTried)
+}
+
+@Composable
+internal fun GoalLines(goals: List<Pair<Goal, Boolean>>, isTried: Boolean) {
+    goals.forEach { (goal, isMet) ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            val icon = if (!isTried) Icons.Rounded.RadioButtonUnchecked else if (isMet) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel
+            val tint = if (!isTried) MaterialTheme.colorScheme.outline else if (isMet) successColor() else MaterialTheme.colorScheme.error
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            Text(goal.text, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
 }
 
 @Composable
@@ -167,19 +197,7 @@ internal fun ColumnScope.WorkPage(
             }
         }
         if (tried != null) item { InfoNote(stringResource(R.string.career_work_failed), accent = MaterialTheme.colorScheme.error) }
-        item {
-            PlainCard {
-                Text(stringResource(R.string.career_goals), style = MaterialTheme.typography.titleSmall)
-                (tried ?: remember(state.entities) { game.engine.check(state, work, net) }).forEach { (goal, isMet) ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val icon = if (tried == null) Icons.Rounded.RadioButtonUnchecked else if (isMet) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel
-                        val tint = if (tried == null) MaterialTheme.colorScheme.outline else if (isMet) successColor() else MaterialTheme.colorScheme.error
-                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-                        Text(goal.text, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-        }
+        item { GoalsCard(tried ?: remember(state.entities) { game.engine.check(state, work, net) }, isTried = tried != null) }
         if (open.tries > 0) item { InfoNote(stringResource(R.string.career_hint, work.hint), icon = Icons.Rounded.Lightbulb) }
         item(key = "editor") { NetEditor(state, net) { net = it; tried = null } }
         item { Spacer(Modifier.height(16.dp)) }

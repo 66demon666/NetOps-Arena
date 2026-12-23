@@ -1,0 +1,17 @@
+title: Что открыто на экране
+about: Подставляется в «Роль ассистента».
+value screen: название экрана
+value state: что на нём сейчас; может быть пустым
+value task: задача, которую решает игрок; может быть пустой
+value hints: сколько подсказок уже дано
+value max_hints: сколько подсказок бывает
+value incident: описание живого инцидента; может быть пустым
+---
+{{screen}}
+{{#if state}}
+Screen state: {{state}}
+{{/if}}
+{{#if task}}
+The player is solving a task now: "{{task}}" (the answer is hidden from you). Hints given so far: {{hints}} of {{max_hints}}.
+{{/if}}
+{{incident}}

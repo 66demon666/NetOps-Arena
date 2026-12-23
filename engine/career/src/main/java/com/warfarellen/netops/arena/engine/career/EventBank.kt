@@ -1,17 +1,24 @@
 package com.warfarellen.netops.arena.engine.career
 
-/** A condition of an event: "debt:x", "fact:x", "has:x", "kind:staff", "boss.trust<40"; "!" turns it round. */
+/** A condition of an event: "debt:x", "fact:x", "has:x", "kind:staff", "boss.trust<40", "staff.stress>60" for anyone of a kind, "full:cable"; "!" turns it round. */
 data class Condition(val isNegative: Boolean, val verb: String, val arg: String, val stat: Stat? = null, val limit: Int = 0) {
     fun holds(s: CareerState): Boolean = isNegative != when (verb) {
+        "base" -> Goal.parse(arg)!!.holds(NetView.of(Firm(s).world, s.base))
+        "perk" -> Firm(s).works(arg)
+        "dept" -> Dept.of(arg) in s.roles.values
         "debt" -> s.debts.any { it.id == arg }
         "fact" -> arg in s.facts
         "has" -> s.has(arg)
         "kind" -> s.entities.any { it.kind.name.equals(arg, ignoreCase = true) }
-        "<" -> s[arg]?.let { it[stat!!] < limit } ?: false
+        "<" -> subjects(s).any { it[stat!!] < limit }
+        "full" -> Lab(s).flows.values.any { it.isFull }
         "net" -> Goal.parse(arg)!!.holds(NetView.of(s, s.net))
-        ">" -> s[arg]?.let { it[stat!!] > limit } ?: false
+        ">" -> subjects(s).any { it[stat!!] > limit }
         else -> false
     }
+
+    /** One entity by its id, or all of a kind by its name. */
+    private fun subjects(s: CareerState): List<Entity> = s[arg]?.let { listOf(it) } ?: s.entities.filter { it.kind.name.equals(arg, ignoreCase = true) }
 
     companion object {
         private val compare = Regex("(\\w+)\\.(\\w+)\\s*([<>])\\s*(-?\\d+)")
@@ -19,8 +26,8 @@ data class Condition(val isNegative: Boolean, val verb: String, val arg: String,
             val s = raw.trim().removePrefix("!")
             val negative = raw.trim().startsWith("!")
             compare.matchEntire(s)?.let { m -> return Condition(negative, m.groupValues[3], m.groupValues[1], Stat.of(m.groupValues[2]) ?: return null, m.groupValues[4].toInt()) }
-            val parts = s.split(':', limit = 2).takeIf { it.size == 2 && it[0] in setOf("debt", "fact", "has", "kind", "net") } ?: return null
-            if (parts[0] == "net" && Goal.parse(parts[1]) == null) return null
+            val parts = s.split(':', limit = 2).takeIf { it.size == 2 && it[0] in setOf("debt", "fact", "has", "kind", "net", "full", "base", "perk", "dept") } ?: return null
+            if ((parts[0] == "net" || parts[0] == "base") && Goal.parse(parts[1]) == null) return null
             return Condition(negative, parts[0], parts[1])
         }
     }
@@ -43,7 +50,11 @@ data class CareerEvent(
     val isUrgent: Boolean, val hours: Double, val isOnce: Boolean, val isChained: Boolean, val with: EntityKind?,
     val needs: List<Condition>, val choices: List<Choice>, val ignored: Outcome,
     /** What happens to the world at the moment the event comes. */
-    val onArrival: List<Effect> = emptyList()
+    val onArrival: List<Effect> = emptyList(),
+    /** Not needed for the event, but any of these makes it far likelier. */
+    val likelier: List<Condition> = emptyList(),
+    /** About the player and small jobs; every other event is about the office of the first big client. */
+    val isLife: Boolean = false
 )
 
 /** The offline base: events, entities that can appear, and names of debts. */
@@ -126,7 +137,9 @@ class EventBank(val events: List<CareerEvent>, val entities: List<Entity>, val d
                     ).also { if ((it.chance != null) != (it.failure != null)) bad("chance without a failure: ${parts[0]}") }
                 },
                 ignored = drafts.singleOrNull { it.head == null }?.success() ?: bad("no ignored outcome"),
-                onArrival = effects(field("on"))
+                onArrival = effects(field("on")),
+                isLife = field("life") == "yes",
+                likelier = field("likelier").split(',').filter { it.isNotBlank() }.map { Condition.parse(it) ?: bad("condition $it") }
             )
         }
     }

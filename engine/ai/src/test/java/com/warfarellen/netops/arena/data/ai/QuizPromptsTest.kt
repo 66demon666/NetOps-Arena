@@ -34,13 +34,15 @@ class QuizPromptsTest {
     }
 
     @Test
-    fun `output language follows the requested language and prompts carry no Cyrillic`() {
-        val de = QuizPrompts.quizSystemPrompt("German")
-        assertTrue(de.contains("in German"))
-        assertFalse(QuizPrompts.quizSystemPrompt("Japanese").contains("in German"))
-        for (p in listOf(de, QuizPrompts.singleQuestionSystemPrompt("French"), QuizPrompts.topologyBuildSystemPrompt("Spanish"),
-            com.warfarellen.netops.arena.data.ai.AssistantTools.systemPrompt("{}", "screen", "Korean"))) {
-            assertFalse("prompt must be language-neutral English", p.any { it in '\u0400'..'\u04FF' })
+    fun `output language follows the language of the phone`() {
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.GERMAN)
+            assertTrue(QuizPrompts.quizSystemPrompt().contains("in German"))
+            java.util.Locale.setDefault(java.util.Locale.JAPANESE)
+            assertFalse(QuizPrompts.quizSystemPrompt().contains("in German"))
+        } finally {
+            java.util.Locale.setDefault(before)
         }
         assertTrue(com.warfarellen.netops.arena.model.AiLanguage.nameOf(java.util.Locale("ru")) == "Russian")
     }

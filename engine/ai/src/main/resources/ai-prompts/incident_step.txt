@@ -1,0 +1,20 @@
+title: Ответ сети на команду
+value action: команда или действие игрока
+---
+Execute the engineer's command/action on the simulated network: "{{action}}".
+Behave like real network equipment (Cisco/FRR/Linux/K8s/WireGuard):
+- For read commands (show, ip, ss, ping, mtr, tcpdump, dig, wg) give plausible technical CLI output with current counters and symptoms.
+- For configuration/fix commands (conf t, ip route, mtu, allowed-ips, networkpolicy, firewall) really change the state of the simulated network! If the cause is removed, set the statuses in topology to OK and set incidentResolved: true; if the change is incomplete or harmful, show a new side effect!
+- Do not hand out the answer until the engineer fixes the problem or submits the ticket.
+Return strict JSON:
+{
+  "incidentTitle": "current ticket",
+  "alertSummary": "current service status",
+  "terminalOutput": "CLI output for the entered command",
+  "networkEventNote": "short network reaction / syslog",
+  "topology": [{"label": "...", "role": "...", "status": "OK|SUSPECT|FAIL"}],
+  "topologyGraph": {"title": "...", "nodes": [{"id": "...", "label": "...", "role": "...", "type": "ROUTER|SWITCH|FIREWALL|SERVER|CLIENT|CLOUD", "status": "OK|SUSPECT|FAIL", "config": {"managementIp": "...", "mtu": 1500, "adminUp": true}}], "links": [{"id": "...", "from": "...", "to": "...", "label": "10G", "cost": 10, "status": "UP|DEGRADED|DOWN|BLOCKED"}]},
+  "suggestedCommands": ["3-4 logical next commands"],
+  "incidentResolved": false,
+  "postMortemVerdict": "fill only if incidentResolved == true"
+}

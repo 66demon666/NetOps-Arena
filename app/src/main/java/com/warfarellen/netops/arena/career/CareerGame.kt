@@ -11,13 +11,34 @@ import com.warfarellen.netops.arena.engine.career.CareerCodec
 import com.warfarellen.netops.arena.engine.career.CareerEngine
 import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.CareerStatus
+import com.warfarellen.netops.arena.engine.career.Dept
+import com.warfarellen.netops.arena.engine.career.assign
+import com.warfarellen.netops.arena.engine.career.buy
+import com.warfarellen.netops.arena.engine.career.delegate
+import com.warfarellen.netops.arena.engine.career.dismiss
+import com.warfarellen.netops.arena.engine.career.hire
+import com.warfarellen.netops.arena.engine.career.promote
+import com.warfarellen.netops.arena.engine.career.rebuildBase
+import com.warfarellen.netops.arena.engine.career.recruit
+import com.warfarellen.netops.arena.engine.career.refuse
+import com.warfarellen.netops.arena.engine.career.renew
 import com.warfarellen.netops.arena.engine.career.Director
+import com.warfarellen.netops.arena.engine.career.Fault
+import com.warfarellen.netops.arena.engine.career.FaultKind
 import com.warfarellen.netops.arena.engine.career.Happening
+import com.warfarellen.netops.arena.engine.career.Job
+import com.warfarellen.netops.arena.engine.career.JobPlan
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.Net
-import com.warfarellen.netops.arena.engine.career.Pace
+import com.warfarellen.netops.arena.engine.career.NetChange
+import com.warfarellen.netops.arena.engine.career.Start
+import com.warfarellen.netops.arena.engine.career.Stat
 import com.warfarellen.netops.arena.engine.career.Talk
 import com.warfarellen.netops.arena.engine.career.Tick
+import com.warfarellen.netops.arena.engine.career.Tool
+import com.warfarellen.netops.arena.model.Evidence
+import com.warfarellen.netops.arena.model.Skill
+import com.warfarellen.netops.arena.ui.text.AppText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -53,11 +74,18 @@ class CareerGame(
     /** Clock moment of the next thing that happens by itself, or null when nothing does. */
     private val schedule: (Long?) -> Unit = {},
     private val notify: (CareerState, List<Happening>) -> Unit = { _, _ -> },
-    private val award: suspend (chapter: Int, solved: Int, total: Int) -> Unit = { _, _, _ -> }
+    private val award: suspend (chapter: Int, solved: Int, total: Int) -> Unit = { _, _, _ -> },
+    private val prove: suspend (Evidence) -> Unit = {},
+    /** A model can be asked for incidents now. */
+    private val hasAi: suspend () -> Boolean = { false },
+    /** An incident is due and a model has to write it, see [CareerWriter]. */
+    private val askAi: () -> Unit = {}
 ) {
     /** Decisions must be saved even when the player leaves the screen at once. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val lock = Mutex()
+    /** Held while a model writes an incident, on the screen or in the background. */
+    internal val writing = Mutex()
 
     /** Notifications are for the time when the game is not in front of the player. */
     @Volatile var isOnScreen = false
@@ -72,13 +100,13 @@ class CareerGame(
         row.endingsCsv.split(',').mapNotNull { n -> CareerStatus.entries.firstOrNull { it.name == n } }.toSet(), row.gamesStarted
     )
 
-    fun wallOf(state: CareerState, time: Long): Long = engine.wallOf(state, time, zone(state.lastWall))
+    fun wallOf(state: CareerState, time: Long): Long = engine.wallOf(state, time)
     fun clock(): Long = now()
 
-    suspend fun start(pace: Pace, fromHour: Int, toHour: Int, isDirected: Boolean = false): Unit = guarded {
+    suspend fun start(aiShare: Int = 0, from: Start = Start.TECH): Unit = guarded {
         val before = read(dao.getCareer())
         val wall = now()
-        save(engine.tick(engine.start(wall, wall, pace, fromHour, toHour).copy(isDirected = isDirected), wall, zone(wall)), before.copy(bestChapter = maxOf(1, before.bestChapter), gamesStarted = before.gamesStarted + 1))
+        save(engine.tick(engine.start(wall, wall, zone(wall), aiShare, from), wall, zone(wall), aiShare > 0 && hasAi()), before.copy(bestChapter = before.bestChapter, gamesStarted = before.gamesStarted + 1))
     }
 
     /** Forgets the game, keeps the record. */
@@ -87,14 +115,11 @@ class CareerGame(
         schedule(null)
     }
 
-    /** Brings the game up to date; with [isSeen] the player is looking at it. */
-    suspend fun refresh(isSeen: Boolean = false) = change { if (isSeen) engine.seen(it) else it }
+    /** Brings the game up to date. */
+    suspend fun refresh() = change { it }
 
-    suspend fun setPaused(isPaused: Boolean) = change { engine.pause(it, isPaused) }
-
-    suspend fun setPace(pace: Pace) = change { it.copy(pace = pace) }
-
-    suspend fun skip() = play { engine.skip(it).let { t -> t.copy(state = engine.seen(t.state)) } }
+    /** How many incidents of a hundred a model writes. */
+    suspend fun setAiShare(percent: Int) = change { it.copy(aiShare = percent.coerceIn(0, 100)) }
 
     suspend fun freePlay() = change { engine.freePlay(it) }
 
@@ -103,7 +128,7 @@ class CareerGame(
         var id: Int? = null
         val state = play { s ->
             id = s.nextId.takeIf { s.open.any { it.uid == uid } }
-            engine.decide(engine.seen(s), uid, choice)
+            engine.decide(s, uid, choice)
         }
         return state?.entry(id)
     }
@@ -113,23 +138,135 @@ class CareerGame(
         var id: Int? = null
         val state = play { s ->
             id = s.nextId
-            engine.attempt(engine.seen(s), uid, choice, net)
+            engine.attempt(s, uid, choice, net)
         }
         return state?.takeIf { s -> s.open.none { it.uid == uid } }?.log?.lastOrNull { it.id >= (id ?: 0) && it.kind == LogEntry.Kind.DECISION }
     }
 
+    /** One look through an instrument at the breakdown of the event [uid]. */
+    suspend fun look(uid: Int, tool: Tool, from: String, to: String?) = play { engine.look(it, uid, tool, from, to) }
+
+    /** Repairs what the player thinks is broken. The entry of the journal, or null when it was something else. */
+    suspend fun repair(uid: Int, choice: Int, kind: FaultKind, at: String): LogEntry? {
+        var id: Int? = null
+        var found: Pair<Fault, Int>? = null
+        val state = play { s ->
+            id = s.nextId
+            found = engine.fault(s, uid)?.let { f -> f to (s.open.firstOrNull { it.uid == uid }?.tries ?: 0) }
+            engine.repair(s, uid, choice, kind, at)
+        }
+        val entry = state?.takeIf { s -> s.open.none { it.uid == uid } }?.log?.lastOrNull { it.id >= (id ?: 0) && it.kind == LogEntry.Kind.DECISION }
+        if (entry != null) found?.let { (fault, tries) -> found(kind, entry, fault.checks, tries) }
+        return entry
+    }
+
+    private suspend fun found(kind: FaultKind, entry: LogEntry, checks: Int, tries: Int) = prove(
+        Evidence(
+            "career:${now() / 1000}:${entry.id}", Evidence.Mode.CAREER, setOf(Skill.DIAGNOSTICS, skillOf(kind)), entry.title,
+            AppText.get(if (tries == 0) R.string.proof_fault_clean else R.string.proof_fault, kind.fix, checks), Evidence.points(if (tries == 0) 2 else 1, isStrong = checks in 1..6 && tries == 0), now()
+        )
+    )
+
+    private fun skillOf(kind: FaultKind): Skill = when (kind) {
+        FaultKind.BAD_CABLE, FaultKind.DUPLEX, FaultKind.PORT_OFF, FaultKind.WRONG_VLAN -> Skill.SWITCHING
+        FaultKind.ROGUE_DHCP, FaultKind.NO_LEASES, FaultKind.DNS -> Skill.SERVICES
+        FaultKind.IP_CONFLICT -> Skill.ADDRESSING
+        FaultKind.MTU, FaultKind.NO_ROUTE -> Skill.ROUTING
+    }
+
+    /** The person the player has gone to teach. */
+    @Volatile var student: String? = null
+
+    /** A proof from another mode counts in the company too. The entry of the journal, or null when it does not count now. */
+    suspend fun gain(e: Evidence): LogEntry? {
+        val (what, title) = when (e.mode) {
+            Evidence.Mode.EXPLAIN -> CareerEngine.Gain.TAUGHT to R.string.career_gain_taught
+            Evidence.Mode.LIE -> CareerEngine.Gain.CAUGHT to R.string.career_gain_caught
+            Evidence.Mode.INTERVIEW -> CareerEngine.Gain.HIRED to R.string.career_gain_hired
+            Evidence.Mode.CAREER -> return null
+        }
+        var id: Int? = null
+        val state = play { s -> id = s.nextId.takeIf { engine.canGain(s, what, e.id) }; engine.gain(s, what, e.id, e.points, AppText.get(title, e.title), student) }
+        if (what == CareerEngine.Gain.TAUGHT) student = null
+        return state?.entry(id)
+    }
+
+    /** One setting of the map at once: a second cable, a tariff, a limit. */
+    suspend fun tune(change: NetChange, title: String) = play { engine.tune(it, change, title) }
+
     /** Planned works on the map without any event. */
-    suspend fun rebuild(net: Net, title: String) = play { engine.rebuild(engine.seen(it), net, title) }
+    suspend fun rebuild(net: Net, title: String) = play { engine.rebuild(it, net, title) }
 
-    /** Lets a model act for the world, or stops it. */
-    suspend fun setDirected(isOn: Boolean) = change { engine.direct(it, isOn) }
+    /** A look inside a device or a call to a provider; null when it cannot be done now. */
+    suspend fun care(id: String, title: String): LogEntry? = step { engine.care(it, id, title) }
 
-    suspend fun direct(turn: Director.Turn, title: String) = play { if (it.isDirected && it.isRunning) engine.direct(it, turn, title) else Tick(it, emptyList()) }
+    /** Buys a new device in place of [id]. */
+    suspend fun order(id: String, title: String): LogEntry? = step { engine.order(it, id, title) }
+
+    suspend fun cure(title: String): LogEntry? = step { engine.cure(it, title) }
+
+    suspend fun ask(who: String, choice: Int): LogEntry? = step { engine.ask(it, who, choice) }
+
+    /** An hour of looking for work; false when nobody has answered. */
+    suspend fun search(): Boolean {
+        var before = 0
+        return (play { s -> before = s.jobs.size; engine.search(s) }?.jobs?.size ?: 0) > before
+    }
+
+    suspend fun take(job: Int) = play { engine.take(it, job) }
+
+    suspend fun giveUp(job: Int, title: String) = play { engine.giveUp(it, job, title) }
+
+    /** Hands over the network of a client. The entry with the pay, or null when something is not right yet. */
+    suspend fun finish(job: Int, net: Net): LogEntry? = closing(job) { engine.finish(it, job, net) }
+
+    suspend fun answer(job: Int, isRight: Boolean) = play { engine.answer(it, job, isRight) }
+
+    /** The entry with the pay for an advice. */
+    suspend fun settle(job: Int): LogEntry? = closing(job) { engine.settle(it, job) }
+
+    // The player as an owner, see FirmRules.kt.
+    suspend fun buy(id: String, title: String) = play { engine.buy(it, id, title) }
+    suspend fun renew(id: String, title: String) = play { engine.renew(it, id, title) }
+    suspend fun rebuildBase(net: Net, title: String) = play { engine.rebuildBase(it, net, title) }
+    suspend fun recruit(title: String) = play { engine.recruit(it, title) }
+    suspend fun hire(id: String, dept: Dept, title: String) = play { engine.hire(it, id, dept, title) }
+    suspend fun refuse(id: String) = play { engine.refuse(it, id) }
+    suspend fun dismiss(id: String, title: String) = play { engine.dismiss(it, id, title) }
+    suspend fun assign(id: String, dept: Dept?, title: String) = play { engine.assign(it, id, dept, title) }
+    suspend fun promote(id: String, title: String) = play { engine.promote(it, id, title) }
+    suspend fun delegate(job: Int, worker: String) = play { engine.delegate(it, job, worker) }
+
+    private suspend fun closing(id: Int, op: (CareerState) -> Tick): LogEntry? {
+        var entry: Int? = null
+        var job: Job? = null
+        val state = play { s -> entry = s.nextId; job = s.jobs.firstOrNull { it.id == id }; op(s) }
+        return state?.takeIf { s -> s.jobs.none { it.id == id } }?.entry(entry)?.also { e -> job?.let { proven(it, e) } }
+    }
+
+    /** Clean work for a client is a proof of the skill it needed. */
+    private suspend fun proven(job: Job, entry: LogEntry) {
+        val plan = job.of
+        if (entry.shown.none { it.stat == Stat.TRUST && it.delta >= 3 }) return
+        prove(Evidence(
+            "career:job:${plan.id}", Evidence.Mode.CAREER, setOf(if (plan.kind == JobPlan.Kind.MAP) Skill.SWITCHING else Skill.of("${plan.topic} ${plan.title}".replace('_', ' ')).firstOrNull() ?: Skill.DIAGNOSTICS), entry.title,
+            AppText.get(R.string.proof_job, job.client), Evidence.points(plan.level, isStrong = plan.kind == JobPlan.Kind.MAP && job.tries == 0), now()
+        ))
+    }
+
+    private suspend fun step(op: (CareerState) -> Tick): LogEntry? {
+        var id: Int? = null
+        return play { s -> id = s.nextId; op(s) }?.let { s -> s.entry(id) ?: s.log.lastOrNull { it.event != null && it.event == id } }
+    }
+
+    suspend fun arrive(turn: Director.Turn, title: String, model: String, seconds: Int, refused: Int) = play { engine.arrive(it, turn, title, model, seconds, refused) }
+
+    suspend fun aiFailed(error: String, model: String) = play { engine.aiFailed(it, error, model) }
 
     /** The entry of the journal with what the talk has changed, or null when it cannot count any more. */
     suspend fun finishTalk(who: String, talk: Talk, title: String): LogEntry? {
         var id: Int? = null
-        val state = play { s -> id = s.nextId.takeIf { engine.canTalk(s, who) }; engine.finishTalk(engine.seen(s), who, talk, title) }
+        val state = play { s -> id = s.nextId.takeIf { engine.canTalk(s, who) }; engine.finishTalk(s, who, talk, title) }
         return state?.entry(id)
     }
 
@@ -143,11 +280,12 @@ class CareerGame(
             val record = read(dao.getCareer())
             val before = record.state ?: return@guarded
             val wall = now()
-            val ticked = engine.tick(before, wall, zone(wall))
+            val isDue = before.aiShare > 0 && engine.nextMoment(before)?.let { engine.wallOf(before, it) <= wall } == true
+            val ticked = engine.tick(before, wall, zone(wall), isDue && hasAi())
             val done = op(ticked.state)
             result = done.state
             // A passing minute alone is not worth a write: the next reading counts it again.
-            if (done.state.copy(time = before.time, lastWall = before.lastWall, seenAt = before.seenAt) == before && done.state.seenAt - before.seenAt < SEEN_STEP) {
+            if (done.state.copy(time = before.time, lastWall = before.lastWall) == before) {
                 plan(before)
                 return@guarded
             }
@@ -169,21 +307,29 @@ class CareerGame(
             )
         )
         plan(s)
-        if (before != null && (s.chapter > before.chapter || s.status == CareerStatus.WON && before.status != CareerStatus.WON)) {
+        if (before != null && (s.chapter > before.chapter || s.isWon && !before.isWon)) {
             val entries = s.log.filter { it.kind == LogEntry.Kind.DECISION || it.kind == LogEntry.Kind.IGNORED }.takeLast(before.handled + 1)
-            award(before.chapter, entries.count { it.kind == LogEntry.Kind.DECISION }, entries.size)
+            val solved = entries.count { it.kind == LogEntry.Kind.DECISION }
+            award(before.chapter, solved, entries.size)
+            prove(Evidence(
+                "career:chapter:${before.chapter}", Evidence.Mode.CAREER, setOf(Skill.LEADING), AppText.get(R.string.career_xp_label, before.chapter),
+                AppText.get(R.string.proof_chapter, solved, entries.size), Evidence.points(before.chapter, isStrong = solved == entries.size), now()
+            ))
         }
         if (!isOnScreen && t.happenings.isNotEmpty()) notify(s, t.happenings)
     }
 
-    private fun plan(s: CareerState) = schedule(engine.nextMoment(s)?.let { maxOf(wallOf(s, it), now() + 1000) })
+    private fun plan(s: CareerState) {
+        schedule(engine.nextMoment(s)?.let { maxOf(wallOf(s, it), now() + 1000) })
+        if (s.isRunning && s.aiWantedAt != null) askAi()
+    }
+
+    /** For tests: lets the write in progress finish and begins no other, so that the database can be closed. */
+    internal suspend fun hold() = lock.lock()
 
     private suspend fun guarded(block: suspend () -> Unit) = withContext(NonCancellable + Dispatchers.Default) { lock.withLock { block() } }
 
     companion object {
-        private const val SEEN_STEP = 5 * 60_000L
-        const val CHAPTER_XP = 120
-
         @Volatile private var instance: CareerGame? = null
 
         fun shared(context: Context): CareerGame = instance ?: synchronized(this) {
@@ -191,6 +337,7 @@ class CareerGame(
         }
 
         private fun create(app: Context): CareerGame {
+            AppText.init(app)
             val dao = NetOpsDatabase.getInstance(app).netOpsDao()
             val notifications = CareerNotifications(app)
             return CareerGame(
@@ -199,9 +346,12 @@ class CareerGame(
                 notify = notifications::show,
                 award = { chapter, solved, total ->
                     NetOpsRepository(dao, NetOpsEngines()).awardLabXp(
-                        app.getString(R.string.career_title), app.getString(R.string.career_xp_label, chapter), CHAPTER_XP * chapter, solved, total, 0
+                        app.getString(R.string.career_title), app.getString(R.string.career_xp_label, chapter), 0, solved, total, 0
                     )
-                }
+                },
+                prove = { NetOpsRepository(dao, NetOpsEngines()).prove(it) },
+                hasAi = { CareerWriter.config(app).isConfigured },
+                askAi = { CareerJobService.schedule(app) }
             )
         }
     }

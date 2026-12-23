@@ -128,10 +128,8 @@ object AiErrors {
 
     /** Added to the prompt of a repeated request, so that the model does not make the same mistake again. */
     internal fun retryNote(previous: Throwable?): String = when (previous?.let(::of)?.kind) {
-        AiErrorKind.CUT_OFF ->
-            "\n\nYour previous reply was cut off because it was too long. Reply with the same JSON structure, complete, but with noticeably shorter texts."
-        AiErrorKind.BAD_ANSWER, AiErrorKind.REJECTED ->
-            "\n\nYour previous reply could not be used: ${previous.message.orEmpty().take(300)}. Reply with one complete, valid JSON object with all required fields, properly escaped quotes and line breaks, and no text around it."
+        AiErrorKind.CUT_OFF -> "\n\n" + AiPrompt.RETRY_CUT_OFF.text()
+        AiErrorKind.BAD_ANSWER, AiErrorKind.REJECTED -> "\n\n" + AiPrompt.RETRY_BAD_ANSWER.text("reason" to previous.message.orEmpty().take(300))
         else -> ""
     }
 }

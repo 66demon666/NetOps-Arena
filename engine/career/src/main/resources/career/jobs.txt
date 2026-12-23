@@ -1,0 +1,408 @@
+# Small jobs for clients. Format: docs/career-events.md
+=== flower_shop
+kind: map
+level: 1
+client: Марина, цветочный магазин
+title: Касса и планшет без интернета
+text: «Мастер повесил точку Wi-Fi и ушёл. Лампочки горят, а касса и планшет ничего не видят. Завтра суббота, самый день!»
+pay: 6
+hours: 1
+hint: Проверьте путь от кассы до интернета по кабелям. Точка Wi-Fi должна быть соединена с роутером.
+node: internet | CLOUD | 0.5 | 0.06 | Интернет
+node: router | ROUTER | 0.5 | 0.32 | Роутер
+node: ap | SWITCH | 0.5 | 0.6 | Wi-Fi
+node: till | PLACE | 0.25 | 0.88 | Касса
+node: tablet | PLACE | 0.75 | 0.88 | Планшет
+plain: ap
+provider: router-internet
+start: wire:ap-tablet
+goal: reach till internet | У кассы есть интернет
+goal: reach tablet internet | У планшета есть интернет
+goal: noloop | В сети нет колец
+solution: wire:router-ap, wire:ap-till
+
+=== car_service
+kind: map
+level: 1
+client: Рустам, автосервис
+title: Сеть виснет каждые пять минут
+text: «Провода соединил сам, чтобы надёжнее было. Теперь всё моргает разом и ничего не работает».
+pay: 7
+hours: 1
+hint: Три коммутатора соединены по кругу, и кадры бегают в нём без конца. Уберите один кабель круга, но не отрежьте людей.
+node: internet | CLOUD | 0.5 | 0.06 | Интернет
+node: router | ROUTER | 0.5 | 0.28 | Роутер
+node: sw1 | SWITCH | 0.5 | 0.5 | Свитч в офисе
+node: sw2 | SWITCH | 0.2 | 0.68 | Свитч в боксе
+node: sw3 | SWITCH | 0.8 | 0.68 | Свитч на складе
+node: office | PLACE | 0.5 | 0.9 | Приёмка
+node: box | PLACE | 0.2 | 0.9 | Боксы
+node: store | PLACE | 0.8 | 0.9 | Склад
+plain: sw1, sw2, sw3
+provider: router-internet
+start: wire:router-sw1, wire:sw1-sw2, wire:sw1-sw3, wire:sw2-sw3, wire:sw1-office, wire:sw2-box, wire:sw3-store
+goal: noloop | В сети нет колец
+goal: reach office internet | У приёмки есть интернет
+goal: reach box internet | У боксов есть интернет
+goal: reach store internet | У склада есть интернет
+solution: unwire:sw2-sw3
+
+=== hostel
+kind: map
+level: 1
+client: Хостел «Ладья»
+title: Гости видят компьютер администратора
+text: Гость показал администратору папку с паспортными данными, открытую на своём телефоне. Хозяйка просит, чтобы такого больше не было, но интернет гостям нужен.
+pay: 9
+hours: 1
+hint: Одного VLAN мало: роутер соединяет все VLAN между собой. Дайте гостям свой VLAN и закройте на роутере проход между ним и VLAN администратора.
+node: internet | CLOUD | 0.5 | 0.06 | Интернет
+node: router | ROUTER | 0.5 | 0.32 | Роутер
+node: sw | SWITCH | 0.5 | 0.6 | Коммутатор
+node: desk | PLACE | 0.25 | 0.88 | Администратор
+node: visitors | PLACE | 0.75 | 0.88 | Гости
+provider: router-internet
+start: wire:router-sw, wire:sw-desk, wire:sw-visitors
+goal: apart visitors desk | Гости и администратор не видят друг друга
+goal: reach visitors internet | У гостей есть интернет
+goal: reach desk internet | У администратора есть интернет
+solution: vlan:visitors@30, close:1-30
+
+=== workshop
+kind: map
+level: 1
+client: Швейная мастерская «Стежок»
+title: Второй цех без общих папок
+text: Во втором цеху поставили коммутатор и швею-технолога. Лекала лежат на сервере в первом цеху, но открыть их не выходит.
+pay: 7
+hours: 1
+hint: Коммутатору второго цеха нужен один кабель вверх. Второй кабель без STP сделает кольцо.
+node: internet | CLOUD | 0.5 | 0.06 | Интернет
+node: router | ROUTER | 0.5 | 0.28 | Роутер
+node: sw1 | SWITCH | 0.3 | 0.55 | Цех 1
+node: sw2 | SWITCH | 0.75 | 0.55 | Цех 2
+node: cutter | PLACE | 0.12 | 0.88 | Закройщица
+node: files | SERVER | 0.42 | 0.88 | Лекала
+node: tech | PLACE | 0.75 | 0.88 | Технолог
+plain: sw1, sw2
+provider: router-internet
+start: wire:router-sw1, wire:sw1-cutter, wire:sw1-files, wire:sw2-tech
+goal: reach tech files | Технолог открывает лекала
+goal: reach tech internet | У технолога есть интернет
+goal: reach cutter files | Закройщица открывает лекала
+goal: noloop | В сети нет колец
+solution: wire:sw1-sw2
+
+=== dentist
+kind: map
+level: 2
+client: Стоматология «Белый ряд»
+title: Снимки пациентов видны всем
+text: Сервер со снимками стоит в одной сети с Wi-Fi для ожидающих и открыт в интернет. Врачам снимки нужны, остальным нет.
+pay: 16
+hours: 2
+hint: Серверу нужен свой VLAN, залу ожидания свой. На роутере закройте проход между залом и врачами, между залом и сервером, а для сервера ещё и интернет.
+node: internet | CLOUD | 0.5 | 0.06 | Интернет
+node: router | ROUTER | 0.5 | 0.3 | Роутер
+node: sw | SWITCH | 0.5 | 0.57 | Коммутатор
+node: doctors | PLACE | 0.18 | 0.88 | Кабинеты
+node: xray | SERVER | 0.5 | 0.88 | Снимки
+node: hall | PLACE | 0.82 | 0.88 | Зал ожидания
+provider: router-internet
+start: wire:router-sw, wire:sw-doctors, wire:sw-xray, wire:sw-hall
+goal: reach doctors xray | Врачи открывают снимки
+goal: apart hall xray | Зал ожидания не видит снимки
+goal: apart hall doctors | Зал ожидания не видит кабинеты
+goal: apart xray internet | Сервер снимков закрыт от интернета
+goal: reach hall internet | В зале есть интернет
+goal: reach doctors internet | У врачей есть интернет
+solution: vlan:xray@40, vlan:hall@30, close:0-40, close:30-40, close:1-30
+
+=== cafe_split
+kind: map
+level: 2
+client: Кофейня «Третья волна»
+title: Касса должна быть отдельно
+text: Банк прислал требования: касса не может сидеть в одной сети с гостевым Wi-Fi и камерой. Камера хозяину нужна из бухгалтерии.
+pay: 14
+hours: 2
+hint: У кассы, гостей и камеры должны быть разные VLAN. Закройте каждую пару, кроме бухгалтерии с камерой.
+node: internet | CLOUD | 0.5 | 0.06 | Интернет
+node: router | ROUTER | 0.5 | 0.3 | Роутер
+node: sw | SWITCH | 0.35 | 0.57 | Коммутатор
+node: ap | SWITCH | 0.78 | 0.57 | Wi-Fi
+node: till | PLACE | 0.12 | 0.88 | Касса
+node: books | PLACE | 0.37 | 0.88 | Бухгалтерия
+node: camera | SERVER | 0.62 | 0.88 | Камера
+node: visitors | PLACE | 0.87 | 0.88 | Гости
+provider: router-internet
+start: wire:router-sw, wire:sw-ap, wire:sw-till, wire:sw-books, wire:sw-camera, wire:ap-visitors
+goal: reach till internet | У кассы есть интернет
+goal: apart till visitors | Касса и гости не видят друг друга
+goal: apart till camera | Касса и камера не видят друг друга
+goal: apart visitors camera | Гости не видят камеру
+goal: reach books camera | Бухгалтерия видит камеру
+goal: reach visitors internet | У гостей есть интернет
+solution: vlan:till@20, vlan:visitors@30, vlan:camera@40, close:20-30, close:20-40, close:30-40
+
+=== school
+kind: map
+level: 2
+client: Школа № 14
+title: Ученики добрались до журнала
+text: В журнале у половины восьмого класса появились пятёрки. Классу нужен интернет, учителям журнал, и пусть они не встречаются.
+pay: 15
+hours: 2
+hint: Учителя и журнал могут остаться вместе. Класс уходит в свой VLAN, и проход к старому закрывается.
+node: internet | CLOUD | 0.5 | 0.06 | Интернет
+node: router | ROUTER | 0.5 | 0.27 | Роутер
+node: core | SWITCH | 0.5 | 0.48 | Коммутатор
+node: sw2 | SWITCH | 0.82 | 0.66 | Второй этаж
+node: teachers | PLACE | 0.15 | 0.88 | Учителя
+node: marks | SERVER | 0.45 | 0.88 | Журнал
+node: pupils | PLACE | 0.82 | 0.9 | Класс
+provider: router-internet
+start: wire:router-core, wire:core-teachers, wire:core-marks, wire:sw2-pupils
+goal: reach pupils internet | В классе есть интернет
+goal: apart pupils marks | Класс не видит журнал
+goal: apart pupils teachers | Класс не видит учителей
+goal: reach teachers marks | Учителя открывают журнал
+solution: wire:core-sw2, vlan:pupils@30, close:1-30
+
+=== print_house
+kind: map
+level: 2
+client: Типография «Оттиск»
+title: Обрыв кабеля остановил печать
+text: Погрузчик порвал кабель между цехом и серверной, и тираж встал на полдня. Хотят, чтобы один порванный кабель больше ничего не останавливал.
+pay: 18
+hours: 2
+hint: Нужен второй путь между коммутаторами: через третий. Получится кольцо, поэтому на одном из них включите STP. Последний кабель к цеху и к серверу тоже один: подключите их к двум коммутаторам.
+node: internet | CLOUD | 0.5 | 0.06 | Интернет
+node: router | ROUTER | 0.5 | 0.24 | Роутер
+node: a | SWITCH | 0.5 | 0.45 | Серверная
+node: b | SWITCH | 0.2 | 0.64 | Цех
+node: c | SWITCH | 0.8 | 0.64 | Склад
+node: press | PLACE | 0.25 | 0.9 | Печать
+node: jobs | SERVER | 0.75 | 0.9 | Макеты
+provider: router-internet
+start: wire:router-a, wire:a-b, wire:a-c, wire:b-press, wire:c-jobs
+goal: cable press jobs | Печать видит макеты при обрыве любого кабеля
+goal: noloop | В сети нет колец
+goal: reach press internet | У печати есть интернет
+solution: wire:b-c, stp:a, wire:c-press, wire:a-jobs
+
+=== warehouse
+kind: map
+level: 3
+client: Склад «Маяк-Логистик»
+title: Один коммутатор держит весь склад
+text: Прошлой ночью умер центральный коммутатор, и фуры стояли до утра. Второй такой уже купили, но никто не знает, как его включить.
+pay: 30
+hours: 3
+hint: К обоим центральным коммутаторам должны идти кабели от роутера, от зала и от сервера. Получатся кольца, поэтому включите STP на центральных.
+node: internet | CLOUD | 0.5 | 0.06 | Интернет
+node: router | ROUTER | 0.5 | 0.24 | Роутер
+node: c1 | SWITCH | 0.25 | 0.45 | Центр 1
+node: c2 | SWITCH | 0.75 | 0.45 | Центр 2
+node: hall | SWITCH | 0.25 | 0.68 | Коммутатор зала
+node: loaders | PLACE | 0.25 | 0.9 | Комплектация
+node: wms | SERVER | 0.75 | 0.9 | Учёт товара
+provider: router-internet
+start: wire:router-c1, wire:c1-hall, wire:hall-loaders, wire:c1-wms
+goal: node loaders wms c1 | Без центра 1 учёт доступен
+goal: node loaders wms c2 | Без центра 2 учёт доступен
+goal: node loaders internet c1 | Без центра 1 есть интернет
+goal: node loaders internet c2 | Без центра 2 есть интернет
+goal: noloop | В сети нет колец
+solution: wire:router-c2, wire:c1-c2, wire:c2-hall, wire:c2-wms, stp:c1, stp:c2
+
+=== clinic
+kind: map
+level: 3
+client: Клиника «Диагност»
+title: Переезд сломал разделение сети
+text: После переезда регистратура не открывает карты пациентов, зато их видит буфет. Прежний администратор уволился и ничего не записал.
+pay: 28
+hours: 3
+hint: Посмотрите на VLAN каждого места и на закрытые проходы. Карты сейчас в VLAN 40, регистратура в 20. Проход между ними закрыт, а от буфета открыт.
+node: internet | CLOUD | 0.5 | 0.06 | Интернет
+node: router | ROUTER | 0.5 | 0.27 | Роутер
+node: s1 | SWITCH | 0.28 | 0.52 | Этаж 1
+node: s2 | SWITCH | 0.72 | 0.52 | Этаж 2
+node: desk | PLACE | 0.1 | 0.88 | Регистратура
+node: buffet | PLACE | 0.36 | 0.88 | Буфет
+node: doctors | PLACE | 0.64 | 0.88 | Врачи
+node: cards | SERVER | 0.9 | 0.88 | Карты
+provider: router-internet
+start: wire:router-s1, wire:s1-s2, wire:s1-desk, wire:s1-buffet, wire:s2-doctors, wire:s2-cards, vlan:desk@20, vlan:buffet@30, vlan:doctors@10, vlan:cards@40, close:20-40, close:0-10, close:20-30
+goal: reach desk cards | Регистратура открывает карты
+goal: reach doctors cards | Врачи открывают карты
+goal: apart buffet cards | Буфет не видит карты
+goal: apart buffet doctors | Буфет не видит врачей
+goal: apart buffet desk | Буфет не видит регистратуру
+goal: reach doctors internet | У врачей есть интернет
+goal: apart cards internet | Карты закрыты от интернета
+goal: reach buffet internet | У буфета есть интернет
+solution: open:20-40, open:0-10, close:30-40, close:10-30, close:0-40
+
+=== coworking
+kind: map
+level: 3
+client: Коворкинг «Улей»
+title: Три фирмы, один принтер
+text: Арендаторы нашли папки друг друга. Каждому нужен интернет и общий принтер, а соседи видеть друг друга не должны.
+pay: 32
+hours: 3
+hint: Четыре VLAN: по одному каждой фирме и принтеру. Закройте проходы между фирмами и оставьте каждой дорогу к принтеру.
+node: internet | CLOUD | 0.5 | 0.06 | Интернет
+node: router | ROUTER | 0.5 | 0.28 | Роутер
+node: s1 | SWITCH | 0.3 | 0.54 | Коммутатор 1
+node: s2 | SWITCH | 0.72 | 0.54 | Коммутатор 2
+node: lawyers | PLACE | 0.1 | 0.88 | Юристы
+node: studio | PLACE | 0.36 | 0.88 | Студия
+node: printer | SERVER | 0.62 | 0.88 | Принтер
+node: startup | PLACE | 0.88 | 0.88 | Стартап
+provider: router-internet
+start: wire:router-s1, wire:s1-s2, wire:s1-lawyers, wire:s1-studio, wire:s2-printer
+goal: apart lawyers studio | Юристы и студия не видят друг друга
+goal: apart lawyers startup | Юристы и стартап не видят друг друга
+goal: apart studio startup | Студия и стартап не видят друг друга
+goal: reach lawyers printer | Юристы печатают
+goal: reach studio printer | Студия печатает
+goal: reach startup printer | Стартап печатает
+goal: reach startup internet | У стартапа есть интернет
+goal: noloop | В сети нет колец
+solution: wire:s2-startup, vlan:lawyers@10, vlan:studio@20, vlan:startup@30, vlan:printer@40, close:10-20, close:10-30, close:20-30
+
+=== help_addresses
+kind: help
+level: 1
+topic: top_dhcp
+questions: 3
+client: Кафе «Барбарис»
+title: Телефоны не получают адрес
+text: «С утра ни один телефон не подключается, пишет что-то про 169.254. Можете по телефону подсказать?»
+pay: 6
+hours: 1
+
+=== help_names
+kind: help
+level: 1
+topic: top_dns
+questions: 3
+client: Анна, фотограф
+title: Сайт пропал после переезда
+text: «Перенесла сайт на новый хостинг. У меня открывается старый, у подруги новый, у мамы вообще ничего. Что я сделала не так?»
+pay: 6
+hours: 1
+
+=== help_neighbours
+kind: help
+level: 1
+topic: top_ethernet_arp
+questions: 3
+client: Сосед Геннадий
+title: Два компьютера не видят друг друга
+text: «Соединил ноутбук и компьютер через коробочку с портами. Лампочки горят, а друг друга не видят. Заплачу, не бесплатно же прошу».
+pay: 5
+hours: 1
+
+=== help_gateway
+kind: help
+level: 1
+topic: top_ip_forwarding
+questions: 3
+client: Пункт выдачи заказов
+title: До склада доходит, дальше нет
+text: Программа склада работает, а сайт магазина нет. Техподдержка провайдера говорит «проверьте шлюз» и вешает трубку.
+pay: 7
+hours: 1
+
+=== help_subnets
+kind: help
+level: 2
+topic: top_cidr_vlsm
+questions: 3
+client: Агентство «Квадрат»
+title: Адреса кончились
+text: В агентстве стало сорок человек вместо двадцати, и новым не хватает адресов. Просят посчитать, как разделить сеть, чтобы хватило всем.
+pay: 13
+hours: 2
+
+=== help_nat
+kind: help
+level: 2
+topic: top_nat_conntrack
+questions: 3
+client: Игровой клуб «Респаун»
+title: Половина не может зайти в игру
+text: Пока в клубе десять человек, всё хорошо. Приходит двадцатый, и у кого-то рвётся соединение. Хозяин готов платить за понятный ответ.
+pay: 14
+hours: 2
+
+=== help_vlan
+kind: help
+level: 2
+topic: top_vlan_stp
+questions: 3
+client: Системный администратор завода
+title: VLAN есть, связи нет
+text: Коллега с завода настроил VLAN на двух коммутаторах, а люди на втором сидят без сети. Просит посмотреть вывод вместе с ним.
+pay: 15
+hours: 2
+
+=== help_firewall
+kind: help
+level: 2
+topic: top_acl_firewall
+questions: 3
+client: Бухгалтерия «Дебет»
+title: После настройки защиты не работает банк
+text: Родственник директора «закрыл всё лишнее». Лишним оказался и клиент банка. Зарплата завтра.
+pay: 16
+hours: 2
+
+=== help_vpn
+kind: help
+level: 2
+topic: top_vpn_wireguard
+questions: 3
+client: Архитектурное бюро «Свод»
+title: Из дома не попасть в офис
+text: Туннель поднимается, а чертежи не открываются. Главный архитектор работает из дома и очень недоволен.
+pay: 16
+hours: 2
+
+=== help_ospf
+kind: help
+level: 3
+topic: top_ospf_core
+questions: 3
+client: Районный провайдер «Сигнал»
+title: Соседи не договорились
+text: Маршрутизаторы двух узлов не становятся соседями, и район ходит через резерв. Нужен свежий взгляд на вывод команд.
+pay: 28
+hours: 2
+
+=== help_balancer
+kind: help
+level: 3
+topic: top_load_balancing
+questions: 3
+client: Интернет-магазин «Полка»
+title: Корзина пустеет сама
+text: Поставили второй сервер, и покупатели стали терять корзины. Распродажа через неделю.
+pay: 27
+hours: 2
+
+=== help_tcp
+kind: help
+level: 3
+topic: top_dns_tcp
+questions: 3
+client: Студия «Кадр»
+title: Гигабит есть, а файл ползёт
+text: Видео в дата-центр уходит в десять раз медленнее, чем должно. Провайдер показывает чистый график.
+pay: 26
+hours: 2

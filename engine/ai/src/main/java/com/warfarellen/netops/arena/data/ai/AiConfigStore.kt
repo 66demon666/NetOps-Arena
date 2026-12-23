@@ -71,7 +71,9 @@ data class AiConfig(
     val depth: AiDepthPrefs = AiDepthPrefs(),
     val reasoning: AiReasoning = AiReasoning(),
     val models: AiModels = AiModels(),
-    val efforts: AiEffortPrefs = AiEffortPrefs()
+    val efforts: AiEffortPrefs = AiEffortPrefs(),
+    /** For the settings screens; requests take the edited prompts from [AiPromptEdits.current]. */
+    val prompts: AiPromptEdits = AiPromptEdits()
 ) {
     /** The same settings with the model and the thinking the player chose for this kind of work. */
     fun forActivity(activity: AiActivity): AiConfig {
@@ -135,6 +137,7 @@ class AiConfigStore(
         val DEPTH = stringPreferencesKey("ai_depth")
         val EFFORT_BY_ACTIVITY = stringPreferencesKey("ai_effort_by_activity")
         val REASONING = stringPreferencesKey("ai_reasoning")
+        val PROMPT_EDITS = stringPreferencesKey("ai_prompt_edits")
         val DARK_THEME = booleanPreferencesKey("ui_dark_theme")
         val DYNAMIC_COLOR = booleanPreferencesKey("ui_dynamic_color")
         val CACHE_MODE = stringPreferencesKey("ai_cache_mode")
@@ -210,8 +213,10 @@ class AiConfigStore(
             val config = AiConfig(
                 depth = AiDepthPrefs.decode(prefs[Keys.DEPTH]),
                 models = models,
-                efforts = AiEffortPrefs.decode(prefs[Keys.EFFORT_BY_ACTIVITY])
+                efforts = AiEffortPrefs.decode(prefs[Keys.EFFORT_BY_ACTIVITY]),
+                prompts = AiPromptEdits.decode(prefs[Keys.PROMPT_EDITS])
             )
+            AiPromptEdits.current = config.prompts
             models.default?.let(config::with) ?: config
         }
 
@@ -279,6 +284,17 @@ class AiConfigStore(
         context.aiDataStore.edit { prefs ->
             prefs[Keys.EFFORT_BY_ACTIVITY] = AiEffortPrefs.decode(prefs[Keys.EFFORT_BY_ACTIVITY]).with(activity, effort).encode()
         }
+    }
+
+    /** null returns the prompt to the standard text. */
+    suspend fun setPrompt(prompt: AiPrompt, text: String?) {
+        context.aiDataStore.edit { prefs ->
+            prefs[Keys.PROMPT_EDITS] = AiPromptEdits.decode(prefs[Keys.PROMPT_EDITS]).with(prompt, text).encode()
+        }
+    }
+
+    suspend fun resetPrompts() {
+        context.aiDataStore.edit { it.remove(Keys.PROMPT_EDITS) }
     }
 
     val appearanceFlow: Flow<UiAppearancePrefs> = context.aiDataStore.data.map { prefs ->

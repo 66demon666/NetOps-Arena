@@ -1,0 +1,7 @@
+title: Шаг 2. Проверка задач
+about: Если проверяющий выбрал другой ответ, случай пишется заново.
+value problems: задачи с вариантами ответа
+---
+Solve these problems. If no option or more than one option is right, choose NONE.
+{{problems}}
+Reply JSON: {"answers":[{"number":1,"thinking":"one sentence","choice":"A"|"B"|"C"|"D"|"NONE"}]} with one entry per problem.

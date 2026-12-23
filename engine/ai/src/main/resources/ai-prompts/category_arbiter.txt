@@ -1,0 +1,10 @@
+title: Кто прав в споре об ответе
+about: Отправляется, если независимое решение разошлось с ответом автора.
+value tasks: спорные задачи с двумя ответами
+---
+Two engineers gave different answers to these tasks. Solve each task yourself step by step, then decide who is right.
+
+{{tasks}}
+
+"correct" is A when only A answers the question, B when only B does, BOTH when the question really allows both, NONE when neither fits or the task cannot be solved from its text.
+Reply JSON with one entry for every task: {"verdicts":[{"task":1,"solution":"short calculation or reasoning","correct":"A|B|BOTH|NONE","why":"one short sentence: what is wrong with the task or its key"}]}

@@ -1,0 +1,8 @@
+title: Рецензия на схему
+value requirements: требования игрока; может быть пустым
+value diagram: схема (JSON)
+---
+Requirements: {{#if requirements}}{{requirements}}{{else}}not given - judge the general engineering soundness{{/if}}
+
+Diagram (JSON):
+{{diagram}}

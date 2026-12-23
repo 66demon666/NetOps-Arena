@@ -1,6 +1,5 @@
 package com.warfarellen.netops.arena.data.ai
 
-import com.warfarellen.netops.arena.model.AiLanguage
 import com.warfarellen.netops.arena.model.ChallengeType
 import com.warfarellen.netops.arena.model.LessonSectionsCodec
 import kotlinx.coroutines.CancellationException
@@ -66,7 +65,7 @@ internal class CategoryReviewer(
             onStep(CategoryReviewStep.Checking)
             val checked = state.packs
             val wrongKeys = if (depth == AiDepth.FAST) emptyMap() else checkKeys(checked, verified)
-            val reply = complete(SYSTEM, checkPrompt(categoryTitle, checked), LiveNetworkSimulatorClient.VERIFY_TEMPERATURE)
+            val reply = complete(AiPrompt.CATEGORY_SYSTEM.text(), checkPrompt(categoryTitle, checked), LiveNetworkSimulatorClient.VERIFY_TEMPERATURE)
                 .parsing { JSONObject(it) }
             reply.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             val root = reply.getOrDefault(JSONObject())
@@ -89,13 +88,13 @@ internal class CategoryReviewer(
     private suspend fun checkKeys(packs: List<ImportedCurriculumPackDto>, verified: MutableSet<String>): Map<String, String> {
         val tasks = packs.flatMap { it.questions }.filter { it.challengeTypeName == ChallengeType.EXACT_INPUT.name && it.id !in verified }
         if (tasks.isEmpty()) return emptyMap()
-        val answers = ask(QuizSolver.SYSTEM, solvePrompt(tasks), "answers") ?: return emptyMap()
+        val answers = ask(AiPrompt.QUIZ_SOLVER_SYSTEM.text(), solvePrompt(tasks), "answers") ?: return emptyMap()
         val answered = answers.mapNotNull { o -> tasks.getOrNull(o.optInt("task") - 1)?.let { it to o.optString("answer").trim() } }
             .filter { it.second.isNotBlank() }.toMap()
         val disputed = answered.filterNot { (q, answer) -> QuizVerifier.matches(answer, strings(q.expectedAnswersJson)) }.toList()
         verified += (answered.keys - disputed.map { it.first }.toSet()).map { it.id }
         if (disputed.isEmpty()) return emptyMap()
-        val verdicts = ask(SYSTEM, arbiterPrompt(disputed), "verdicts") ?: return emptyMap()
+        val verdicts = ask(AiPrompt.CATEGORY_SYSTEM.text(), arbiterPrompt(disputed), "verdicts") ?: return emptyMap()
         val wrong = LinkedHashMap<String, String>()
         verdicts.forEach { o ->
             val q = disputed.getOrNull(o.optInt("task") - 1)?.first ?: return@forEach
@@ -160,7 +159,7 @@ internal class CategoryReviewer(
             onStep(CategoryReviewStep.Fixing(index + 1, affected.size, pack.topic.titleRu))
             val bad = pack.questions.filter { it.id in reported }
             val reply = complete(
-                SYSTEM,
+                AiPrompt.CATEGORY_SYSTEM.text(),
                 fixPrompt(categoryTitle, state.packs, pack, bad.associateWith { reported.getValue(it.id) }, findings.theory[pack.topic.id]),
                 LiveNetworkSimulatorClient.TASK_TEMPERATURE
             )
@@ -192,34 +191,20 @@ internal class CategoryReviewer(
         const val MIN_TASKS = 2
         private const val MAX_THEORY_CHARS = 7000
 
-        private val SYSTEM get() = """
-            You are the editor-in-chief of a course for network engineers. Lessons were written separately; you are responsible for the course as a whole.
-            Reply with one JSON object and no text around it.
-            ${AiLanguage.directive()}
-        """.trimIndent()
+        fun solvePrompt(tasks: List<CurriculumQuestionDto>): String =
+            AiPrompt.CATEGORY_SOLVE.text("tasks" to tasks.mapIndexed { i, q -> statement(i, q) }.joinToString("\n\n"))
 
-        fun solvePrompt(tasks: List<CurriculumQuestionDto>): String = buildString {
-            appendLine("Solve every task on its own. Compute masks, costs and hex values step by step before you answer.")
-            tasks.forEachIndexed { i, q ->
-                appendLine("\nTask ${i + 1}: ${q.title}. ${q.scenario}")
-                q.cliOutput?.takeIf { it.isNotBlank() }?.let { appendLine("Output:\n${it.take(1200)}") }
-                if (q.inputHint.isNotBlank()) appendLine("Answer format: ${q.inputHint}")
-            }
-            append("""Reply JSON: {"answers":[{"task":1,"answer":"the single exact answer"}]}""")
-        }
+        private fun statement(index: Int, q: CurriculumQuestionDto): String = listOfNotNull(
+            "Task ${index + 1}: ${q.title}. ${q.scenario}",
+            q.cliOutput?.takeIf { it.isNotBlank() }?.let { "Output:\n${it.take(1200)}" },
+            q.inputHint.takeIf { it.isNotBlank() }?.let { "Answer format: $it" }
+        ).joinToString("\n")
 
-        fun arbiterPrompt(disputed: List<Pair<CurriculumQuestionDto, String>>): String = buildString {
-            appendLine("Two engineers gave different answers to these tasks. Solve each task yourself step by step, then decide who is right.")
-            disputed.forEachIndexed { i, (q, answer) ->
-                appendLine("\nTask ${i + 1}: ${q.title}. ${q.scenario}")
-                q.cliOutput?.takeIf { it.isNotBlank() }?.let { appendLine("Output:\n${it.take(1200)}") }
-                if (q.inputHint.isNotBlank()) appendLine("Answer format: ${q.inputHint}")
-                appendLine("Answer A: ${strings(q.expectedAnswersJson).joinToString(" | ")} (any of the spellings)")
-                appendLine("Answer B: $answer")
-            }
-            appendLine("\n\"correct\" is A when only A answers the question, B when only B does, BOTH when the question really allows both, NONE when neither fits or the task cannot be solved from its text.")
-            append("""Reply JSON with one entry for every task: {"verdicts":[{"task":1,"solution":"short calculation or reasoning","correct":"A|B|BOTH|NONE","why":"one short sentence: what is wrong with the task or its key"}]}""")
-        }
+        fun arbiterPrompt(disputed: List<Pair<CurriculumQuestionDto, String>>): String = AiPrompt.CATEGORY_ARBITER.text(
+            "tasks" to disputed.mapIndexed { i, (q, answer) ->
+                "${statement(i, q)}\nAnswer A: ${strings(q.expectedAnswersJson).joinToString(" | ")} (any of the spellings)\nAnswer B: $answer"
+            }.joinToString("\n\n")
+        )
 
         /** Small models often reply with the bare list instead of the object; its brackets are lost on the way here. */
         fun parseList(raw: String, key: String): List<JSONObject> {
@@ -228,28 +213,13 @@ internal class CategoryReviewer(
             return JSONObject().put(key, runCatching { JSONArray("[$raw]") }.getOrDefault(JSONArray())).objects(key)
         }
 
-        fun checkPrompt(categoryTitle: String, packs: List<ImportedCurriculumPackDto>): String = buildString {
-            appendLine("Check the whole course \"$categoryTitle\". Lessons are numbered in study order; task 2.3 is task 3 of lesson 2.")
-            appendLine(
-                """
-                Report only real problems, not matters of taste:
-                - "duplicates": tasks that test the same fact or skill as an earlier task of any lesson, even if worded differently. The same protocol or the same command output is not a duplicate when a different thing is asked. Name the task to replace and the one that stays.
-                - "badTasks": the answer key is wrong or contradicts the statement, the task cannot be solved from its statement plus the theory, or the statement gives the answer away.
-                - "theory": the theory of a lesson is factually wrong, contradicts another lesson, does not match the lesson title, or mostly repeats the theory of another lesson (report the later one). A short reminder of an earlier lesson is fine.
-                - "order": numbers of all lessons in the right study order: a lesson comes after the lessons it relies on. Keep the current order unless it is clearly wrong.
-                Empty lists mean the course is fine. "why" is one short sentence saying exactly what is wrong.
-                JSON format:
-                {"order":[1,2,3],"duplicates":[{"task":"3.2","sameAs":"1.4","why":"..."}],"badTasks":[{"task":"2.1","why":"..."}],"theory":[{"lesson":2,"why":"..."}]}
-                """.trimIndent()
-            )
-            packs.forEachIndexed { i, p ->
-                appendLine()
-                appendLine("=== LESSON ${i + 1}: ${p.topic.titleRu} (tier ${p.topic.tier})")
-                appendLine(p.topic.descriptionRu)
-                p.article?.let { appendLine(theoryText(it)) }
-                p.questions.forEachIndexed { q, task -> appendLine("Task ${i + 1}.${q + 1} ${taskText(task)}") }
-            }
-        }
+        fun checkPrompt(categoryTitle: String, packs: List<ImportedCurriculumPackDto>): String = AiPrompt.CATEGORY_CHECK.text(
+            "title" to categoryTitle,
+            "lessons" to packs.mapIndexed { i, p ->
+                (listOfNotNull("=== LESSON ${i + 1}: ${p.topic.titleRu} (tier ${p.topic.tier})", p.topic.descriptionRu, p.article?.let { theoryText(it) }) +
+                    p.questions.mapIndexed { q, task -> "Task ${i + 1}.${q + 1} ${taskText(task)}" }).joinToString("\n")
+            }.joinToString("\n\n")
+        )
 
         fun fixPrompt(
             categoryTitle: String,
@@ -257,37 +227,21 @@ internal class CategoryReviewer(
             pack: ImportedCurriculumPackDto,
             badTasks: Map<CurriculumQuestionDto, String>,
             theoryProblem: String?
-        ): String = buildString {
-            appendLine("Course \"$categoryTitle\". Correct lesson \"${pack.topic.titleRu}\" (tier ${pack.topic.tier}): ${pack.topic.descriptionRu}")
-            appendLine("Other lessons, whose material must not be repeated here: " + packs.filter { it.topic.id != pack.topic.id }.joinToString("; ") { it.topic.titleRu })
+        ): String {
             val hasSections = !pack.article?.sectionsJson.isNullOrBlank()
-            // The text to correct is shown in full.
-            pack.article?.let { appendLine("\nTheory of this lesson:\n${theoryText(it, if (theoryProblem != null && hasSections) Int.MAX_VALUE else MAX_THEORY_CHARS)}") }
-            if (theoryProblem != null) {
-                appendLine("\nProblem in the theory: $theoryProblem")
-                if (hasSections) appendLine(
-                    "Return in \"article\" only \"sections\": [{\"title\": \"exact title of the section\", \"body\": \"its whole corrected text\"}], only the sections that must change. Keep what is right, the level of detail and the markdown."
-                ) else appendLine("Return the whole corrected theory in \"article\": keep what is right, keep the level of detail and the formatting.")
-            }
-            if (badTasks.isNotEmpty()) {
-                appendLine("\nTasks to replace:")
-                badTasks.forEach { (q, why) -> appendLine("- ${taskText(q)}\n  Problem: $why") }
-                appendLine("Write exactly ${badTasks.size} new tasks in \"questions\". Each tests something from this lesson that no task below tests, and is solvable from its statement and the theory. The answer must not appear in the title, the statement or the hint.")
-                appendLine("Tasks that stay in the course (do not repeat them):")
-                packs.forEach { p -> p.questions.filterNot { it in badTasks }.forEach { appendLine("- ${it.title}: ${it.scenario.take(160)}") } }
-            }
-            appendLine("\nJSON format (include only the blocks you were asked for):")
-            append(
-                """
-                {
-                  "article": {"summary": "full theory text", "cliSnippet": "commands", "keyPoints": ["..."], "sources": ["RFC ..."]},
-                  "questions": [
-                    {"challengeType": "EXACT_INPUT", "difficulty": 2, "title": "...", "scenario": "...", "cliOutput": "log or empty", "expectedAnswers": ["answer", "another spelling"], "inputHint": "answer format", "postMortem": "explanation", "standardRef": "RFC ..."},
-                    {"challengeType": "MATCH_PAIRS", "difficulty": 2, "title": "...", "scenario": "...", "pairs": [{"left": "...", "right": "..."}], "postMortem": "...", "standardRef": "..."},
-                    {"challengeType": "ORDERED_SEQUENCE", "difficulty": 2, "title": "...", "scenario": "...", "options": ["Step C", "Step A", "Step B"], "correctOrderIndices": [1, 2, 0], "postMortem": "...", "standardRef": "..."}
-                  ]
-                }
-                """.trimIndent()
+            return AiPrompt.CATEGORY_FIX.text(
+                "category" to categoryTitle,
+                "lesson" to pack.topic.titleRu,
+                "tier" to pack.topic.tier,
+                "description" to pack.topic.descriptionRu,
+                "other_lessons" to packs.filter { it.topic.id != pack.topic.id }.joinToString("; ") { it.topic.titleRu },
+                // The text to correct is shown in full.
+                "theory" to pack.article?.let { theoryText(it, if (theoryProblem != null && hasSections) Int.MAX_VALUE else MAX_THEORY_CHARS) },
+                "theory_problem" to theoryProblem,
+                "has_sections" to hasSections,
+                "bad_tasks" to badTasks.entries.joinToString("\n") { (q, why) -> "- ${taskText(q)}\n  Problem: $why" },
+                "bad_count" to badTasks.size,
+                "kept_tasks" to packs.flatMap { it.questions }.filterNot { it in badTasks }.joinToString("\n") { "- ${it.title}: ${it.scenario.take(160)}" }
             )
         }
 

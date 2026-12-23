@@ -1,0 +1,4 @@
+title: Повтор, если задача уже решена
+about: Добавляется к техзаданию, когда начальная схема сразу выполняет все условия.
+---
+IMPORTANT: the initial diagram must NOT satisfy the requirements: the player has to fix it.
