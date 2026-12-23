@@ -1,0 +1,23 @@
+title: План урока
+about: Первый шаг: название, вступление, список разделов, ключевые факты и источники.
+value topic: тема урока
+value description: описание темы; может быть пустым
+value level: уровень читателя с правилами уровня
+value specialization: специализация игрока; может быть пустой
+value extra: дополнительная просьба или место урока в курсе; может быть пустым
+value section_count: сколько разделов, например 6-9
+---
+Plan an EXHAUSTIVE lesson on the topic "{{topic}}". {{#if description}}Topic description: {{description}}.{{/if}}
+Reader: level {{level}}{{#if specialization}}, specialization "{{specialization}}"{{/if}}. {{extra}}
+The lesson must cover the whole topic: why it is needed and which problem it solves; how it works (the mechanism
+step by step, formats/states/timers/algorithms); variants and comparisons; design and best practices; typical mistakes
+and their symptoms; diagnostics and troubleshooting; links to neighbouring topics.
+Reply JSON:
+{
+  "title": "lesson title",
+  "intro": "introduction of 4-6 sentences: what it is, why, what the reader will learn",
+  "sections": [{"title": "section", "goal": "what exactly to explain in the section"}],   // {{section_count}} sections in logical order
+  "keyPoints": ["8-12 key facts, each a complete thought with specifics"],
+  "diagnostics": "diagnostic commands labelled with the platform and a comment for each (#)",
+  "sources": ["exact names of standards, RFCs (number + title), vendor documentation"]
+}

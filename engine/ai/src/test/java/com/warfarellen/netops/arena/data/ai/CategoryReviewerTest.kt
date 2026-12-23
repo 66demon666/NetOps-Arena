@@ -27,7 +27,7 @@ class CategoryReviewerTest {
         val prompts = ArrayList<String>()
         private val queue = ArrayDeque(replies)
         val reviewer = CategoryReviewer { system, user, _ ->
-            if (system == QuizSolver.SYSTEM) return@CategoryReviewer solved.removeFirstOrNull() ?: Result.failure(IllegalStateException("no solver"))
+            if (system == AiPrompt.QUIZ_SOLVER_SYSTEM.text()) return@CategoryReviewer solved.removeFirstOrNull() ?: Result.failure(IllegalStateException("no solver"))
             prompts += user
             queue.removeFirst()
         }

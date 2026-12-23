@@ -1,0 +1,13 @@
+title: Протокол или сценарий
+value editing: заполнено, если правится готовый объект
+value sample: образец или правимый объект (JSON)
+value request: просьба игрока; может быть пустой
+---
+{{#if editing}}
+Current object (rework it per the task, keep the id):
+{{else}}
+Structure sample (create a NEW object with a new id and new content):
+{{/if}}
+{{sample}}
+
+Task: {{#if request}}{{request}}{{else}}{{#if editing}}improve and extend it{{else}}invent a useful object{{/if}}{{/if}}

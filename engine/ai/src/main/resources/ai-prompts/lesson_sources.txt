@@ -1,0 +1,8 @@
+title: Проверка источников
+value lesson: название урока
+value candidates: источники, которые назвала модель, по одному в строке
+---
+Lesson "{{lesson}}". Source candidates:
+{{candidates}}
+Keep only those that really exist AND relate to the lesson topic. Fix inexact RFC titles.
+Remove doubtful ones. Reply JSON: {"sources": ["..."]}

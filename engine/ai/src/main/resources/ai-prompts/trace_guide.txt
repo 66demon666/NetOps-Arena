@@ -1,0 +1,17 @@
+title: Состояния и таймеры протокола
+value title: название обмена
+value rfc: стандарт
+value exchange: сообщения обмена по порядку
+value states: названия состояний, которые надо объяснить
+value problems: чего не хватило в прошлый раз; пусто в первый раз
+---
+Write the reference part for this protocol trace: {{title}} ({{rfc}}).
+Exchange:
+{{exchange}}
+- 'states': the state machine in its natural order. Explain EVERY state used in the trace under exactly this name: {{states}}. Add other important states of the protocol if there are any. meaning: one or two sentences on what the state means in practice; exit: which event leads to which state.
+- 'timers': 2-5 timers or retransmission rules of the protocol with their default value and what happens when they expire. If a default differs between the specification and vendors, say so. If the protocol has no timers, reply [].
+{{#if problems}}
+Your previous attempt was incomplete: {{problems}}. Fix this.
+{{/if}}
+Reply JSON: {"states":[{"name":"SYN-SENT","meaning":"...","exit":"..."}],"timers":[{"name":"...","value":"...","effect":"..."}]}
+{{language_rule}}

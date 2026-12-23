@@ -1,0 +1,16 @@
+title: Карточка «Кругозора дня»
+value specialization: специализация игрока
+value specialization_about: что входит в специализацию
+value level: измеренный уровень игрока
+value breadth: сколько процентов областей учебного плана игрок уже охватил
+value about_me: раздел «О себе»; может быть пустым
+value recent: недавние карточки; может быть пустым
+value topics: темы учебного плана с их id
+---
+Specialization: {{specialization}} ({{specialization_about}}).
+Level: {{level}}. Curriculum area coverage: {{breadth}}%.
+{{#if about_me}}
+{{about_me}}
+{{/if}}
+Do not repeat recent cards: {{#if recent}}{{recent}}{{else}}—{{/if}}.
+Curriculum topics (id — title): {{topics}}

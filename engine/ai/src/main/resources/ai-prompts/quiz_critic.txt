@@ -1,0 +1,28 @@
+title: Критика задачи
+about: Не выдаёт ли условие ответ и нет ли второго правильного ответа.
+value level: нужная сложность числом от 1 до 3 или any
+value title: заголовок задачи
+value scenario: условие
+value output: вывод команд; может быть пустым
+value hint: подсказка о формате ответа; может быть пустой
+value options: варианты; может быть пустым
+value explanation: разбор
+value key: правильный ответ
+---
+Review this task. Intended difficulty: {{level}} (1 junior, 2 middle, 3 senior).
+Title: {{title}}
+Scenario: {{scenario}}
+{{#if output}}
+Output:
+{{output}}
+{{/if}}
+{{#if hint}}
+Input hint: {{hint}}
+{{/if}}
+{{#if options}}
+Options: {{options}}
+{{/if}}
+Post-mortem: {{explanation}}
+Answer key: {{key}}
+Reply JSON: {"leaksAnswer": true if the scenario, output, hint or title gives the answer away,
+"ambiguous": true if a correct answer other than the key is possible or the statement is unclear, "reason": "one sentence"}

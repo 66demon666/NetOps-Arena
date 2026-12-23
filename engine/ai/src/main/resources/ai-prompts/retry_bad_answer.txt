@@ -1,0 +1,5 @@
+title: Повтор: ответ не подошёл
+about: Добавляется к любому промпту, если приложение не смогло прочитать прошлый ответ или отклонило его.
+value reason: что не так с ответом
+---
+Your previous reply could not be used: {{reason}}. Reply with one complete, valid JSON object with all required fields, properly escaped quotes and line breaks, and no text around it.

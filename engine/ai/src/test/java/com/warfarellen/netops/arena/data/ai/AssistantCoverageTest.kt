@@ -9,13 +9,13 @@ class AssistantCoverageTest {
 
     @Test
     fun contentToolsAreInTheCatalog() {
-        val catalog = names(AssistantTools.catalog)
+        val catalog = names(AiPrompt.ASSISTANT_TOOLS.defaultText)
         assertTrue(AssistantTools.CONTENT_TOOLS - catalog == emptySet<String>())
     }
 
     @Test
     fun everyScreenHasAToolThatOpensIt() {
-        val catalog = names(AssistantTools.catalog)
+        val catalog = names(AiPrompt.ASSISTANT_TOOLS.defaultText)
         listOf(
             "open_protocol_stepper", "create_protocol_trace", "open_packet_builder", "create_packet_task",
             "open_article", "edit_lesson_section", "delete_question", "bookmark_question",
@@ -25,7 +25,7 @@ class AssistantCoverageTest {
 
     @Test
     fun lookupsAreDescribedAndParsed() {
-        val described = names(AssistantTools.LOOKUP_RULES)
+        val described = names(AiPrompt.ASSISTANT_LOOKUPS.defaultText)
         listOf("get_lesson", "search_reference", "search_questions", "cidr_calc", "get_studio_diagram", "get_settings", "get_live_incident", "next_hint").forEach {
             assertTrue("$it has no rules", it in described)
             val parsed = AssistantAgent.parseLookups("""{"lookups":[{"tool":"$it","args":{}}]}""")
@@ -36,7 +36,7 @@ class AssistantCoverageTest {
     @Test
     fun screensThatContainAnswersShareNothingBeforeTheyAreRevealed() {
         // The protocol debugger is reference material and hides nothing; tasks and quizzes do.
-        assertTrue(AssistantTools.LOOKUP_RULES.contains("Never reveal the answer"))
+        assertTrue(AiPrompt.ASSISTANT_LOOKUPS.defaultText.contains("Never reveal the answer"))
     }
 
     @Test

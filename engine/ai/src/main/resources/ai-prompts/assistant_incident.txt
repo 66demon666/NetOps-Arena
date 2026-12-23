@@ -1,0 +1,22 @@
+title: Живой инцидент для ассистента
+about: То, что игрок видит в инциденте. Скрытую причину ассистент не знает.
+value title: название инцидента
+value alert: текст тревоги
+value resolved: заполнено, если игрок считает инцидент закрытым
+value diagram: схема; может быть пустой
+value commands: последние команды и вывод; может быть пустым
+value hints: сколько подсказок уже дано
+value max_hints: сколько подсказок бывает
+---
+Live incident: {{title}}. Alert: {{alert}}
+{{#if resolved}}
+The player marked it resolved.
+{{/if}}
+{{#if diagram}}
+Diagram: {{diagram}}
+{{/if}}
+{{#if commands}}
+Last commands:
+{{commands}}
+{{/if}}
+Hints given so far: {{hints}} of {{max_hints}}.

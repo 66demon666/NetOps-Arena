@@ -1,0 +1,7 @@
+title: Ответ приложения на запросы
+value results: ответы приложения
+---
+[App lookup results]
+{{results}}
+
+Now give the final reply JSON.

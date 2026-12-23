@@ -1,0 +1,18 @@
+title: Правила уровня для конструктора пакетов и отладчика протоколов
+value junior: заполнено для уровня Junior
+value middle: заполнено для уровня Middle
+value senior: заполнено для уровней Senior и Architect
+---
+{{#if junior}}
+Junior: the simplest everyday form of the protocol; ask only about its main fields and states; explain every term;
+wrong options are clearly different; a fault has one obvious cause.
+{{/if}}
+{{#if middle}}
+Middle: include the fields and states that show how the mechanism works (flags, message types, timers, options);
+wrong options are plausible neighbours; a fault is found by comparing the states of both sides.
+{{/if}}
+{{#if senior}}
+Senior: a realistic complex form of the same protocol where it exists (VLAN tags, tunnels, extensions, retransmission,
+renegotiation, a relay); ask about non-obvious fields and states, not textbook constants; wrong options are typical expert
+mistakes; a fault has a misleading symptom. Never add layers or messages the protocol does not have.
+{{/if}}

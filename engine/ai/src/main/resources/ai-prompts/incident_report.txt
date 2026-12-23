@@ -1,0 +1,10 @@
+title: Разбор после сдачи тикета
+---
+The engineer SUBMITS the ticket and asks for the final review. Submitting is not solving.
+Set incidentResolved: true ONLY if the root cause was actually removed by the engineer's own commands
+in the history above (a configuration or a diagram edit) and the network works now. If there was no fix,
+it is incomplete, or you doubt it - incidentResolved: false.
+Assess all their commands and hypotheses/fixes, reveal the true root cause and say what was done well or wrongly.
+Return strict JSON: {"incidentTitle": "...", "alertSummary": "...", "terminalOutput": "", "networkEventNote": "",
+"topology": [], "suggestedCommands": [], "incidentResolved": false, "postMortemVerdict": "detailed review: root cause, what was right, what was missed, what should have been done"}
+{{language_rule}}

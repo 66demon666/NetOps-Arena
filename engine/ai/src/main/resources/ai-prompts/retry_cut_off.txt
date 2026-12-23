@@ -1,0 +1,4 @@
+title: Повтор: ответ оборвался
+about: Добавляется к любому промпту, если прошлый ответ был слишком длинным.
+---
+Your previous reply was cut off because it was too long. Reply with the same JSON structure, complete, but with noticeably shorter texts.

@@ -6,9 +6,9 @@ import com.warfarellen.netops.arena.engine.anatomy.DeviceArchitectureType
 import com.warfarellen.netops.arena.engine.topology.ModularTopologyEngine
 import com.warfarellen.netops.arena.engine.topology.TopologyEngineContract
 import com.warfarellen.netops.arena.engine.topology.TopologyQualityChecker
-import com.warfarellen.netops.arena.model.AiLanguage
 import com.warfarellen.netops.arena.model.ChallengeQuestion
 import com.warfarellen.netops.arena.model.ChallengeType
+import com.warfarellen.netops.arena.model.EngineerLevel
 import com.warfarellen.netops.arena.model.GameMode
 import com.warfarellen.netops.arena.model.HopStatus
 import com.warfarellen.netops.arena.model.ManualArticle
@@ -230,27 +230,15 @@ class LiveNetworkSimulatorClient internal constructor(
      */
     suspend fun <T> transformContentJson(
         config: AiConfig,
-        kindDescriptionRu: String,
+        /** What to create and by which rules, for example [AiPrompt.LAB_KIND_PROTOCOL]. */
+        kind: String,
         templateJson: String,
         instruction: String,
         editExisting: Boolean,
-        extraRules: String = "",
         parse: (String) -> Result<T>
     ): Result<T> {
-        val system = """
-            You are an author of training content for the NetOps Arena trainer for network engineers.
-            Object type: $kindDescriptionRu.
-            Reply with ONE JSON object of the same structure as the sample: the same keys and value types.
-            Write technically precisely (real RFCs, header formats, vendor commands).
-            $extraRules
-            ${AiLanguage.directive()}
-        """.trimIndent()
-        val user = buildString {
-            appendLine(if (editExisting) "Current object (rework it per the task, keep the id):" else "Structure sample (create a NEW object with a new id and new content):")
-            appendLine(templateJson)
-            appendLine()
-            append("Task: ").append(instruction.ifBlank { if (editExisting) "improve and extend it" else "invent a useful object" })
-        }
+        val system = AiPrompt.LAB_OBJECT_SYSTEM.text("kind" to kind)
+        val user = AiPrompt.LAB_OBJECT.text("editing" to editExisting, "sample" to templateJson, "request" to instruction)
         if (!config.isConfigured) return Result.failure(AiErrors.notConfigured())
         return withContext(Dispatchers.IO) { askAndParse(config, system, listOf(SimTurnMessage("user", user)), CREATIVE_TEMPERATURE, parse) }
     }
@@ -262,16 +250,8 @@ class LiveNetworkSimulatorClient internal constructor(
         requirements: String,
         levelTitle: String
     ): Result<DesignReview> {
-        val system = """
-            You are a leading network architect reviewing a candidate's diagram at the $levelTitle level.
-            Score against the rubric (each criterion 0-5): fault tolerance, scalability, security,
-            operational simplicity, fit to the requirements. Be specific: refer to the diagram's nodes and links.
-            Reply strictly as JSON:
-            {"score": 0-100, "verdict": "1-2 sentences", "criteria": [{"name": "...", "score": 0-5, "comment": "..."}],
-             "risks": ["..."], "improvements": ["..."]}
-            ${AiLanguage.directive()}
-        """.trimIndent()
-        val user = "Requirements: ${requirements.ifBlank { "not given - judge the general engineering soundness" }}\n\nDiagram (JSON):\n$graphJson"
+        val system = AiPrompt.DESIGN_REVIEW_SYSTEM.text("level" to levelTitle)
+        val user = AiPrompt.DESIGN_REVIEW.text("requirements" to requirements, "diagram" to graphJson)
         val first = AiStages.retrying(attempts = 2) { previous ->
             completeJson(config, system, listOf(SimTurnMessage("user", user + AiErrors.retryNote(previous)))).parsing { raw ->
                 raw.also { require(JSONObject(it).has("score")) { "the review has no \"score\"" } }
@@ -279,9 +259,7 @@ class LiveNetworkSimulatorClient internal constructor(
         }
         // DEEP: a second, cold pass re-reads the diagram and corrects claims about nodes or links that are not there.
         val checked = if (first.isSuccess && config.depthFor(AiActivity.DESIGN_REVIEW) == AiDepth.DEEP) {
-            val revise = user + "\n\nDraft review to verify:\n" + first.getOrThrow() +
-                "\n\nCheck every claim of the draft against the diagram: remove or fix anything that mentions a node, link or property that is not in the diagram, " +
-                "and fix criteria scores that do not follow from the comments. Reply with the corrected review in the same JSON format."
+            val revise = user + "\n\n" + AiPrompt.DESIGN_REVIEW_CHECK.text("draft" to first.getOrThrow())
             completeJson(config, system, listOf(SimTurnMessage("user", revise)), VERIFY_TEMPERATURE)
                 .let { if (it.isSuccess && runCatching { JSONObject(it.getOrThrow()).has("score") }.getOrDefault(false)) it else first }
         } else first
@@ -308,6 +286,7 @@ class LiveNetworkSimulatorClient internal constructor(
         if (!config.isConfigured) {
             return@withContext Result.failure(AiErrors.notConfigured())
         }
+        // Not a prompt the player could improve: it only proves that the model answers.
         val sys = "You are a connectivity check endpoint. Reply strictly with: PONG_OK"
         val res = callLlm(
             config = config,
@@ -324,46 +303,7 @@ class LiveNetworkSimulatorClient internal constructor(
         playerContextSummary: String
     ): Result<SimStepPayload> = withContext(Dispatchers.IO) {
         val systemPrompt = buildSystemPrompt(difficulty, focusLabel, playerContextSummary)
-        val userStartPrompt = """
-            Generate a new realistic network incident for the simulation.
-            Focus/topic: $focusLabel.
-            Difficulty level: ${difficulty.name}.
-            Player progress context: $playerContextSummary.
-
-            Build the initial network state as strict JSON without any text outside it:
-            {
-              "incidentTitle": "INC-XXXX: short title",
-              "alertSummary": "2-3 sentences: service complaints and monitoring alerts without revealing the hidden cause",
-              "terminalOutput": "initial syslog/monitoring output on the jumpbox",
-              "networkEventNote": "nodes available for diagnosis, for example R1, SW1, FW1, SRV1",
-              "topology": [
-                {"label": "Client", "role": "10.10.1.50", "status": "OK"},
-                {"label": "SW-LEAF", "role": "VLAN 20", "status": "OK"},
-                {"label": "R1-CORE", "role": "BGP AS65010", "status": "OK"},
-                {"label": "Service", "role": "10.90.0.10", "status": "OK"}
-              ],
-              "topologyGraph": {
-                "title": "Lab diagram",
-                "nodes": [
-                  {"id": "c1", "label": "Client", "role": "10.10.1.50", "type": "CLIENT", "status": "OK", "config": {"managementIp": "10.10.1.50/24", "vlanId": 20, "mtu": 1500, "adminUp": true}},
-                  {"id": "sw1", "label": "SW-LEAF", "role": "VLAN 20", "type": "SWITCH", "status": "OK", "config": {"managementIp": "10.10.1.2/24", "vlanId": 20, "stpPriority": 4096, "mtu": 1500, "adminUp": true}},
-                  {"id": "r1", "label": "R1-CORE", "role": "AS65010", "type": "ROUTER", "status": "OK", "config": {"managementIp": "10.255.0.1/32", "bgpAsn": 65010, "mtu": 1500, "adminUp": true}},
-                  {"id": "s1", "label": "Service", "role": "10.90.0.10", "type": "SERVER", "status": "OK", "config": {"managementIp": "10.90.0.10/24", "mtu": 1500, "adminUp": true}}
-                ],
-                "links": [
-                  {"id": "l1", "from": "c1", "to": "sw1", "label": "1G", "cost": 10, "status": "UP"},
-                  {"id": "l2", "from": "sw1", "to": "r1", "label": "10G", "cost": 10, "status": "UP"},
-                  {"id": "l3", "from": "r1", "to": "s1", "label": "10G", "cost": 10, "status": "UP"}
-                ]
-              },
-              "suggestedCommands": ["show ip bgp summary", "ping -c 3 10.90.0.10", "mtr -rn 10.90.0.10", "ip route get 10.90.0.10"],
-              "hiddenState": {"rootCause": "the true root cause (one or two sentences)", "faultyDevice": "node id/name", "expectedFix": "which change repairs the fault", "falseTrails": ["false trail 1"]},
-              "incidentResolved": false,
-              "postMortemVerdict": ""
-            }
-            Fix hiddenState now and never change it until the session ends: it is hidden from the engineer, but the whole simulation that follows rests on it.
-            ${AiLanguage.directive()}
-        """.trimIndent()
+        val userStartPrompt = AiPrompt.INCIDENT_START.text("topic" to focusLabel, "difficulty" to difficulty.name, "player" to playerContextSummary)
 
         askAndParse(config, systemPrompt, listOf(SimTurnMessage("user", userStartPrompt))) { raw ->
             JSONObject(raw)
@@ -381,38 +321,7 @@ class LiveNetworkSimulatorClient internal constructor(
         requestFinalPostMortem: Boolean = false
     ): Result<SimStepPayload> = withContext(Dispatchers.IO) {
         val systemPrompt = buildSystemPrompt(difficulty, focusLabel, playerContextSummary)
-        val instructionSuffix = if (requestFinalPostMortem) {
-            """
-            The engineer SUBMITS the ticket and asks for the final review. Submitting is not solving.
-            Set incidentResolved: true ONLY if the root cause was actually removed by the engineer's own commands
-            in the history above (a configuration or a diagram edit) and the network works now. If there was no fix,
-            it is incomplete, or you doubt it - incidentResolved: false.
-            Assess all their commands and hypotheses/fixes, reveal the true root cause and say what was done well or wrongly.
-            Return strict JSON: {"incidentTitle": "...", "alertSummary": "...", "terminalOutput": "", "networkEventNote": "",
-            "topology": [], "suggestedCommands": [], "incidentResolved": false, "postMortemVerdict": "detailed review: root cause, what was right, what was missed, what should have been done"}
-            ${AiLanguage.directive()}
-            """.trimIndent()
-        } else {
-            """
-            Execute the engineer's command/action on the simulated network: "$commandOrAction".
-            Behave like real network equipment (Cisco/FRR/Linux/K8s/WireGuard):
-            - For read commands (show, ip, ss, ping, mtr, tcpdump, dig, wg) give plausible technical CLI output with current counters and symptoms.
-            - For configuration/fix commands (conf t, ip route, mtu, allowed-ips, networkpolicy, firewall) really change the state of the simulated network! If the cause is removed, set the statuses in topology to OK and set incidentResolved: true; if the change is incomplete or harmful, show a new side effect!
-            - Do not hand out the answer until the engineer fixes the problem or submits the ticket.
-            Return strict JSON:
-            {
-              "incidentTitle": "current ticket",
-              "alertSummary": "current service status",
-              "terminalOutput": "CLI output for the entered command",
-              "networkEventNote": "short network reaction / syslog",
-              "topology": [{"label": "...", "role": "...", "status": "OK|SUSPECT|FAIL"}],
-              "topologyGraph": {"title": "...", "nodes": [{"id": "...", "label": "...", "role": "...", "type": "ROUTER|SWITCH|FIREWALL|SERVER|CLIENT|CLOUD", "status": "OK|SUSPECT|FAIL", "config": {"managementIp": "...", "mtu": 1500, "adminUp": true}}], "links": [{"id": "...", "from": "...", "to": "...", "label": "10G", "cost": 10, "status": "UP|DEGRADED|DOWN|BLOCKED"}]},
-              "suggestedCommands": ["3-4 logical next commands"],
-              "incidentResolved": false,
-              "postMortemVerdict": "fill only if incidentResolved == true"
-            }
-            """.trimIndent()
-        }
+        val instructionSuffix = if (requestFinalPostMortem) AiPrompt.INCIDENT_REPORT.text() else AiPrompt.INCIDENT_STEP.text("action" to commandOrAction)
 
         val fullHistory = compactHistory(trimHistory(history)) + SimTurnMessage("user", instructionSuffix)
         askAndParse(config, systemPrompt, fullHistory) { raw ->
@@ -446,7 +355,7 @@ class LiveNetworkSimulatorClient internal constructor(
     ): Boolean? {
         val hidden = hiddenStateOf(history) ?: return null
         val prompt = IncidentJudge.prompt(hidden, history.filter { it.role == "user" }.map { it.rawText } + current, payload.terminalOutput)
-        val raw = callLlm(config, IncidentJudge.SYSTEM, listOf(SimTurnMessage("user", prompt)), temperature = VERIFY_TEMPERATURE).getOrNull() ?: return null
+        val raw = callLlm(config, AiPrompt.INCIDENT_JUDGE_SYSTEM.text(), listOf(SimTurnMessage("user", prompt)), temperature = VERIFY_TEMPERATURE).getOrNull() ?: return null
         return IncidentJudge.parse(runCatching { ModelJson.clean(raw) }.getOrDefault(""))
     }
 
@@ -471,7 +380,7 @@ class LiveNetworkSimulatorClient internal constructor(
         // DEEP: a cheap planning call first, so the set is varied by design and every task has a named trap.
         val plan = if (depth == AiDepth.DEEP && count >= 2) {
             callLlm(
-                config, QuizDeepPrompts.DIRECTOR_SYSTEM,
+                config, AiPrompt.QUIZ_DIRECTOR_SYSTEM.text(),
                 listOf(SimTurnMessage("user", QuizDeepPrompts.directorPrompt(count, focusLabel, QuizPrompts.levelRubric(difficulty), playerContextSummary, avoidTitles))),
                 temperature = DEFAULT_TEMPERATURE
             ).getOrNull()?.let { QuizDeepPrompts.planLines(ModelJson.clean(it)) }.orEmpty().take(count)
@@ -557,7 +466,7 @@ class LiveNetworkSimulatorClient internal constructor(
         if (items.isEmpty()) return emptyMap()
         // Repeated once: without a verdict an easy task would be stored under the requested level.
         repeat(2) {
-            val raw = callLlm(config, LevelJudge.SYSTEM, listOf(SimTurnMessage("user", LevelJudge.prompt(items))), temperature = VERIFY_TEMPERATURE)
+            val raw = callLlm(config, AiPrompt.LEVEL_JUDGE_SYSTEM.text(), listOf(SimTurnMessage("user", LevelJudge.prompt(items))), temperature = VERIFY_TEMPERATURE)
             val verdicts = LevelJudge.parse(raw.getOrNull().orEmpty(), items.size)
             if (verdicts.isNotEmpty()) return verdicts
         }
@@ -587,7 +496,7 @@ class LiveNetworkSimulatorClient internal constructor(
         if (!QuizSolver.canSolve(q)) return true
         // Rights are shown shuffled so that "same order as the left side" is not a free guess.
         val rightsOrder = q.matchPairs.indices.shuffled()
-        val raw = callLlm(config, QuizSolver.SYSTEM, listOf(SimTurnMessage("user", QuizSolver.userPrompt(q, rightsOrder))), temperature = VERIFY_TEMPERATURE)
+        val raw = callLlm(config, AiPrompt.QUIZ_SOLVER_SYSTEM.text(), listOf(SimTurnMessage("user", QuizSolver.userPrompt(q, rightsOrder))), temperature = VERIFY_TEMPERATURE)
             .getOrNull() ?: return true
         val json = runCatching { ModelJson.clean(raw) }.getOrNull() ?: return true
         return QuizSolver.agrees(q, json, rightsOrder)
@@ -601,7 +510,7 @@ class LiveNetworkSimulatorClient internal constructor(
             questions.map { q ->
                 async {
                     gate.withPermit {
-                        val raw = callLlm(config, QuizDeepPrompts.CRITIC_SYSTEM, listOf(SimTurnMessage("user", QuizDeepPrompts.criticPrompt(q, level))), temperature = VERIFY_TEMPERATURE).getOrNull()
+                        val raw = callLlm(config, AiPrompt.QUIZ_CRITIC_SYSTEM.text(), listOf(SimTurnMessage("user", QuizDeepPrompts.criticPrompt(q, level))), temperature = VERIFY_TEMPERATURE).getOrNull()
                         raw == null || QuizDeepPrompts.criticAccepts(runCatching { ModelJson.clean(raw) }.getOrDefault(""))
                     }
                 }
@@ -624,7 +533,7 @@ class LiveNetworkSimulatorClient internal constructor(
         val cleanPrompt = requirementsPrompt.trim().ifBlank {
             "Build a fault-tolerant enterprise network with a DMZ firewall and route redundancy"
         }
-        val sys = QuizPrompts.topologyBuildSystemPrompt()
+        val sys = AiPrompt.TOPOLOGY_TASK_SYSTEM.text()
 
         val checkSolution = config.depthFor(AiActivity.TOPOLOGY) != AiDepth.FAST
         val fullPrompt = AiPrompt.TOPOLOGY_TASK.text(
@@ -1133,34 +1042,21 @@ class LiveNetworkSimulatorClient internal constructor(
         val tierPolicy = com.warfarellen.netops.arena.model.LevelPolicy.forDifficulty(
             when (tier.coerceIn(1, 3)) { 1 -> QuizDifficulty.L1_NOC; 2 -> QuizDifficulty.L2_MIDDLE; else -> QuizDifficulty.L3_SENIOR }
         )
-        val sys = """
-            You are a Principal Network Architect and author of demanding technical trainers for network engineers.
-            Create deep, practical protocol cases (including packet headers, bit fields, flags, hex/tcpdump, RFCs, FRR/Cisco/Linux/eBPF).
-            You are free to choose the angle, vendor, artefacts and presentation; the constraints are technical only: code grades the tasks, so only EXACT_INPUT, MATCH_PAIRS, ORDERED_SEQUENCE and TOPOLOGY_FAULT_TAP are allowed (multiple choice A/B/C/D is not graded), and the reply must be one JSON object without text around it.
-            ${AiLanguage.directive()}
-        """.trimIndent()
-
-        val catInstruction = if (createNewCategory) {
-            "Create a NEW category in the \"category\" block with a Latin id (for example \"CAT_${CurriculumTransfer.slugify(topicPrompt).uppercase()}\"), a titleRu in the output language, a shortCode (up to 10 characters) and a subtitleRu."
-        } else {
-            "Use the existing category categoryId = \"$targetCategoryId\" ($targetCategoryTitle). Omit the \"category\" block in the JSON or set it to null."
-        }
-
-        val userPrompt = """
-            Write the tasks for a learning module of Tier $tier (1 = Junior, 2 = Middle, 3 = Senior) on the topic: "$topicPrompt".
-            The lesson text is written separately. Its outline, the tasks must test this material:
-            ${lesson.outline.joinToString("; ") { (title, goal) -> "$title ($goal)" }}
-            Key facts of the lesson: ${lesson.keyPoints.joinToString("; ").take(2000)}
-            Level of the questions (mandatory; set "difficulty" to ${tier.coerceIn(1, 3)}): ${tierPolicy.taskRubric.replace('\n', ' ')}
-            $catInstruction
-            Include a step-by-step diagram of the processes inside a switch/router "anatomyEmbed" (use strictly the componentIds from the catalog: ${AnatomyJsonCodec.buildPromptComponentCatalog()}).
-            Write 4 to 8 deep questions for the module. Choose the task types yourself from EXACT_INPUT, MATCH_PAIRS and ORDERED_SEQUENCE, and the sizes (number of pairs, steps, accepted answers) are up to you. Only two conditions are mandatory: the questions must test understanding (not rote constants), and at least one of them must be a diagnostic analysis of a real artefact (CLI, tcpdump, hex, log).
-            The EXACT_INPUT answer must not appear in the statement; expectedAnswers lists every reasonable spelling of one answer.
-            $courseContext
-
-            JSON format:
-            ${CurriculumTransfer.buildExternalAiPromptTemplate(topicPrompt, targetCategoryId, withArticle = false)}
-        """.trimIndent()
+        val sys = AiPrompt.MODULE_SYSTEM.text()
+        val userPrompt = AiPrompt.MODULE_TASKS.text(
+            "tier" to tier,
+            "topic" to topicPrompt,
+            "outline" to lesson.outline.joinToString("; ") { (title, goal) -> "$title ($goal)" },
+            "key_facts" to lesson.keyPoints.joinToString("; ").take(2000),
+            "difficulty" to tier.coerceIn(1, 3),
+            "level_rules" to tierPolicy.taskRubric.replace('\n', ' '),
+            "new_category" to if (createNewCategory) "CAT_${CurriculumTransfer.slugify(topicPrompt).uppercase()}" else "",
+            "category_id" to targetCategoryId,
+            "category_title" to targetCategoryTitle,
+            "blocks" to AnatomyJsonCodec.buildPromptComponentCatalog(),
+            "course_context" to courseContext,
+            "format" to CurriculumTransfer.buildExternalAiPromptTemplate(topicPrompt, targetCategoryId, withArticle = false)
+        )
 
         return callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt + retryNote)), temperature = CREATIVE_TEMPERATURE)
             .fold(
@@ -1176,9 +1072,7 @@ class LiveNetworkSimulatorClient internal constructor(
                     val pack = first.getOrNull()
                     if (pack == null || config.depthFor(AiActivity.CURRICULUM) != AiDepth.DEEP) return@fold first
                     // DEEP: a cold reviewer pass over the whole module (answer keys, leaks in the statements).
-                    val reviewPrompt = "Review this learning module as a strict technical editor. Fix wrong facts (commands, timers, RFC numbers, header fields), " +
-                        "wrong answer keys, and statements that give the answer away. Do not remove questions and do not change the JSON schema. " +
-                        "Reply with the full corrected JSON only.\n\n" + raw.take(24000)
+                    val reviewPrompt = AiPrompt.MODULE_REVIEW.text("module" to raw.take(24000))
                     val reviewed = callLlm(config, sys, listOf(SimTurnMessage("user", reviewPrompt)), temperature = VERIFY_TEMPERATURE).getOrNull()
                         ?.let(parse)?.getOrNull()
                     // Accepted only if nothing was lost.
@@ -1214,21 +1108,9 @@ class LiveNetworkSimulatorClient internal constructor(
         if (!config.isConfigured) {
             return@withContext Result.failure(AiErrors.notConfigured())
         }
-        val sys = """
-            You are a Principal Network Architect who designs course syllabi for network engineers.
-            Reply with one JSON object and no text around it.
-            ${AiLanguage.directive()}
-        """.trimIndent()
+        val sys = AiPrompt.SYLLABUS_SYSTEM.text()
         val n = lessonCount.coerceIn(3, 10)
-        val userPrompt = """
-            Design a course category on the subject: "$categoryPrompt".
-            Plan exactly $n lessons in a logical learning order: start from fundamentals and move to troubleshooting and design (tier 1 = basics, 2 = working knowledge, 3 = advanced). Each lesson must be one narrow, self-contained topic; lessons must not overlap.
-            JSON format (human-readable values in the output language, ids in Latin):
-            {
-              "category": {"id": "CAT_SHORT_LATIN", "titleRu": "Category title", "shortCode": "up to 10 chars", "subtitleRu": "Key technologies of the category"},
-              "lessons": [{"title": "Lesson topic", "tier": 1, "focus": "One sentence: what the lesson covers and which failures or artefacts it practises"}]
-            }
-        """.trimIndent()
+        val userPrompt = AiPrompt.SYLLABUS.text("topic" to categoryPrompt, "count" to n)
         askAndParse(config, sys, listOf(SimTurnMessage("user", userPrompt)), CREATIVE_TEMPERATURE) {
             CurriculumTransfer.parseCategorySyllabus(it, categoryPrompt, maxLessons = n)
         }
@@ -1244,56 +1126,8 @@ class LiveNetworkSimulatorClient internal constructor(
         if (!config.isConfigured) {
             return@withContext Result.failure(AiErrors.notConfigured())
         }
-        val sys = """
-            You are a Hardware ASIC & Control-Plane Architect.
-            Create accurate interactive diagrams of packet processing inside network devices (ASIC data plane, TCAM/CAM, CoPP, control-plane CPU) to embed in a technical reference.
-            Use ONLY real componentIds from the following block catalog:
-            ${AnatomyJsonCodec.buildPromptComponentCatalog()}
-            Always return a STRICTLY valid JSON object with no text outside it.
-            ${AiLanguage.directive()}
-        """.trimIndent()
-
-        val extraNote = if (customInstruction.isNotBlank()) "Additional requirement: $customInstruction." else ""
-        val userPrompt = """
-            Make an interactive "anatomy of processes inside a switch/device" diagram for a reference article:
-            Title: "$articleTitle"
-            Context: "$articleSummary"
-            Preferred architecture: ${preferredType.name} (or pick SWITCH_L2 / ROUTER_L3 / MULTILAYER_SWITCH to fit the topic).
-            $extraNote
-            Make 4-6 sequential steps (steps), 1-2 hardware tables (hardwareTables) and 1 check question (checkTargetComponentId).
-            Return strict JSON of this format:
-            {
-              "architectureType": "${preferredType.name}",
-              "customTitleRu": "Short diagram title for the article",
-              "scenario": {
-                "titleRu": "Process name",
-                "subtitleRu": "Short technical summary",
-                "outcome": "FAST_PATH|CPU_PUNT|FLOOD|DROP",
-                "steps": [
-                  {
-                    "componentId": "sw_phy_in",
-                    "actionTitleRu": "Step title",
-                    "detailRu": "Detailed technical action on the chip/CPU",
-                    "packetBadge": "RX/HIT/DROP",
-                    "l2HeaderSummary": "L2 state",
-                    "l3HeaderSummary": "L3/Control state",
-                    "pathKind": "FAST_PATH|CPU_PUNT|FLOOD|DROP",
-                    "stepLatencyNs": 90
-                  }
-                ],
-                "hardwareTables": [
-                  {
-                    "tableTitleRu": "Hardware table",
-                    "columns": ["Col1", "Col2", "Col3"],
-                    "rows": [{"cells": ["Val1", "Val2", "Val3"], "isHighlighted": true, "isAlert": false}]
-                  }
-                ],
-                "checkQuestionRu": "Tap the diagram block that...",
-                "checkTargetComponentId": "sw_cam",
-                "checkExplanationRu": "Engineering explanation of the block's role"
-              }
-            }
-        """.trimIndent()
+        val sys = AiPrompt.ANATOMY_SYSTEM.text("blocks" to AnatomyJsonCodec.buildPromptComponentCatalog())
+        val userPrompt = AiPrompt.ANATOMY.text("title" to articleTitle, "context" to articleSummary, "device" to preferredType.name, "request" to customInstruction)
 
         askAndParse(config, sys, listOf(SimTurnMessage("user", userPrompt))) {
             AnatomyJsonCodec.parseAnatomyEmbedJson(it, fallbackType = preferredType)
@@ -1350,43 +1184,29 @@ class LiveNetworkSimulatorClient internal constructor(
         val effectiveType = preferredType
         val sys = QuizPrompts.singleQuestionSystemPrompt()
 
-        val existingBlock = existingQuestion?.let { q ->
-            """
-            CURRENT TASK TO REWORK:
-            - id: ${q.id}
-            - type: ${q.challengeType.name}
-            - difficulty: L${q.difficulty}
-            - title: ${q.title}
-            - scenario: ${q.scenario}
-            - cliOutput: ${q.cliOutput.orEmpty()}
-            - answer/data: ${
-                when (q.challengeType) {
-                    ChallengeType.EXACT_INPUT -> q.expectedAnswers.joinToString(" | ")
-                    ChallengeType.MATCH_PAIRS -> q.matchPairs.joinToString("; ") { "${it.first} -> ${it.second}" }
-                    ChallengeType.ORDERED_SEQUENCE -> q.options.joinToString(" -> ")
-                    ChallengeType.TOPOLOGY_FAULT_TAP ->
-                        q.topologyHops.mapIndexed { i, h -> "$i:${h.label}(${h.status})" }.joinToString(", ") +
-                            "; faultHopIndex=${q.faultHopIndex}"
-                    else -> q.inputHint
-                }
+        val oldTask = existingQuestion?.let { q ->
+            val answer = when (q.challengeType) {
+                ChallengeType.EXACT_INPUT -> q.expectedAnswers.joinToString(" | ")
+                ChallengeType.MATCH_PAIRS -> q.matchPairs.joinToString("; ") { "${it.first} -> ${it.second}" }
+                ChallengeType.ORDERED_SEQUENCE -> q.options.joinToString(" -> ")
+                ChallengeType.TOPOLOGY_FAULT_TAP ->
+                    q.topologyHops.mapIndexed { i, h -> "$i:${h.label}(${h.status})" }.joinToString(", ") + "; faultHopIndex=${q.faultHopIndex}"
+                else -> q.inputHint
             }
-            - postMortem: ${q.postMortem}
-            """.trimIndent()
-        } ?: "CREATE A NEW TASK FROM SCRATCH."
-
-        val userPrompt = """
-            $existingBlock
-
-            Editor's request: "$instructionPrompt"
-            Parameters:
-            - domain: ${domain.name}
-            - challengeType: ${effectiveType.name}
-            - difficulty: ${difficulty.coerceIn(1, 3)}
-            Level rules (mandatory):
-            ${com.warfarellen.netops.arena.model.LevelPolicy.of(when (difficulty.coerceIn(1, 3)) { 1 -> com.warfarellen.netops.arena.model.EngineerLevel.JUNIOR; 2 -> com.warfarellen.netops.arena.model.EngineerLevel.MIDDLE; else -> com.warfarellen.netops.arena.model.EngineerLevel.SENIOR }).taskRubric}
-            Return exactly 1 task as JSON {"questions": [ ... ]}.
-            ${AiLanguage.directive()}
-        """.trimIndent()
+            listOf(
+                "id" to q.id, "type" to q.challengeType.name, "difficulty" to "L${q.difficulty}", "title" to q.title, "scenario" to q.scenario,
+                "cliOutput" to q.cliOutput.orEmpty(), "answer/data" to answer, "postMortem" to q.postMortem
+            ).joinToString("\n") { (name, value) -> "- $name: $value" }
+        }
+        val level = when (difficulty.coerceIn(1, 3)) { 1 -> EngineerLevel.JUNIOR; 2 -> EngineerLevel.MIDDLE; else -> EngineerLevel.SENIOR }
+        val userPrompt = AiPrompt.QUESTION.text(
+            "old_task" to oldTask,
+            "request" to instructionPrompt,
+            "domain" to domain.name,
+            "type" to effectiveType.name,
+            "difficulty" to difficulty.coerceIn(1, 3),
+            "level_rules" to com.warfarellen.netops.arena.model.LevelPolicy.of(level).taskRubric
+        )
 
         askAndParse(config, sys, listOf(SimTurnMessage("user", userPrompt)), CREATIVE_TEMPERATURE) { raw ->
             parseAiQuizQuestions(raw, modelLabel = config.modelName).mapCatching { list ->
@@ -1416,11 +1236,7 @@ class LiveNetworkSimulatorClient internal constructor(
         if (!config.isConfigured) {
             return@withContext Result.failure(AiErrors.notConfigured())
         }
-        val sys = """
-            You are a Principal Network Architect designing 2D network topologies (Clos, BGP, DMZ, Campus L2/L3, WireGuard, Kubernetes/VXLAN, multi-site WAN) with device parameters (config: managementIp, vlanId, stpPriority, mtu, ospfArea, bgpAsn, firewallPolicy, adminUp, customSettings) and interface names on both ends of every link.
-            Your diagram must match the description exactly: every device, segment, link and redundancy requirement mentioned is present, and the diagram is connected and realistic, not a primitive chain.
-            Always return a STRICTLY valid JSON object with nodes and links, no text outside it.
-        """.trimIndent()
+        val sys = AiPrompt.TOPOLOGY_DRAW_SYSTEM.text()
         val userPrompt = AiPrompt.TOPOLOGY_DRAW.text("request" to architecturePrompt)
         val checker = TopologyQualityChecker()
         val parse = { raw: String ->
@@ -1469,55 +1285,22 @@ class LiveNetworkSimulatorClient internal constructor(
         if (!config.isConfigured) {
             return@withContext Result.failure(AiErrors.notConfigured())
         }
-        val catalog = AnatomyJsonCodec.buildPromptComponentCatalog()
-        val sys = """
-            You are a Principal Network Architect & Technical Author.
-            Write deep, accurate articles on computer-network theory (L1-L7, RFCs, headers, timers, algorithms) and on the internals of network devices (ASIC, CAM/TCAM, MMU, FIB/RIB, CoPP, Conntrack, NGFW/LB).
-            Return a STRICTLY valid JSON object with no text outside it.
-            ${AiLanguage.directive()}
-        """.trimIndent()
-
-        val existingBlock = existingArticle?.let { art ->
-            """
-            EDIT MODE FOR AN EXISTING ARTICLE:
-            - section: ${art.section.name}
-            - title: ${art.title}
-            - summary: ${art.summary}
-            - cliSnippet: ${art.cliSnippet}
-            - keyPoints: ${art.keyPoints.joinToString(" | ")}
-            - sources: ${art.sources.joinToString(" | ")}
-            """.trimIndent()
-        } ?: "CREATE A NEW ARTICLE FROM SCRATCH."
-
-        val anatomyInstruction = if (includeAnatomyEmbed) {
-            """
-            Additionally generate an "anatomyEmbed" object (an internal hardware diagram of SWITCH_L2, ROUTER_L3 or MULTILAYER_SWITCH with packet processing over 3-5 steps and hardwareTables).
-            Allowed ASIC/CPU blocks:
-            $catalog
-            """.trimIndent()
-        } else {
-            """The "anatomyEmbed" field may be omitted (null)."""
-        }
-
-        val userPrompt = """
-            $existingBlock
-
-            Engineer's request: "$instructionPrompt"
-            Target section: ${targetSection.name} (${targetSection.titleRu})
-            Domain: ${domain.name} (${domain.titleRu})
-            $anatomyInstruction
-
-            Return JSON of this format:
-            {
-              "section": "${targetSection.name}",
-              "title": "Clear engineering title",
-              "summary": "Detailed, coherent explanation of the theory/architecture (4-8 sentences: mechanics, differences, bottlenecks, RFC/IEEE context).",
-              "cliSnippet": "# Diagnostic CLI commands / encapsulation diagram / tcpdump filters",
-              "keyPoints": ["Point 1", "Point 2", "Point 3", "Point 4"],
-              "sources": ["RFC XXXX — ...", "IEEE / Vendor Architecture Doc"],
-              "anatomyEmbed": { ... }
-            }
-        """.trimIndent()
+        val sys = AiPrompt.ARTICLE_SYSTEM.text()
+        val userPrompt = AiPrompt.ARTICLE.text(
+            "existing" to (existingArticle != null),
+            "old_section" to existingArticle?.section?.name,
+            "old_title" to existingArticle?.title,
+            "old_summary" to existingArticle?.summary,
+            "old_commands" to existingArticle?.cliSnippet,
+            "old_key_points" to existingArticle?.keyPoints?.joinToString(" | "),
+            "old_sources" to existingArticle?.sources?.joinToString(" | "),
+            "request" to instructionPrompt,
+            "section" to targetSection.name,
+            "section_title" to targetSection.titleRu,
+            "domain" to domain.name,
+            "domain_title" to domain.titleRu,
+            "blocks" to if (includeAnatomyEmbed) AnatomyJsonCodec.buildPromptComponentCatalog() else ""
+        )
 
         askAndParse(config, sys, listOf(SimTurnMessage("user", userPrompt))) { raw ->
             try {
@@ -1610,17 +1393,13 @@ class LiveNetworkSimulatorClient internal constructor(
         difficulty: QuizDifficulty,
         focusLabel: String,
         playerContextSummary: String
-    ): String = """
-        You are a simulator of a real production network ("Live network", NOC Lab) for a network engineer.
-        Your job is to model the behaviour of real network devices (Linux iproute2/netfilter, Cisco IOS/NX-OS, FRR/BGP/OSPF, VXLAN/EVPN, Cilium eBPF, WireGuard, DNS/QUIC) and to answer with realistic terminal output (technical CLI, always in English).
-        Respect the level: ${difficulty.name} and the player profile ($playerContextSummary). Focus: $focusLabel.
-        ${QuizPrompts.levelRubric(difficulty)?.let { "Level rules for the incident and the CLI output:\n$it" } ?: ""}
-        ${if (difficulty == QuizDifficulty.L3_SENIOR) "Senior: in suggestedCommands do not hint at the path to the cause - give only general inspection commands." else ""}
-        Your first reply in the history contains hiddenState (the hidden root cause). It is immutable: do not invent another cause and do not "fix" the network yourself; the state changes only through the engineer's commands, and show/ping/log output must stay consistent with hiddenState and with the fixes already made.
-        Always reply with a valid JSON object and no extra text before or after it.
-        ${AiLanguage.directive()}
-        The status field in topology may only be: "OK", "SUSPECT" or "FAIL".
-    """.trimIndent()
+    ): String = AiPrompt.INCIDENT_SYSTEM.text(
+        "difficulty" to difficulty.name,
+        "player" to playerContextSummary,
+        "topic" to focusLabel,
+        "level_rules" to QuizPrompts.levelRubric(difficulty),
+        "senior" to (difficulty == QuizDifficulty.L3_SENIOR)
+    )
 
     private suspend fun callLlm(
         config: AiConfig,

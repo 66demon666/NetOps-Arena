@@ -1,0 +1,41 @@
+title: Независимое решение задачи
+about: Модель решает задачу, не зная ответа. Если ответ другой, задача отбрасывается.
+value title: заголовок задачи
+value scenario: условие
+value output: вывод команд; может быть пустым
+value answer_format: формат ответа; может быть пустым
+value steps: шаги для задачи на порядок; пусто для других видов
+value left: левые элементы для задачи на пары; пусто для других видов
+value right: правые элементы для задачи на пары
+value hops: узлы пути для задачи на поиск сбоя; пусто для других видов
+---
+Task: {{title}}
+{{scenario}}
+{{#if output}}
+Output:
+{{output}}
+{{/if}}
+{{#if steps}}
+Steps (numbered from 0, in arbitrary order):
+{{steps}}
+Reply JSON: {"order": [step numbers in the correct order]}
+{{else}}
+{{#if left}}
+Left items:
+{{left}}
+Right items:
+{{right}}
+Reply JSON: {"pairs": [{"left": left number, "right": right number}]} (one right item for each left item)
+{{else}}
+{{#if hops}}
+Hops of the path (numbered from 0):
+{{hops}}
+Reply JSON: {"faultHop": number of the faulty hop}
+{{else}}
+{{#if answer_format}}
+Answer format: {{answer_format}}
+{{/if}}
+Reply JSON: {"answer": "the single exact answer"}
+{{/if}}
+{{/if}}
+{{/if}}

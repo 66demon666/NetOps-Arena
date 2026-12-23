@@ -1,0 +1,6 @@
+title: Следующий урок раздела
+about: Тема для кнопки «Дополнить раздел».
+value course: название раздела
+value existing: уроки, которые уже есть
+---
+Next lesson for the course "{{course}}". Do not repeat the existing lessons: {{existing}}

@@ -1,0 +1,10 @@
+title: Рисунки в уроках
+about: Какие рисунки приложение умеет строить из текста. Вставляется в раздел урока и в список действий ассистента.
+---
+- AT LEAST ONE visualisation per section where it fits (the app draws them itself):
+  ```sequence - message exchange, lines "A -> B: message", reply "B --> A: reply", "note: remark" (up to 5 participants);
+  ```flow - algorithm/states, one step per line or "A -> B -> C", a decision is a line starting with "?";
+  ```packet - protocol header, lines "Field: bits" in wire order (packed in 32-bit words); a size in bytes needs its unit: "Payload: 46-1500 bytes";
+  ```stack - encapsulation from the outer to the inner header: "Ethernet | IP | UDP | VXLAN | Inner Ethernet";
+  ```bars - comparing numbers, lines "label: number unit".
+Do not draw ASCII diagrams - use these blocks.

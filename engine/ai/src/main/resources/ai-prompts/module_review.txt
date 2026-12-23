@@ -1,0 +1,7 @@
+title: Проверка задач урока
+about: Только при глубине «Глубоко».
+value module: готовый модуль (JSON)
+---
+Review this learning module as a strict technical editor. Fix wrong facts (commands, timers, RFC numbers, header fields), wrong answer keys, and statements that give the answer away. Do not remove questions and do not change the JSON schema. Reply with the full corrected JSON only.
+
+{{module}}

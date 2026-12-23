@@ -1,0 +1,11 @@
+title: Тема задач к уроку
+about: Подставляется в «Набор задач», когда задачи пишутся для темы курса.
+value topic: название темы
+value category: раздел
+value description: описание темы
+value lesson: название урока; пусто, если урока нет
+value lesson_summary: вступление урока
+value sections: разделы урока; может быть пустым
+value key_facts: главные факты урока; может быть пустым
+---
+Topic "{{topic}}" ({{category}}). {{description}}. Every task must stay STRICTLY on this topic, no drifting into neighbouring ones.{{#if lesson}} Tasks must check understanding of the lesson "{{lesson}}": {{lesson_summary}}{{#if sections}} Lesson sections: {{sections}}.{{/if}}{{#if key_facts}} Key facts: {{key_facts}}{{/if}}{{/if}}

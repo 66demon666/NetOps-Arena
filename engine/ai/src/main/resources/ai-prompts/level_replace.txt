@@ -1,0 +1,20 @@
+title: Заменить задачи не того уровня
+about: Добавляется к промпту набора, если экзаменатор отклонил часть задач.
+value level: нужный уровень числом от 1 до 3
+value rejected: отклонённые задачи и причины
+value junior: заполнено для уровня 1
+value middle: заполнено для уровня 2
+value senior: заполнено для уровня 3
+---
+An examiner rejected your previous tasks because their real level is not {{level}} or they repeat each other:
+{{rejected}}
+Write NEW tasks about different facts that really are level {{level}}. The examiner accepts:
+{{#if junior}}
+a task solved in one step: a definition, a standard order, a common command or one line of the data.
+{{/if}}
+{{#if middle}}
+a task where the cause is recognised from symptoms or at least two pieces of the data are compared; a definition or a standard order is too easy.
+{{/if}}
+{{#if senior}}
+a task where at least two facts of the data influence each other, so that the textbook answer to either one alone is wrong. Put both facts into cliOutput.
+{{/if}}

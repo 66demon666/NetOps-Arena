@@ -1,0 +1,19 @@
+title: План набора задач
+value count: сколько задач
+value topic: тема
+value level_rules: правила уровня; может быть пустым
+value player: что приложение знает об игроке
+value avoid: задачи, которые уже есть; может быть пустым
+---
+Plan {{count}} tasks on the starting topic "{{topic}}".
+{{#if level_rules}}
+Level rules:
+{{level_rules}}
+{{/if}}
+Player context: {{player}}
+{{#if avoid}}
+Do not repeat: {{avoid}}.
+{{/if}}
+Every task must test a different fact or skill, use a different genre, and (for 3+ tasks) at least two task types.
+Allowed types: EXACT_INPUT, ORDERED_SEQUENCE, MATCH_PAIRS, TOPOLOGY_FAULT_TAP, SUBNET_CALC.
+Reply JSON: {"plan":[{"type":"...","skill":"what exactly is tested","genre":"situation","trap":"the typical mistake the task must expose"}]}

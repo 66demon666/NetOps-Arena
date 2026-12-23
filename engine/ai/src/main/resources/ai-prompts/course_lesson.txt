@@ -1,0 +1,9 @@
+title: Тема урока из программы
+about: Подставляется как тема, когда ИИ пишет раздел целиком.
+value title: название урока
+value focus: о чём урок; может быть пустым
+value number: номер урока
+value count: сколько уроков в разделе
+value course: название раздела
+---
+{{title}}{{#if focus}}. {{focus}}{{/if}} (lesson {{number}} of {{count}} in the course "{{course}}")

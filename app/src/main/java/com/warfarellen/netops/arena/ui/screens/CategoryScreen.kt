@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.data.ai.AiPrompt
 import com.warfarellen.netops.arena.model.DomainMastery
 import com.warfarellen.netops.arena.model.ManualArticle
 import com.warfarellen.netops.arena.model.ManualSection
@@ -195,7 +196,7 @@ fun CategoryScreen(
                                 enabled = !isGenerating,
                                 onClick = {
                                     onExtendWithAi(
-                                        "Next lesson for the course \"${category.category.titleRu}\". Do not repeat the existing lessons: $titles",
+                                        AiPrompt.NEXT_LESSON.text("course" to category.category.titleRu, "existing" to titles),
                                         tier
                                     )
                                 }
