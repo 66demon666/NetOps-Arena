@@ -939,7 +939,8 @@ class NetOpsViewModel(
         val cleanTitle = titleRu.trim()
         if (cleanTitle.isEmpty()) return
         val resolvedId = id.trim().ifBlank {
-            "CAT_${engines.ai.slugify(cleanTitle).uppercase()}"
+            // The slug keeps only Latin letters, so every Russian title gives the same one: the suffix keeps categories apart.
+            "CAT_${engines.ai.slugify(cleanTitle).uppercase()}_${shortUid()}"
         }
         viewModelScope.launch {
             repository.saveCustomCategory(
@@ -1090,7 +1091,7 @@ class NetOpsViewModel(
                     step(text, p.step, p.total)
                 },
                 onDraft = { draft(it) }
-            ).mapCatching { pack -> pack to repository.importCurriculumPack(pack) }
+            ).mapCatching { pack -> repository.importNewPack(pack) }
             res.fold(
                 onSuccess = { (pack, added) ->
                     val text = AppText.get(R.string.net_ops_view_model_dobavleno_keysov_razdel_v, pack.topic.titleRu, added) + failedSectionsNote()
@@ -1463,7 +1464,7 @@ class NetOpsViewModel(
                     fallbackCategoryId = fallbackCategoryId,
                     sourceLabel = "JSON Import"
                 )
-            }.mapCatching { pack -> pack to repository.importCurriculumPack(pack) }
+            }.mapCatching { pack -> repository.importNewPack(pack) }
             res.fold(
                 onSuccess = { (pack, added) ->
                     curriculumNote(AppText.get(R.string.net_ops_view_model_importirovano_keysov_spravka, pack.topic.titleRu, added))
@@ -3521,7 +3522,14 @@ class NetOpsViewModel(
                     sourceLabel = "AI"
                 )
             }
-            parsed.onSuccess { proto ->
+            parsed.onSuccess { draft ->
+                // The model tends to copy the id of the template, and a new protocol must not replace the one it came from.
+                val taken = uiState.value.protocols.mapTo(HashSet()) { it.id } + repository.builtInProtocolIds
+                val proto = when {
+                    existing != null -> draft.copy(id = existing.id)
+                    draft.id in taken -> draft.copy(id = "proto_ai_${java.util.UUID.randomUUID().toString().take(8)}")
+                    else -> draft
+                }
                 repository.saveProtocolBlueprint(proto)
                 labAiFlow.value = com.warfarellen.netops.arena.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_protokol_sohranen, proto.name))
                 if (here(this)) {
@@ -3569,7 +3577,9 @@ class NetOpsViewModel(
             }
             parsed.onSuccess { (type, scenario) ->
                 val finalScenario = if (existing == null) scenario.copy(
-                    id = scenario.id.takeIf { it.isNotBlank() && arch.scenarios.none { s -> s.id == it } }
+                    id = scenario.id.takeIf { id ->
+                        id.isNotBlank() && uiState.value.anatomyArchitectures.none { a -> a.scenarios.any { it.id == id } }
+                    }
                         ?: "sc_ai_${java.util.UUID.randomUUID().toString().take(8)}"
                 ) else scenario.copy(id = existing.id)
                 repository.saveAnatomyScenario(type, finalScenario)
