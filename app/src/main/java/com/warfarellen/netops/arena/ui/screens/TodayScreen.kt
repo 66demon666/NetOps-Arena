@@ -115,7 +115,6 @@ fun TodayScreen(
 ) {
     androidx.compose.runtime.LaunchedEffect(uiState.aiConfig.isConfigured) { onEnsureAiHorizon() }
     var showGoalDialog by remember { mutableStateOf(false) }
-    var showMore by remember { mutableStateOf(false) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var showWelcome by remember {
         mutableStateOf(!ctx.getSharedPreferences("netops_ui", android.content.Context.MODE_PRIVATE).getBoolean("welcome_seen", false))
@@ -196,24 +195,14 @@ fun TodayScreen(
                 }
             }
         }
-        item(key = "more_toggle") {
-            TextButton(
-                onClick = { showMore = !showMore },
-                modifier = Modifier.gutter().testTag("today_more_toggle")
-            ) {
-                Text(stringResource(if (showMore) R.string.today_less else R.string.today_more))
-            }
-        }
-        if (showMore) {
-            item(key = "horizon") {
-                HorizonCardView(
-                    coach = coach,
-                    onAsk = { onAskAssistant(coach.horizonCard.aiPrompt) },
-                    onOpenAll = onOpenHorizon,
-                    onRefresh = if (uiState.aiConfig.isConfigured) onRefreshHorizon else null,
-                    modifier = Modifier.gutter()
-                )
-            }
+        item(key = "horizon") {
+            HorizonCardView(
+                coach = coach,
+                onAsk = { onAskAssistant(coach.horizonCard.aiPrompt) },
+                onOpenAll = onOpenHorizon,
+                onRefresh = if (uiState.aiConfig.isConfigured) onRefreshHorizon else null,
+                modifier = Modifier.gutter()
+            )
         }
     }
 
