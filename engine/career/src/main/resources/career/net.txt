@@ -1,0 +1,34 @@
+# The map of the player's network. Format: docs/career-events.md
+# node: id | kind | x | y | appears with | short name for the map
+internet | CLOUD | 0.50 | 0.05 | company | Интернет
+router1 | ROUTER | 0.50 | 0.24 | router1 | Роутер
+router2 | ROUTER | 0.50 | 0.24 | router2 | Маршрутизатор
+core1 | SWITCH | 0.36 | 0.48 | core1 | Ядро 1
+core2 | SWITCH | 0.66 | 0.40 | core2 | Ядро 2
+dc | CLOUD | 0.12 | 0.05 | dc_link | Дата-центр
+meeting | PLACE | 0.12 | 0.25 | mini1 | Переговорная
+mini1 | SWITCH | 0.12 | 0.46 | mini1 | Свитч
+wifi1 | SWITCH | 0.12 | 0.67 | wifi1 | Wi-Fi
+switch1 | SWITCH | 0.38 | 0.69 | switch1 | Коммутатор 1
+switch2 | SWITCH | 0.64 | 0.62 | switch2 | Коммутатор 2
+guests | PLACE | 0.10 | 0.89 | wifi1 | Гости
+accounting | PLACE | 0.29 | 0.89 | company | Бухгалтерия
+sales | PLACE | 0.47 | 0.89 | company | Продажи
+server1 | SERVER | 0.66 | 0.89 | server1 | Сервер
+floor2 | PLACE | 0.86 | 0.89 | switch2 | 2-й этаж
+branch_router | ROUTER | 0.88 | 0.07 | branch_router | Роутер филиала
+branch_office | PLACE | 0.88 | 0.27 | branch_router | Филиал
+backup_srv | SERVER | 0.88 | 0.54 | backup_srv | Копии
+pharmacy | PLACE | 0.88 | 0.74 | client1 | Кассы аптек
+
+# auto: entity = what is connected by itself when it appears; cables to absent nodes are skipped
+auto router1 = wire:gw-switch1
+auto wifi1 = wire:switch1-wifi1, wire:wifi1-guests
+auto server1 = wire:switch1-server1
+auto switch1 = wire:switch1-accounting, wire:switch1-sales
+auto mini1 = wire:mini1-meeting
+auto switch2 = wire:switch2-floor2
+auto core1 = unwire:gw-switch1, unwire:gw-switch2, unwire:switch1-switch2, wire:gw-core1, wire:core1-switch1, wire:core1-switch2
+auto branch_router = wire:branch_router-branch_office, vlan:branch_office@50, close:1-50
+auto client1 = wire:switch1-pharmacy
+auto backup_srv = wire:core1-backup_srv

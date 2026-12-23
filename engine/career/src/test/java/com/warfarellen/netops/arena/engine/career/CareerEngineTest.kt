@@ -18,8 +18,10 @@ class CareerEngineTest {
     @Test
     fun `every reference in the base exists`() {
         val ids = bank.entities.map { it.id }.toSet() + "\$who"
+        val places = Net.nodes.map { it.id }.toSet()
         assertEquals(bank.events.size, bank.events.map { it.id }.toSet().size)
-        val added = bank.events.flatMap { e -> e.choices.flatMap { it.success.effects + it.failure?.effects.orEmpty() } + e.ignored.effects }
+        val added = bank.events.flatMap { e -> e.choices.flatMap { it.success.effects + it.failure?.effects.orEmpty() } + e.ignored.effects + e.onArrival }
+        val first = start().entities.map { it.id }
         bank.events.forEach { e ->
             fun check(ok: Boolean, what: Any) = assertTrue("${e.id}: $what", ok)
             check(e.from in ids + setOf("self", "monitor"), e.from)
@@ -29,10 +31,11 @@ class CareerEngineTest {
                 when (n.verb) {
                     "debt" -> { check(n.arg in bank.debts, n); if (!n.isNegative) check(Effect.AddDebt(n.arg) in added, "nobody makes the debt ${n.arg}") }
                     "fact" -> check(Effect.AddFact(n.arg) in added, "nobody makes the fact ${n.arg}")
-                    "has", "<", ">" -> check(n.arg in ids, n)
+                    "has", "<", ">" -> { check(n.arg in ids, n); if (!n.isNegative) check(n.arg in first || Effect.Add(n.arg) in added, "nobody adds ${n.arg}") }
                 }
             }
-            (e.choices.flatMap { listOfNotNull(it.success, it.failure) } + e.ignored).forEach { o ->
+            e.choices.forEach { c -> check(c.work == null || bank.work(c.work) != null, "work ${c.work}") }
+            (e.choices.flatMap { listOfNotNull(it.success, it.failure) } + e.ignored + Outcome(e.onArrival, "on")).forEach { o ->
                 check(o.text.isNotBlank(), "text")
                 o.effects.forEach { f ->
                     fun stat(t: String, st: Stat) = check(t in ids && (if (t == "\$who") e.with else bank.entity(t)!!.kind) in st.kinds, f)
@@ -46,7 +49,13 @@ class CareerEngineTest {
                         is Effect.AddDebt -> check(f.id in bank.debts, f)
                         is Effect.PayDebt -> check(f.id in bank.debts, f)
                         is Effect.Schedule -> check(bank[f.event] != null, f)
-                        is Effect.AddFact, Effect.Promote -> Unit
+                        is Effect.Rewire -> when (val c = f.change) {
+                            is NetChange.Wire -> check(listOf(c.a, c.b).all { it == "gw" || it in places }, c)
+                            is NetChange.Vlan -> check(c.node in places && c.vlan in Net.VLANS, c)
+                            is NetChange.Stp -> check(c.node in places, c)
+                            is NetChange.Pass -> Unit
+                        }
+                        is Effect.AddFact, Effect.Promote, Effect.BreakLoops -> Unit
                     }
                 }
             }
@@ -104,7 +113,7 @@ class CareerEngineTest {
         s = engine.decide(s, 50, 1).state
         val cause = s.log.single()
         assertEquals("open_admin", s.debts.single().id)
-        val back = generateSequence(s) { p -> engine.skip(p.open.fold(engine.seen(p)) { a, o -> engine.decide(a, o.uid, a.let { engine.event(o)!!.choices.indexOfFirst { c -> engine.block(a, c) == null } }).state }).state }
+        val back = generateSequence(s) { p -> engine.skip(p.open.fold(engine.seen(p)) { a, o -> act(a, o.uid, a.let { engine.event(o)!!.choices.indexOfFirst { c -> engine.block(a, c) == null } }) }).state }
             .take(60).flatMap { it.open }.firstOrNull { it.eventId == "router_hacked" }
         assertNotNull(back)
         assertEquals(cause.id, back!!.cause)
@@ -143,6 +152,82 @@ class CareerEngineTest {
         assertNull(CareerCodec.decode("junk"))
     }
 
+    /** Takes a choice; a work is done the way the base suggests. */
+    private fun act(s: CareerState, uid: Int, index: Int): CareerState {
+        val work = engine.work(engine.event(s.open.first { it.uid == uid })!!.choices[index]) ?: return engine.decide(s, uid, index).state
+        val net = work.solution.fold(s.net) { n, c -> n.with(c, s) }
+        val after = engine.attempt(s, uid, index, net).state
+        assertTrue("${work.id}: ${engine.check(s, work, net.within(s)).filter { !it.second }.map { it.first }} in ${s.net}", after.open.none { it.uid == uid })
+        return after
+    }
+
+    @Test
+    fun `the usual wiring gives everyone the network and has no loops`() {
+        var s = start()
+        val v = NetView.of(s, s.net)
+        assertEquals(emptyList<String>(), v.cutOff())
+        assertFalse(v.hasLoop())
+        assertTrue(v.reach("guests", "server1"))
+        bank.entities.filter { !s.has(it.id) && it.id != "core2" }.forEach { s = engine.apply(s, Effect.Add(it.id), 0).first }
+        val all = NetView.of(s, s.net)
+        assertFalse(all.hasLoop())
+        assertEquals("the new floor and the small switch wait for a cable", listOf("meeting", "floor2"), all.cutOff())
+        assertTrue(s.net.cables.none { "router1" in listOf(it.first, it.second) })
+        assertFalse("one core holds everyone", all.reach("sales", "internet", without = "core1"))
+        val off = engine.apply(s, Effect.Power("core1", false), 0).first
+        assertTrue("sales" in NetView.of(off, off.net).cutOff())
+    }
+
+    @Test
+    fun `a VLAN alone separates nobody, a closed pass does`() {
+        val s = start()
+        fun v(vararg c: String) = NetView.of(s, c.fold(s.net) { n, x -> n.with(NetChange.parse(x)!!, s) })
+        assertTrue(v("vlan:guests@30").reach("guests", "server1"))
+        assertFalse(v("vlan:guests@30", "close:1-30").reach("guests", "server1"))
+        assertTrue(v("vlan:guests@30", "close:1-30").reach("guests", "internet"))
+        assertFalse(v("vlan:guests@30", "close:0-30").reach("guests", "internet"))
+        assertFalse("two VLANs need a router", v("vlan:guests@30", "unwire:router1-switch1").reach("guests", "server1"))
+    }
+
+    @Test
+    fun `a ring is a loop until one of its switches runs STP`() {
+        var s = start()
+        s = s.copy(open = listOf(OpenEvent(9, "loop_blind", 0, HOUR)), facts = setOf("managed"))
+        listOf("add:mini1", "wire:switch1-mini1", "wire:mini1-wifi1").forEach { s = engine.apply(s, Effect.parse(it)!!, 0).first }
+        assertTrue(NetView.of(s, s.net).hasLoop())
+        assertFalse(NetView.of(s, s.net.with(NetChange.Stp("switch1", true), s)).hasLoop())
+        val cut = engine.apply(s, Effect.BreakLoops, 0).first
+        assertFalse(NetView.of(cut, cut.net).hasLoop())
+        assertEquals(s.net.cables.size - 1, cut.net.cables.size)
+    }
+
+    @Test
+    fun `a failed attempt costs, a planned work pays the debt, a careless one makes a loop`() {
+        var s = start().copy(open = listOf(OpenEvent(9, "office_party_speaker", 0, 6 * HOUR)), nextId = 10, nextEventAt = 100 * HOUR)
+        val failed = engine.attempt(s, 9, 0, s.net).state
+        assertEquals(1, failed.open.single().tries)
+        assertEquals(7, failed["me"]!![Stat.HOURS])
+        assertEquals("a work cannot be taken without doing it", s, engine.decide(s, 9, 0).state)
+        s = engine.apply(s.copy(open = emptyList()), Effect.AddDebt("flat_network"), 0).first
+        val plan = bank.work("split_guests")!!.solution.fold(s.net) { n, c -> n.with(c, s) }
+        val done = engine.rebuild(s, plan, "works").state
+        assertTrue(done.debts.isEmpty())
+        assertEquals(7, done["me"]!![Stat.HOURS])
+        assertEquals(LogEntry.Kind.INFO, done.log.single().kind)
+        s = engine.apply(s, Effect.Add("mini1"), 0).first
+        val ring = s.net.with(NetChange.Wire("mini1", "switch1", true), s).with(NetChange.Wire("mini1", "wifi1", true), s)
+        val bad = engine.rebuild(s, ring, "works").state
+        assertEquals("own_loop", bad.planned.single().eventId)
+        assertEquals("own_loop", engine.skip(bad).state.open.single().eventId)
+    }
+
+    @Test
+    fun `an impossible map is cut down to what exists`() {
+        val s = start()
+        val net = Net(setOf("guests" to "internet", "router1" to "core2", "switch1" to "switch1", "switch1" to "wifi1"), mapOf("router1" to 20, "sales" to 77, "guests" to 30), setOf(1 to 999, 1 to 30), setOf("switch1", "wifi1"))
+        assertEquals(Net(setOf("switch1" to "wifi1"), mapOf("guests" to 30), setOf(1 to 30), setOf("wifi1")), net.within(s))
+    }
+
     /** Plays to the end, deciding every event as soon as it comes. */
     private fun play(seed: Long, pace: Pace = Pace.NORMAL, choose: (CareerState, List<Int>) -> Int?): CareerState {
         var s = start(seed, pace)
@@ -154,7 +239,7 @@ class CareerEngineTest {
                 val event = engine.event(open)!!
                 val options = event.choices.indices.filter { engine.block(s, event.choices[it]) == null }
                 val pick = if (options.isEmpty()) null else choose(s.copy(open = listOf(open)), options)
-                if (pick == null) engine.tick(s, engine.wallOf(s, open.deadline, 0) + 1, 0).state else engine.decide(s, open.uid, pick).state
+                if (pick == null) engine.tick(s, engine.wallOf(s, open.deadline, 0) + 1, 0).state else act(s, open.uid, pick)
             }
         }
         return s

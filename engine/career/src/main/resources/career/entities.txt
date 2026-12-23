@@ -23,3 +23,5 @@ core1 | DEVICE | Ядро, первый узел | коммутатор ядра
 core2 | DEVICE | Ядро, второй узел | пара для первого | condition 100, load 10
 dc_link | LINK | Канал в дата-центр | оптика до площадки | quality 90, load 60 | | core1, dc
 backup_srv | DEVICE | Сервер копий | хранит копии данных и настроек | condition 100, load 30
+mini1 | DEVICE | Свитч в переговорной | пять портов, принесён из дома | condition 50, load 20
+switch2 | DEVICE | Коммутатор второго этажа | 24 порта с настройками | condition 95, load 30

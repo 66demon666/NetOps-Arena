@@ -156,6 +156,8 @@ fun InteractiveTopologyCanvas(
     highlightedPathIds: List<String> = emptyList(),
     showLoopWarning: Boolean? = null,
     animated: Boolean = true,
+    /** Interface names at the ends of links; they are noise on a map that has no interfaces. */
+    showPorts: Boolean = true,
     onMoveNode: (nodeId: String, nx: Float, ny: Float) -> Unit = { _, _, _ -> },
     onAddLink: (fromId: String, toId: String) -> Unit = { _, _ -> },
     onToggleLink: (linkId: String) -> Unit = {},
@@ -372,7 +374,7 @@ fun InteractiveTopologyCanvas(
             }
         }
 
-        val portGraph = remember(graph.nodes, graph.links) { graph.withAutoPorts() }
+        val portGraph = remember(graph.nodes, graph.links, showPorts) { if (showPorts) graph.withAutoPorts() else graph }
         val boxById = remember(boxes) { boxes.associateBy { it.id } }
         val showPorts = true
 

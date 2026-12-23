@@ -13,6 +13,7 @@ import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.CareerStatus
 import com.warfarellen.netops.arena.engine.career.Happening
 import com.warfarellen.netops.arena.engine.career.LogEntry
+import com.warfarellen.netops.arena.engine.career.Net
 import com.warfarellen.netops.arena.engine.career.Pace
 import com.warfarellen.netops.arena.engine.career.Tick
 import kotlinx.coroutines.CoroutineScope
@@ -104,6 +105,19 @@ class CareerGame(
         }
         return state?.entry(id)
     }
+
+    /** Does the work of an event on the map. The entry of the journal, or null when the map is not right yet. */
+    suspend fun attempt(uid: Int, choice: Int, net: Net): LogEntry? {
+        var id: Int? = null
+        val state = play { s ->
+            id = s.nextId
+            engine.attempt(engine.seen(s), uid, choice, net)
+        }
+        return state?.takeIf { s -> s.open.none { it.uid == uid } }?.log?.lastOrNull { it.id >= (id ?: 0) && it.kind == LogEntry.Kind.DECISION }
+    }
+
+    /** Planned works on the map without any event. */
+    suspend fun rebuild(net: Net, title: String) = play { engine.rebuild(engine.seen(it), net, title) }
 
     fun launch(block: suspend CareerGame.() -> Unit) { scope.launch { block() } }
 

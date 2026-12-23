@@ -56,6 +56,9 @@ sealed interface Effect {
     data class AddFact(val id: String) : Effect
     data class Schedule(val event: String, val hours: Int) : Effect
     data object Promote : Effect
+    data class Rewire(val change: NetChange) : Effect
+    /** Pulls cables out until no loop is left. */
+    data object BreakLoops : Effect
 
     companion object {
         private val change = Regex("([$\\w]+)\\.(\\w+)\\s*([+\\-=])\\s*(-?\\d+)")
@@ -65,6 +68,8 @@ sealed interface Effect {
         fun parse(raw: String): Effect? {
             val s = raw.trim()
             if (s == "promote") return Promote
+            if (s == "unloop") return BreakLoops
+            NetChange.parse(s)?.let { return Rewire(it) }
             later.matchEntire(s)?.let { return Schedule(it.groupValues[1], it.groupValues[2].toInt()) }
             change.matchEntire(s)?.let { m ->
                 val (target, stat, op, number) = m.destructured
@@ -90,5 +95,5 @@ sealed interface Effect {
 
 /** What an applied effect did, for the player: "Директор, доверие, +5". */
 data class Shown(val name: String, val stat: Stat?, val delta: Int, val note: Note? = null) {
-    enum class Note { JOINED, LEFT, UP, DOWN, DEBT, DEBT_PAID, SECRET }
+    enum class Note { JOINED, LEFT, UP, DOWN, DEBT, DEBT_PAID, SECRET, WIRED, UNWIRED, SETUP }
 }
