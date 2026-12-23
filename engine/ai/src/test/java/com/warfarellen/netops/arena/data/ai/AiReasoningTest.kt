@@ -67,7 +67,7 @@ class AiReasoningTest {
 
     @Test
     fun `the setting survives saving, and an old install has the model default`() {
-        listOf(AiReasoning(), off, level(MAX), AiReasoning(false, HIGH)).forEach { assertEquals(it, AiReasoning.decode(it.encode())) }
+        listOf(AiReasoning(), off, level(MAX), AiReasoning(false, HIGH), AiReasoning(byDepth = true), AiReasoning(false, HIGH, byDepth = true)).forEach { assertEquals(it, AiReasoning.decode(it.encode())) }
         listOf(null, "", "garbage", "ON:HUGE").forEach { assertEquals(AiReasoning(), AiReasoning.decode(it)) }
     }
 
@@ -115,6 +115,36 @@ class AiReasoningTest {
         assertEquals(ReasoningChoice.Level(HIGH), ReasoningSupport.of("gpt-5-pro").fit(level(LOW)))
         assertEquals(ReasoningChoice.ModelDefault, ReasoningSupport.of("gpt-4o-mini").fit(level(HIGH)))
         assertEquals(ReasoningChoice.ModelDefault, sonnet.fit(AiReasoning()))
+    }
+
+    @Test
+    fun `linked thinking follows the depth of each activity`() {
+        val prefs = AiDepthPrefs().with(AiActivity.ASSISTANT, AiDepth.FAST).with(AiActivity.LESSON, AiDepth.DEEP)
+        fun choices(model: String, wish: AiReasoning): List<ReasoningChoice> {
+            val saved = AiModel("a", AiProvider.OPENAI_COMPATIBLE, "key", model, "https://api.deepseek.com", wish)
+            val config = AiConfig(depth = prefs, models = AiModels().save(saved))
+            return listOf(AiActivity.ASSISTANT, AiActivity.QUIZ, AiActivity.LESSON)
+                .map { config.forActivity(it) }.map { it.reasoningSupport.fit(it.reasoning) }
+        }
+        val linked = AiReasoning(false, MAX, byDepth = true)
+        val (low, medium, high) = listOf(LOW, MEDIUM, HIGH).map { ReasoningChoice.Level(it) }
+        assertEquals(listOf(ReasoningChoice.Off, medium, high), choices("gpt-6-sol", linked))
+        assertEquals("no medium level", listOf(ReasoningChoice.Off, low, high), choices("deepseek-v4-pro", linked))
+        assertEquals("cannot be switched off", listOf(low, medium, high), choices("claude-sonnet-5-6", linked))
+        assertEquals(List(3) { ReasoningChoice.ModelDefault }, choices("gpt-4o-mini", linked))
+        assertEquals("not linked", List(3) { high }, choices("gpt-6-sol", level(HIGH)))
+    }
+
+    @Test
+    fun `linked deepseek switches thinking off for fast work and on for deep work`() {
+        val client = client { openAiOk }
+        val saved = AiModel("a", AiProvider.OPENAI_COMPATIBLE, "key", "deepseek-v4-pro", "https://api.deepseek.com", AiReasoning(byDepth = true))
+        AiDepth.entries.forEach { depth ->
+            val config = AiConfig(depth = AiDepthPrefs().with(AiActivity.QUIZ, depth), models = AiModels().save(saved))
+            assertTrue(client.ask(config.forActivity(AiActivity.QUIZ)).isSuccess)
+        }
+        assertEquals(listOf("disabled", "enabled", "enabled"), bodies.map { it.getJSONObject("thinking").getString("type") })
+        assertEquals(listOf("", "low", "high"), bodies.map { it.optString("reasoning_effort") })
     }
 
     @Test

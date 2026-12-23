@@ -75,8 +75,11 @@ data class AiConfig(
     val reasoning: AiReasoning = AiReasoning(),
     val models: AiModels = AiModels()
 ) {
-    /** The same settings with the model the player chose for this kind of work. */
-    fun forActivity(activity: AiActivity): AiConfig = models.forActivity(activity)?.let(::with) ?: this
+    /** The same settings with the model the player chose for this kind of work and the thinking its depth asks for. */
+    fun forActivity(activity: AiActivity): AiConfig {
+        val config = models.forActivity(activity)?.let(::with) ?: this
+        return config.copy(reasoning = config.reasoning.at(depthFor(activity)))
+    }
 
     fun with(model: AiModel): AiConfig = copy(
         provider = model.provider,

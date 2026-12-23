@@ -24,6 +24,7 @@ import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiDepth
 import com.warfarellen.netops.arena.data.ai.AiDepthPrefs
 import com.warfarellen.netops.arena.data.ai.AiModels
+import com.warfarellen.netops.arena.data.ai.ReasoningSupport
 
 @StringRes
 private fun AiActivity.titleRes(): Int = when (this) {
@@ -37,7 +38,7 @@ private fun AiActivity.titleRes(): Int = when (this) {
 }
 
 @StringRes
-private fun AiDepth.titleRes(): Int = when (this) {
+internal fun AiDepth.titleRes(): Int = when (this) {
     AiDepth.FAST -> R.string.ai_depth_fast
     AiDepth.STANDARD -> R.string.ai_depth_standard
     AiDepth.DEEP -> R.string.ai_depth_deep
@@ -78,6 +79,9 @@ fun AiActivitySettingsCard(
             )
             AiActivity.entries.forEach { activity ->
                 val current = depth[activity]
+                // Only a model whose thinking follows the depth is worth a word here: the slider changes it.
+                val linked = models.forActivity(activity)?.takeIf { it.reasoning.byDepth }
+                val support = linked?.let { ReasoningSupport.of(it.modelName) }?.takeIf { it.thinks }
                 Column {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(activity.titleRes()), style = MaterialTheme.typography.bodyMedium)
@@ -103,6 +107,14 @@ fun AiActivitySettingsCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (linked != null && support != null) {
+                        Text(
+                            stringResource(R.string.ai_activity_thinking, reasoningChoiceText(support.fit(linked.reasoning.at(current)), support)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("ai_thinking_${activity.name}")
+                        )
+                    }
                     if (models.list.size > 1) {
                         val chosen = models.byActivity[activity]
                         FilterDropdown(

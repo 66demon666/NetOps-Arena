@@ -8,18 +8,33 @@ enum class ReasoningEffort { LOW, MEDIUM, HIGH, XHIGH, MAX }
 /**
  * The player's wish for thinking models. [effort] = null leaves the decision to the model (nothing is sent).
  * It is kept while thinking is off, so switching it back on restores the level.
+ * [byDepth]: the depth of the activity decides instead; [enabled] and [effort] wait until the link is removed.
  */
 @Immutable
-data class AiReasoning(val enabled: Boolean = true, val effort: ReasoningEffort? = null) {
+data class AiReasoning(
+    val enabled: Boolean = true,
+    val effort: ReasoningEffort? = null,
+    val byDepth: Boolean = false
+) {
+    /** The wish for work of this depth, no longer linked to it. The same wish if it does not follow the depth. */
+    fun at(depth: AiDepth): AiReasoning = if (!byDepth) this else when (depth) {
+        AiDepth.FAST -> AiReasoning(enabled = false)
+        AiDepth.STANDARD -> AiReasoning(effort = ReasoningEffort.MEDIUM)
+        AiDepth.DEEP -> AiReasoning(effort = ReasoningEffort.HIGH)
+    }
 
-    fun encode(): String = (if (enabled) "ON" else "OFF") + (effort?.let { ":${it.name}" } ?: "")
+    fun encode(): String =
+        listOfNotNull(if (enabled) "ON" else "OFF", effort?.name, BY_DEPTH.takeIf { byDepth }).joinToString(":")
 
     companion object {
+        private const val BY_DEPTH = "BY_DEPTH"
+
         fun decode(raw: String?): AiReasoning {
             val parts = raw.orEmpty().split(':')
             return AiReasoning(
                 enabled = parts[0] != "OFF",
-                effort = parts.getOrNull(1)?.let { name -> ReasoningEffort.entries.firstOrNull { it.name == name } }
+                effort = parts.getOrNull(1)?.let { name -> ReasoningEffort.entries.firstOrNull { it.name == name } },
+                byDepth = BY_DEPTH in parts
             )
         }
     }
@@ -59,7 +74,9 @@ data class ReasoningSupport(
 ) {
     val thinks: Boolean get() = levels.isNotEmpty()
 
+    /** A wish that follows the depth counts as standard work here; requests get theirs from [AiConfig.forActivity]. */
     fun fit(wish: AiReasoning): ReasoningChoice = when {
+        wish.byDepth -> fit(wish.at(AiDepth.STANDARD))
         !thinks -> ReasoningChoice.ModelDefault
         !wish.enabled -> if (canTurnOff) ReasoningChoice.Off else ReasoningChoice.Level(levels.first())
         wish.effort == null -> ReasoningChoice.ModelDefault

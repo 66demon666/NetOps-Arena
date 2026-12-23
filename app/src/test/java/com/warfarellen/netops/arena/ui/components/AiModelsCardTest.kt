@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -20,6 +21,7 @@ import com.warfarellen.netops.arena.data.ai.AiDepthPrefs
 import com.warfarellen.netops.arena.data.ai.AiModel
 import com.warfarellen.netops.arena.data.ai.AiModels
 import com.warfarellen.netops.arena.data.ai.AiProvider
+import com.warfarellen.netops.arena.data.ai.AiReasoning
 import com.warfarellen.netops.arena.ui.AiModelActions
 import com.warfarellen.netops.arena.ui.coach.ModelListUi
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
@@ -94,6 +96,15 @@ class AiModelsCardTest {
             assertEquals(1, models.list.size)
             assertEquals(emptyMap<AiActivity, String>(), models.byActivity)
         }
+    }
+
+    @Test
+    fun `an activity tells the thinking level only when its model follows the depth`() {
+        val a = AiModel("a", apiKey = "k", modelName = "gemini-3.5-flash")
+        models = AiModels().save(a).save(a.copy(id = "b", reasoning = AiReasoning(byDepth = true))).assign(AiActivity.LESSON, "b")
+        show()
+        rule.onNodeWithTag("ai_thinking_LESSON").performScrollTo().assertTextEquals("размышления модели: средний")
+        rule.onNodeWithTag("ai_thinking_QUIZ").assertDoesNotExist()
     }
 
     @Test

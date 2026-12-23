@@ -65,7 +65,11 @@ import com.warfarellen.netops.arena.ui.coach.ModelListUi
 private fun aiModelDetails(model: AiModel): String {
     val place = if (model.baseUrl.trimEnd('/') == AiProvider.GEMINI.defaultBaseUrl) AiProvider.GEMINI.titleRu
     else model.baseUrl.substringAfter("://").substringBefore('/')
-    val thinking = when (val choice = ReasoningSupport.of(model.modelName).fit(model.reasoning)) {
+    val support = ReasoningSupport.of(model.modelName)
+    val choice = support.fit(model.reasoning)
+    val thinking = if (support.thinks && model.reasoning.byDepth) {
+        stringResource(R.string.ai_models_thinking, stringResource(R.string.ai_models_thinking_by_depth))
+    } else when (choice) {
         ReasoningChoice.ModelDefault -> null
         ReasoningChoice.Off -> stringResource(R.string.ai_models_thinking_off)
         is ReasoningChoice.Level ->

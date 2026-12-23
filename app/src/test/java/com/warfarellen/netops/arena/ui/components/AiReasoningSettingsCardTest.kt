@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -54,6 +55,20 @@ class AiReasoningSettingsCardTest {
         rule.runOnIdle { assertEquals(AiReasoning(true, ReasoningEffort.XHIGH), reasoning) }
         slideTo(0)
         rule.runOnIdle { assertEquals(AiReasoning(), reasoning) }
+    }
+
+    @Test
+    fun `linked to depth it shows what each depth gets, and the own level comes back`() {
+        model = "deepseek-v4-pro"
+        reasoning = AiReasoning(effort = ReasoningEffort.MAX)
+        show()
+        rule.onNodeWithTag("ai_reasoning_by_depth").assertIsOff().performClick()
+        rule.onNodeWithTag("ai_reasoning_slider").assertDoesNotExist()
+        rule.onNodeWithTag("ai_reasoning_at_FAST").assertTextEquals("без размышлений")
+        rule.onNodeWithTag("ai_reasoning_at_STANDARD").assertTextEquals("низкий")
+        rule.onNodeWithTag("ai_reasoning_at_DEEP").assertTextEquals("высокий")
+        rule.onNodeWithTag("ai_reasoning_by_depth").performClick()
+        rule.runOnIdle { assertEquals(AiReasoning(effort = ReasoningEffort.MAX), reasoning) }
     }
 
     @Test
