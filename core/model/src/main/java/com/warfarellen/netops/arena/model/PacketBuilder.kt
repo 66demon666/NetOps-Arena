@@ -55,6 +55,27 @@ object PacketBuilder {
     fun options(s: PacketScenario, layer: BuilderLayer, field: BuilderField): List<String> =
         field.options.sortedBy { stableKey(s.id + layer.id + field.id + it) }
 
+    /** Puts [id] at [slot] (0 = outermost). A layer already in the packet is moved there: [slot] counts it in its old place. */
+    fun place(chosen: List<String>, id: String, slot: Int): List<String> {
+        val from = chosen.indexOf(id)
+        val at = if (from in 0 until slot) slot - 1 else slot
+        val rest = chosen - id
+        return rest.toMutableList().apply { add(at.coerceIn(0, rest.size), id) }
+    }
+
+    /** Whether dropping [id] at [slot] would change the packet. */
+    fun changesPacket(chosen: List<String>, id: String, slot: Int): Boolean = place(chosen, id, slot) != chosen
+
+    /** Keys of every field to set, in the order they appear in the packet. */
+    fun fieldKeys(s: PacketScenario): List<String> = s.layers.flatMap { l -> l.fields.map { fieldKey(l.id, it.id) } }
+
+    /** The next field without a value, looking forward from [after] and then from the start; null when all are set. */
+    fun nextEmptyField(s: PacketScenario, answers: Map<String, String>, after: String?): String? {
+        val keys = fieldKeys(s)
+        val start = keys.indexOf(after) + 1
+        return (keys.drop(start) + keys.take(start)).firstOrNull { it !in answers }
+    }
+
     fun checkOrder(s: PacketScenario, chosen: List<String>): OrderCheck {
         val real = s.layers.map { it.id }
         val misplaced = mutableSetOf<Int>()
