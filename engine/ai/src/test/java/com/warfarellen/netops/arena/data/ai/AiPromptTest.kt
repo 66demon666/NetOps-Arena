@@ -18,7 +18,7 @@ class AiPromptTest {
 
     @Test
     fun `no prompt text is left in code`() {
-        val notMovedYet = setOf("CareerAi.kt", "ExplainAi.kt", "InterviewAi.kt", "PacketBuilderAi.kt")
+        val notMovedYet = setOf("ExplainAi.kt", "InterviewAi.kt")
         val prompt = Regex("\"(You are |Reply JSON|IMPORTANT:)|[Rr]eply (strictly |only )?(as |with |in )?JSON")
         val sources = listOf("../../app", "../../core", "..").flatMap { dir -> File(dir).walk().filter { it.extension == "kt" && "/src/main/" in it.path } }
         assertTrue(sources.any { it.name == "NetOpsViewModel.kt" } && sources.any { it.name == "LessonWriter.kt" })
