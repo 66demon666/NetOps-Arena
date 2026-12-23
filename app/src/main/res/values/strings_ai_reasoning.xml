@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ai_reasoning_title">Размышления модели</string>
-    <string name="ai_reasoning_subtitle">Сколько модель думает над каждым ответом. Число запросов настраивается отдельно, в разделе «Материалы»</string>
-    <string name="ai_reasoning_by_depth">Подстраивать под глубину материалов</string>
-    <string name="ai_reasoning_by_depth_hint">Усилия меняются вместе с ползунком глубины в разделе «Материалы». Для этой модели получится так:</string>
+    <string name="ai_reasoning_subtitle">Сколько модель думает над каждым ответом. Число запросов задаёт глубина</string>
+    <string name="ai_reasoning_by_depth">Подстраивать под глубину</string>
+    <string name="ai_reasoning_by_depth_hint">Усилия меняются вместе с ползунком глубины. Для этой модели получится так:</string>
     <string name="ai_reasoning_no_thinking">без размышлений</string>
     <string name="ai_reasoning_minimal">минимальный</string>
     <string name="ai_reasoning_switch">Размышлять перед ответом</string>

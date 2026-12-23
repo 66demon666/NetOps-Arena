@@ -4,8 +4,9 @@ import androidx.compose.runtime.Immutable
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiDepth
 import com.warfarellen.netops.arena.data.ai.AiModel
+import com.warfarellen.netops.arena.data.ai.AiReasoning
 
-/** Everything the AI settings screen can change. */
+/** Everything the connections page and the settings inside each mode can change. */
 @Immutable
 class AiModelActions(
     val save: (AiModel) -> Unit = {},
@@ -14,6 +15,7 @@ class AiModelActions(
     /** A null id returns the activity to the default model. */
     val assign: (AiActivity, id: String?) -> Unit = { _, _ -> },
     val setDepth: (AiActivity, AiDepth) -> Unit = { _, _ -> },
+    val setEffort: (AiActivity, AiReasoning) -> Unit = { _, _ -> },
     /** Checks the connection without saving the model. */
     val test: (AiModel) -> Unit = {},
     /** Asks the provider which models the key can use. */

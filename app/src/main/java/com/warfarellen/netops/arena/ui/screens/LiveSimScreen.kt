@@ -88,10 +88,8 @@ import com.warfarellen.netops.arena.model.TopologyEngine
 import com.warfarellen.netops.arena.model.TopologyGraph
 import com.warfarellen.netops.arena.ui.LiveSimSessionState
 import com.warfarellen.netops.arena.ui.NetOpsUiState
-import com.warfarellen.netops.arena.ui.components.AiActivitySettingsCard
 import com.warfarellen.netops.arena.ui.components.AiCacheSettingsCard
-import com.warfarellen.netops.arena.ui.AiModelActions
-import com.warfarellen.netops.arena.ui.components.AiModelsCard
+import com.warfarellen.netops.arena.ui.components.InfoNote
 import com.warfarellen.netops.arena.ui.components.BlueprintCollapsibleCard
 import com.warfarellen.netops.arena.ui.components.BlueprintScreenHeader
 import com.warfarellen.netops.arena.ui.components.CliTerminalBox
@@ -105,15 +103,13 @@ import com.warfarellen.netops.arena.ui.theme.JetBrainsMonoFontFamily
 fun LiveSimLobbyScreen(
     uiState: NetOpsUiState,
     onSelectDifficulty: (QuizDifficulty) -> Unit,
-    aiModelActions: AiModelActions,
+    onOpenAiSettings: () -> Unit,
     onStartSimulation: (QuizDifficulty, String) -> Unit,
     onStartAiQuiz: (QuizDifficulty, String) -> Unit,
     onStartAiTopologyChallenge: (requirementsPrompt: String, difficulty: QuizDifficulty, buildFromScratch: Boolean) -> Unit = { _, _, _ -> },
     onSaveAiCachePrefs: (AiCachePrefs) -> Unit = {},
     onClearAiCache: () -> Unit = {},
-    modifier: Modifier = Modifier,
-    modelList: com.warfarellen.netops.arena.ui.coach.ModelListUi = com.warfarellen.netops.arena.ui.coach.ModelListUi(),
-    connectionOnly: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     val savedConfig = uiState.aiConfig
     val focusPresets = remember {
@@ -134,7 +130,7 @@ fun LiveSimLobbyScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        if (!connectionOnly) item(key = "sim_header", contentType = "header") {
+        item(key = "sim_header", contentType = "header") {
             BlueprintScreenHeader(
                 eyebrow = stringResource(R.string.live_sim_neyroset_kvizy_topologii),
                 title = stringResource(R.string.live_sim_set_ai),
@@ -142,26 +138,14 @@ fun LiveSimLobbyScreen(
             )
         }
 
-        item(key = "sim_ai_models", contentType = "ai_models") {
-            AiModelsCard(
-                models = savedConfig.models,
-                actions = aiModelActions,
-                names = modelList,
-                isTesting = uiState.isTestingAi,
-                testStatus = uiState.aiTestStatus
+        if (!savedConfig.isConfigured) item(key = "sim_connect", contentType = "connect") {
+            InfoNote(
+                text = stringResource(R.string.ai_mode_no_model),
+                accent = MaterialTheme.colorScheme.tertiary,
+                onClick = onOpenAiSettings,
+                trailing = { Text(stringResource(R.string.ai_mode_add_model), color = MaterialTheme.colorScheme.tertiary) }
             )
         }
-
-        item(key = "sim_ai_depth", contentType = "ai_depth") {
-            AiActivitySettingsCard(
-                depth = savedConfig.depth,
-                models = savedConfig.models,
-                onDepth = aiModelActions.setDepth,
-                onModel = aiModelActions.assign
-            )
-        }
-
-        if (connectionOnly) return@LazyColumn
 
         // Configurable AI Cache Card
         item(key = "sim_ai_cache", contentType = "cache_prefs") {

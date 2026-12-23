@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
-/** Kinds of AI work; each has its own depth slider. */
+/** Kinds of AI work; each has its own model, thinking and depth, set on the screen of that mode. */
 enum class AiActivity { LESSON, QUIZ, TOPOLOGY, INCIDENT, ASSISTANT, DESIGN_REVIEW, CURRICULUM }
 
 /**

@@ -17,12 +17,14 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.warfarellen.netops.arena.data.ai.AiActivity
-import com.warfarellen.netops.arena.data.ai.AiDepthPrefs
+import com.warfarellen.netops.arena.data.ai.AiConfig
+import com.warfarellen.netops.arena.data.ai.AiEffortPrefs
 import com.warfarellen.netops.arena.data.ai.AiModel
 import com.warfarellen.netops.arena.data.ai.AiModels
 import com.warfarellen.netops.arena.data.ai.AiProvider
 import com.warfarellen.netops.arena.data.ai.AiReasoning
 import com.warfarellen.netops.arena.data.ai.AiService
+import com.warfarellen.netops.arena.data.ai.ReasoningChoice
 import com.warfarellen.netops.arena.data.ai.at
 import com.warfarellen.netops.arena.data.ai.service
 import com.warfarellen.netops.arena.ui.AiModelActions
@@ -47,14 +49,19 @@ class AiModelsCardTest {
         save = { models = models.save(it) },
         delete = { models = models.remove(it) },
         makeDefault = { models = models.withDefault(it) },
-        assign = { activity, id -> models = models.assign(activity, id) }
+        assign = { activity, id -> models = models.assign(activity, id) },
+        setEffort = { activity, effort -> efforts = efforts.with(activity, effort) }
     )
+    private var efforts by mutableStateOf(AiEffortPrefs())
+    private var connectionsOpened = 0
+
+    private fun config() = AiConfig(models = models, efforts = efforts)
 
     private fun show() = rule.setContent {
         NetOpsArenaTheme(darkTheme = true, dynamicColor = false) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 AiModelsCard(models, actions, ModelListUi(), isTesting = false, testStatus = null)
-                AiActivitySettingsCard(AiDepthPrefs(), models, actions.setDepth, actions.assign)
+                AiModeSettingsContent(listOf(AiActivity.LESSON), AiModeSettings(config(), actions, onOpenConnections = { connectionsOpened++ }))
             }
         }
     }
@@ -102,12 +109,28 @@ class AiModelsCardTest {
     }
 
     @Test
-    fun `an activity tells the thinking level only when its model follows the depth`() {
+    fun `a mode shows and changes only its own model, thinking and depth`() {
         val a = AiModel("a", apiKey = "k", modelName = "gemini-3.5-flash")
         models = AiModels().save(a).save(a.copy(id = "b", reasoning = AiReasoning(byDepth = true))).assign(AiActivity.LESSON, "b")
         show()
-        rule.onNodeWithTag("ai_thinking_LESSON").performScrollTo().assertTextEquals("размышления модели: средний")
-        rule.onNodeWithTag("ai_thinking_QUIZ").assertDoesNotExist()
+        rule.onNodeWithTag("ai_mode_kind").assertDoesNotExist()
+        rule.onNodeWithTag("ai_model_for_QUIZ").assertDoesNotExist()
+        // Until something is chosen here, the setting saved with the model counts.
+        rule.onNodeWithTag("ai_reasoning_at_DEEP").performScrollTo().assertTextEquals("высокий")
+        click("ai_reasoning_by_depth")
+        click("ai_reasoning_switch")
+        rule.runOnIdle {
+            assertEquals(ReasoningChoice.Off, config().forActivity(AiActivity.LESSON).let { it.reasoningSupport.fit(it.reasoning) })
+            assertEquals(null, config().efforts[AiActivity.QUIZ])
+            assertEquals(AiReasoning(byDepth = true), models.find("b")!!.reasoning)
+        }
+    }
+
+    @Test
+    fun `a mode without a model leads to the connections`() {
+        show()
+        click("ai_mode_add_model")
+        rule.runOnIdle { assertEquals(1, connectionsOpened) }
     }
 
     @Test

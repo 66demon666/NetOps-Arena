@@ -1,6 +1,6 @@
 <resources>
     <string name="ai_models_title">Модели</string>
-    <string name="ai_models_subtitle">Нажмите на модель, чтобы изменить ключ, адрес или размышления</string>
+    <string name="ai_models_subtitle">Нажмите на модель, чтобы изменить ключ или адрес</string>
     <string name="ai_models_empty">Выберите сервис и вставьте API-ключ. Он хранится только на этом устройстве, в зашифрованном виде.</string>
     <string name="ai_models_default">основная</string>
     <string name="ai_models_no_key">нет ключа, нажмите, чтобы ввести</string>
@@ -28,13 +28,8 @@
     <string name="ai_models_delete">Удалить</string>
     <string name="ai_models_delete_title">Удалить модель?</string>
     <string name="ai_models_delete_text">%1$s и её ключ будут удалены из списка. Там, где она была выбрана, будет работать основная модель.</string>
-    <string name="ai_activity_title">Материалы</string>
-    <string name="ai_activity_subtitle">Глубина для каждого вида материалов. Чем глубже, тем больше запросов: точнее, но дольше и дороже по лимитам</string>
-    <string name="ai_activity_subtitle_models">Модель и глубина для каждого вида материалов. Чем глубже, тем больше запросов: точнее, но дольше и дороже по лимитам</string>
-    <string name="ai_activity_thinking">размышления модели: %1$s</string>
     <string name="ai_activity_model">Модель</string>
-    <string name="ai_activity_model_default">основная</string>
     <string name="ai_activity_model_no_key">У выбранной модели нет ключа, пока работает основная</string>
-    <string name="ai_settings_title">Модели ИИ</string>
+    <string name="ai_settings_title">Подключения ИИ</string>
     <string name="ai_settings_not_set">Не подключены</string>
 </resources>

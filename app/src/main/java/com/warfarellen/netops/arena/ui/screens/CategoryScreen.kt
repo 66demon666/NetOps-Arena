@@ -99,7 +99,8 @@ fun CategoryScreen(
                 title = category.category.titleRu,
                 subtitle = category.category.subtitleRu.ifBlank { null },
                 onBack = onBack,
-                backTag = "category_back"
+                backTag = "category_back",
+                actions = { com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.CURRICULUM) }
             )
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),

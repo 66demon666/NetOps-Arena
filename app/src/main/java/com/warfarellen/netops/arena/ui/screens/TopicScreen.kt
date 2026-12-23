@@ -144,6 +144,7 @@ fun TopicScreen(
                 onBack = onBack,
                 backTag = "topic_back"
             ) {
+                com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.LESSON, com.warfarellen.netops.arena.data.ai.AiActivity.QUIZ)
                 Box {
                     IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("topic_menu")) {
                         Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.topic_deystviya_s_temoy))
@@ -586,6 +587,7 @@ fun CourseStepScreen(
                 onBack = onBack,
                 backTag = "step_back"
             ) {
+                com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.LESSON)
                 IconButton(onClick = { onAsk(AppText.get(R.string.topic_obyasni_podrobnee_shag_temy, step.title, topicTitle)) }) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.topic_sprosit_ii_pro_etot))
                 }

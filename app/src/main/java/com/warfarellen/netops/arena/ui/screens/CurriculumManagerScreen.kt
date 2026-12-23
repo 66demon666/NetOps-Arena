@@ -109,7 +109,8 @@ fun CurriculumManagerScreen(
                 title = stringResource(R.string.curriculum_manager_uchebnyy_plan),
                 subtitle = stringResource(R.string.curriculum_manager_specializaciya_temy_uroki_i),
                 onBack = onBack,
-                backTag = "curriculum_back"
+                backTag = "curriculum_back",
+                actions = { com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.CURRICULUM) }
             )
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),

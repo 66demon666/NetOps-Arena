@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_mode_button">Настройки ИИ для этого режима</string>
+    <string name="ai_mode_title">Настройки ИИ</string>
+    <string name="ai_mode_depth">Глубина</string>
+    <string name="ai_mode_depth_hint">Чем глубже, тем больше запросов: точнее, но дольше и дороже</string>
+    <string name="ai_mode_connections">Подключения и ключи</string>
+    <string name="ai_mode_no_model">Чтобы режим заработал с ИИ, добавьте модель и ключ.</string>
+    <string name="ai_mode_add_model">Добавить модель</string>
+    <string name="ai_mode_where">Глубина и размышления настраиваются внутри каждого режима, кнопкой с ползунками вверху экрана.</string>
+    <string name="ai_mode_kind">Что настроить</string>
+    <string name="ai_mode_model_default">основная (%1$s)</string>
+</resources>

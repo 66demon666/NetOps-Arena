@@ -1841,6 +1841,7 @@ class NetOpsViewModel(
         makeDefault = { viewModelScope.launch { aiConfigStore.setDefaultModel(it) } },
         assign = { activity, id -> viewModelScope.launch { aiConfigStore.setModelFor(activity, id) } },
         setDepth = ::setAiDepth,
+        setEffort = { activity, effort -> viewModelScope.launch { aiConfigStore.setEffort(activity, effort) } },
         test = { testAiConnection(uiState.value.aiConfig.with(it)) },
         loadNames = { loadAiModels(uiState.value.aiConfig.with(it)) }
     )
@@ -3141,6 +3142,7 @@ class NetOpsViewModel(
                 val c = state.aiConfig
                 "depth: " + com.warfarellen.netops.arena.data.ai.AiActivity.entries.joinToString(", ") { "${it.name}=${c.depth[it].name}" } +
                     "; models: " + AiActivity.entries.joinToString(", ") { "${it.name}=${c.forActivity(it).modelName}" } +
+                    "; thinking: " + AiActivity.entries.joinToString(", ") { "${it.name}=${c.effortFor(it).encode()}" } +
                     "; cache mode: ${state.aiCachePrefs.cacheMode.name}"
             }
             else -> "unknown lookup"

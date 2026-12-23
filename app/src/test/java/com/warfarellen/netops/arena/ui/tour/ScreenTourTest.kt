@@ -81,13 +81,14 @@ class ScreenTourTest {
         repeat(6) {
             rule.mainClock.advanceTimeBy(ms / 6)
             Thread.sleep(40)
+            // A sheet lives in a window of its own, which is laid out by the looper, not by the test clock.
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
         }
     }
 
-    private fun shot(name: String) {
+    private fun shot(name: String, view: android.view.View = rule.activity.window.decorView) {
         settle()
         val dir = outDir ?: return
-        val view = rule.activity.window.decorView
         val bmp = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         view.draw(android.graphics.Canvas(bmp))
         File(dir).mkdirs()
@@ -259,6 +260,16 @@ class ScreenTourTest {
         shot("06_today_light")
         rule.runOnIdle { vm.startSession(GameMode.PROTOCOL_BLITZ) }
         shot("07_session_light")
+    }
+
+    @Test
+    fun aiSettingsInsideModes() {
+        rule.runOnIdle { vm.aiModelActions.save(com.warfarellen.netops.arena.data.ai.AiModel("tour", apiKey = "k")) }
+        rule.runOnIdle { vm.openTopologyStudio() }; settle()
+        rule.onNodeWithTag("ai_mode_button").performClick(); settle()
+        shot("20_ai_mode_studio", org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView)
+        // The store outlives the test and the others expect it empty.
+        rule.runOnIdle { vm.aiModelActions.delete("tour") }; settle()
     }
 
     @Test

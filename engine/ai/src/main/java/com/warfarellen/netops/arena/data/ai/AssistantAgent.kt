@@ -51,7 +51,7 @@ object AssistantTools {
         open_tab {"tab": "TODAY"|"LEARN"|"LAB"|"ASSISTANT"} - switch to a tab.
         open_profile {} - open the profile (achievements, "About me", specialization, AI cache).
         open_curriculum_manager {} - open curriculum and track management.
-        open_ai_settings {} - open AI settings (saved models, keys, model and depth per activity).
+        open_ai_settings {} - open AI connections (saved models and keys). Model, thinking and depth are set inside each mode, by the sliders button in its header.
         open_course_step {"topic_id": string, "step": number (1 = introduction) | "final"} - open a step of the topic's step-by-step course.
         start_course_check {"topic_id": string, "step": number | "final"} - start the check of a course step right away (or the final check).
         open_packet_builder {} - open the packet builder (assemble a frame from headers, then set header fields).

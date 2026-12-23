@@ -12,6 +12,8 @@ import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.ime
@@ -221,6 +223,15 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         darkTheme = uiState.isDarkTheme,
         dynamicColor = uiState.useDynamicColor
     ) {
+      androidx.compose.runtime.CompositionLocalProvider(
+          com.warfarellen.netops.arena.ui.components.LocalAiModeSettings provides com.warfarellen.netops.arena.ui.components.AiModeSettings(
+              config = uiState.aiConfig,
+              actions = viewModel.aiModelActions,
+              onOpenConnections = viewModel::openAiConnectionSettings,
+              isTesting = uiState.isTestingAi,
+              testStatus = uiState.aiTestStatus
+          )
+      ) {
       Box(Modifier.fillMaxSize()) {
         val activeSession = uiState.activeSession
         val activeLiveSim = uiState.liveSimSession
@@ -574,6 +585,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 .windowInsetsPadding(WindowInsets.navigationBars)
         )
       }
+      }
     }
 }
 
@@ -781,7 +793,7 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.
     }
 }
 
-/** AI provider, key and model, opened above any screen. */
+/** Saved models with their keys, opened above any screen. What a mode does with them is set inside that mode. */
 @Composable
 private fun AiConnectionScreen(uiState: NetOpsUiState, viewModel: NetOpsViewModel) {
     androidx.activity.compose.BackHandler { viewModel.closeAiConnectionSettings() }
@@ -797,16 +809,15 @@ private fun AiConnectionScreen(uiState: NetOpsUiState, viewModel: NetOpsViewMode
                 backTag = "ai_connection_back",
                 applyStatusBarInsets = false
             )
-            LiveSimLobbyScreen(
-                uiState = uiState,
-                onSelectDifficulty = {},
-                aiModelActions = viewModel.aiModelActions,
-                onStartSimulation = { _, _ -> },
-                onStartAiQuiz = { _, _ -> },
-                modifier = Modifier.weight(1f),
-                modelList = viewModel.modelList.collectAsStateWithLifecycle().value,
-                connectionOnly = true
-            )
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                com.warfarellen.netops.arena.ui.components.AiModelsCard(
+                    models = uiState.aiConfig.models,
+                    actions = viewModel.aiModelActions,
+                    names = viewModel.modelList.collectAsStateWithLifecycle().value,
+                    isTesting = uiState.isTestingAi,
+                    testStatus = uiState.aiTestStatus
+                )
+            }
         }
     }
 }
@@ -999,7 +1010,7 @@ private fun NetOpsMainShell(
                                 onClearTopologyMissionError = viewModel::clearTopologyMissionError,
                                 onHideWork = viewModel::hideWork,
                                 onOpenAiSettings = openAiSettings,
-                                onOpenLive = openAiSettings,
+                                onOpenLive = { navController.navigate("lab/live") },
                                 onOpenStudio = viewModel::openTopologyStudio,
                                 onOpenWireLab = { viewModel.openPacketLab() },
                                 onOpenProtocolStepper = { navController.navigate("lab/stepper") },
@@ -1025,19 +1036,19 @@ private fun NetOpsMainShell(
                                 ScreenTopBar(
                                     title = stringResource(R.string.main_activity_zhivaya_set_i_ii),
                                     onBack = { navController.popBackStack() },
-                                    applyStatusBarInsets = false
+                                    applyStatusBarInsets = false,
+                                    actions = { com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.INCIDENT) }
                                 )
                                 LiveSimLobbyScreen(
                                     uiState = uiState,
                                     onSelectDifficulty = viewModel::setDifficulty,
-                                    aiModelActions = viewModel.aiModelActions,
+                                    onOpenAiSettings = openAiSettings,
                                     onStartSimulation = { difficulty, focus -> viewModel.startLiveSimulation(difficulty, focus) },
                                     onStartAiQuiz = { difficulty, focus -> viewModel.startAiQuiz(focusLabel = focus, difficulty = difficulty) },
                                     onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
                                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                                     onClearAiCache = viewModel::clearAiCachedQuestions,
-                                    modifier = Modifier.weight(1f),
-                                    modelList = viewModel.modelList.collectAsStateWithLifecycle().value
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }

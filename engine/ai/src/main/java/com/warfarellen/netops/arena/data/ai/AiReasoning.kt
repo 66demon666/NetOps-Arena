@@ -40,6 +40,25 @@ data class AiReasoning(
     }
 }
 
+/** Thinking per activity, stored as one string "LESSON=ON:HIGH,QUIZ=OFF". A missing entry leaves it to the model's own setting. */
+@Immutable
+data class AiEffortPrefs(val byActivity: Map<AiActivity, AiReasoning> = emptyMap()) {
+    operator fun get(activity: AiActivity): AiReasoning? = byActivity[activity]
+
+    fun with(activity: AiActivity, effort: AiReasoning): AiEffortPrefs = AiEffortPrefs(byActivity + (activity to effort))
+
+    fun encode(): String = byActivity.entries.joinToString(",") { "${it.key.name}=${it.value.encode()}" }
+
+    companion object {
+        fun decode(raw: String?): AiEffortPrefs = AiEffortPrefs(
+            raw.orEmpty().split(',').mapNotNull { part ->
+                val activity = AiActivity.entries.firstOrNull { it.name == part.substringBefore('=') } ?: return@mapNotNull null
+                activity to AiReasoning.decode(part.substringAfter('=', ""))
+            }.toMap()
+        )
+    }
+}
+
 /** What one request asks for, after the wish is fitted to the model. */
 sealed interface ReasoningChoice {
     data object ModelDefault : ReasoningChoice

@@ -781,7 +781,8 @@ private fun ManualArticleReader(
             subtitle = categoryShortCode,
             onBack = onBack,
             backTag = "manual_reader_back",
-            applyStatusBarInsets = fullScreen
+            applyStatusBarInsets = fullScreen,
+            actions = { com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.LESSON) }
         )
         Column(
             modifier = Modifier

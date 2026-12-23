@@ -310,4 +310,21 @@ class AiReasoningTest {
         }
         assertEquals(listOf(600_000, 10_000, 10_000, 10_000), timeouts)
     }
+
+    @Test
+    fun `an activity has its own thinking, others keep the one of the model`() {
+        val model = AiModel("a", apiKey = "k", modelName = "gemini-3.5-flash", reasoning = AiReasoning(effort = ReasoningEffort.LOW))
+        val efforts = AiEffortPrefs().with(AiActivity.QUIZ, AiReasoning(effort = ReasoningEffort.HIGH, byDepth = true)).with(AiActivity.LESSON, AiReasoning(enabled = false))
+        val config = AiConfig(models = AiModels().save(model), efforts = AiEffortPrefs.decode(efforts.encode()), depth = AiDepthPrefs().with(AiActivity.QUIZ, AiDepth.STANDARD))
+        assertEquals(efforts, config.efforts)
+        assertEquals(AiReasoning(effort = ReasoningEffort.MEDIUM), config.forActivity(AiActivity.QUIZ).reasoning)
+        assertEquals(AiReasoning(enabled = false), config.forActivity(AiActivity.LESSON).reasoning)
+        assertEquals(AiReasoning(effort = ReasoningEffort.LOW), config.forActivity(AiActivity.INCIDENT).reasoning)
+    }
+
+    @Test
+    fun `broken effort settings are skipped`() {
+        assertEquals(AiEffortPrefs(), AiEffortPrefs.decode(null))
+        assertEquals(setOf(AiActivity.QUIZ), AiEffortPrefs.decode("NOPE=ON,,QUIZ=ON:HIGH").byActivity.keys)
+    }
 }

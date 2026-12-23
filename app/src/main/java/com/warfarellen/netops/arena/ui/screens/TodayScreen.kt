@@ -509,7 +509,8 @@ fun HorizonScreen(
                 title = stringResource(R.string.today_krugozor),
                 subtitle = stringResource(R.string.today_smezhnye_oblasti_kotorye_delayut),
                 onBack = onClose,
-                backTag = "horizon_back"
+                backTag = "horizon_back",
+                actions = { com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.LESSON) }
             )
             val cards = com.warfarellen.netops.arena.data.content.HorizonBank.cards
             LazyColumn(
