@@ -102,6 +102,8 @@ class AiReasoningTest {
         check("o4-mini", false, LOW, MEDIUM, HIGH)
         check("gpt-4o-mini", false)
         check("gpt-4.1", false)
+        check("deepseek-v4-pro", true, LOW, HIGH, MAX)
+        check("deepseek-flash", true, LOW, HIGH, MAX)
         assertFalse(ReasoningSupport.of("my-local-model").isKnown)
     }
 
@@ -140,6 +142,44 @@ class AiReasoningTest {
         client.ask(openAi("anthropic/claude-sonnet-5.6", level(HIGH), "https://openrouter.ai/api/v1"))
         assertEquals("high", bodies.single().getJSONObject("reasoning").getString("effort"))
         assertFalse(bodies.single().has("reasoning_effort"))
+    }
+
+    @Test
+    fun `deepseek has its own switch for thinking`() {
+        val client = client { openAiOk }
+        fun body(wish: AiReasoning): JSONObject {
+            sent.clear()
+            assertTrue(client.ask(openAi("deepseek-v4-pro", wish, "https://api.deepseek.com")).isSuccess)
+            return bodies.single()
+        }
+        body(off).let {
+            assertEquals("disabled", it.getJSONObject("thinking").getString("type"))
+            assertFalse(it.has("reasoning_effort"))
+        }
+        body(level(MAX)).let {
+            assertEquals("enabled", it.getJSONObject("thinking").getString("type"))
+            assertEquals("max", it.getString("reasoning_effort"))
+        }
+        body(AiReasoning()).let { assertFalse(it.has("thinking") || it.has("reasoning_effort")) }
+    }
+
+    @Test
+    fun `thoughts in an answer with thinking off are noticed`() {
+        var message = """{"content":"{}","reasoning_content":"hm"}"""
+        var tokens = 0
+        val client = client {
+            200 to """{"choices":[{"message":$message}],"usage":{"completion_tokens_details":{"reasoning_tokens":$tokens}}}"""
+        }
+        val config = openAi("deepseek-v4-pro", off, "https://api.deepseek.com")
+        fun ignored(): Boolean {
+            assertTrue(client.ask(config).isSuccess)
+            return client.ignoresThinkingOff(config)
+        }
+        assertTrue(ignored())
+        message = """{"content":"{}","reasoning_content":null}"""
+        assertFalse(ignored())
+        tokens = 7
+        assertTrue(ignored())
     }
 
     @Test

@@ -81,6 +81,9 @@ class LiveNetworkSimulatorClient internal constructor(
     /** The reasoning setting an endpoint + model really took, by the one that was asked for. */
     private val acceptedReasoning = java.util.concurrent.ConcurrentHashMap<String, ReasoningChoice>()
 
+    /** Endpoints + models whose last answer came with thoughts although thinking was switched off. */
+    private val thoughtWhenOff = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     internal companion object {
@@ -103,6 +106,7 @@ class LiveNetworkSimulatorClient internal constructor(
         private const val FIELD_RESPONSE_FORMAT = "response_format"
         private val OPTIONAL_FIELDS = listOf(FIELD_TEMPERATURE, FIELD_RESPONSE_FORMAT)
         private const val ANTHROPIC_HOST = "api.anthropic.com"
+        private const val DEEPSEEK_HOST = "api.deepseek.com"
         private const val ANTHROPIC_VERSION = "2023-06-01"
         /** Thinking tokens count towards this limit, so it leaves room for both the thoughts and a long lesson. */
         private const val ANTHROPIC_MAX_TOKENS = 32_000
@@ -1586,6 +1590,17 @@ class LiveNetworkSimulatorClient internal constructor(
         return acceptedReasoning[reasoningKey(config, asked)] ?: asked
     }
 
+    /** True if thinking is switched off for the model, but its last answer still reported thoughts. */
+    fun ignoresThinkingOff(config: AiConfig): Boolean =
+        reasoningKey(config, ReasoningChoice.Off) in thoughtWhenOff
+
+    /** Servers report thoughts as a token count, as text next to the answer, or both. */
+    private fun hasThoughts(root: JSONObject): Boolean {
+        val message = root.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+        val tokens = root.optJSONObject("usage")?.optJSONObject("completion_tokens_details")?.optInt("reasoning_tokens") ?: 0
+        return tokens > 0 || listOf("reasoning_content", "reasoning").any { message?.opt(it).let { v -> v is String && v.isNotBlank() } }
+    }
+
     /**
      * Sends a request with the player's reasoning setting. If the provider refuses the setting, milder ones are
      * tried down to "nothing sent", and the accepted one is remembered: a setting must never break the AI features.
@@ -1772,8 +1787,9 @@ class LiveNetworkSimulatorClient internal constructor(
             val resolvedModel = config.modelName.trim().ifBlank { "gpt-4o-mini" }
             val wantsJson = systemPrompt.contains("json", ignoreCase = true) || messages.any { it.rawText.contains("json", ignoreCase = true) }
 
-            // OpenRouter has its own field for the effort level; everyone else follows OpenAI.
+            // OpenRouter has its own field for the effort level, DeepSeek a separate on/off switch; everyone else follows OpenAI.
             val isOpenRouter = hostOf(config) == "openrouter.ai"
+            val isDeepSeek = hostOf(config) == DEEPSEEK_HOST
             val offName = if (config.reasoningSupport.offIsMinimal) "minimal" else "none"
 
             suspend fun send(skip: Set<String>, choice: ReasoningChoice, patient: Boolean): LlmHttp.Reply {
@@ -1789,7 +1805,11 @@ class LiveNetworkSimulatorClient internal constructor(
                     ReasoningChoice.Off -> offName
                     is ReasoningChoice.Level -> choice.effort.name.lowercase()
                 }
-                if (effort != null) {
+                if (isDeepSeek && choice != ReasoningChoice.ModelDefault) {
+                    val isOff = choice == ReasoningChoice.Off
+                    payload.put("thinking", JSONObject().put("type", if (isOff) "disabled" else "enabled"))
+                    if (!isOff) payload.put("reasoning_effort", effort)
+                } else if (effort != null) {
                     if (isOpenRouter) payload.put("reasoning", JSONObject().put("effort", effort))
                     else payload.put("reasoning_effort", effort)
                 }
@@ -1821,6 +1841,10 @@ class LiveNetworkSimulatorClient internal constructor(
                 return Result.failure(IllegalStateException("API HTTP ${reply.code}: ${extractApiError(reply.body)}"))
             }
             val root = JSONObject(reply.body)
+            if (!config.reasoning.enabled) {
+                val key = reasoningKey(config, ReasoningChoice.Off)
+                if (hasThoughts(root)) thoughtWhenOff.add(key) else thoughtWhenOff.remove(key)
+            }
             val text = root.optJSONArray("choices")
                 ?.optJSONObject(0)
                 ?.optJSONObject("message")

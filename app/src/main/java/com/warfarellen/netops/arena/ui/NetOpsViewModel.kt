@@ -1792,7 +1792,12 @@ class NetOpsViewModel(
             aiTestStatusFlow.value = false to result.fold(
                 onSuccess = { msg ->
                     val replaced = engines.ai.llm.reasoningInUse(config) != config.reasoningSupport.fit(config.reasoning)
-                    "OK: $msg" + if (replaced) "\n" + AppText.get(R.string.ai_reasoning_replaced) else ""
+                    val note = when {
+                        !config.reasoning.enabled && engines.ai.llm.ignoresThinkingOff(config) -> R.string.ai_reasoning_off_ignored
+                        replaced -> R.string.ai_reasoning_replaced
+                        else -> null
+                    }
+                    "OK: $msg" + (note?.let { "\n" + AppText.get(it) } ?: "")
                 },
                 onFailure = { err -> AppText.get(R.string.ai_test_error, err.message ?: AppText.get(R.string.ai_test_unknown)) }
             )
