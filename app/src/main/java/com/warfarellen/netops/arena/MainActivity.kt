@@ -269,7 +269,14 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     pages = aiSettingsPages,
                     names = viewModel.modelList.collectAsStateWithLifecycle().value,
                     onOpen = viewModel::openAiSettings,
-                    onBack = viewModel::backInAiSettings
+                    onBack = viewModel::backInAiSettings,
+                    usage = { page ->
+                        if (page is com.warfarellen.netops.arena.ui.AiSettingsPage.UsageRun) {
+                            com.warfarellen.netops.arena.ui.usage.AiUsageRunRoute(viewModel.aiUsage, page.runId)
+                        } else com.warfarellen.netops.arena.ui.usage.AiUsageRoute(viewModel.aiUsage) {
+                            viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.UsageRun(it))
+                        }
+                    }
                 )
             }
             uiState.isProfileOpen -> {
@@ -294,6 +301,10 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                         // The model page replaces the profile on screen; coming back must land on the same tab.
                         viewModel.openProfile(PROFILE_SETTINGS_SECTION)
                         viewModel.openAiSettings()
+                    },
+                    onOpenAiUsage = {
+                        viewModel.openProfile(PROFILE_SETTINGS_SECTION)
+                        viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.Usage)
                     },
                     achievements = achievements,
                     aboutMe = aboutMe,

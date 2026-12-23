@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -77,6 +78,7 @@ import com.warfarellen.netops.arena.ui.components.AboutCard
 import com.warfarellen.netops.arena.ui.components.AiCacheSettingsCard
 import com.warfarellen.netops.arena.ui.components.BlueprintCollapsibleCard
 import com.warfarellen.netops.arena.ui.components.BlueprintScreenHeader
+import com.warfarellen.netops.arena.ui.components.ListDivider
 import com.warfarellen.netops.arena.ui.components.ListGroup
 import com.warfarellen.netops.arena.ui.components.ListRow
 import com.warfarellen.netops.arena.ui.components.SkillRadarChart
@@ -96,6 +98,7 @@ fun ProfileScreen(
     onClearAiCache: () -> Unit = {},
     onOpenQuestionBank: () -> Unit = {},
     onOpenAiSettings: () -> Unit = {},
+    onOpenAiUsage: () -> Unit = {},
     achievements: List<com.warfarellen.netops.arena.ui.coach.AchievementUi> = emptyList(),
     aboutMe: String = "",
     onSaveAboutMe: (String) -> Unit = {},
@@ -268,6 +271,15 @@ fun ProfileScreen(
                             accent = MaterialTheme.colorScheme.secondary,
                             tag = "profile_ai_models",
                             onClick = onOpenAiSettings
+                        )
+                        ListDivider()
+                        ListRow(
+                            stringResource(R.string.ai_usage_title),
+                            subtitle = stringResource(R.string.ai_usage_subtitle),
+                            icon = Icons.Rounded.Payments,
+                            accent = MaterialTheme.colorScheme.secondary,
+                            tag = "profile_ai_usage",
+                            onClick = onOpenAiUsage
                         )
                     }
                 }

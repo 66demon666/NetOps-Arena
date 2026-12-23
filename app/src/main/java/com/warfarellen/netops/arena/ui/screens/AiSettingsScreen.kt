@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -57,7 +58,14 @@ import com.warfarellen.netops.arena.ui.components.titleRes
 
 /** Everything about AI in one place: models with keys, the settings of every mode and all prompts. */
 @Composable
-fun AiSettingsScreen(pages: List<AiSettingsPage>, names: ModelListUi, onOpen: (AiSettingsPage) -> Unit, onBack: () -> Unit) {
+fun AiSettingsScreen(
+    pages: List<AiSettingsPage>,
+    names: ModelListUi,
+    onOpen: (AiSettingsPage) -> Unit,
+    onBack: () -> Unit,
+    /** Content of [AiSettingsPage.Usage] and [AiSettingsPage.UsageRun], which have their own data. */
+    usage: @Composable (AiSettingsPage) -> Unit = {}
+) {
     val settings = LocalAiModeSettings.current?.copy(
         onOpenAll = { onOpen(AiSettingsPage.Main) }
     ) ?: return
@@ -89,6 +97,7 @@ fun AiSettingsScreen(pages: List<AiSettingsPage>, names: ModelListUi, onOpen: (A
                         AiSettingsPage.Main -> MainPage(settings, names, onOpen)
                         is AiSettingsPage.Mode -> ModePage(page.activity, settings, onOpen)
                         is AiSettingsPage.Prompts -> PromptsPage(page.activity, settings, onOpen)
+                        AiSettingsPage.Usage, is AiSettingsPage.UsageRun -> usage(page)
                         is AiSettingsPage.Prompt -> Unit
                     }
                 }
@@ -101,6 +110,8 @@ fun AiSettingsScreen(pages: List<AiSettingsPage>, names: ModelListUi, onOpen: (A
 private fun pageTitle(page: AiSettingsPage): String = when (page) {
     is AiSettingsPage.Mode -> stringResource(page.activity.titleRes())
     is AiSettingsPage.Prompts -> stringResource(R.string.ai_prompts_title)
+    AiSettingsPage.Usage -> stringResource(R.string.ai_usage_title)
+    is AiSettingsPage.UsageRun -> stringResource(R.string.ai_usage_run_title)
     else -> stringResource(R.string.ai_settings_title)
 }
 
@@ -116,6 +127,15 @@ private fun PageColumn(content: @Composable () -> Unit) {
 private fun MainPage(settings: AiModeSettings, names: ModelListUi, onOpen: (AiSettingsPage) -> Unit) = PageColumn {
     val config = settings.config
     AiModelsCard(config.models, settings.actions, names, settings.isTesting, settings.testStatus)
+    ListGroup {
+        ListRow(
+            stringResource(R.string.ai_usage_title),
+            subtitle = stringResource(R.string.ai_usage_subtitle),
+            icon = Icons.Rounded.Payments,
+            tag = "ai_settings_usage",
+            onClick = { onOpen(AiSettingsPage.Usage) }
+        )
+    }
     SectionTitle(stringResource(R.string.ai_settings_modes), caption = stringResource(R.string.ai_settings_modes_caption))
     ListGroup {
         AiActivity.entries.forEachIndexed { i, activity ->

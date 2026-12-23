@@ -21,9 +21,11 @@ import com.warfarellen.netops.arena.model.TopologyLinkStatus
 import com.warfarellen.netops.arena.model.TopologyNodeType
 import com.warfarellen.netops.arena.model.TopologyObjective
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -84,6 +86,9 @@ class LiveNetworkSimulatorClient internal constructor(
     /** Endpoints + models whose last answer came with thoughts although thinking was switched off. */
     private val thoughtWhenOff = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+    /** Gets every finished request, successful or not: the log of generations. */
+    @Volatile var onCall: (suspend (AiCall) -> Unit)? = null
+
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     internal companion object {
@@ -106,6 +111,8 @@ class LiveNetworkSimulatorClient internal constructor(
         private const val FIELD_RESPONSE_FORMAT = "response_format"
         private const val FIELD_STREAM = "stream"
         private const val FIELD_MAX_TOKENS = "max_tokens"
+        /** Without it most services leave the token count out of a streamed reply. */
+        private const val FIELD_STREAM_OPTIONS = "stream_options"
         private val OPTIONAL_FIELDS = listOf(FIELD_TEMPERATURE, FIELD_RESPONSE_FORMAT, FIELD_STREAM, FIELD_MAX_TOKENS)
         private const val DEEPSEEK_MAX_TOKENS = 65_536
         private const val ANTHROPIC_HOST = "api.anthropic.com"
@@ -204,6 +211,22 @@ class LiveNetworkSimulatorClient internal constructor(
                     (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("id")?.takeIf { id -> id.isNotBlank() } }
                 }
             }.filter { it.isNotBlank() }.distinct().sortedWith(compareBy({ !it.contains("pro") && !it.contains("flash") && !it.contains("gpt") }, { it }))
+        }
+    }
+
+    /** The money behind the key of [config]; only for services with [AiBalance.path]. */
+    suspend fun balance(config: AiConfig): Result<AiBalance> = withContext(Dispatchers.IO) {
+        val service = AiService.of(config.provider, config.baseUrl)
+        val path = AiBalance.path(service)
+        if (service == null || path == null || config.apiKey.isBlank()) return@withContext Result.failure(AiErrors.notConfigured())
+        try {
+            val reply = http.execute(Request.Builder().url(path).addHeader("Authorization", "Bearer ${config.apiKey.trim()}").get().build())
+            if (reply.isSuccessful) Result.success(AiBalance.parse(service, reply.body))
+            else Result.failure(AiErrors.http("API", reply.code, reply.body))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(AiErrors.of(e))
         }
     }
 
@@ -1401,6 +1424,16 @@ class LiveNetworkSimulatorClient internal constructor(
         "senior" to (difficulty == QuizDifficulty.L3_SENIOR)
     )
 
+    /** Takes the token count out of the reply while the text is read elsewhere. */
+    private class Meter {
+        var usage: TokenUsage? = null
+            private set
+
+        fun read(stream: StreamText?, body: String, format: StreamText.Format) {
+            usage = if (stream?.received == true) stream.usage else runCatching { TokenUsage.of(JSONObject(body), format) }.getOrNull()
+        }
+    }
+
     private suspend fun callLlm(
         config: AiConfig,
         systemPrompt: String,
@@ -1408,12 +1441,42 @@ class LiveNetworkSimulatorClient internal constructor(
         temperature: Double = DEFAULT_TEMPERATURE,
         onText: ((String) -> Unit)? = null
     ): Result<String> {
+        val meter = Meter()
+        val startedAt = System.currentTimeMillis()
+        val start = System.nanoTime()
+        var result: Result<String>? = null
+        try {
+            return send(config, systemPrompt, messages, temperature, onText, meter).also { result = it }
+        } finally {
+            onCall?.let { log ->
+                val error = result?.exceptionOrNull()
+                val call = AiCall(
+                    run = currentCoroutineContext()[AiRun], activity = config.activity,
+                    host = hostOf(config), model = config.modelName.trim(),
+                    startedAtMillis = startedAt, durationMs = (System.nanoTime() - start) / 1_000_000, usage = meter.usage,
+                    isStopped = result == null || error is kotlinx.coroutines.CancellationException,
+                    error = error as? AiException
+                )
+                // A stopped request is logged too; a broken log must not spoil the answer.
+                withContext(NonCancellable) { runCatching { log(call) } }
+            }
+        }
+    }
+
+    private suspend fun send(
+        config: AiConfig,
+        systemPrompt: String,
+        messages: List<SimTurnMessage>,
+        temperature: Double,
+        onText: ((String) -> Unit)?,
+        meter: Meter
+    ): Result<String> {
         val reply = when (config.provider) {
-            AiProvider.GEMINI -> callGemini(config, systemPrompt, messages, temperature, onText)
+            AiProvider.GEMINI -> callGemini(config, systemPrompt, messages, temperature, onText, meter)
             // Anthropic's OpenAI-compatible endpoint ignores the effort level, so Claude is called through its own API.
             AiProvider.OPENAI_COMPATIBLE ->
-                if (isAnthropic(config)) callAnthropic(config, systemPrompt, messages, onText)
-                else callOpenAiCompatible(config, systemPrompt, messages, temperature, onText)
+                if (isAnthropic(config)) callAnthropic(config, systemPrompt, messages, onText, meter)
+                else callOpenAiCompatible(config, systemPrompt, messages, temperature, onText, meter)
         }
         return reply.fold(
             onSuccess = { Result.success(it) },
@@ -1522,7 +1585,8 @@ class LiveNetworkSimulatorClient internal constructor(
         config: AiConfig,
         systemPrompt: String,
         messages: List<SimTurnMessage>,
-        onText: ((String) -> Unit)? = null
+        onText: ((String) -> Unit)?,
+        meter: Meter
     ): Result<String> {
         return try {
             val stream = onText?.let { StreamText(StreamText.Format.ANTHROPIC, it) }
@@ -1564,6 +1628,7 @@ class LiveNetworkSimulatorClient internal constructor(
             if (!reply.isSuccessful) {
                 return Result.failure(AiErrors.http("Claude", reply.code, reply.body))
             }
+            meter.read(stream, reply.body, StreamText.Format.ANTHROPIC)
             if (stream?.received == true) stream.result() else extractClaudeText(reply.body)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -1589,8 +1654,9 @@ class LiveNetworkSimulatorClient internal constructor(
         config: AiConfig,
         systemPrompt: String,
         messages: List<SimTurnMessage>,
-        temperature: Double = DEFAULT_TEMPERATURE,
-        onText: ((String) -> Unit)? = null
+        temperature: Double,
+        onText: ((String) -> Unit)?,
+        meter: Meter
     ): Result<String> {
         return try {
             val base = config.baseUrl.trimEnd('/')
@@ -1634,6 +1700,7 @@ class LiveNetworkSimulatorClient internal constructor(
             if (!reply.isSuccessful) {
                 return Result.failure(AiErrors.http("Gemini", reply.code, reply.body))
             }
+            meter.read(stream, reply.body, StreamText.Format.GEMINI)
             if (stream?.received == true) stream.result() else extractGeminiText(reply.body)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -1646,8 +1713,9 @@ class LiveNetworkSimulatorClient internal constructor(
         config: AiConfig,
         systemPrompt: String,
         messages: List<SimTurnMessage>,
-        temperature: Double = DEFAULT_TEMPERATURE,
-        onText: ((String) -> Unit)? = null
+        temperature: Double,
+        onText: ((String) -> Unit)?,
+        meter: Meter
     ): Result<String> {
         return try {
             val rawBase = config.baseUrl.trim().trimEnd('/')
@@ -1677,6 +1745,7 @@ class LiveNetworkSimulatorClient internal constructor(
                     .put("messages", msgArray)
                 val streams = stream != null && FIELD_STREAM !in skip
                 if (streams) payload.put(FIELD_STREAM, true)
+                if (streams && FIELD_STREAM_OPTIONS !in skip) payload.put(FIELD_STREAM_OPTIONS, JSONObject().put("include_usage", true))
                 if (FIELD_TEMPERATURE !in skip) payload.put(FIELD_TEMPERATURE, temperature)
                 if (wantsJson && FIELD_RESPONSE_FORMAT !in skip) {
                     payload.put(FIELD_RESPONSE_FORMAT, JSONObject().put("type", "json_object"))
@@ -1714,7 +1783,9 @@ class LiveNetworkSimulatorClient internal constructor(
             val reply = withReasoning(config) { choice, patient ->
                 var answer = send(skip, choice, patient)
                 while (answer.code == 400 || answer.code == 422) {
-                    val refused = OPTIONAL_FIELDS.filter { it !in skip && answer.body.contains(it) && (it != FIELD_STREAM || stream != null) && (it != FIELD_MAX_TOKENS || isDeepSeek) }
+                    // "stream" is a part of its name, so this one is looked for first.
+                    val refused = if (stream != null && FIELD_STREAM_OPTIONS !in skip && answer.body.contains(FIELD_STREAM_OPTIONS)) listOf(FIELD_STREAM_OPTIONS)
+                    else OPTIONAL_FIELDS.filter { it !in skip && answer.body.contains(it) && (it != FIELD_STREAM || stream != null) && (it != FIELD_MAX_TOKENS || isDeepSeek) }
                     if (refused.isEmpty()) break
                     skip = skip + refused
                     answer = send(skip, choice, patient)
@@ -1725,6 +1796,7 @@ class LiveNetworkSimulatorClient internal constructor(
             if (!reply.isSuccessful) {
                 return Result.failure(AiErrors.http("API", reply.code, reply.body))
             }
+            meter.read(stream, reply.body, StreamText.Format.OPENAI)
             if (stream?.received == true) return stream.result()
             val root = JSONObject(reply.body)
             if (!config.reasoning.enabled) {

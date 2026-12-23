@@ -1748,6 +1748,16 @@ class NetOpsRepository(
         dao.deleteNoteById(noteId)
     }
 
+    // ==================== AI SPENDING ====================
+    fun aiCallsSince(fromMillis: Long): Flow<List<com.warfarellen.netops.arena.data.local.AiCallEntity>> = dao.observeAiCalls(fromMillis)
+
+    suspend fun logAiCall(call: com.warfarellen.netops.arena.data.local.AiCallEntity) = dao.insertAiCall(call)
+
+    suspend fun priceAiCalls(host: String, model: String, price: com.warfarellen.netops.arena.data.ai.AiPrice) =
+        dao.priceAiCalls(host, model, price.input, price.cached, price.output)
+
+    suspend fun clearAiCalls() = dao.clearAiCalls()
+
     suspend fun resetAllProgress() = atomic {
         dao.clearQuestionProgress()
         dao.clearSessionHistory()
