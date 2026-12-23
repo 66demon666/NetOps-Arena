@@ -1374,6 +1374,7 @@ class NetOpsViewModel(
                 navigateInShell("lab/lie")
             }
             AiTask.EXPLAIN -> navigateInShell("lab/explain")
+            AiTask.INTERVIEW -> navigateInShell("lab/interview")
             AiTask.PROTOCOL_TRACE -> {
                 loadStepperTraces()
                 stepperAiFlow.update { it.copy(openTraceId = item.payload, openRun = -1) }
@@ -3231,6 +3232,7 @@ class NetOpsViewModel(
                         "CIDR" -> navigateInShell("lab/cidr")
                         "LIE" -> navigateInShell("lab/lie")
                         "EXPLAIN" -> navigateInShell("lab/explain")
+                        "INTERVIEW" -> navigateInShell("lab/interview")
                         else -> navigateInShell("lab/live")
                     }; null
                 }
@@ -3646,6 +3648,18 @@ class NetOpsViewModel(
         explain.offer(topic, lesson)
         navigateInShell("lab/explain")
     }
+
+    val interview = com.warfarellen.netops.arena.ui.duel.InterviewController(
+        scope = viewModelScope, state = background.interview, work = background.work,
+        ai = com.warfarellen.netops.arena.data.ai.InterviewAi(engines.ai.llm), config = { uiState.value.aiConfig },
+        stillHere = ::stillHere, onStarted = { id, retry -> id.orRetry(retry) },
+        award = { position, xp, passed, total, seconds ->
+            repository.awardLabXp(
+                modeTitle = AppText.get(R.string.interview_title), topicLabel = position, xpEarned = xp,
+                correctCount = passed, totalCount = total, durationSec = seconds
+            )
+        }
+    )
 
     private val packetAiFlow = background.packetAi
     val packetAi: StateFlow<com.warfarellen.netops.arena.ui.coach.PacketAiUiState> = packetAiFlow
