@@ -88,15 +88,29 @@ data class LieRun(
     val gaveUp: Boolean = false,
     /** The model confirmed that an accused statement is false too: the player wins, the key was incomplete. */
     val disputeWon: Boolean = false,
-    val correction: String = ""
+    val correction: String = "",
+    /** Statements the player has checked and believes to be true. Only a note: nothing says whether that is right. */
+    val cleared: Set<Int> = emptySet()
 ) {
     val isOver: Boolean get() = isCaught || gaveUp || disputeWon || missed.size >= MAX_MISSES
     val isWon: Boolean get() = isCaught || disputeWon
+    val triesLeft: Int get() = MAX_MISSES - missed.size
+
+    /** Statements still under suspicion. */
+    fun suspects(task: LieTask): List<Int> = task.statements.indices.filter { it !in missed && it !in cleared }
+
+    /** The last suspect cannot be cleared: one statement is false for certain. */
+    fun toggleCleared(task: LieTask, index: Int): LieRun = when {
+        isOver || index !in task.statements.indices || index in missed -> this
+        index in cleared -> copy(cleared = cleared - index)
+        suspects(task).size > 1 -> copy(cleared = cleared + index)
+        else -> this
+    }
 
     fun accuse(task: LieTask, index: Int, correction: String): LieRun = when {
         isOver || index !in task.statements.indices || index in missed -> this
-        index == task.lieIndex -> copy(isCaught = true, correction = correction)
-        else -> copy(missed = missed + index, correction = correction)
+        index == task.lieIndex -> copy(isCaught = true, correction = correction, cleared = cleared - index)
+        else -> copy(missed = missed + index, correction = correction, cleared = cleared - index)
     }
 
     /** [isExplained]: the correction was judged right. A second try is worth half. */
