@@ -34,6 +34,9 @@ import com.warfarellen.netops.arena.data.local.EngineerNoteEntity
 import com.warfarellen.netops.arena.data.local.EngineerProfileEntity
 import com.warfarellen.netops.arena.data.local.QuestionProgressEntity
 import com.warfarellen.netops.arena.data.local.SavedTopologyEntity
+import com.warfarellen.netops.arena.data.local.TopologyLayoutStore
+import com.warfarellen.netops.arena.data.local.at
+import com.warfarellen.netops.arena.data.local.positions
 import com.warfarellen.netops.arena.data.local.SessionHistoryEntity
 import com.warfarellen.netops.arena.engine.NetOpsEngines
 import com.warfarellen.netops.arena.engine.anatomy.AnatomyJsonCodec
@@ -85,6 +88,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import com.warfarellen.netops.arena.ui.coach.toQuizDifficulty
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
@@ -99,7 +103,8 @@ class NetOpsViewModel(
     private val repository: NetOpsRepository,
     private val aiConfigStore: AiConfigStore,
     val engines: NetOpsEngines = NetOpsEngines(),
-    private val background: AiBackground = AiBackground()
+    private val background: AiBackground = AiBackground(),
+    private val layouts: TopologyLayoutStore = TopologyLayoutStore()
 ) : ViewModel() {
 
     private val activeSessionFlow = MutableStateFlow<ActiveSessionState?>(null)
@@ -149,6 +154,16 @@ class NetOpsViewModel(
         studioStateFlow.update { it.copy(isOpen = false) }
         quizEditorFlow.update { it.copy(isOpen = false, aiDraft = null) }
         articleEditorFlow.update { it.copy(aiDraft = null) }
+        // The studio starts with the scheme the player left there, unless this process still holds a newer one.
+        layouts.studioDraft?.takeIf { studioStateFlow.value.graph == defaultStudioTopology() }
+            ?.let { engines.topology.fromPlacedJson(it) }
+            ?.let { draft -> studioStateFlow.update { it.copy(graph = draft) } }
+        viewModelScope.launch(Dispatchers.Default) {
+            studioStateFlow.map { it.graph }.distinctUntilChanged().drop(1).collectLatest { graph ->
+                kotlinx.coroutines.delay(300)
+                layouts.studioDraft = engines.topology.exportJson(graph)
+            }
+        }
         viewModelScope.launch {
             repository.ensureProfileInitialized()
         }
@@ -555,7 +570,7 @@ class NetOpsViewModel(
                 ?: focusDomain?.titleRu
                 ?: mode.titleRu
 
-            val firstTopoGraph = questions.firstOrNull()?.topologyGraph?.let { engines.topology.autoLayout(it) }
+            val firstTopoGraph = questions.firstOrNull()?.let(::openingGraph)
             activeSessionFlow.value = ActiveSessionState(
                 mode = mode,
                 difficulty = chosenDifficulty,
@@ -620,7 +635,7 @@ class NetOpsViewModel(
                         generated
                     }
                     aiQuizStatusFlow.value = false to null
-                    val firstTopo = effectiveQuestions.firstOrNull()?.topologyGraph?.let { engines.topology.autoLayout(it) }
+                    val firstTopo = effectiveQuestions.firstOrNull()?.let(::openingGraph)
                     openOrKeep(here, ActiveSessionState(
                         mode = mode,
                         difficulty = difficulty,
@@ -761,7 +776,7 @@ class NetOpsViewModel(
                         rawQuestion
                     }
                     topologyMissionStatusFlow.value = false to null
-                    val initialGraph = effectiveQuestion.topologyGraph?.let { engines.topology.autoLayout(it) }
+                    val initialGraph = effectiveQuestion.let(::openingGraph)
                     val opened = openOrKeep(here, ActiveSessionState(
                         mode = GameMode.TOPOLOGY_LAB,
                         difficulty = difficulty,
@@ -1331,7 +1346,7 @@ class NetOpsViewModel(
         val json = JSONObject(payload)
         val questions = repository.decodeQuestions(json.getJSONArray("questions"), uiState.value.categories)
         if (questions.isEmpty()) return
-        val graph = questions.first().topologyGraph?.let { engines.topology.autoLayout(it) }
+        val graph = questions.first().let(::openingGraph)
         activeSessionFlow.value = ActiveSessionState(
             mode = GameMode.valueOf(json.getString("mode")),
             difficulty = QuizDifficulty.valueOf(json.getString("difficulty")),
@@ -1658,10 +1673,29 @@ class NetOpsViewModel(
         val current = activeSessionFlow.value ?: return
         val graph = current.activeTopologyGraph ?: return
         if (current.isRevealed || current.isFinished) return
-        activeSessionFlow.value = current.copy(
-            activeTopologyGraph = engines.topology.moveNode(graph, nodeId, nx, ny)
-        )
+        val moved = engines.topology.moveNode(graph, nodeId, nx, ny)
+        activeSessionFlow.value = current.copy(activeTopologyGraph = moved)
+        current.currentQuestion?.let { layouts.save(layoutKey(it), moved.positions()) }
     }
+
+    /** Puts the nodes back where the task had them and lays out the added ones; links and settings stay. */
+    fun arrangeQuestionTopology() {
+        val current = activeSessionFlow.value ?: return
+        val question = current.currentQuestion ?: return
+        val graph = current.activeTopologyGraph ?: return
+        if (current.isRevealed || current.isFinished) return
+        layouts.save(layoutKey(question), emptyMap())
+        val original = question.topologyGraph?.let { engines.topology.autoLayout(it).positions() }.orEmpty()
+        activeSessionFlow.value = current.copy(activeTopologyGraph = engines.topology.autoLayout(graph.at(original)))
+    }
+
+    /** Scheme of a task as it opens: the original links with the nodes where the player put them last time. */
+    private fun openingGraph(question: ChallengeQuestion): TopologyGraph? =
+        question.topologyGraph?.let { engines.topology.autoLayout(it).at(layouts.positions(layoutKey(question))) }
+
+    /** An author who moves the nodes of a task gets a new key, so an old layout never hides the edit. */
+    private fun layoutKey(question: ChallengeQuestion): String =
+        "task:${question.id}:${question.topologyGraph?.positions().hashCode()}"
 
     fun addQuestionTopologyLink(fromId: String, toId: String) {
         val current = activeSessionFlow.value ?: return
@@ -1695,9 +1729,8 @@ class NetOpsViewModel(
 
     fun resetQuestionTopologyGraph() {
         val current = activeSessionFlow.value ?: return
-        val initial = current.currentQuestion?.topologyGraph ?: return
         if (current.isRevealed || current.isFinished) return
-        val relaid = engines.topology.autoLayout(initial)
+        val relaid = current.currentQuestion?.let(::openingGraph) ?: return
         activeSessionFlow.value = current.copy(
             activeTopologyGraph = relaid,
             selectedTopologyNodeId = relaid.nodes.firstOrNull()?.id,
@@ -1776,7 +1809,7 @@ class NetOpsViewModel(
 
         val nextIdx = current.currentIndex + 1
         if (nextIdx < current.questions.size) {
-            val nextTopo = current.questions[nextIdx].topologyGraph?.let { engines.topology.autoLayout(it) }
+            val nextTopo = current.questions[nextIdx].let(::openingGraph)
             activeSessionFlow.value = current.copy(
                 currentIndex = nextIdx,
                 exactInputText = "",
@@ -2037,7 +2070,7 @@ class NetOpsViewModel(
                             incidentTitle = payload.incidentTitle,
                             alertSummary = payload.alertSummary.ifBlank { sim.alertSummary },
                             topologyHops = payload.topologyHops.ifEmpty { sim.topologyHops },
-                            topologyGraph = payload.topologyGraph ?: sim.topologyGraph,
+                            topologyGraph = payload.topologyGraph?.at(sim.topologyGraph?.positions().orEmpty()) ?: sim.topologyGraph,
                             suggestedCommands = payload.suggestedCommands.ifEmpty { sim.suggestedCommands },
                             logEntries = sim.logEntries + newEntry,
                             conversationHistory = sim.conversationHistory + listOf(
@@ -2213,7 +2246,8 @@ class NetOpsViewModel(
     fun loadSavedTopology(entity: SavedTopologyEntity) {
         viewModelScope.launch {
             val res = withContext(Dispatchers.Default) {
-                engines.topology.fromJson(entity.graphJson, fallbackTitle = entity.title)
+                engines.topology.fromPlacedJson(entity.graphJson)?.let { Result.success(it) }
+                    ?: engines.topology.fromJson(entity.graphJson, fallbackTitle = entity.title)
             }
             res.fold(
                 onSuccess = { graph ->
@@ -2952,7 +2986,7 @@ class NetOpsViewModel(
                 count = if (isArchitect) 3 else 8
             )
             if (questions.isEmpty()) return@launch
-            val firstTopo = questions.first().topologyGraph?.let { engines.topology.autoLayout(it) }
+            val firstTopo = questions.first().let(::openingGraph)
             activeSessionFlow.value = ActiveSessionState(
                 mode = if (isArchitect) GameMode.TOPOLOGY_LAB else GameMode.HARDCORE_LAB,
                 difficulty = diff,
@@ -4149,7 +4183,7 @@ class NetOpsViewModel(
         step: com.warfarellen.netops.arena.ui.coach.CourseStep,
         questions: List<ChallengeQuestion>
     ) {
-        val firstTopo = questions.first().topologyGraph?.let { engines.topology.autoLayout(it) }
+        val firstTopo = questions.first().let(::openingGraph)
         activeSessionFlow.value = ActiveSessionState(
             mode = GameMode.TRACK_DRILL,
             difficulty = QuizDifficulty.ADAPTIVE,

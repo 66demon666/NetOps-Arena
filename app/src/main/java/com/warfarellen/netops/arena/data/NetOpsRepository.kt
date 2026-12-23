@@ -1414,7 +1414,7 @@ class NetOpsRepository(
 
     suspend fun saveTopology(graph: TopologyGraph, sourceLabel: String = "Player") = withContext(Dispatchers.IO) {
         val cleanId = graph.id.trim().ifBlank { "topo_${System.currentTimeMillis()}" }
-        val normalized = engines.topology.autoLayout(graph.copy(id = cleanId))
+        val normalized = graph.copy(id = cleanId)
         snapshotBefore(ContentKind.TOPOLOGY, cleanId, originOf(sourceLabel))
         dao.upsertSavedTopology(
             SavedTopologyEntity(

@@ -69,12 +69,13 @@ class NetOpsViewModelFactory(
     private val repository: NetOpsRepository,
     private val aiConfigStore: AiConfigStore,
     private val engines: NetOpsEngines = NetOpsEngines(),
-    private val background: AiBackground = AiBackground()
+    private val background: AiBackground = AiBackground(),
+    private val layouts: com.warfarellen.netops.arena.data.local.TopologyLayoutStore = com.warfarellen.netops.arena.data.local.TopologyLayoutStore()
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(NetOpsViewModel::class.java)) {
-            return NetOpsViewModel(repository, aiConfigStore, engines, background) as T
+            return NetOpsViewModel(repository, aiConfigStore, engines, background, layouts) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }

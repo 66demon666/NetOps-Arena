@@ -192,7 +192,8 @@ class MainActivity : ComponentActivity() {
                         repository = NetOpsRepository(db.netOpsDao(), engines),
                         aiConfigStore = AiConfigStore(context),
                         engines = engines,
-                        background = background
+                        background = background,
+                        layouts = com.warfarellen.netops.arena.data.local.TopologyLayoutStore.shared(context)
                     )
                 }
             )
@@ -426,6 +427,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onSelectTopologyNode = viewModel::selectQuestionTopologyNode,
                     onUpdateTopologyNodeConfig = viewModel::updateQuestionNodeConfig,
                     onMoveTopologyNode = viewModel::moveQuestionTopologyNode,
+                    onArrangeTopology = viewModel::arrangeQuestionTopology,
                     onAddTopologyLink = viewModel::addQuestionTopologyLink,
                     onToggleTopologyLink = viewModel::toggleQuestionTopologyLink,
                     onDeleteTopologyLink = viewModel::deleteQuestionTopologyLink,
