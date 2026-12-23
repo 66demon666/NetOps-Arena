@@ -3,7 +3,7 @@ package com.warfarellen.netops.arena.engine.career
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class CareerStatus { PLAYING, FIRED, REVOLT, BANKRUPT, BURNOUT, ALONE, WON }
+enum class CareerStatus { PLAYING, FIRED, REVOLT, BANKRUPT, BURNOUT, ALONE, WON, /** The own company does without its owner. */ FREE }
 
 /**
  * Where an incident came from. The player sees it only after the incident has come. [acts] is what the
@@ -47,7 +47,7 @@ data class LogEntry(
     /** Uid of the event this entry closes. */
     val event: Int? = null
 ) {
-    enum class Kind { DECISION, IGNORED, DAY, CHAPTER, INFO, /** A job for a client; [choice] is the client, empty when the job was not done. */ JOB }
+    enum class Kind { DECISION, IGNORED, DAY, CHAPTER, INFO, /** A job for a client; [choice] is the client, empty when the job was not done. */ JOB, /** Somebody of the support has answered instead of the player. */ HANDLED }
 }
 
 /**
@@ -92,6 +92,14 @@ data class CareerState(
     /** Work offered to the player and taken by them. */
     val jobs: List<Job> = emptyList(),
     val jobsDone: Int = 0,
+    /** Wiring of the own network, see [Firm]. */
+    val base: Net = Net(),
+    val candidates: List<Candidate> = emptyList(),
+    /** Who works in which department; people without one help everywhere a little and nowhere much. */
+    val roles: Map<String, Dept> = emptyMap(),
+    val heads: Map<Dept, String> = emptyMap(),
+    /** Days in a row the company has done without its owner. */
+    val freeDays: Int = 0,
     /** Set only while a job is looked at: then the map, the devices and the goals are those of the client. */
     val site: Site? = null,
     /** False for a game saved by an older version, until its time is set by the clock. */
@@ -99,7 +107,8 @@ data class CareerState(
 ) {
     val day: Int get() = (time / DAY).toInt() + 1
     val isRunning: Boolean get() = status == CareerStatus.PLAYING || isFreePlay
-    val isLost: Boolean get() = status != CareerStatus.PLAYING && status != CareerStatus.WON
+    val isLost: Boolean get() = status != CareerStatus.PLAYING && !isWon
+    val isWon: Boolean get() = status == CareerStatus.WON || status == CareerStatus.FREE
 
     operator fun get(id: String?): Entity? = entities.firstOrNull { it.id == id }
     /** The first big client is served; before that there is only the player and small jobs. */
@@ -116,7 +125,7 @@ data class CareerState(
     internal fun moved(f: (Long) -> Long): CareerState = copy(
         time = f(time), nextEventAt = f(nextEventAt), aiWantedAt = aiWantedAt?.let(f), open = open.map { it.copy(arrivedAt = f(it.arrivedAt), deadline = f(it.deadline)) },
         planned = planned.map { it.copy(at = f(it.at)) }, debts = debts.map { it.copy(since = f(it.since)) }, promises = promises.map { it.copy(due = f(it.due)) }, log = log.map { it.copy(time = f(it.time)) },
-        jobs = jobs.map { it.copy(until = f(it.until)) }, orders = orders.map { it.copy(at = f(it.at)) }, faults = faults.map { it.copy(since = f(it.since)) }
+        jobs = jobs.map { it.copy(until = f(it.until)) }, candidates = candidates.map { it.copy(until = f(it.until)) }, orders = orders.map { it.copy(at = f(it.at)) }, faults = faults.map { it.copy(since = f(it.since)) }
     )
 
     companion object {
@@ -151,6 +160,8 @@ object CareerCodec {
             put("acts", i.acts.array(::fillShown)); put("refused", i.refused); put("instead", i.isInstead); put("error", i.error)
         })
         put("orders", s.orders.array { put("target", it.target); put("at", it.at) }); put("infected", JSONArray(s.infected.toList())); put("jobs", JSONArray(s.jobs.map { it.toJson() })); put("jobsDone", s.jobsDone)
+        put("base", s.base.toJson()); put("freeDays", s.freeDays); put("candidates", s.candidates.array { put("id", it.id); put("skill", it.skill); put("salary", it.salary); put("until", it.until) })
+        put("roles", JSONObject(s.roles.mapValues { it.value.name } as Map<*, *>)); put("heads", JSONObject(s.heads.entries.associate { it.key.name to it.value } as Map<*, *>))
         put("faults", s.faults.array { f ->
             put("kind", f.kind.name); put("at", f.at); put("who", f.who); put("since", f.since); putOpt("ticket", f.ticket); put("returns", f.returns); put("checks", f.checks)
             put("readings", f.readings.array { put("title", it.title); put("lines", JSONArray(it.lines)) })
@@ -190,6 +201,9 @@ object CareerCodec {
             orders = o.optJSONArray("orders").objects().map { Order(it.getString("target"), it.getLong("at")) },
             infected = o.optJSONArray("infected").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) } }.toSet(),
             jobs = o.optJSONArray("jobs").objects().mapNotNull { Job.fromJson(it) }, jobsDone = o.optInt("jobsDone"),
+            base = o.optJSONObject("base")?.let { Net.fromJson(it) } ?: Net(), freeDays = o.optInt("freeDays"),
+            candidates = o.optJSONArray("candidates").objects().map { Candidate(it.getString("id"), it.optInt("skill"), it.optInt("salary"), it.optLong("until")) }.filter { c -> Firm.people.any { it.id == c.id } },
+            roles = o.optJSONObject("roles").texts().mapNotNull { (k, v) -> enum<Dept>(v)?.let { k to it } }.toMap(), heads = o.optJSONObject("heads").texts().mapNotNull { (k, v) -> enum<Dept>(k)?.let { it to v } }.toMap(),
             faults = o.optJSONArray("faults").objects().mapNotNull { f ->
                 Fault(
                     enum<FaultKind>(f.optString("kind")) ?: return@mapNotNull null, f.optString("at"), f.optString("who"), f.optLong("since"), f.int("ticket"), f.optInt("returns"),
@@ -223,6 +237,7 @@ object CareerCodec {
     }
 
     private inline fun <reified T : Enum<T>> enum(name: String): T? = enumValues<T>().firstOrNull { it.name == name }
+    private fun JSONObject?.texts(): List<Pair<String, String>> = this?.keys()?.asSequence()?.map { it to getString(it) }?.toList().orEmpty()
     private fun JSONObject.text(key: String): String? = if (has(key)) optString(key) else null
     private fun JSONObject.int(key: String): Int? = if (has(key)) optInt(key) else null
     private fun <T> List<T>.array(fill: JSONObject.(T) -> Unit): JSONArray = JSONArray().also { a -> forEach { x -> a.put(JSONObject().apply { fill(x) }) } }

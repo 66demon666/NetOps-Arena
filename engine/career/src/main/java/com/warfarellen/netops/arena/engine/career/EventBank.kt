@@ -3,6 +3,9 @@ package com.warfarellen.netops.arena.engine.career
 /** A condition of an event: "debt:x", "fact:x", "has:x", "kind:staff", "boss.trust<40", "staff.stress>60" for anyone of a kind, "full:cable"; "!" turns it round. */
 data class Condition(val isNegative: Boolean, val verb: String, val arg: String, val stat: Stat? = null, val limit: Int = 0) {
     fun holds(s: CareerState): Boolean = isNegative != when (verb) {
+        "base" -> Goal.parse(arg)!!.holds(NetView.of(Firm(s).world, s.base))
+        "perk" -> Firm(s).works(arg)
+        "dept" -> Dept.of(arg) in s.roles.values
         "debt" -> s.debts.any { it.id == arg }
         "fact" -> arg in s.facts
         "has" -> s.has(arg)
@@ -23,8 +26,8 @@ data class Condition(val isNegative: Boolean, val verb: String, val arg: String,
             val s = raw.trim().removePrefix("!")
             val negative = raw.trim().startsWith("!")
             compare.matchEntire(s)?.let { m -> return Condition(negative, m.groupValues[3], m.groupValues[1], Stat.of(m.groupValues[2]) ?: return null, m.groupValues[4].toInt()) }
-            val parts = s.split(':', limit = 2).takeIf { it.size == 2 && it[0] in setOf("debt", "fact", "has", "kind", "net", "full") } ?: return null
-            if (parts[0] == "net" && Goal.parse(parts[1]) == null) return null
+            val parts = s.split(':', limit = 2).takeIf { it.size == 2 && it[0] in setOf("debt", "fact", "has", "kind", "net", "full", "base", "perk", "dept") } ?: return null
+            if ((parts[0] == "net" || parts[0] == "base") && Goal.parse(parts[1]) == null) return null
             return Condition(negative, parts[0], parts[1])
         }
     }

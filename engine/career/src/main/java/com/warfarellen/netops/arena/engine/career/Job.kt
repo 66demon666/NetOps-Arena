@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 /** The network of a client the player works in for one job. [plain] switches have no settings; [router] is the way out. */
 class Site(val nodes: List<NetNode>, val plain: Set<String>, val providers: List<Pair<String, String>>) {
-    val router: String = nodes.first { it.kind == NodeKind.ROUTER }.id
+    val router: String = nodes.firstOrNull { it.kind == NodeKind.ROUTER }?.id.orEmpty()
 }
 
 /**
@@ -51,7 +51,9 @@ data class Job(
     /** Failed attempts on the map. */
     val tries: Int = 0,
     /** Questions of an advice answered so far. They are always the same for [seed], so leaving the page changes nothing. */
-    val asked: Int = 0, val right: Int = 0, val seed: Long = 0
+    val asked: Int = 0, val right: Int = 0, val seed: Long = 0,
+    /** The fitter who does it; [until] is then the moment they are done. */
+    val worker: String? = null
 ) {
     val of: JobPlan get() = checkNotNull(JobPlan.of(plan)) { plan }
 
@@ -60,7 +62,7 @@ data class Job(
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("plan", plan); put("client", client); put("title", title); put("text", text); put("pay", pay); put("until", until); put("taken", isTaken)
-        put("tries", tries); put("asked", asked); put("right", right); put("seed", seed)
+        put("tries", tries); put("asked", asked); put("right", right); put("seed", seed); putOpt("worker", worker)
     }
 
     /** How a model tells the story of a job from the list. */
@@ -68,7 +70,7 @@ data class Job(
 
     companion object {
         fun fromJson(o: JSONObject): Job? = JobPlan.of(o.optString("plan"))?.let {
-            Job(o.getInt("id"), it.id, o.optString("client"), o.optString("title"), o.optString("text"), o.optInt("pay"), o.optLong("until"), o.optBoolean("taken"), o.optInt("tries"), o.optInt("asked"), o.optInt("right"), o.optLong("seed"))
+            Job(o.getInt("id"), it.id, o.optString("client"), o.optString("title"), o.optString("text"), o.optInt("pay"), o.optLong("until"), o.optBoolean("taken"), o.optInt("tries"), o.optInt("asked"), o.optInt("right"), o.optLong("seed"), o.optString("worker").ifEmpty { null })
         }
 
         /** Null when there is no offer in [o]; what is wrong with it goes to [problems]. */
