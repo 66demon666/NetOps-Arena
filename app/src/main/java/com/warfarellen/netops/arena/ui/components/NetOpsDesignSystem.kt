@@ -502,7 +502,8 @@ fun TopologyMissionLauncherDialog(
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.net_ops_design_system_zadacha_na_topologiyu_po))
+                Text(stringResource(R.string.net_ops_design_system_zadacha_na_topologiyu_po), modifier = Modifier.weight(1f))
+                com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.TOPOLOGY)
             }
         },
         text = {

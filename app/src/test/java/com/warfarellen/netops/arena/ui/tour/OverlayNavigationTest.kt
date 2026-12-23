@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -71,6 +72,8 @@ class OverlayNavigationTest {
         repeat(6) {
             rule.mainClock.advanceTimeBy(250)
             Thread.sleep(40)
+            // A sheet lives in a window of its own, which is laid out by the looper, not by the test clock.
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
         }
     }
 
@@ -115,6 +118,17 @@ class OverlayNavigationTest {
         openWorkshopFromPractice()
         rule.runOnIdle { vm.navigateInShell("lab/live") }
         settle()
-        assertShown("ai_models_card")
+        assertShown("ai_mode_button")
+    }
+
+    @Test
+    fun liveNetworkOpensItselfAndOnlyLinksToTheConnections() {
+        click("nav_lab")
+        rule.onNodeWithTag("lab_live").performScrollTo()
+        click("lab_live")
+        rule.onNodeWithTag("ai_models_card").assertDoesNotExist()
+        click("ai_mode_button")
+        click("ai_mode_add_model")
+        assertShown("ai_connection_screen")
     }
 }

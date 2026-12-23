@@ -112,7 +112,8 @@ fun PacketBuilderScreen(
             title = scenario?.titleRu ?: stringResource(R.string.builder_title),
             subtitle = stringResource(R.string.builder_subtitle),
             onBack = { if (scenario != null) scenarioId = null else onExit() },
-            applyStatusBarInsets = false
+            applyStatusBarInsets = false,
+            actions = { com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.QUIZ, com.warfarellen.netops.arena.data.ai.AiActivity.ASSISTANT) }
         )
         if (scenario == null) {
             ScenarioList(builtIn, ai, onGenerate, onDeleteCustom) { scenarioId = it.id }

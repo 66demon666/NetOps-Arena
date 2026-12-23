@@ -251,6 +251,7 @@ fun DeviceAnatomyScreen(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.device_anatomy_dobavit_scenariy))
                         }
+                        com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.LESSON)
                         var aiMenu by remember { mutableStateOf(false) }
                         Box {
                             IconButton(onClick = { aiMenu = true }, modifier = Modifier.testTag("anatomy_ai_menu")) {

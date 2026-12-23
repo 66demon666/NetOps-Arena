@@ -139,7 +139,8 @@ fun ProtocolStepperScreen(
             title = trace?.titleRu ?: stringResource(R.string.stepper_title),
             subtitle = trace?.rfcRef ?: stringResource(R.string.stepper_subtitle),
             onBack = back,
-            applyStatusBarInsets = false
+            applyStatusBarInsets = false,
+            actions = { com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.LESSON, com.warfarellen.netops.arena.data.ai.AiActivity.ASSISTANT) }
         )
         if (trace == null) {
             TraceList(ai.custom + traces, ai, onGenerate, onDeleteCustom) { openRun(it.id, -1) }

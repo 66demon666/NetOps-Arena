@@ -70,13 +70,18 @@ data class AiConfig(
     val baseUrl: String = AiProvider.GEMINI.defaultBaseUrl,
     val depth: AiDepthPrefs = AiDepthPrefs(),
     val reasoning: AiReasoning = AiReasoning(),
-    val models: AiModels = AiModels()
+    val models: AiModels = AiModels(),
+    val efforts: AiEffortPrefs = AiEffortPrefs()
 ) {
-    /** The same settings with the model the player chose for this kind of work and the thinking its depth asks for. */
+    /** The same settings with the model and the thinking the player chose for this kind of work. */
     fun forActivity(activity: AiActivity): AiConfig {
         val config = models.forActivity(activity)?.let(::with) ?: this
-        return config.copy(reasoning = config.reasoning.at(depthFor(activity)))
+        return config.copy(reasoning = effortFor(activity).at(depthFor(activity)))
     }
+
+    /** The thinking chosen for the activity; until something is chosen there, the one saved with its model. */
+    fun effortFor(activity: AiActivity): AiReasoning =
+        efforts[activity] ?: models.forActivity(activity)?.reasoning ?: reasoning
 
     fun with(model: AiModel): AiConfig = copy(
         provider = model.provider,
@@ -128,6 +133,7 @@ class AiConfigStore(
         val MODEL_NAME = stringPreferencesKey("ai_model_name")
         val BASE_URL = stringPreferencesKey("ai_base_url")
         val DEPTH = stringPreferencesKey("ai_depth")
+        val EFFORT_BY_ACTIVITY = stringPreferencesKey("ai_effort_by_activity")
         val REASONING = stringPreferencesKey("ai_reasoning")
         val DARK_THEME = booleanPreferencesKey("ui_dark_theme")
         val DYNAMIC_COLOR = booleanPreferencesKey("ui_dynamic_color")
@@ -201,7 +207,11 @@ class AiConfigStore(
         .map { prefs ->
             val stored = readModels(prefs)
             val models = stored.copy(list = stored.list.map { it.copy(apiKey = secrets.open(it.apiKey)) })
-            val config = AiConfig(depth = AiDepthPrefs.decode(prefs[Keys.DEPTH]), models = models)
+            val config = AiConfig(
+                depth = AiDepthPrefs.decode(prefs[Keys.DEPTH]),
+                models = models,
+                efforts = AiEffortPrefs.decode(prefs[Keys.EFFORT_BY_ACTIVITY])
+            )
             models.default?.let(config::with) ?: config
         }
 
@@ -262,6 +272,12 @@ class AiConfigStore(
     suspend fun setDepth(activity: AiActivity, depth: AiDepth) {
         context.aiDataStore.edit { prefs ->
             prefs[Keys.DEPTH] = AiDepthPrefs.decode(prefs[Keys.DEPTH]).with(activity, depth).encode()
+        }
+    }
+
+    suspend fun setEffort(activity: AiActivity, effort: AiReasoning) {
+        context.aiDataStore.edit { prefs ->
+            prefs[Keys.EFFORT_BY_ACTIVITY] = AiEffortPrefs.decode(prefs[Keys.EFFORT_BY_ACTIVITY]).with(activity, effort).encode()
         }
     }
 

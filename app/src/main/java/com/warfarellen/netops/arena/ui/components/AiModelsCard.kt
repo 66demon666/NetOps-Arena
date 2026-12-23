@@ -78,10 +78,12 @@ private fun tierRes(tier: AiModelTier): Int = when (tier) {
     AiModelTier.TURBO -> R.string.ai_models_tier_turbo
 }
 
-/** Where the model lives and how it thinks: "DeepSeek · размышления: высокий". */
+private fun aiModelPlace(model: AiModel): String =
+    model.service?.titleRu ?: model.baseUrl.substringAfter("://").substringBefore('/')
+
+/** Tells apart two copies of one model: "DeepSeek · размышления: высокий". */
 @Composable
 private fun aiModelDetails(model: AiModel): String {
-    val place = model.service?.titleRu ?: model.baseUrl.substringAfter("://").substringBefore('/')
     val support = ReasoningSupport.of(model.modelName)
     val choice = support.fit(model.reasoning)
     val thinking = if (support.thinks && model.reasoning.byDepth) {
@@ -92,7 +94,7 @@ private fun aiModelDetails(model: AiModel): String {
         is ReasoningChoice.Level ->
             stringResource(R.string.ai_models_thinking, stringResource(reasoningTitleRes(choice.effort)).lowercase())
     }
-    return listOfNotNull(place, thinking).joinToString(" · ")
+    return listOfNotNull(aiModelPlace(model), thinking).joinToString(" · ")
 }
 
 /** Short names by id; the same model saved twice also shows what is different about each copy. */
@@ -136,7 +138,7 @@ fun AiModelsCard(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(m.modelName, style = MaterialTheme.typography.bodyLarge)
-                        if (m.isConfigured) Note(aiModelDetails(m))
+                        if (m.isConfigured) Note(aiModelPlace(m))
                         else Note(stringResource(R.string.ai_models_no_key), MaterialTheme.colorScheme.error)
                     }
                     if (m.id == models.default?.id) {
@@ -265,14 +267,7 @@ private fun AiModelForm(
             }
         }
         ModelNameField(draft, names, actions.loadNames) { draft = draft.copy(modelName = it) }
-        if (draft.modelName.isNotBlank()) {
-            AiReasoningSettingsCard(
-                modelName = draft.modelName,
-                support = ReasoningSupport.of(draft.modelName),
-                reasoning = draft.reasoning,
-                onChange = { draft = draft.copy(reasoning = it) }
-            )
-        }
+        Note(stringResource(R.string.ai_mode_where))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
                 onClick = { tested = draft; actions.test(draft) },

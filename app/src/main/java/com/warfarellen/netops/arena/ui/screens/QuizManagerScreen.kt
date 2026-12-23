@@ -164,6 +164,7 @@ fun QuizManagerScreen(
                     }
                 },
                 trailingActions = {
+                    com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.QUIZ)
                     IconButton(
                         onClick = { showAiCacheSettings = true },
                         modifier = Modifier.testTag("quiz_manager_cache_settings_btn")

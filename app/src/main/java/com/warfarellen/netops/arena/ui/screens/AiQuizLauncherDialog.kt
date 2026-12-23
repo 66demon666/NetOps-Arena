@@ -128,7 +128,12 @@ internal fun AiQuizLauncherDialog(
 
     LauncherSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ai_quiz_launcher_dialog_kviz_s_neyrosetyu)) },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.ai_quiz_launcher_dialog_kviz_s_neyrosetyu), modifier = Modifier.weight(1f))
+                com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.QUIZ)
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
