@@ -3,9 +3,11 @@ package com.warfarellen.netops.arena.data.ai
 import com.warfarellen.netops.arena.engine.career.CareerEngine
 import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.Director
+import com.warfarellen.netops.arena.engine.career.Effect
 import com.warfarellen.netops.arena.engine.career.Entity
 import com.warfarellen.netops.arena.engine.career.EntityKind
 import com.warfarellen.netops.arena.engine.career.EventBank
+import com.warfarellen.netops.arena.engine.career.Lab
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.Stat
 import com.warfarellen.netops.arena.engine.career.Talk
@@ -14,6 +16,7 @@ import com.warfarellen.netops.arena.model.InterviewGuard
 import com.warfarellen.netops.arena.model.TalkLine
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.random.Random
 
 /** A mark with the player's words it rests on. */
 data class TalkFinding(val mark: Talk.Mark, val quote: String)
@@ -77,8 +80,45 @@ class CareerAi(private val complete: suspend (AiConfig, system: String, prompt: 
 
         private fun clock(s: CareerState): String = Math.floorMod(s.time, CareerState.DAY).let { "%02d:%02d".format(it / CareerState.HOUR, it % CareerState.HOUR / 60_000) }
 
+        /**
+         * What the next incident grows from. Left to itself a model keeps returning to the same slow server and crowded Wi-Fi,
+         * so the subject is rolled here: the worse a thing is, the likelier it is to be the subject.
+         */
+        fun subject(s: CareerState, random: Random): String {
+            val spots = mutableListOf<Pair<Int, String>>()
+            val isNight = CareerEngine().isNight(s.time)
+            s.entities.filter { !isNight || it.kind == EntityKind.DEVICE || it.kind == EntityKind.LINK }.forEach { e ->
+                fun bad(stat: Stat, isBadHigh: Boolean = false) = if (e.kind !in stat.kinds) 0 else (if (isBadHigh) e[stat] else 100 - e[stat]) / 10
+                val name = "${e.id} (${e.name}, ${e.role})"
+                when (e.kind) {
+                    EntityKind.DEVICE, EntityKind.LINK -> spots += 1 + maxOf(bad(Stat.CONDITION), bad(Stat.QUALITY), bad(Stat.LOAD, true)) to "$name: its numbers and age"
+                    EntityKind.STAFF -> spots += 4 + maxOf(bad(Stat.TRUST), bad(Stat.STRESS, true)) to "$name: work, tiredness, relations or plans of this person"
+                    EntityKind.CLIENT -> spots += 4 + bad(Stat.TRUST) to "$name: what this client wants or is unhappy with"
+                    EntityKind.BOSS -> spots += 4 + bad(Stat.TRUST) to "$name: money, plans or expectations of this person"
+                    EntityKind.USERS -> spots += 4 + bad(Stat.TRUST) to "$name: a request, a habit or a mistake of one employee, not a slow network"
+                    EntityKind.SUPPLIER -> spots += 4 + bad(Stat.TRUST) to "$name: an offer, a delay, a bill or a replacement"
+                    else -> Unit
+                }
+            }
+            s.debts.forEach { spots += 10 to "the postponed problem \"${EventBank.builtIn.debts[it.id]}\"" }
+            if (!isNight) s.promises.forEach { spots += 8 to "the promise to ${it.who}: ${it.text}" }
+            if (isNight) spots += 5 to "security: something strange in the logs or the traffic"
+            else {
+                spots += 5 to "security: passwords, access, letters, strangers, updates"
+                spots += 4 to "order in the work itself: documentation, backups, labels, access of former employees"
+            }
+            var left = random.nextInt(spots.sumOf { it.first })
+            return spots.first { left -= it.first; left < 0 }.second
+        }
+
+        /** One time in four something breaks unseen. The point is rolled too, for the same reason. */
+        private fun breakdown(s: CareerState, random: Random): Effect.Break? =
+            if (s.faults.size >= CareerEngine.MAX_FAULTS || random.nextInt(4) != 0) null
+            else Lab(s).candidates().groupBy({ it.first }, { it.second }).entries.toList().randomOrNull(random)?.let { (kind, at) -> Effect.Break(kind, at.random(random)) }
+
         /** Depth is how much of the past the world remembers. */
-        fun turnPrompt(s: CareerState, depth: AiDepth = AiDepth.STANDARD): String = buildString {
+        fun turnPrompt(s: CareerState, depth: AiDepth = AiDepth.STANDARD, random: Random = Random.Default): String = buildString {
+            val hidden = breakdown(s, random)
             appendLine("The player is ${chapters[s.chapter - 1]}. It is ${clock(s)} of day ${s.day}. Money in thousands of roubles. Numbers run from 0 to 100; trust below 20 is a crisis.")
             appendLine("\nENTITIES AND THE ONLY ACTIONS ALLOWED FOR EACH:\n${Director.actions(s, EventBank.builtIn)}")
             s.entities.filter { it.secret.isNotBlank() }.forEach { appendLine("- hidden reason of ${it.id} (${if (it.isSecretKnown) "the player knows it" else "the player does not know it; hint at it by behaviour, never state it"}): ${it.secret}") }
@@ -88,8 +128,8 @@ class CareerAi(private val complete: suspend (AiConfig, system: String, prompt: 
             if (waiting.isNotEmpty()) appendLine("Already waiting, do not repeat: ${waiting.distinct().joinToString("; ")}")
             if (s.debts.isNotEmpty()) appendLine("Postponed problems, by age: ${s.debts.sortedBy { it.since }.joinToString("; ") { d -> "${EventBank.builtIn.debts[d.id]} (since day ${(d.since / CareerState.DAY).toInt() + 1}, #${d.cause})" }}")
             appendLine("\nWrite the incident that happens right now (the next turn of the world):")
-            appendLine("- acts: 0-3 things entities do by themselves now. Each must follow from the history, the numbers or a hidden reason. Good and bad things both happen; do not only punish. While the history is empty nobody has a reason to lose trust. \"do\" is exactly one action in the notation above, like \"boss.trust-3\" or \"wifi1.load+15\" (the sign and number up to the shown limit). \"why\" is one plain sentence for the player: who did what, only what can be seen from outside, never a hidden reason, a fear or a thought. Choose the entity the history points at; do not raise the load of the Wi-Fi out of habit.")
-            appendLine("- event: one new situation that needs the player's decision. Take the weakest spot of the company now and let it grow out of an earlier decision or a postponed problem; put the number of that entry of the history into \"because\" (0 if there is none). Different from the history. It must fit the time of day${if (CareerEngine().isNight(s.time)) ": it is night, the office is empty, so only something that breaks or runs by itself, noticed by monitoring" else ""}. Real life of a network team: technical trouble, people, money, clients. Correct networking facts only.")
+            appendLine("- acts: 0-3 things entities do by themselves now. Each must follow from the history, the numbers or a hidden reason. Good and bad things both happen; do not only punish. While the history is empty nobody has a reason to lose trust. \"do\" is exactly one action in the notation above, in the form \"id.stat+number\" or \"action:id\" (the sign and number up to the shown limit). \"why\" is one plain sentence for the player: who did what, only what can be seen from outside, never a hidden reason, a fear or a thought. No act without a reason: an empty list is fine.${hidden?.let { " This time include the act \"${it.text()}\"; its \"why\" is an empty string and the event is about something else." } ?: ""}")
+            appendLine("- event: one new situation that needs the player's decision. Its subject this time: ${subject(s, random)}. Let it grow out of an earlier decision where one fits; put the number of that entry of the history into \"because\" (0 if there is none). Different from the history. It must fit the time of day${if (CareerEngine().isNight(s.time)) ": it is night, the office is empty, so only something that breaks or runs by itself, noticed by monitoring" else ""}. Real life of a network team: technical trouble, people, money, clients. Correct networking facts only.")
             appendLine("- The event has 2-3 choices. No choice is obviously right: the good one costs hours or money, the easy one has a price later. One choice at least needs neither money nor skill. hours 0-6, money 0-60 (the player has ${s.money}).")
             appendLine("- effects: 1-4 actions in the same notation; in events the numbers may be up to twice the limits. Things are switched off only in acts, not in events. result: 1-2 short sentences on what came of it, without numbers. ignored: what happens if the player does not answer, worse than any choice, with a loss of trust.")
             appendLine("- For a risky choice add chance (percent 20-90), fail_effects and fail_result; otherwise leave them out.")

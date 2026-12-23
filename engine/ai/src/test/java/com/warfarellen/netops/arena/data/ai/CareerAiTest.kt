@@ -41,6 +41,22 @@ class CareerAiTest {
     }
 
     @Test
+    fun `the subject of an incident is rolled and follows the state of the company`() {
+        fun subjects(s: com.warfarellen.netops.arena.engine.career.CareerState) = (1..400).map { CareerAi.subject(s, kotlin.random.Random(it)) }
+        val hour = com.warfarellen.netops.arena.engine.career.CareerState.HOUR
+        val night = state.copy(time = 2 * hour)
+        assertTrue("nobody asks for anything at night", subjects(night).none { it.startsWith("boss") || it.startsWith("users") })
+        val state = state.copy(time = 10 * hour)
+        val usual = subjects(state)
+        assertTrue(usual.distinct().size > 8)
+        assertTrue("nothing prevails", usual.groupingBy { it }.eachCount().values.max() < 100)
+        val angry = state.copy(entities = state.entities.map { if (it.id == "boss") it.copy(stats = it.stats + (com.warfarellen.netops.arena.engine.career.Stat.TRUST to 5)) else it })
+        assertTrue(subjects(angry).count { it.startsWith("boss") } > usual.count { it.startsWith("boss") })
+        val withFault = (1..60).map { CareerAi.turnPrompt(state, random = kotlin.random.Random(it)) }.count { "This time include the act \"fault:" in it }
+        assertTrue("$withFault", withFault in 5..30)
+    }
+
+    @Test
     fun `marks need the player's own words`() {
         val lines = listOf(TalkLine(false, "Опять ночью звонили."), TalkLine(true, "Вижу, что вы не спали. Завтра отдохните, дежурство возьму я."))
         val r = CareerAi.parseReview(
