@@ -3685,16 +3685,17 @@ class NetOpsViewModel(
         }
     )
 
-    val explain = com.warfarellen.netops.arena.ui.duel.ExplainController(
-        scope = viewModelScope, state = background.explain, work = background.work, store = aiConfigStore,
-        ai = com.warfarellen.netops.arena.data.ai.ExplainAi(engines.ai.llm), config = { uiState.value.aiConfig },
+    /** All talks with a character: the novice and the interviewer. */
+    val dialog = com.warfarellen.netops.arena.ui.duel.DialogController(
+        scope = viewModelScope, state = background.dialog, work = background.work, store = aiConfigStore,
+        ai = com.warfarellen.netops.arena.data.ai.DialogAi(engines.ai.llm), config = { uiState.value.aiConfig },
         stillHere = ::stillHere, onStarted = { id, retry -> id.orRetry(retry) },
-        award = { topic, proof, score, total, seconds ->
+        award = { plan, proof, passed, total, seconds ->
             proof?.let { repository.prove(it) }
             // The attempt goes to the history and keeps the streak; these modes prove skills instead of giving XP.
             repository.awardLabXp(
-                modeTitle = AppText.get(R.string.explain_title), topicLabel = topic, xpEarned = 0,
-                correctCount = score, totalCount = total, durationSec = seconds
+                modeTitle = AppText.get(if (plan.role == com.warfarellen.netops.arena.model.DialogRole.NOVICE) R.string.explain_title else R.string.interview_title), topicLabel = plan.title, xpEarned = 0,
+                correctCount = passed, totalCount = total, durationSec = seconds
             )
             proof?.let { gainInCareer(it) }
         }
@@ -3702,7 +3703,7 @@ class NetOpsViewModel(
 
     /** Opens "explain it to me" with the topic of a lesson and the text the player has just read. */
     fun explainLesson(topic: String, lesson: String) {
-        explain.offer(topic, lesson)
+        dialog.offer(topic, lesson)
         navigateInShell("lab/explain")
     }
 
@@ -3710,21 +3711,6 @@ class NetOpsViewModel(
         scope = viewModelScope, state = background.career,
         ai = com.warfarellen.netops.arena.data.ai.CareerAi(engines.ai.llm),
         config = { uiState.value.aiConfig }
-    )
-
-    val interview = com.warfarellen.netops.arena.ui.duel.InterviewController(
-        scope = viewModelScope, state = background.interview, work = background.work, store = aiConfigStore,
-        ai = com.warfarellen.netops.arena.data.ai.InterviewAi(engines.ai.llm), config = { uiState.value.aiConfig },
-        stillHere = ::stillHere, onStarted = { id, retry -> id.orRetry(retry) },
-        award = { position, proof, passed, total, seconds ->
-            proof?.let { repository.prove(it) }
-            // The attempt goes to the history and keeps the streak; these modes prove skills instead of giving XP.
-            repository.awardLabXp(
-                modeTitle = AppText.get(R.string.interview_title), topicLabel = position, xpEarned = 0,
-                correctCount = passed, totalCount = total, durationSec = seconds
-            )
-            proof?.let { gainInCareer(it) }
-        }
     )
 
     private val packetAiFlow = background.packetAi

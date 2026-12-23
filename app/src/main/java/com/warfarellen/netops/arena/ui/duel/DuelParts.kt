@@ -89,12 +89,13 @@ internal fun CaseRow(id: String, title: String, subtitle: String, best: DuelBest
 
 /** Stays above the talk. */
 @Composable
-internal fun StepProgress(done: Int, total: Int, title: String, note: String?) = Column(Modifier.gutter().padding(vertical = 8.dp).testTag("step_progress"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+internal fun StepProgress(done: Int, total: Int, title: String, note: String?, more: @Composable () -> Unit = {}) = Column(Modifier.gutter().padding(vertical = 8.dp).testTag("step_progress"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
         if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     LinearProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth(), drawStopIndicator = {})
+    more()
 }
 
 /** Ready lines instead of the input field. */

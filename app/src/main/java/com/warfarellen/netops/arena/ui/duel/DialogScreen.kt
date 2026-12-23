@@ -1,0 +1,366 @@
+package com.warfarellen.netops.arena.ui.duel
+
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.data.ai.activity
+import com.warfarellen.netops.arena.data.content.DialogBank
+import com.warfarellen.netops.arena.model.DialogMark
+import com.warfarellen.netops.arena.model.DialogPlan
+import com.warfarellen.netops.arena.model.DialogRole
+import com.warfarellen.netops.arena.model.DialogRun
+import com.warfarellen.netops.arena.model.EngineerLevel
+import com.warfarellen.netops.arena.model.InterviewTrack
+import com.warfarellen.netops.arena.model.PointMark
+import com.warfarellen.netops.arena.ui.components.AiModeButton
+import com.warfarellen.netops.arena.ui.components.FilterDropdown
+import com.warfarellen.netops.arena.ui.components.InfoNote
+import com.warfarellen.netops.arena.ui.components.ListDivider
+import com.warfarellen.netops.arena.ui.components.ListGroup
+import com.warfarellen.netops.arena.ui.components.PlainCard
+import com.warfarellen.netops.arena.ui.components.ScreenTopBar
+import com.warfarellen.netops.arena.ui.components.gutter
+import com.warfarellen.netops.arena.ui.components.successColor
+
+/** What the screen says differently for a role; everything else is the same for all characters. */
+private class RoleLook(
+    @StringRes val tab: Int, val icon: ImageVector, @StringRes val intro: Int, @StringRes val total: Int, @StringRes val way: Int, @StringRes val noAi: Int,
+    @StringRes val newTitle: Int, @StringRes val subject: Int, @StringRes val custom: Int, @StringRes val builtIn: Int, @StringRes val character: Int,
+    @StringRes val placeholder: Int, @StringRes val finishing: Int, @StringRes val stop: Int, @StringRes val finish: Int, @StringRes val leaveText: Int
+)
+
+private val DialogRole.look: RoleLook get() = when (this) {
+    DialogRole.NOVICE -> RoleLook(
+        R.string.dialog_novice, Icons.Rounded.RecordVoiceOver, R.string.explain_intro, R.string.explain_total, R.string.explain_way, R.string.explain_no_ai,
+        R.string.explain_new_title, R.string.explain_topic, R.string.explain_custom, R.string.explain_builtin, R.string.explain_novice,
+        R.string.explain_placeholder, R.string.explain_solving, R.string.explain_exam, R.string.explain_go_exam, R.string.explain_leave_text
+    )
+    DialogRole.INTERVIEWER -> RoleLook(
+        R.string.dialog_interviewer, Icons.Rounded.Badge, R.string.interview_intro, R.string.interview_total, R.string.interview_way, R.string.interview_no_ai,
+        R.string.interview_new_title, R.string.interview_vacancy, R.string.interview_custom, R.string.interview_builtin, R.string.interview_interviewer,
+        R.string.interview_placeholder, R.string.interview_assessing, R.string.interview_finish, R.string.interview_assess, R.string.interview_leave_text
+    )
+}
+
+private fun InterviewTrack.titleRes() = when (this) {
+    InterviewTrack.GENERAL -> R.string.interview_track_general
+    InterviewTrack.ENTERPRISE -> R.string.interview_track_enterprise
+    InterviewTrack.PROVIDER -> R.string.interview_track_provider
+    InterviewTrack.DATACENTER -> R.string.interview_track_datacenter
+    InterviewTrack.SECURITY -> R.string.interview_track_security
+    InterviewTrack.CLOUD -> R.string.interview_track_cloud
+}
+
+@Composable
+private fun DialogPlan.name() = character.ifBlank { stringResource(role.look.character) }
+
+@Composable
+private fun DialogPlan.shownTitle() = title.ifBlank { stringResource(track.titleRes()) }
+
+/** Talks with a character: choose who and about what, talk, see the result. [role] is chosen in advance when the page is opened for one. */
+@Composable
+fun DialogScreen(controller: DialogController, role: DialogRole?, level: EngineerLevel, aiConfigured: Boolean, onExit: () -> Unit, onOpenTopic: (String) -> Unit) {
+    val state by controller.ui.collectAsStateWithLifecycle()
+    var isRoleSet by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        controller.load()
+        if (!isRoleSet) role?.let(controller::choose)
+        isRoleSet = true
+    }
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    val run = state.run
+    val back: () -> Unit = {
+        when {
+            run == null -> onExit()
+            state.result == null && run.hasAnswers -> leaving = true
+            else -> controller.close()
+        }
+    }
+    BackHandler { back() }
+    Column(Modifier.fillMaxSize().testTag("dialog_screen")) {
+        ScreenTopBar(
+            title = run?.plan?.shownTitle() ?: stringResource(R.string.dialog_title),
+            subtitle = run?.plan?.let { if (it.role == DialogRole.NOVICE) it.name() else it.about.ifBlank { null } },
+            onBack = back,
+            applyStatusBarInsets = false,
+            actions = { AiModeButton(state.role.activity) }
+        )
+        when {
+            run == null -> Plans(state, level, aiConfigured, controller)
+            state.result != null -> Result(run, state, controller, onOpenTopic)
+            else -> {
+                Progress(run)
+                Talk(run, state, controller, Modifier.weight(1f))
+            }
+        }
+    }
+    if (leaving) {
+        AlertDialog(
+            onDismissRequest = { leaving = false },
+            title = { Text(stringResource(R.string.explain_leave_title)) },
+            text = { Text(stringResource(state.role.look.leaveText)) },
+            confirmButton = { TextButton(onClick = { leaving = false; controller.close() }) { Text(stringResource(R.string.explain_leave_yes)) } },
+            dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.explain_leave_no)) } }
+        )
+    }
+}
+
+@Composable
+private fun Plans(state: DialogUiState, level: EngineerLevel, aiConfigured: Boolean, controller: DialogController) {
+    val role = state.role
+    val look = role.look
+    var track by rememberSaveable { mutableStateOf(InterviewTrack.GENERAL) }
+    var picked by rememberSaveable { mutableStateOf(level) }
+    var subject by rememberSaveable(role, state.topic) { mutableStateOf(if (role == DialogRole.NOVICE) state.topic else "") }
+    LazyColumn(Modifier.fillMaxSize().imePadding().gutter().testTag("dialog_plans"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                DialogRole.entries.forEachIndexed { i, r ->
+                    SegmentedButton(
+                        selected = r == role, onClick = { controller.choose(r) }, shape = SegmentedButtonDefaults.itemShape(i, DialogRole.entries.size),
+                        modifier = Modifier.testTag("dialog_role_${r.name.lowercase()}")
+                    ) { Text(stringResource(r.look.tab)) }
+                }
+            }
+        }
+        item { InfoNote(stringResource(look.intro), icon = look.icon) }
+        // From a lesson the player has come for its topic, otherwise for the next talk.
+        val isFromLesson = role == DialogRole.NOVICE && state.topic.isNotBlank()
+        val new: @Composable () -> Unit = {
+            NewCaseCard(look.newTitle, look.subject, subject, { subject = it.take(4000) }, picked, { picked = it }, role in state.preparing, state.error, "dialog", extra = {
+                if (role == DialogRole.INTERVIEWER) FilterDropdown(
+                    label = stringResource(R.string.interview_track), options = InterviewTrack.entries.map { stringResource(it.titleRes()) },
+                    selectedIndex = track.ordinal, onSelect = { track = InterviewTrack.entries[it] }, modifier = Modifier.fillMaxWidth(), tag = "dialog_track"
+                )
+            }) { controller.generate(role, subject, picked, track) }
+        }
+        if (isFromLesson) item { new() }
+        item {
+            ShelfProgress(state.plans.map { it.id }, state.shelf.best, look.total, "dialog", onNext = { controller.openNext() }) {
+                if (aiConfigured) FilterDropdown(
+                    label = stringResource(look.way), options = listOf(stringResource(R.string.explain_way_words), stringResource(R.string.explain_way_choices)),
+                    selectedIndex = if (state.prefersChoices) 1 else 0, onSelect = { controller.setChoices(it == 1) }, modifier = Modifier.fillMaxWidth(), tag = "dialog_way"
+                ) else Text(stringResource(look.noAi), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (!isFromLesson) item { new() }
+        if (state.shelf.custom.isNotEmpty()) {
+            item { Text(stringResource(look.custom), style = MaterialTheme.typography.titleSmall) }
+            items(state.shelf.custom, key = { it.id }) { p ->
+                PlainCard {
+                    PlanRow(p, state, controller)
+                    TextButton(onClick = { controller.delete(p) }) { Text(stringResource(R.string.lie_delete)) }
+                }
+            }
+        }
+        item { Text(stringResource(look.builtIn), style = MaterialTheme.typography.titleSmall) }
+        item {
+            ListGroup {
+                DialogBank.of(role).forEachIndexed { i, p ->
+                    if (i > 0) ListDivider()
+                    PlanRow(p, state, controller)
+                }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun PlanRow(p: DialogPlan, state: DialogUiState, controller: DialogController) = CaseRow(
+    p.id, p.shownTitle(), if (p.role == DialogRole.NOVICE) levelText(p.level) else p.about + " · " + levelText(p.level), state.shelf.best[p.id], p.role.look.icon
+) { controller.open(p) }
+
+/** Stays above the talk. What the novice has understood is named only when they have. */
+@Composable
+private fun Progress(run: DialogRun) {
+    val plan = run.plan
+    val isNovice = plan.role == DialogRole.NOVICE
+    StepProgress(
+        if (run.isOver) plan.topics.size else run.topic, plan.topics.size,
+        when {
+            !run.isOver -> stringResource(R.string.dialog_progress, run.topic + 1, plan.topics.size)
+            isNovice -> stringResource(R.string.explain_ready_for_exam, plan.name())
+            else -> stringResource(R.string.dialog_over)
+        },
+        when {
+            !isNovice -> if (run.isOver) null else plan.topics[run.topic].title
+            !run.isByChoice -> stringResource(R.string.dialog_understood, run.covered.size, plan.topics.size)
+            run.isOver -> null
+            else -> stringResource(if (run.patience > 0) R.string.explain_patience else R.string.explain_no_patience, plan.name())
+        }
+    ) {
+        if (isNovice) run.covered.forEach { i -> Text("✓ " + plan.topics[i].points.joinToString(" "), style = MaterialTheme.typography.bodySmall, color = successColor()) }
+    }
+}
+
+@Composable
+private fun Talk(run: DialogRun, state: DialogUiState, controller: DialogController, modifier: Modifier) {
+    val look = run.plan.role.look
+    TalkChat(
+        lines = run.talk,
+        isWaiting = state.isReplying || state.isFinishing,
+        waitingText = stringResource(if (state.isFinishing) look.finishing else R.string.explain_thinking, run.plan.name()),
+        error = state.error,
+        placeholder = stringResource(look.placeholder),
+        canWrite = !run.isOver && !run.isByChoice,
+        onSend = controller::say,
+        modifier = modifier,
+        draft = state.unsent
+    ) {
+        when {
+            run.isOver -> if (!state.isFinishing) Button(onClick = controller::finish, modifier = Modifier.fillMaxWidth().testTag("dialog_result_button")) { Text(stringResource(look.finish)) }
+            run.isByChoice -> ReadyAnswers(run.options.map { it.text }, emptySet(), "dialog_answer", controller::pick)
+            else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = controller::skip, enabled = !state.isReplying, modifier = Modifier.weight(1f).testTag("dialog_skip")) { Text(stringResource(R.string.interview_skip)) }
+                OutlinedButton(onClick = controller::finish, enabled = !state.isReplying && run.hasAnswers, modifier = Modifier.weight(1f).testTag("dialog_finish")) { Text(stringResource(look.stop)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Result(run: DialogRun, state: DialogUiState, controller: DialogController, onOpenTopic: (String) -> Unit) {
+    val plan = run.plan
+    val result = state.result ?: return
+    val isNovice = plan.role == DialogRole.NOVICE
+    val percent = result.percent(plan)
+    val isPassed = percent >= DuelBest.PASS
+    LazyColumn(Modifier.fillMaxSize().gutter().testTag("dialog_result"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            PlainCard(accent = if (isPassed) successColor() else null) {
+                Text(if (isNovice) stringResource(R.string.explain_score, plan.name(), result.good.size, plan.topics.size) else stringResource(R.string.interview_result, percent), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    if (isNovice) stringResource(if (result.good.size == plan.topics.size) R.string.explain_all else R.string.explain_not_all)
+                    else stringResource(if (percent >= 80) R.string.interview_hired else if (isPassed) R.string.interview_maybe else R.string.interview_refused, plan.name()),
+                    style = MaterialTheme.typography.titleMedium, color = if (isPassed) successColor() else MaterialTheme.colorScheme.error
+                )
+                state.proof?.let { Proof(it, state.company) }
+                if (result.summary.isNotBlank()) Text(result.summary, style = MaterialTheme.typography.bodyLarge)
+                if (!run.isByChoice) Text(stringResource(R.string.interview_disclaimer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (result.advice.isNotEmpty()) item {
+            PlainCard {
+                Text(stringResource(R.string.interview_advice), style = MaterialTheme.typography.titleMedium)
+                result.advice.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+            }
+        }
+        items(plan.topics.indices.toList()) { i -> TopicResult(run, i, result.marks.firstOrNull { it.topic == i }) }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { controller.open(plan) }, modifier = Modifier.weight(1f).testTag("dialog_again")) { Text(stringResource(R.string.lie_again)) }
+                Button(onClick = controller::openNext, modifier = Modifier.weight(1f).testTag("dialog_next")) { Text(stringResource(R.string.explain_next)) }
+            }
+            plan.lessonId?.let { id -> TextButton(onClick = { onOpenTopic(id) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.lie_open_topic)) } }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+/** One topic: the verdict, everything the player said about it, and what was expected. */
+@Composable
+private fun TopicResult(run: DialogRun, index: Int, mark: DialogMark?) {
+    val topic = run.plan.topics[index]
+    val problem = topic.problem
+    val color = when (mark?.score) {
+        null, 0, 1 -> MaterialTheme.colorScheme.error
+        2 -> MaterialTheme.colorScheme.tertiary
+        else -> successColor()
+    }
+    PlainCard(accent = color, modifier = Modifier.testTag("dialog_mark_$index")) {
+        Text(problem?.question ?: topic.title, style = MaterialTheme.typography.titleMedium)
+        Text(
+            when {
+                mark == null -> stringResource(R.string.interview_skipped)
+                problem == null -> stringResource(R.string.interview_score, mark.score, DialogMark.MAX)
+                mark.score == DialogMark.MAX -> stringResource(R.string.explain_solved)
+                mark.exam?.choice == null -> stringResource(R.string.explain_not_told)
+                else -> stringResource(R.string.explain_wrong)
+            },
+            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = color
+        )
+        if (problem != null) {
+            val name = run.plan.name()
+            mark?.exam?.choice?.let { Labelled(stringResource(R.string.explain_choice, name), problem.options[it]) }
+            mark?.exam?.thinking?.takeIf { it.isNotBlank() }?.let { Labelled(stringResource(R.string.explain_thought, name), it) }
+            if (mark?.score != DialogMark.MAX) Labelled(stringResource(R.string.explain_right), problem.options[problem.answer])
+            Labelled(stringResource(R.string.explain_why), problem.why)
+        }
+        val exchanges = run.exchanges(index)
+        if (exchanges.isEmpty()) { if (problem == null) Text(topic.question, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        else Column(Modifier.testTag("dialog_words_$index"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.dialog_words), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            exchanges.forEachIndexed { i, e ->
+                if (e.question.isNotBlank() && e.question != exchanges.getOrNull(i - 1)?.question) Text(e.question, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("«${e.answer}»", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        if (topic.points.isNotEmpty()) Points(topic.points, mark?.points.orEmpty(), exchanges.map { it.answer }, if (problem == null) R.string.interview_expected else R.string.explain_idea)
+        if (mark != null) {
+            if (mark.good.isNotBlank()) Labelled(stringResource(R.string.interview_good), mark.good)
+            if (mark.missing.isNotBlank()) Labelled(stringResource(R.string.interview_missing), mark.missing)
+            if (mark.better.isNotBlank()) Labelled(stringResource(if (problem == null) R.string.interview_better else R.string.dialog_better_teacher), mark.better)
+        }
+    }
+}
+
+/** What was expected and which of it was heard. Words from another part of the talk are quoted, since they are not in [shown]. */
+@Composable
+private fun Points(points: List<String>, marks: List<PointMark>, shown: List<String>, @StringRes title: Int) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(stringResource(title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    points.forEachIndexed { i, p ->
+        val mark = marks.getOrNull(i)
+        val (sign, color) = when (mark?.state) {
+            PointMark.State.SAID -> "✓" to successColor()
+            PointMark.State.PARTLY -> "±" to MaterialTheme.colorScheme.tertiary
+            PointMark.State.NOT -> "✗" to MaterialTheme.colorScheme.error
+            null -> "•" to MaterialTheme.colorScheme.onSurface
+        }
+        Text("$sign $p", style = MaterialTheme.typography.bodyMedium, color = color)
+        if (mark != null && mark.quote.isNotBlank() && shown.none { mark.quote in it }) Text(stringResource(R.string.dialog_said_elsewhere, mark.quote), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun Labelled(title: String, text: String) {
+    Column {
+        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+}

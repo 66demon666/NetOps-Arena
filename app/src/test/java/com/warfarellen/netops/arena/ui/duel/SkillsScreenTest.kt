@@ -9,8 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import com.warfarellen.netops.arena.data.content.ExplainBank
-import com.warfarellen.netops.arena.data.content.InterviewBank
+import com.warfarellen.netops.arena.data.content.DialogBank
 import com.warfarellen.netops.arena.data.content.LieBank
 import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.model.Skill
@@ -66,9 +65,9 @@ class SkillsScreenTest {
     @Test
     fun `every built-in case proves something about networks`() {
         fun Set<Skill>.isEmpty() = none { !it.isPersonal }
-        val without = ExplainBank.cases.filter { ExplainController.skillsOf(it).isEmpty() }.map { it.id + " " + it.lessonId } + LieBank.tasks.filter { LieController.skillsOf(it).isEmpty() }.map { it.id + " " + it.topicId } +
+        val without = DialogBank.novice.filter { DialogController.skillsOf(it).isEmpty() }.map { it.id + " " + it.lessonId } + LieBank.tasks.filter { LieController.skillsOf(it).isEmpty() }.map { it.id + " " + it.topicId } +
             // Questions about people prove no technical skill, but every interview has technical ones.
-            InterviewBank.plans.filter { p -> p.topics.count { InterviewController.skillsOf(it).isEmpty() } > 2 }.map { it.position }
+            DialogBank.interviews.filter { p -> p.topics.count { DialogController.skillsOf(it).isEmpty() } > 2 }.map { it.title }
         assertEquals(emptyList<String>(), without)
         assertEquals(setOf(Skill.SWITCHING, Skill.ADDRESSING), Skill.of("Таблица ARP"))
     }

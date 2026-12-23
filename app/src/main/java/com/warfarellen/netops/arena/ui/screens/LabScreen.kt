@@ -20,7 +20,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -94,8 +93,7 @@ fun LabScreen(
     onHideWork: (com.warfarellen.netops.arena.work.AiTask) -> Unit = {},
     onOpenAiSettings: () -> Unit = {},
     onOpenLie: () -> Unit = {},
-    onOpenExplain: () -> Unit = {},
-    onOpenInterview: () -> Unit = {},
+    onOpenDialog: () -> Unit = {},
     onOpenSkills: () -> Unit = {},
     careerCard: (@Composable () -> Unit)? = null
 ) {
@@ -183,13 +181,8 @@ fun LabScreen(
                     )
                     ListDivider()
                     ListRow(
-                        stringResource(R.string.explain_title), subtitle = stringResource(R.string.explain_row),
-                        icon = Icons.Rounded.RecordVoiceOver, accent = tertiary, tag = "open_explain", onClick = onOpenExplain
-                    )
-                    ListDivider()
-                    ListRow(
-                        stringResource(R.string.interview_title), subtitle = stringResource(R.string.interview_row),
-                        icon = Icons.Rounded.Badge, accent = tertiary, tag = "open_interview", onClick = onOpenInterview
+                        stringResource(R.string.dialog_title), subtitle = stringResource(R.string.dialog_row),
+                        icon = Icons.Rounded.RecordVoiceOver, accent = tertiary, tag = "open_dialog", onClick = onOpenDialog
                     )
                     ListDivider()
                     ListRow(

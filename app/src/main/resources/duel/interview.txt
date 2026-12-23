@@ -1,4 +1,4 @@
-# Built-in interviews. Format: InterviewBank.kt
+# Built-in interviews. Format: DialogBank.kt
 === office | GENERAL | 1 | Марина | «Полиграф», типография на 80 человек | Сетевой инженер
 Здравствуйте, меня зовут Марина, я отвечаю за ИТ. Сеть у нас небольшая, но простаивать ей нельзя. Поговорим о том, как вы работаете.
 T VLAN

@@ -12,7 +12,7 @@ import com.warfarellen.netops.arena.engine.career.Lab
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.Stat
 import com.warfarellen.netops.arena.engine.career.Talk
-import com.warfarellen.netops.arena.model.InterviewGuard
+import com.warfarellen.netops.arena.model.DialogGuard
 import com.warfarellen.netops.arena.model.TalkLine
 import org.json.JSONArray
 import org.json.JSONObject
@@ -170,7 +170,7 @@ class CareerAi(private val complete: suspend (AiConfig, system: String, prompt: 
             }
             val found = (0 until marks.length()).mapNotNull { marks.optJSONObject(it) }.mapNotNull { m ->
                 val mark = Talk.Mark.entries.firstOrNull { it.name == m.optString("mark").trim().uppercase() } ?: return@mapNotNull null
-                val quote = InterviewGuard.quote(m.optString("quote"), said).takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val quote = DialogGuard.quote(m.optString("quote"), said).takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 TalkFinding(mark, quote)
             }.distinctBy { it.mark }.filter { it.mark != Talk.Mark.PROMISED || promise != null }
             return TalkReview(found, promise.takeIf { found.any { it.mark == Talk.Mark.PROMISED } })
