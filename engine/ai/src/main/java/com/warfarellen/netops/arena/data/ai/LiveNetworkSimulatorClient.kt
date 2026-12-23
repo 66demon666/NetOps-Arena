@@ -110,6 +110,10 @@ class LiveNetworkSimulatorClient internal constructor(
         private const val DEEPSEEK_MAX_TOKENS = 65_536
         private const val ANTHROPIC_HOST = "api.anthropic.com"
         private const val DEEPSEEK_HOST = "api.deepseek.com"
+        /** Every region and workspace of Alibaba Model Studio has its own subdomain. */
+        private const val QWEN_CLOUD_DOMAIN = ".aliyuncs.com"
+        /** Kimi and MiniMax serve one temperature only and refuse any other. */
+        private val FIXED_TEMPERATURE_HOSTS = setOf("api.moonshot.ai", "api.moonshot.cn", "api.minimax.io", "api.minimaxi.com")
         private const val ANTHROPIC_VERSION = "2023-06-01"
         /** Thinking tokens count towards this limit, so it leaves room for both the thoughts and a long lesson. */
         private const val ANTHROPIC_MAX_TOKENS = 32_000
@@ -1699,7 +1703,8 @@ class LiveNetworkSimulatorClient internal constructor(
     private fun hasThoughts(root: JSONObject): Boolean {
         val message = root.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
         val tokens = root.optJSONObject("usage")?.optJSONObject("completion_tokens_details")?.optInt("reasoning_tokens") ?: 0
-        return tokens > 0 || listOf("reasoning_content", "reasoning").any { message?.opt(it).let { v -> v is String && v.isNotBlank() } }
+        return tokens > 0 || listOf("reasoning_content", "reasoning").any { message?.opt(it).let { v -> v is String && v.isNotBlank() } } ||
+            message?.optJSONArray("content")?.let { parts -> (0 until parts.length()).any { parts.optJSONObject(it)?.optString("type") == "thinking" } } == true
     }
 
     /**
@@ -1710,10 +1715,14 @@ class LiveNetworkSimulatorClient internal constructor(
         config: AiConfig,
         send: suspend (choice: ReasoningChoice, patient: Boolean) -> LlmHttp.Reply
     ): LlmHttp.Reply {
-        suspend fun attempt(choice: ReasoningChoice) =
-            send(choice, choice is ReasoningChoice.Level && choice.effort >= ReasoningEffort.HIGH)
+        val support = config.reasoningSupport
+        suspend fun attempt(choice: ReasoningChoice) = send(
+            choice,
+            if (choice is ReasoningChoice.Level) choice.effort >= ReasoningEffort.HIGH
+            else choice == ReasoningChoice.ModelDefault && support.thinksLongByDefault
+        )
 
-        val asked = config.reasoningSupport.fit(config.reasoning)
+        val asked = support.fit(config.reasoning)
         var choice = reasoningInUse(config)
         var reply = attempt(choice)
         while ((reply.code == 400 || reply.code == 422) && choice != ReasoningChoice.ModelDefault && refusesReasoning(reply.body)) {
@@ -1891,9 +1900,10 @@ class LiveNetworkSimulatorClient internal constructor(
             val resolvedModel = config.modelName.trim().ifBlank { "gpt-4o-mini" }
             val wantsJson = systemPrompt.contains("json", ignoreCase = true) || messages.any { it.rawText.contains("json", ignoreCase = true) }
 
-            // OpenRouter has its own field for the effort level, DeepSeek a separate on/off switch; everyone else follows OpenAI.
+            // OpenRouter has its own field for the effort level, DeepSeek and Qwen a separate on/off switch; everyone else follows OpenAI.
             val isOpenRouter = hostOf(config) == "openrouter.ai"
             val isDeepSeek = hostOf(config) == DEEPSEEK_HOST
+            val isQwenCloud = hostOf(config).endsWith(QWEN_CLOUD_DOMAIN)
             val offName = if (config.reasoningSupport.offIsMinimal) "minimal" else "none"
 
             suspend fun send(skip: Set<String>, choice: ReasoningChoice, patient: Boolean): LlmHttp.Reply {
@@ -1917,6 +1927,8 @@ class LiveNetworkSimulatorClient internal constructor(
                     val isOff = choice == ReasoningChoice.Off
                     payload.put("thinking", JSONObject().put("type", if (isOff) "disabled" else "enabled"))
                     if (!isOff) payload.put("reasoning_effort", effort)
+                } else if (isQwenCloud && choice == ReasoningChoice.Off) {
+                    payload.put("enable_thinking", false)
                 } else if (effort != null) {
                     if (isOpenRouter) payload.put("reasoning", JSONObject().put("effort", effort))
                     else payload.put("reasoning_effort", effort)
@@ -1933,7 +1945,7 @@ class LiveNetworkSimulatorClient internal constructor(
             // Reasoning models refuse a custom temperature and some servers do not know JSON mode:
             // drop exactly the field the error names and remember it.
             val endpoint = "$url|$resolvedModel"
-            var skip = refusedFields[endpoint].orEmpty()
+            var skip = refusedFields[endpoint] ?: if (hostOf(config) in FIXED_TEMPERATURE_HOSTS) setOf(FIELD_TEMPERATURE) else emptySet()
             val reply = withReasoning(config) { choice, patient ->
                 var answer = send(skip, choice, patient)
                 while (answer.code == 400 || answer.code == 422) {
@@ -1958,8 +1970,7 @@ class LiveNetworkSimulatorClient internal constructor(
             val reason = choice?.optString("finish_reason")
             // OpenRouter reports a failure of the model behind it inside a successful reply.
             (AiErrors.inBody("API", root) ?: AiErrors.finish(reason))?.let { return Result.failure(it) }
-            // A missing text is sent as null, which optString would turn into the word "null".
-            val text = choice?.optJSONObject("message")?.takeUnless { it.isNull("content") }?.optString("content").orEmpty()
+            val text = openAiText(choice?.optJSONObject("message")?.opt("content"))
             if (text.isBlank()) Result.failure(AiErrors.empty(reason)) else Result.success(text)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

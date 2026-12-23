@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -53,18 +55,33 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiModel
+import com.warfarellen.netops.arena.data.ai.AiModelTier
 import com.warfarellen.netops.arena.data.ai.AiModels
 import com.warfarellen.netops.arena.data.ai.AiProvider
+import com.warfarellen.netops.arena.data.ai.AiService
 import com.warfarellen.netops.arena.data.ai.ReasoningChoice
 import com.warfarellen.netops.arena.data.ai.ReasoningSupport
+import com.warfarellen.netops.arena.data.ai.at
+import com.warfarellen.netops.arena.data.ai.manual
+import com.warfarellen.netops.arena.data.ai.service
 import com.warfarellen.netops.arena.ui.AiModelActions
 import com.warfarellen.netops.arena.ui.coach.ModelListUi
 
-/** Where the model lives and how it thinks: "api.openai.com · размышления: высокий". */
+/** The formats a server set up by hand may speak, in the order of the menu. */
+private val MANUAL_FORMATS = listOf(AiProvider.OPENAI_COMPATIBLE, AiProvider.GEMINI)
+
+@StringRes
+private fun tierRes(tier: AiModelTier): Int = when (tier) {
+    AiModelTier.FAST -> R.string.ai_models_tier_fast
+    AiModelTier.BALANCED -> R.string.ai_models_tier_balanced
+    AiModelTier.STRONG -> R.string.ai_models_tier_strong
+    AiModelTier.TURBO -> R.string.ai_models_tier_turbo
+}
+
+/** Where the model lives and how it thinks: "DeepSeek · размышления: высокий". */
 @Composable
 private fun aiModelDetails(model: AiModel): String {
-    val place = if (model.baseUrl.trimEnd('/') == AiProvider.GEMINI.defaultBaseUrl) AiProvider.GEMINI.titleRu
-    else model.baseUrl.substringAfter("://").substringBefore('/')
+    val place = model.service?.titleRu ?: model.baseUrl.substringAfter("://").substringBefore('/')
     val support = ReasoningSupport.of(model.modelName)
     val choice = support.fit(model.reasoning)
     val thinking = if (support.thinks && model.reasoning.byDepth) {
@@ -184,6 +201,8 @@ private fun AiModelForm(
     var showKey by remember(initial.id) { mutableStateOf(false) }
     var askDelete by remember { mutableStateOf(false) }
     val saved = models.find(initial.id) != null
+    // An empty address would be saved as the one of OpenAI or Google, which the player did not choose.
+    val isReady = draft.isConfigured && draft.baseUrl.isNotBlank()
 
     /** A key filled in from another model must not follow the player to a different address. */
     fun moveTo(next: AiModel) {
@@ -196,20 +215,25 @@ private fun AiModelForm(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val service = draft.service
+        val services = AiService.entries
         FilterDropdown(
-            label = stringResource(R.string.ai_models_provider),
-            options = AiProvider.entries.map { it.titleRu },
-            selectedIndex = draft.provider.ordinal,
+            label = stringResource(R.string.ai_models_service),
+            options = services.map { it.titleRu } + stringResource(R.string.ai_models_manual_openai) + stringResource(R.string.ai_models_manual_gemini),
+            selectedIndex = service?.ordinal ?: (services.size + MANUAL_FORMATS.indexOf(draft.provider)),
             onSelect = { i ->
-                val p = AiProvider.entries[i]
-                if (p != draft.provider) {
-                    val isDefaultName = draft.modelName.isBlank() || AiProvider.entries.any { it.defaultModel == draft.modelName }
-                    moveTo(draft.copy(provider = p, baseUrl = p.defaultBaseUrl, modelName = if (isDefaultName) p.defaultModel else draft.modelName))
+                val picked = services.getOrNull(i)
+                val format = MANUAL_FORMATS.getOrNull(i - services.size)
+                when {
+                    picked != null -> if (picked != service) moveTo(draft.at(picked))
+                    format != null -> if (service != null || format != draft.provider) moveTo(draft.manual(format))
                 }
             },
-            tags = AiProvider.entries.map { "ai_provider_${it.name}" },
-            tag = "ai_provider"
+            tags = services.map { "ai_service_${it.name}" } + MANUAL_FORMATS.map { "ai_service_manual_${it.name}" },
+            tag = "ai_service"
         )
+        if (service == null) Note(stringResource(R.string.ai_models_manual_hint))
+        else service.keyHintRu?.let { Note(it) }
         OutlinedTextField(
             value = draft.baseUrl,
             onValueChange = { moveTo(draft.copy(baseUrl = it)) },
@@ -233,6 +257,13 @@ private fun AiModelForm(
             },
             modifier = Modifier.fillMaxWidth().testTag("ai_api_key_input")
         )
+        if (service != null && draft.apiKey.isBlank()) {
+            val uriHandler = LocalUriHandler.current
+            // A device without a browser has nothing to open the page with.
+            TextButton(onClick = { runCatching { uriHandler.openUri(service.keyUrl) } }, modifier = Modifier.testTag("ai_get_key")) {
+                Text(stringResource(R.string.ai_models_get_key))
+            }
+        }
         ModelNameField(draft, names, actions.loadNames) { draft = draft.copy(modelName = it) }
         if (draft.modelName.isNotBlank()) {
             AiReasoningSettingsCard(
@@ -245,7 +276,7 @@ private fun AiModelForm(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
                 onClick = { tested = draft; actions.test(draft) },
-                enabled = !isTesting && draft.isConfigured,
+                enabled = !isTesting && isReady,
                 modifier = Modifier.weight(1f).testTag("test_ai_connection_button")
             ) {
                 if (isTesting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -253,7 +284,7 @@ private fun AiModelForm(
             }
             Button(
                 onClick = { actions.save(draft); onDone() },
-                enabled = draft.isConfigured,
+                enabled = isReady,
                 modifier = Modifier.weight(1f).testTag("save_ai_config_button")
             ) { Text(stringResource(R.string.device_anatomy_sohranit)) }
         }
@@ -274,7 +305,7 @@ private fun AiModelForm(
                 if (initial.id != models.default?.id) {
                     TextButton(
                         onClick = { actions.save(draft); actions.makeDefault(initial.id); onDone() },
-                        enabled = draft.isConfigured,
+                        enabled = isReady,
                         modifier = Modifier.testTag("ai_model_make_default")
                     ) { Text(stringResource(R.string.ai_models_make_default)) }
                 }
@@ -298,15 +329,20 @@ private fun AiModelForm(
     }
 }
 
-/** Free text plus a menu with the names the provider offers for this key. */
+/** Free text plus a menu: the suggested models of the service first, then every name it offers for this key. */
 @Composable
 private fun ModelNameField(draft: AiModel, names: ModelListUi, onLoad: (AiModel) -> Unit, onChange: (String) -> Unit) {
+    val suggested = draft.service?.models.orEmpty()
     // The list may still hold the answer for another key.
     val list = if (names.forKey == draft.apiKey.trim()) names else ModelListUi()
     var menu by remember { mutableStateOf(false) }
     var requested by remember { mutableStateOf(false) }
     LaunchedEffect(list.models) {
         if (requested && list.models.isNotEmpty()) menu = true
+    }
+    fun load() {
+        requested = true
+        onLoad(draft)
     }
     Box {
         OutlinedTextField(
@@ -317,28 +353,56 @@ private fun ModelNameField(draft: AiModel, names: ModelListUi, onLoad: (AiModel)
             trailingIcon = {
                 if (list.isLoading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 else IconButton(
-                    onClick = {
-                        requested = true
-                        if (list.models.isNotEmpty()) menu = true else onLoad(draft)
-                    },
-                    enabled = draft.apiKey.isNotBlank(),
+                    onClick = { if (suggested.isNotEmpty() || list.models.isNotEmpty()) menu = true else load() },
+                    enabled = suggested.isNotEmpty() || draft.apiKey.isNotBlank(),
                     modifier = Modifier.testTag("ai_load_models")
                 ) {
-                    Icon(Icons.Rounded.ArrowDropDown, contentDescription = stringResource(R.string.live_sim_zagruzit_spisok_modeley))
+                    Icon(Icons.Rounded.ArrowDropDown, contentDescription = stringResource(R.string.ai_models_choose))
                 }
             },
             modifier = Modifier.fillMaxWidth().testTag("ai_model_input")
         )
-        DropdownMenu(menu && list.models.isNotEmpty(), onDismissRequest = { menu = false }, modifier = Modifier.heightIn(max = 360.dp)) {
+        DropdownMenu(
+            menu && (suggested.isNotEmpty() || list.models.isNotEmpty()),
+            onDismissRequest = { menu = false },
+            modifier = Modifier.heightIn(max = 360.dp)
+        ) {
+            suggested.forEach { model ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(model.name, maxLines = 1)
+                            val notes = listOfNotNull(model.tier?.let(::tierRes), R.string.ai_models_paid_only.takeIf { model.paidOnly })
+                            if (notes.isNotEmpty()) Note(notes.map { stringResource(it) }.joinToString(", "))
+                        }
+                    },
+                    onClick = { onChange(model.name); menu = false },
+                    modifier = Modifier.testTag("ai_preset_${model.name}")
+                )
+            }
             val typed = draft.modelName.trim()
-            list.models.filter { typed.isEmpty() || typed in list.models || it.contains(typed, ignoreCase = true) }.forEach { name ->
+            val isChosen = typed in list.models || suggested.any { it.name == typed }
+            val others = list.models.filter { name ->
+                suggested.none { it.name == name } && (typed.isEmpty() || isChosen || name.contains(typed, ignoreCase = true))
+            }
+            if (suggested.isNotEmpty() && others.isNotEmpty()) HorizontalDivider()
+            others.forEach { name ->
                 DropdownMenuItem(text = { Text(name, maxLines = 1) }, onClick = { onChange(name); menu = false })
+            }
+            if (list.models.isEmpty() && draft.apiKey.isNotBlank()) {
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.ai_models_all)) },
+                    onClick = { menu = false; load() },
+                    modifier = Modifier.testTag("ai_all_models")
+                )
             }
         }
     }
     when {
         list.error != null -> Note(list.error, MaterialTheme.colorScheme.error)
         list.models.isNotEmpty() -> Note(stringResource(R.string.live_sim_dostupno_modeley_nazhmite_chtoby, list.models.size))
+        suggested.isNotEmpty() -> Note(stringResource(R.string.ai_models_name_hint))
         else -> Note(stringResource(R.string.live_sim_vvedite_klyuch_i_nazhmite))
     }
 }

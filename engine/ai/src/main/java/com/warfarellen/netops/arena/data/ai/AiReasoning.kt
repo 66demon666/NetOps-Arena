@@ -62,6 +62,7 @@ sealed interface ReasoningChoice {
  * What a model accepts. An empty [levels] means the model does not think at all.
  * [offIsMinimal]: thinking cannot be switched off completely, the lowest "minimal" level stands in for it.
  * [usesBudget]: the provider's own API takes a token budget instead of a level.
+ * [thinksLongByDefault]: with nothing asked the service picks the top level, so an answer takes as long as at "high" or more.
  * [isKnown] = false: the model is not in the table, so a refused level is replaced at request time.
  */
 @Immutable
@@ -70,6 +71,7 @@ data class ReasoningSupport(
     val canTurnOff: Boolean = false,
     val offIsMinimal: Boolean = false,
     val usesBudget: Boolean = false,
+    val thinksLongByDefault: Boolean = false,
     val isKnown: Boolean = true
 ) {
     val thinks: Boolean get() = levels.isNotEmpty()
@@ -89,6 +91,9 @@ data class ReasoningSupport(
         private val TO_HIGH = TO_XHIGH - ReasoningEffort.XHIGH
         private val NONE = ReasoningSupport(emptyList())
         private val UNKNOWN = ReasoningSupport(ALL, canTurnOff = true, isKnown = false)
+
+        /** Kimi, GLM and Mistral 5 know three levels only and always think. */
+        private val LOW_HIGH_MAX = ReasoningSupport(listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX))
 
         private val CLAUDE = Regex("^claude-(opus|sonnet|haiku|fable|mythos)-(\\d+)(?:-(\\d{1,2})(?!\\d))?")
         private val GPT = Regex("^gpt-(\\d+)(?:-(\\d)(?!\\d))?")
@@ -113,6 +118,20 @@ data class ReasoningSupport(
                 // deepseek-flash, deepseek-v4-pro and newer; the older ones differ from server to server.
                 Regex("^deepseek-(flash|pro|v[4-9])").containsMatchIn(id) ->
                     ReasoningSupport(listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX), canTurnOff = true)
+                id.startsWith("gemini-helium") -> ReasoningSupport(TO_XHIGH, canTurnOff = true, offIsMinimal = true)
+                id.startsWith("gemini-neon") -> ReasoningSupport(TO_XHIGH)
+                id.startsWith("gemini-carbon") -> ReasoningSupport(TO_HIGH)
+                Regex("^grok-4-[67](-|$)").containsMatchIn(id) -> ReasoningSupport(TO_XHIGH)
+                Regex("^grok-4-5(-|$)").containsMatchIn(id) -> ReasoningSupport(TO_HIGH)
+                Regex("^grok-4-3(-|$)").containsMatchIn(id) -> ReasoningSupport(TO_HIGH - ReasoningEffort.HIGH, canTurnOff = true)
+                Regex("^kimi-k3(-1-pro|$)").containsMatchIn(id) || Regex("^glm-5-[34](-|$)").containsMatchIn(id) ->
+                    LOW_HIGH_MAX.copy(thinksLongByDefault = true)
+                id.startsWith("mistral-5-") -> LOW_HIGH_MAX
+                id.startsWith("mistral-large-4") -> ReasoningSupport(TO_HIGH)
+                Regex("^qwen4-").containsMatchIn(id) ->
+                    ReasoningSupport(listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.XHIGH), canTurnOff = true)
+                Regex("^qwen3-8-(max|flash)").containsMatchIn(id) -> ReasoningSupport(TO_XHIGH, canTurnOff = true)
+                Regex("^minimax-m(4|3-1)(-|$)").containsMatchIn(id) -> ReasoningSupport(ALL, thinksLongByDefault = true)
                 else -> UNKNOWN
             }
         }
