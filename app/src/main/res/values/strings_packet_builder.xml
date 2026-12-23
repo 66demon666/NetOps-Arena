@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="builder_list_size">Слоёв: %1$d · полей: %2$d</string>
+    <string name="builder_drop_first">Перетащите сюда первый слой</string>
+    <string name="builder_drop_inside">Вложить внутрь</string>
+    <string name="builder_drop_here">Сюда</string>
+    <string name="builder_drop_remove">Отпустите здесь, чтобы убрать слой</string>
+    <string name="builder_tray_layers">Перетащите слой в пакет или нажмите на него</string>
+    <string name="builder_tray_empty">Все слои в пакете</string>
+    <string name="builder_foreign">Лишний слой.</string>
+    <string name="builder_misplaced">Стоит не на своём месте</string>
+    <string name="builder_drag_layer">Перетащить слой %1$s</string>
+    <string name="builder_remove_layer">Убрать слой %1$s</string>
+    <string name="builder_move_out">Переместить наружу</string>
+    <string name="builder_move_in">Переместить внутрь</string>
+    <string name="builder_pick_value">Перетащите значение в пакет или нажмите на него</string>
+    <string name="builder_pick_cell">Нажмите на ячейку с пунктиром, чтобы выбрать значение</string>
+    <string name="builder_cell_empty">не задано</string>
+    <string name="builder_cell_right">верно</string>
+    <string name="builder_cell_wrong">неверно</string>
+    <string name="builder_fcs">FCS, контрольная сумма кадра</string>
+    <string name="builder_wire">Кадр на проводе: %1$s</string>
+    <string name="builder_wire_empty">Кадр пока пуст</string>
+    <string name="builder_next">Следующая задача</string>
+</resources>

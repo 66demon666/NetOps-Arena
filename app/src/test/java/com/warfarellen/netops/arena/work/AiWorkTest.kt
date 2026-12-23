@@ -163,4 +163,13 @@ class AiWorkTest {
         rule.onNodeWithTag("work_open_b").assertIsNotEnabled()
         assertEquals(listOf("a"), calls)
     }
+
+    @Test
+    fun `work continued as soon as the screen is idle is not dropped by the stopped run`() {
+        val work = work()
+        val goOn = { work.start(AiTask.COURSE, "Course", "again", id = "a") { awaitCancellation() } }
+        work.start(AiTask.COURSE, "Course", "…", id = "a", onStopped = { goOn() }) { savePoint("plan"); awaitCancellation() }
+        work.stop("a")
+        assertEquals(listOf("again" to AiWorkState.RUNNING), work.items.value.map { it.message to it.state })
+    }
 }

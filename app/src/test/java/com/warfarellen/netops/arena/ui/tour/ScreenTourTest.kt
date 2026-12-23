@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.warfarellen.netops.arena.NetOpsApp
@@ -292,5 +293,60 @@ class ScreenTourTest {
         rule.runOnIdle { vm.startSession(GameMode.PROTOCOL_BLITZ) }; shot("24_session_protocol")
         rule.runOnIdle { vm.closeSession() }; settle()
         rule.runOnIdle { vm.startSession(GameMode.HARDCORE_LAB) }; shot("25_session_hardcore")
+    }
+
+    @Test
+    fun packetBuilder() {
+        fun tap(tag: String) {
+            rule.mainClock.autoAdvance = true
+            rule.onNodeWithTag(tag).performClick()
+            rule.waitForIdle()
+            rule.mainClock.autoAdvance = false
+        }
+        tab("lab")
+        rule.mainClock.autoAdvance = true
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("open_packet_builder"))
+        rule.onNodeWithTag("open_packet_builder").performClick()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        shot("70_builder_list")
+        rule.mainClock.autoAdvance = true
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("builder_open_build_http_get"))
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        tap("builder_open_build_http_get")
+        shot("71_builder_empty")
+        listOf("eth", "tcp", "udp").forEach { tap("builder_pool_$it") }
+        tap("builder_check_order")
+        shot("72_builder_wrong_order")
+        tap("builder_remove_udp")
+        val block = rule.onNodeWithTag("builder_pool_ip4")
+        val from = block.fetchSemanticsNode().boundsInRoot
+        val to = rule.onNodeWithTag("builder_chosen_1").fetchSemanticsNode().boundsInRoot
+        block.performTouchInput {
+            down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, -60f))
+            moveTo(androidx.compose.ui.geometry.Offset(to.center.x - from.left, to.top - from.top + 2f))
+        }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        shot("73_builder_drag")
+        block.performTouchInput { up() }
+        settle()
+        tap("builder_pool_http")
+        shot("74_builder_nested")
+        tap("builder_check_order")
+        shot("75_builder_fields")
+        listOf("eth_ethertype_0x0800", "ip4_protocol_17", "tcp_dport_80", "tcp_flags_PSH, ACK").forEach { tap("builder_opt_$it") }
+        tap("builder_check_fields")
+        shot("76_builder_field_errors")
+        tap("builder_opt_ip4_protocol_6")
+        tap("builder_check_fields")
+        rule.onNodeWithTag("builder_done").assertExists()
+        shot("77_builder_done")
+        rule.runOnIdle { vm.toggleTheme() }
+        shot("78_builder_light")
     }
 }
