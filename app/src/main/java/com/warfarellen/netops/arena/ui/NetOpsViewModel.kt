@@ -130,8 +130,9 @@ class NetOpsViewModel(
     private val profileSectionFlow = MutableStateFlow(0)
     private val workshopOpenFlow = MutableStateFlow(false)
     val isWorkshopOpen: kotlinx.coroutines.flow.StateFlow<Boolean> = workshopOpenFlow
-    private val aiSettingsOpenFlow = MutableStateFlow(false)
-    val isAiSettingsOpen: kotlinx.coroutines.flow.StateFlow<Boolean> = aiSettingsOpenFlow
+    private val aiSettingsFlow = MutableStateFlow<List<AiSettingsPage>>(emptyList())
+    /** The open pages of the AI settings, the last one is on screen; empty = closed. */
+    val aiSettingsPages: StateFlow<List<AiSettingsPage>> = aiSettingsFlow
     /** Section the profile opens on: 0 progress, 1 achievements, 2 settings, 3 workshop. */
     val profileSection: kotlinx.coroutines.flow.StateFlow<Int> = profileSectionFlow
     private val articleAnatomyFlow = background.articleAnatomy
@@ -1307,7 +1308,7 @@ class NetOpsViewModel(
     /** Everything that decides which page is on screen. */
     private fun place(): List<Any?> = listOf(
         screenContextLabel, topicPageFlow.value, _openStepKey.value, categoryPageFlow.value, articleReaderFlow.value,
-        isProfileOpenFlow.value, aiSettingsOpenFlow.value, workshopOpenFlow.value, curriculumManagerFlow.value, horizonOpenFlow.value,
+        isProfileOpenFlow.value, aiSettingsFlow.value, workshopOpenFlow.value, curriculumManagerFlow.value, horizonOpenFlow.value,
         studioStateFlow.value.isOpen, quizEditorFlow.value.isOpen, packetLabFlow.value, deviceAnatomyFlow.value,
         activeSessionFlow.value?.startedAtMillis, liveSimFlow.value?.startedAtMillis
     )
@@ -1437,7 +1438,7 @@ class NetOpsViewModel(
         val config = uiState.value.aiConfig.forActivity(AiActivity.CURRICULUM)
         if (curriculumStatusFlow.value.first) return
         if (!config.isConfigured) {
-            openAiConnectionSettings()
+            openAiSettings()
             return
         }
         val plan = SeriesPlan.fromJson(JSONObject(item.payload).getJSONObject("plan"))
@@ -1892,6 +1893,8 @@ class NetOpsViewModel(
         assign = { activity, id -> viewModelScope.launch { aiConfigStore.setModelFor(activity, id) } },
         setDepth = ::setAiDepth,
         setEffort = { activity, effort -> viewModelScope.launch { aiConfigStore.setEffort(activity, effort) } },
+        setPrompt = { prompt, text -> viewModelScope.launch { aiConfigStore.setPrompt(prompt, text) } },
+        resetPrompts = { viewModelScope.launch { aiConfigStore.resetPrompts() } },
         test = { testAiConnection(uiState.value.aiConfig.with(it)) },
         loadNames = { loadAiModels(uiState.value.aiConfig.with(it)) }
     )
@@ -2402,12 +2405,17 @@ class NetOpsViewModel(
     }
 
     /** Opens the AI connection form above the current screen; closing it returns to that screen. */
-    fun openAiConnectionSettings() {
+    fun openAiSettings() = openAiSettings(AiSettingsPage.Main)
+
+    /** Opens [page] over the current screen, or over the AI settings page it was chosen on. */
+    fun openAiSettings(page: AiSettingsPage) {
         setAssistantSheet(false)
-        aiSettingsOpenFlow.value = true
+        aiSettingsFlow.update { it + page }
     }
 
-    fun closeAiConnectionSettings() { aiSettingsOpenFlow.value = false }
+    fun backInAiSettings() = aiSettingsFlow.update { it.dropLast(1) }
+
+    private fun closeAiSettings() { aiSettingsFlow.value = emptyList() }
 
     /** Closes the full-screen pages covering the tabs, then asks the app shell to open [route]. */
     internal fun navigateInShell(route: String) {
@@ -2416,7 +2424,7 @@ class NetOpsViewModel(
     }
 
     private fun closePages() {
-        closeAiConnectionSettings()
+        closeAiSettings()
         closeProfile()
         closeQuizManager()
         closeTopologyStudio()
@@ -3311,7 +3319,7 @@ class NetOpsViewModel(
                 }
                 "open_profile" -> { openProfile(); null }
                 "open_curriculum_manager" -> { openCurriculumManager(); null }
-                "open_ai_settings" -> { openAiConnectionSettings(); null }
+                "open_ai_settings" -> { openAiSettings(); null }
                 "open_course_step", "start_course_check" -> {
                     val id = args.optString("topic_id")
                     if (state.topicMastery.none { it.topic.id == id }) error(AppText.get(R.string.net_ops_view_model_tema_ne_naydena, id))

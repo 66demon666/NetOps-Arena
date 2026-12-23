@@ -51,7 +51,9 @@ import kotlin.math.roundToInt
 data class AiModeSettings(
     val config: AiConfig,
     val actions: AiModelActions,
-    val onOpenConnections: () -> Unit,
+    /** The section with the settings of all modes, models and keys. */
+    val onOpenAll: () -> Unit,
+    val onOpenPrompts: (AiActivity) -> Unit = {},
     val isTesting: Boolean = false,
     val testStatus: String? = null
 )
@@ -60,7 +62,7 @@ data class AiModeSettings(
 val LocalAiModeSettings = compositionLocalOf<AiModeSettings?> { null }
 
 @StringRes
-private fun AiActivity.titleRes(): Int = when (this) {
+internal fun AiActivity.titleRes(): Int = when (this) {
     AiActivity.LESSON -> R.string.ai_activity_lesson
     AiActivity.QUIZ -> R.string.ai_activity_quiz
     AiActivity.TOPOLOGY -> R.string.ai_activity_topology
@@ -104,7 +106,10 @@ fun AiModeButton(vararg activities: AiActivity, modifier: Modifier = Modifier) {
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-            AiModeSettingsContent(activities.toList(), settings.copy(onOpenConnections = { open = false; settings.onOpenConnections() }))
+            AiModeSettingsContent(activities.toList(), settings.copy(
+                onOpenAll = { open = false; settings.onOpenAll() },
+                onOpenPrompts = { open = false; settings.onOpenPrompts(it) }
+            ))
         }
     }
 }
@@ -112,7 +117,6 @@ fun AiModeButton(vararg activities: AiActivity, modifier: Modifier = Modifier) {
 @Composable
 internal fun AiModeSettingsContent(activities: List<AiActivity>, settings: AiModeSettings) {
     var selected by remember { mutableStateOf(activities.first()) }
-    val models = settings.config.models
     Column(Modifier.testTag("ai_mode_settings"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.ai_mode_title), style = MaterialTheme.typography.titleLarge)
         if (activities.size == 1) {
@@ -127,10 +131,27 @@ internal fun AiModeSettingsContent(activities: List<AiActivity>, settings: AiMod
                 tag = "ai_mode_kind"
             )
         }
+        AiActivityControls(selected, settings)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = settings.onOpenAll, modifier = Modifier.testTag("ai_mode_connections")) {
+                Text(stringResource(R.string.ai_mode_all))
+            }
+            TextButton(onClick = { settings.onOpenPrompts(selected) }, modifier = Modifier.testTag("ai_mode_prompts")) {
+                Text(stringResource(R.string.ai_prompts_title))
+            }
+        }
+    }
+}
+
+/** The model, thinking and depth of one activity: the same controls in the sheet of a mode and in the AI settings. */
+@Composable
+internal fun AiActivityControls(selected: AiActivity, settings: AiModeSettings) {
+    val models = settings.config.models
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val model = models.forActivity(selected)?.takeIf { it.isConfigured }
         if (model == null) {
             Text(stringResource(R.string.ai_mode_no_model), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = settings.onOpenConnections, modifier = Modifier.fillMaxWidth().testTag("ai_mode_add_model")) {
+            Button(onClick = settings.onOpenAll, modifier = Modifier.fillMaxWidth().testTag("ai_mode_add_model")) {
                 Text(stringResource(R.string.ai_mode_add_model))
             }
             return@Column
@@ -208,17 +229,12 @@ private fun ConnectionCheck(activity: AiActivity, model: AiModel, settings: AiMo
     val config = settings.config
     val asUsed = model.copy(reasoning = config.effortFor(activity).at(config.depthFor(activity)))
     var tested by remember { mutableStateOf<AiModel?>(null) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = settings.onOpenConnections, modifier = Modifier.testTag("ai_mode_connections")) {
-            Text(stringResource(R.string.ai_mode_connections))
-        }
-        OutlinedButton(
-            onClick = { tested = asUsed; settings.actions.test(asUsed) },
-            enabled = !settings.isTesting,
-            modifier = Modifier.testTag("ai_mode_test")
-        ) {
-            if (settings.isTesting) BusySpinner(size = 16.dp) else Text(stringResource(R.string.device_anatomy_proverit))
-        }
+    OutlinedButton(
+        onClick = { tested = asUsed; settings.actions.test(asUsed) },
+        enabled = !settings.isTesting,
+        modifier = Modifier.fillMaxWidth().testTag("ai_mode_test")
+    ) {
+        if (settings.isTesting) BusySpinner(size = 16.dp) else Text(stringResource(R.string.ai_mode_check))
     }
     // The status belongs to the last check, which may have been about other settings.
     if (tested == asUsed && settings.testStatus != null) {

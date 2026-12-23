@@ -263,7 +263,7 @@ fun ProfileScreen(
                     ListGroup {
                         ListRow(
                             stringResource(R.string.ai_settings_title),
-                            subtitle = if (uiState.aiConfig.isConfigured) uiState.aiConfig.displayModelLabel else stringResource(R.string.ai_settings_not_set),
+                            subtitle = if (uiState.aiConfig.isConfigured) stringResource(R.string.ai_settings_summary, uiState.aiConfig.displayModelLabel) else stringResource(R.string.ai_settings_not_set),
                             icon = Icons.Rounded.AutoAwesome,
                             accent = MaterialTheme.colorScheme.secondary,
                             tag = "profile_ai_models",

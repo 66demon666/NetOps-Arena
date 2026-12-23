@@ -1,6 +1,5 @@
 package com.warfarellen.netops.arena.ui.coach
 
-import com.warfarellen.netops.arena.data.ai.AssistantTools
 import com.warfarellen.netops.arena.data.local.EngineerProfileEntity
 import com.warfarellen.netops.arena.model.CategoryInfo
 import com.warfarellen.netops.arena.model.EngineerLevel

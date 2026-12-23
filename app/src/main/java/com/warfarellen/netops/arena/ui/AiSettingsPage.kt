@@ -1,0 +1,17 @@
+package com.warfarellen.netops.arena.ui
+
+import com.warfarellen.netops.arena.data.ai.AiActivity
+import com.warfarellen.netops.arena.data.ai.AiPrompt
+
+/** A page of the AI settings. */
+sealed interface AiSettingsPage {
+    /** Models with keys, every mode, the prompts. */
+    data object Main : AiSettingsPage
+
+    data class Mode(val activity: AiActivity) : AiSettingsPage
+
+    /** Prompts of one mode; null = all of them. */
+    data class Prompts(val activity: AiActivity?) : AiSettingsPage
+
+    data class Prompt(val prompt: AiPrompt) : AiSettingsPage
+}
