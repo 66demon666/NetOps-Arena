@@ -151,9 +151,6 @@ class LiveNetworkSimulatorClient internal constructor(
         /** Independent solving pass: as deterministic as possible. */
         const val VERIFY_TEMPERATURE = 0.1
 
-        const val TOPOLOGY_SOLUTION_RULE =
-            "Also return \"solutionGraph\" next to topologyGraph: the final diagram after the player's correct solution (same schema as topologyGraph). " +
-                "The app runs your topologyObjective on it and rejects the task if any check fails, so make sure the objective is really satisfied there."
         /** Parallel answer checks: fast enough without hitting per-minute limits of free keys. */
         const val VERIFY_PARALLELISM = 3
         private const val TOPOLOGY_REPAIRS = 2
@@ -629,27 +626,22 @@ class LiveNetworkSimulatorClient internal constructor(
         }
         val sys = QuizPrompts.topologyBuildSystemPrompt()
 
-        val diffBadge = when (difficulty) {
-            QuizDifficulty.L1_NOC -> "L1 (basic NOC)"
-            QuizDifficulty.L2_MIDDLE -> "L2 (Middle NetOps)"
-            QuizDifficulty.L3_SENIOR -> "L3 (Senior Architect)"
-            QuizDifficulty.ADAPTIVE -> "L2-L3 (practical engineering)"
-        }
-        val topologyLevelRules = when (difficulty) {
-            QuizDifficulty.L1_NOC -> "Junior: 3-5 nodes, 1-2 requirements in topologyObjective (connectivity plus at most one more), the hintRu hint is mandatory."
-            QuizDifficulty.L2_MIDDLE -> "Middle: 5-8 nodes, 2-4 requirements (connectivity + isolation or N+1 redundancy)."
-            QuizDifficulty.L3_SENIOR -> "Senior: 7-12 nodes, 4-6 requirements (N+1, metric budget, mandatory transit through the firewall, device configuration parameters), hintRu empty."
-            QuizDifficulty.ADAPTIVE -> ""
-        }
-        val userPrompt = topologyEngine.buildTopologyChallengePromptTemplate(
-            requirementsPrompt = cleanPrompt,
-            buildFromScratch = buildFromScratch,
-            difficultyBadge = diffBadge
-        ) + (if (topologyLevelRules.isNotBlank()) "\nScale for the level: $topologyLevelRules The checks in the sample are only examples: remove those this level does not need (null, false, empty list, minLinkDisjointPaths 1) and add the ones it does. Never combine forbidCycles with minLinkDisjointPaths above 1: they exclude each other. minLinkDisjointPaths 2 means that no single link may be the only way: in the solution the source, the target and every shared hop, the firewall included, need at least two active links (for example two firewalls, each linked to the server)." else "") + "\n" + AiLanguage.directive()
-
-        val depth = config.depthFor(AiActivity.TOPOLOGY)
-        val checkSolution = depth != AiDepth.FAST
-        val fullPrompt = if (checkSolution) userPrompt + "\n" + TOPOLOGY_SOLUTION_RULE else userPrompt
+        val checkSolution = config.depthFor(AiActivity.TOPOLOGY) != AiDepth.FAST
+        val fullPrompt = AiPrompt.TOPOLOGY_TASK.text(
+            "request" to cleanPrompt,
+            "level" to when (difficulty) {
+                QuizDifficulty.L1_NOC -> "L1 (basic NOC)"
+                QuizDifficulty.L2_MIDDLE -> "L2 (Middle NetOps)"
+                QuizDifficulty.L3_SENIOR -> "L3 (Senior Architect)"
+                QuizDifficulty.ADAPTIVE -> "L2-L3 (practical engineering)"
+            },
+            "from_scratch" to buildFromScratch,
+            "fixed_level" to (difficulty != QuizDifficulty.ADAPTIVE),
+            "junior" to (difficulty == QuizDifficulty.L1_NOC),
+            "middle" to (difficulty == QuizDifficulty.L2_MIDDLE),
+            "senior" to (difficulty == QuizDifficulty.L3_SENIOR),
+            "with_solution" to checkSolution
+        )
         val parse = { raw: String ->
             parseAiTopologyChallenge(
                 raw = raw,
@@ -688,10 +680,9 @@ class LiveNetworkSimulatorClient internal constructor(
                             best = task // Solvable, only of another level: kept with its real level if no repair succeeds.
                         }
                         if (attempt == TOPOLOGY_REPAIRS) break
-                        val repairPrompt = fullPrompt + "\n\nYour previous answer was:\n" + answer.take(12000) +
-                            (if (problems.isEmpty()) "" else "\n\nThe app checked your solutionGraph against your topologyObjective and these checks FAIL: " + problems.joinToString("; ") + ".") +
-                            (levelProblem?.let { "\n\nWrong level: $it. Change the objective, the scenario and the diagram accordingly." } ?: "") +
-                            "\n\nReturn the corrected full JSON so that the solutionGraph satisfies EVERY check."
+                        val repairPrompt = fullPrompt + "\n\n" + AiPrompt.TOPOLOGY_REPAIR.text(
+                            "answer" to answer.take(12000), "failed_checks" to problems.joinToString("; "), "level_problem" to levelProblem
+                        )
                         answer = callLlm(config, sys, listOf(SimTurnMessage("user", repairPrompt)), temperature = DEFAULT_TEMPERATURE).getOrNull() ?: break
                     }
                     best ?: Result.failure(AiException(AiErrorKind.REJECTED, "The generated topology task could not be solved by the engine: ${problems.joinToString("; ")}. Try again."))
@@ -1430,7 +1421,7 @@ class LiveNetworkSimulatorClient internal constructor(
             Your diagram must match the description exactly: every device, segment, link and redundancy requirement mentioned is present, and the diagram is connected and realistic, not a primitive chain.
             Always return a STRICTLY valid JSON object with nodes and links, no text outside it.
         """.trimIndent()
-        val userPrompt = topologyEngine.buildTopologyDrawPromptTemplate(architecturePrompt)
+        val userPrompt = AiPrompt.TOPOLOGY_DRAW.text("request" to architecturePrompt)
         val checker = TopologyQualityChecker()
         val parse = { raw: String ->
             topologyEngine.fromJson(raw, fallbackTitle = architecturePrompt.take(36))
@@ -1446,12 +1437,7 @@ class LiveNetworkSimulatorClient internal constructor(
         if (firstIssues.isEmpty()) return@withContext firstGraph
 
         // One repair round: show the model exactly what is wrong with its own answer.
-        val feedback = buildString {
-            appendLine("Your previous version does not match the request. Problems found:")
-            firstIssues.forEach { appendLine("• $it") }
-            appendLine()
-            appendLine("Fix them and return the COMPLETE new JSON (not just the changes) in the same format.")
-        }
+        val feedback = AiPrompt.TOPOLOGY_DRAW_FIX.text("problems" to firstIssues.joinToString("\n") { "• $it" })
         val retry = callLlm(
             config, sys,
             listOf(

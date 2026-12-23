@@ -1,0 +1,14 @@
+title: Шаг 2. Спрятать ложь
+about: Одно из верных утверждений переписывается в ложное.
+value title: заголовок текста
+value statements: верные утверждения с номерами
+value level: уровень игрока
+---
+These statements about "{{title}}" are true:
+{{statements}}
+Choose ONE and rewrite it so that it becomes clearly FALSE, for a game where the learner ({{level}}) has to find the false statement.
+- Plant a mistake engineers really make, not an absurdity or a typo. Same tone, similar length, no words that give it away.
+- It must be false in every common setup, not only for some vendor or in rare cases. The other statements must not contradict it openly.
+- proof: how to see that it is false (RFC number, documented behaviour or a command and what it shows). cost: what breaks in a real network for someone who believes it. 1-2 sentences each.
+Reply JSON: {"number": number of the chosen statement, "false":"the false version","proof":"...","cost":"..."}
+{{language_rule}}

@@ -1124,11 +1124,11 @@
     <string name="horizon_ask_more">Расскажи подробнее про «%1$s» для сетевого инженера.</string>
     <string name="builder_title">Конструктор пакета</string>
     <string name="builder_subtitle">Соберите заголовки по слоям</string>
-    <string name="builder_intro">Соберите кадр как матрёшку: каждый протокол вкладывается внутрь предыдущего. Затем заполните отмеченные ячейки заголовков. Среди слоёв есть лишние.</string>
+    <string name="builder_intro">Соберите кадр как матрёшку: каждый протокол вкладывается внутрь предыдущего. Затем заполните заголовки по техническому заданию: изменить можно любое поле. Среди слоёв есть лишние.</string>
     <string name="builder_open_row">Конструктор пакета</string>
     <string name="builder_open_row_sub">Соберите кадр по слоям и заполните поля заголовков</string>
     <string name="builder_check_order">Проверить порядок</string>
-    <string name="builder_order_ok">Порядок верный. Теперь заполните отмеченные ячейки.</string>
+    <string name="builder_order_ok">Порядок верный. Теперь заполните заголовки по заданию. Проверьте и те поля, где уже стоят обычные значения.</string>
     <string name="builder_order_bad">Есть ошибки, они отмечены в пакете.</string>
     <string name="builder_order_missing">Не хватает слоёв: %1$d.</string>
     <string name="builder_check_fields">Проверить поля</string>

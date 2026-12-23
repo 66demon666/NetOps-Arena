@@ -1,0 +1,50 @@
+title: Нарисовать схему по описанию
+about: Студия топологий: схема по словам игрока. Этот же текст копирует кнопка «Скопировать промпт».
+value request: описание схемы
+---
+Draw a network topology for this request: "{{request}}".
+
+BEFORE ANSWERING, privately list ALL entities in the request: sites, segments, VLANs/subnets, device types, external links, redundancy requirements. Each entity must be a separate node on the diagram or be clearly reflected in config/role. Do not drop anything from the request and do not simplify it to a 3-node chain.
+
+DESIGN RULES
+1. Scale: a simple request - 5-8 nodes, a typical enterprise/data-centre network - 8-14, a complex one - up to 18. A single device type for the whole diagram is not acceptable.
+2. Layers: external network (CLOUD) -> edge routers -> firewalls -> core/distribution -> access switches -> servers and clients. Include only what suits the request, but keep a real hierarchy.
+3. Redundancy: if the request, in any language, asks for fault tolerance, backup, HA, two ISPs, dual links, ECMP or Clos, duplicate the nodes and links (dual-homing, two uplinks, full leaf-spine mesh) instead of drawing a tree.
+4. Every node has at least one link and the graph is connected. No dangling nodes.
+5. Every node has a unique hostname in label (for example "edge-rtr1", "core-sw2"); role holds its function or subnet. IP addressing does not overlap; every device has a management IP.
+6. Parameters in config match the role: VLAN/STP on switches, OSPF area/BGP ASN on routers, firewallPolicy on firewalls (for example ZERO_TRUST_DMZ, STRICT_DMZ), mtu 9000 for a data-centre fabric.
+7. Links: label is the speed (1G/10G/25G/100G), cost is the metric (lower is preferred; give backup paths a higher cost). Set fromPort and toPort to real interface names on both ends (Gi0/1, Te1/0/1, Eth1/1, eth0, port2, wan0). Names must not repeat within one device.
+8. Coordinates x and y (0.05..0.95): arrange layers in columns from left to right (x grows from the external network to the servers), nodes of one layer at different y, evenly spaced. No identical coordinates.
+9. The description field is 2-3 sentences: how traffic flows and where the redundancy is.
+
+Return STRICTLY valid JSON with no extra text or markdown. Format (the example shows only the structure; the request determines the size and contents of the diagram):
+{
+  "title": "Topology name",
+  "description": "Short engineering description of the diagram and traffic flows",
+  "nodes": [
+    {
+      "id": "isp1", "label": "ISP-A", "role": "AS64500", "type": "CLOUD",
+      "x": 0.08, "y": 0.30, "status": "OK",
+      "config": {"managementIp": "203.0.113.1/30", "mtu": 1500, "adminUp": true}
+    },
+    {
+      "id": "fw1", "label": "edge-fw1", "role": "DMZ Policy", "type": "FIREWALL",
+      "x": 0.34, "y": 0.30, "status": "OK",
+      "config": {"managementIp": "10.10.0.1/24", "mtu": 1500, "firewallPolicy": "ZERO_TRUST_DMZ", "adminUp": true}
+    },
+    {
+      "id": "r1", "label": "core-rtr1", "role": "AS65010", "type": "ROUTER",
+      "x": 0.60, "y": 0.30, "status": "OK",
+      "config": {"managementIp": "172.16.0.1/32", "mtu": 9000, "ospfArea": 0, "bgpAsn": 65010, "adminUp": true}
+    }
+  ],
+  "links": [
+    {"id": "l1", "from": "isp1", "to": "fw1", "label": "1G", "cost": 10, "status": "UP", "fromPort": "wan0", "toPort": "port1"},
+    {"id": "l2", "from": "fw1", "to": "r1", "label": "10G", "cost": 10, "status": "UP", "fromPort": "port2", "toPort": "Te0/0"}
+  ]
+}
+Allowed type values: ROUTER, SWITCH, FIREWALL, SERVER, CLIENT, CLOUD.
+Allowed node status values: OK, SUSPECT, FAIL.
+Allowed link status values: UP, DEGRADED, DOWN, BLOCKED.
+Optionally config may contain customSettings: {"key": "value"} for extra device parameters.
+{{language_rule}}

@@ -1,0 +1,27 @@
+title: Задача для конструктора пакета
+about: Слои пакета, техническое задание и поля, которые по нему заполняет игрок. Известные факты (EtherType, номера протоколов, порты) приложение проверяет само.
+value request: что попросил собрать игрок; пусто, если тема любая
+value level: уровень игрока
+value known_ids: имена протоколов, которые знает приложение
+value problems: почему отклонена прошлая попытка; пусто в первый раз
+---
+Design ONE packet-building task. Request: "{{#if request}}{{request}}{{else}}any interesting everyday exchange{{/if}}". Learner level: {{level}}.
+The packet must carry the protocol named in the request. If the request covers several messages of a protocol (for example all of DHCP), pick one of them and say in the task which one.
+Rules:
+- layers: 2-7 headers of the finished frame, outermost (closest to the wire) first; each has id, name, role.
+- Use these ids for known protocols (code verifies their facts): {{known_ids}}. Another protocol gets a short lowercase id of its own. In a tunnel the inner repeated header gets the suffix _2 (eth_2, ip4_2) and a name that tells it from the outer one.
+- task: 1-2 sentences that name the exchange (who sends what to whom); it must not name the layers or answers.
+- spec: the brief, 4-7 short lines with the concrete data of this packet: IP and MAC addresses of every host involved, the gateway if the receiver is in another network, the client port, and requirements such as a TTL, a VLAN, a sequence number. State a fact, not the name of the header field it goes to, where that is natural ("the client is at 192.168.1.10", not "source IP = 192.168.1.10").
+- Use realistic private and documentation addresses (192.0.2.x, 198.51.100.x, 203.0.113.x, 2001:db8::). When the receiver is in another network, the destination MAC is the gateway's.
+- fields: every header field whose value the brief decides, 6-16 in total, at most 8 on one layer. Make a field for EVERYTHING the spec asks for, or do not mention it in the spec. Always include the MAC and IP addresses of both sides and the ports. Two kinds:
+  a) typed: no "options". The value must be stated in the spec, or be a set of flags. Addresses, client ports, TTL, VLAN ID, sequence numbers, names.
+  b) choice: 3 distinct "options", one correct. For knowledge that is not in the spec (ethertype, protocol, a well-known port, a message type) and for values that have to be calculated.
+- Each field has a 'why': why this value is right here and, for a choice, what the wrong options mean.
+- Field ids: eth: dst, src, ethertype; vlan: pcp, vid, ethertype; arp: opcode, sha, spa, tha, tpa; ip4: dscp, identification, flags, fragmentoffset, ttl, protocol, src, dst; ip6: dscp, hoplimit, nexthdr, src, dst; icmp: type, code, id, seq; tcp: sport, dport, seq, ack, flags, window; udp: sport, dport; vxlan: vni; dns: qr, flags, qname, qtype.
+- Values are written as in real life: 0x0800, 6, 443, "SYN, ACK", 00:1B:17:00:01:01. DSCP is a number.
+- distractors: 1-2 headers that do NOT belong to this packet, no fields, with 'whyNot'. Their ids must differ from the ids of real layers.
+{{#if problems}}
+Your previous attempt was rejected: {{problems}}. Fix this.
+{{/if}}
+Reply JSON: {"id":"build_xxx","title":"...","task":"...","spec":["..."],"layers":[{"id":"eth","name":"Ethernet II","role":"...","fields":[{"id":"dst","name":"...","correct":"00:1B:17:00:01:01","why":"..."},{"id":"ethertype","name":"EtherType","options":["0x0800","0x0806","0x86DD"],"correct":"0x0800","why":"..."}]}],"distractors":[{"id":"arp","name":"ARP","whyNot":"..."}]}
+{{language_rule}}

@@ -1,0 +1,18 @@
+title: Исправить задачу на топологию
+about: Добавляется к промпту задачи, если приложение не смогло её решить.
+value answer: прошлый ответ модели
+value failed_checks: какие проверки не прошло решение
+value level_problem: почему уровень не тот
+---
+Your previous answer was:
+{{answer}}
+{{#if failed_checks}}
+
+The app checked your solutionGraph against your topologyObjective and these checks FAIL: {{failed_checks}}.
+{{/if}}
+{{#if level_problem}}
+
+Wrong level: {{level_problem}}. Change the objective, the scenario and the diagram accordingly.
+{{/if}}
+
+Return the corrected full JSON so that the solutionGraph satisfies EVERY check.

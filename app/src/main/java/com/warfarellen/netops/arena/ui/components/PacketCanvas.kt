@@ -204,11 +204,11 @@ fun PacketBlock(label: String, color: Color, modifier: Modifier = Modifier, sele
     }
 }
 
-/** What the canvas needs to know about a cell the learner fills in. */
+/** What the canvas needs to know about the cells the learner edits. */
 @Stable
 class PacketCells(
     val values: Map<String, String>,
-    /** fieldKey -> right or wrong, only for values that were checked and not changed since. */
+    /** Cell key -> right or wrong, only for values that were checked and not changed since. */
     val verdicts: Map<String, Boolean>,
     val selected: String?,
     val onSelect: (String) -> Unit
@@ -370,7 +370,7 @@ private fun LayerHeader(
     }
 }
 
-/** The header drawn in rows of bits, like in RFCs. Cells of the task are outlined and can be tapped. */
+/** The header drawn in rows of bits, like in RFCs. Every cell but the reserved ones can be tapped and edited. */
 @Composable
 private fun HeaderGrid(layer: BuilderLayer, color: Color, cells: PacketCells) {
     val rows = remember(layer) { PacketHeaders.rows(layer) }
@@ -383,13 +383,13 @@ private fun HeaderGrid(layer: BuilderLayer, color: Color, cells: PacketCells) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 row.forEach { cell ->
                     val m = Modifier.weight(cellWeight(cell)).fillMaxHeight()
-                    val field = cell.field
-                    if (field == null) GridCell(cell.name, color, m)
+                    if (!cell.editable) GridCell(cell.name, color, m)
                     else {
-                        val key = PacketBuilder.fieldKey(layer.id, field.id)
-                        TaskCell(cell.name, cells.values[key], cells.verdicts[key], cells.selected == key, color, m.testTag("builder_cell_${layer.id}_${field.id}")) {
-                            cells.onSelect(key)
-                        }
+                        val key = PacketBuilder.fieldKey(layer.id, cell.id)
+                        EditCell(
+                            cell.name, cells.values[key], cell.default, needed = cell.field != null, cells.verdicts[key],
+                            cells.selected == key, color, m.testTag("builder_cell_${layer.id}_${cell.id}")
+                        ) { cells.onSelect(key) }
                     }
                 }
             }
@@ -397,9 +397,9 @@ private fun HeaderGrid(layer: BuilderLayer, color: Color, cells: PacketCells) {
     }
 }
 
-/** Width follows the bits, but a cell never gets too narrow for its label, and a cell to fill gets room for its value. */
+/** Width follows the bits, but a cell never gets too narrow for its label and value. */
 private fun cellWeight(c: HeaderCell): Float =
-    (if (c.bits == 0) 32 else c.bits.coerceAtMost(32)).toFloat().coerceAtLeast(if (c.field != null) 13f else 5f)
+    (if (c.bits == 0) 32 else c.bits.coerceAtMost(32)).toFloat().coerceAtLeast(if (c.editable) 8f else 5f)
 
 @Composable
 private fun GridCell(name: String, color: Color, modifier: Modifier, maxLines: Int = 2) {
@@ -414,33 +414,53 @@ private fun GridCell(name: String, color: Color, modifier: Modifier, maxLines: I
     }
 }
 
+/**
+ * An editable cell. One that must get a value is dashed until it has one. A cell with a usual value ([default]) looks
+ * the same whether the task changes it or not: finding out which ones to change is the learner's job.
+ */
 @Composable
-private fun TaskCell(name: String, value: String?, verdict: Boolean?, selected: Boolean, color: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun EditCell(
+    name: String, value: String?, default: String, needed: Boolean, verdict: Boolean?, selected: Boolean,
+    color: Color, modifier: Modifier, onClick: () -> Unit
+) {
     val scheme = MaterialTheme.colorScheme
-    val line = when (verdict) { true -> successColor(); false -> scheme.error; null -> if (selected) scheme.onSurface else color }
-    val bg = if (selected) tint(color, 0.45f) else scheme.surfaceContainerLowest
-    val fg = readableOn(bg, scheme.onSurface)
-    val state = when (verdict) {
-        true -> stringResource(R.string.builder_cell_right)
-        false -> stringResource(R.string.builder_cell_wrong)
-        null -> if (value == null) stringResource(R.string.builder_cell_empty) else value
+    val shown = value ?: default
+    val missing = needed && shown.isEmpty()
+    val changed = value != null
+    val line = when {
+        verdict == true -> successColor()
+        verdict == false -> scheme.error
+        selected -> scheme.onSurface
+        missing || changed -> color
+        else -> Color.Transparent
     }
+    val bg = when {
+        selected -> tint(color, 0.45f)
+        missing || changed || verdict != null -> scheme.surfaceContainerLowest
+        else -> tint(color, 0.22f)
+    }
+    val fg = readableOn(bg, if (missing || changed || selected) scheme.onSurface else scheme.onSurfaceVariant)
+    val state = listOfNotNull(
+        shown.ifEmpty { stringResource(R.string.builder_cell_empty) },
+        when (verdict) { true -> stringResource(R.string.builder_cell_right); false -> stringResource(R.string.builder_cell_wrong); null -> null }
+    ).joinToString()
     val shape = RoundedCornerShape(6.dp)
     val intoView = remember { BringIntoViewRequester() }
     LaunchedEffect(selected) { if (selected) intoView.bringIntoView() }
     Column(
         modifier.bringIntoViewRequester(intoView)
-            .heightIn(min = 48.dp).clip(shape).background(bg)
-            .then(if (value == null && !selected) Modifier.dashedBorder(line, 2.dp, 6.dp) else Modifier.border(2.dp, line, shape))
+            .heightIn(min = 44.dp).clip(shape).background(bg)
+            .then(if (missing && !selected && verdict == null) Modifier.dashedBorder(line, 2.dp, 6.dp) else Modifier.border(2.dp, line, shape))
             .clickable(onClick = onClick)
             .semantics { this.selected = selected; stateDescription = state }
-            .padding(horizontal = 4.dp, vertical = 5.dp),
+            .padding(horizontal = 3.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
     ) {
         Text(name, style = MaterialTheme.typography.labelSmall, color = fg, textAlign = TextAlign.Center)
-        Text(
-            when (verdict) { true -> "✓ "; false -> "✗ "; null -> "" } + (value ?: "?"),
-            style = MaterialTheme.typography.labelLarge, fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold,
+        if (missing || shown.isNotEmpty()) Text(
+            when (verdict) { true -> "✓ "; false -> "✗ "; null -> "" } + shown.ifEmpty { "?" },
+            style = MaterialTheme.typography.labelMedium, fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = if (missing || changed) FontWeight.Bold else FontWeight.Normal,
             color = if (verdict == null) fg else readableOn(bg, line), textAlign = TextAlign.Center
         )
     }

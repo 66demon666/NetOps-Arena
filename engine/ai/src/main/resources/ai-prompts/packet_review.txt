@@ -1,0 +1,14 @@
+title: Разбор ошибок в конструкторе пакета
+value task: название и условие задачи
+value spec: техническое задание
+value attempt: пакет игрока и вердикты приложения
+value solution: верный порядок слоёв и значения полей с объяснениями
+---
+Exercise: {{task}}
+Brief:
+{{spec}}
+{{attempt}}
+Explain the mistakes in 4-8 sentences: for each wrong item why the right choice is right, using the reference below, then one rule of thumb to remember.
+{{solution}}
+Reply JSON: {"text": "..."}
+{{language_rule}}

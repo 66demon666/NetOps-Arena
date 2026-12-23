@@ -597,7 +597,7 @@ fun TopologyStudioScreen(
                             }
                             OutlinedButton(
                                 onClick = {
-                                    val prompt = TopologyEngine.buildTopologyDrawPromptTemplate(aiPromptText)
+                                    val prompt = com.warfarellen.netops.arena.data.ai.AiPrompt.TOPOLOGY_DRAW.text("request" to aiPromptText)
                                     copyToClipboard(context, "Topology AI Prompt", prompt)
                                 },
                                 modifier = Modifier.weight(1f)

@@ -3,8 +3,12 @@ package com.warfarellen.netops.arena
 import com.warfarellen.netops.arena.data.content.PacketBuilderBank
 import com.warfarellen.netops.arena.model.BuilderField
 import com.warfarellen.netops.arena.model.BuilderLayer
+import com.warfarellen.netops.arena.model.FieldFormat
+import com.warfarellen.netops.arena.model.FieldKind
+import com.warfarellen.netops.arena.model.HeaderCell
 import com.warfarellen.netops.arena.model.PacketBuilder
 import com.warfarellen.netops.arena.model.PacketHeaders
+import com.warfarellen.netops.arena.model.PacketScenario
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,11 +26,11 @@ class PacketBuilderTest {
             assertTrue("${s.id}: distractor needs a reason", s.distractors.all { it.whyNotRu.isNotBlank() })
             assertEquals(s.layers.size, s.layers.map { it.id }.toSet().size)
             for (l in s.layers) for (f in l.fields) {
-                assertTrue("${s.id}/${l.id}/${f.id}: correct not among options", f.correct in f.options)
+                assertTrue("${s.id}/${l.id}/${f.id}: correct not among options", f.options.isEmpty() || f.correct in f.options)
                 assertEquals(f.options.size, f.options.toSet().size)
                 assertTrue(f.whyRu.isNotBlank())
             }
-            assertTrue("${s.id}: needs at least one field", PacketBuilder.totalFields(s) > 0)
+            assertTrue("${s.id}: needs a brief", s.spec.isNotEmpty() && PacketBuilder.totalFields(s) >= 6)
         }
     }
 
@@ -60,14 +64,87 @@ class PacketBuilderTest {
         assertFalse(PacketBuilder.checkOrder(s, listOf("eth", "ip4")).complete)
     }
 
+    private fun rightAnswers(s: PacketScenario) =
+        s.layers.flatMap { l -> l.fields.map { PacketBuilder.fieldKey(l.id, it.id) to it.correct } }.toMap()
+
     @Test
-    fun fieldsAreScored() {
-        val s = PacketBuilderBank.byId("build_dns_query")!!
-        val all = s.layers.flatMap { l -> l.fields.map { PacketBuilder.fieldKey(l.id, it.id) to it.correct } }.toMap()
-        assertEquals(PacketBuilder.totalFields(s), PacketBuilder.correctFields(s, all))
-        assertEquals(0, PacketBuilder.correctFields(s, emptyMap()))
-        assertEquals(mapOf("dport" to true), PacketBuilder.checkFields(s.layers.first { it.id == "udp" }, mapOf("dport" to "53")))
-        assertEquals(mapOf("dport" to false), PacketBuilder.checkFields(s.layers.first { it.id == "udp" }, mapOf("dport" to "67")))
+    fun rightValuesSolveEveryTaskAndFitTheirCells() {
+        for (s in PacketBuilderBank.scenarios) {
+            val all = rightAnswers(s)
+            assertEquals(s.id, PacketBuilder.totalFields(s), PacketBuilder.correctFields(s, all))
+            assertTrue(s.id, PacketBuilder.solved(s, all))
+            assertFalse(s.id, PacketBuilder.solved(s, emptyMap()))
+            for (c in PacketBuilder.cells(s)) c.cell.field?.let {
+                assertTrue("${s.id}/${c.key}: ${it.correct} does not fit the cell", FieldFormat.fits(c.cell, it.correct))
+                assertFalse("${s.id}/${c.key}: the usual value is already right", FieldFormat.same(c.cell, c.cell.default, it.correct))
+            }
+        }
+    }
+
+    @Test
+    fun everyAddressOfTheAnswerIsOffered() {
+        for (s in PacketBuilderBank.scenarios) for (c in PacketBuilder.cells(s)) {
+            val f = c.cell.field ?: continue
+            if (f.options.isNotEmpty() || c.cell.kind in setOf(FieldKind.MAC, FieldKind.IP4, FieldKind.IP6)) {
+                val offered = PacketBuilder.suggestions(s, c)
+                assertTrue("${s.id}/${c.key}", f.correct in offered && offered.size >= 2)
+            }
+        }
+    }
+
+    @Test
+    fun usualValuesMustBeChangedOnlyWhenTheBriefAsks() {
+        val s = PacketBuilderBank.byId("build_ping")!!
+        val right = rightAnswers(s)
+        fun verdict(key: String, answers: Map<String, String>) = PacketBuilder.verdict(PacketBuilder.cells(s).first { it.key == key }, answers)
+        // The brief sets TTL: leaving 64 is a mistake, though the cell never counts as empty.
+        val noTtl = right - "ip4.ttl"
+        assertTrue(PacketBuilder.emptyCells(s, noTtl).isEmpty())
+        assertEquals(false, verdict("ip4.ttl", noTtl))
+        // It says nothing about DSCP.
+        assertEquals(null, verdict("ip4.dscp", right))
+        assertEquals(false, verdict("ip4.dscp", right + ("ip4.dscp" to "46")))
+        assertEquals(null, verdict("ip4.dscp", right + ("ip4.dscp" to "0x0")))
+        assertFalse(PacketBuilder.solved(s, right + ("ip4.dscp" to "46")))
+    }
+
+    @Test
+    fun aCellNobodyAskedAboutTakesAnyValidValue() {
+        val s = PacketBuilderBank.byId("build_http_get")!!
+        val right = rightAnswers(s)
+        assertTrue(PacketBuilder.solved(s, right + ("tcp.seq" to "123456")))
+        assertFalse(PacketBuilder.solved(s, right + ("tcp.seq" to "много")))
+    }
+
+    @Test
+    fun valuesAreComparedByMeaning() {
+        fun cell(kind: FieldKind, bits: Int = 0, flags: List<String> = emptyList()) = HeaderCell("c", bits, id = "c", kind = kind, flags = flags)
+        val hex = cell(FieldKind.HEX, 16)
+        assertTrue(FieldFormat.same(hex, "2048", "0x0800"))
+        assertFalse(FieldFormat.fits(hex, "0x10000"))
+        assertFalse(FieldFormat.fits(hex, "0x"))
+        assertFalse(FieldFormat.fits(cell(FieldKind.NUMBER, 8), "256"))
+        val mac = cell(FieldKind.MAC, 48)
+        assertTrue(FieldFormat.same(mac, "3c-52-82-4a-10-0a", "3C:52:82:4A:10:0A"))
+        assertTrue(FieldFormat.same(mac, "3c52.824a.100a", "3C:52:82:4A:10:0A"))
+        assertFalse(FieldFormat.fits(mac, "3C:52:82:4A:10"))
+        val ip6 = cell(FieldKind.IP6, 128)
+        assertTrue(FieldFormat.same(ip6, "2001:DB8:0:0:0:0:0:1", "2001:db8::1"))
+        assertFalse(FieldFormat.fits(ip6, "2001::db8::1"))
+        assertFalse(FieldFormat.fits(cell(FieldKind.IP4, 32), "10.0.0.256"))
+        val flags = cell(FieldKind.FLAGS, 8, listOf("ACK", "PSH", "SYN"))
+        assertTrue(FieldFormat.same(flags, "ACK, SYN", "SYN+ACK"))
+        assertFalse(FieldFormat.same(flags, "SYN", "SYN, ACK"))
+        assertEquals("ACK, SYN", FieldFormat.toggle("SYN", "ACK", flags.flags))
+        assertEquals("0", FieldFormat.toggle("SYN", "SYN", flags.flags))
+    }
+
+    @Test
+    fun addressesAreFoundInTheBrief() {
+        val text = "ПК: IP 192.168.1.10/24, MAC 3C:52:82:4A:10:0A. Сервер 2001:db8:80::443, в 12:30:45 он ответил."
+        assertEquals(listOf("192.168.1.10"), FieldFormat.addresses(FieldKind.IP4, text))
+        assertEquals(listOf("3C:52:82:4A:10:0A"), FieldFormat.addresses(FieldKind.MAC, text))
+        assertEquals(listOf("2001:db8:80::443"), FieldFormat.addresses(FieldKind.IP6, text))
     }
 
     @Test
@@ -87,7 +164,8 @@ class PacketBuilderTest {
     @Test
     fun nextEmptyFieldGoesRoundThePacket() {
         val s = PacketBuilderBank.byId("build_dns_query")!!
-        val keys = PacketBuilder.fieldKeys(s)
+        val keys = PacketBuilder.emptyCells(s, emptyMap())
+        assertEquals("eth.dst", keys[0])
         assertEquals(keys[0], PacketBuilder.nextEmptyField(s, emptyMap(), null))
         assertEquals(keys[2], PacketBuilder.nextEmptyField(s, mapOf(keys[1] to "x"), keys[1]))
         assertEquals(keys[0], PacketBuilder.nextEmptyField(s, keys.drop(1).associateWith { "x" }, keys.last()))
@@ -99,7 +177,8 @@ class PacketBuilderTest {
         for (s in PacketBuilderBank.scenarios) for (l in s.layers) {
             val cells = PacketHeaders.rows(l).flatten()
             assertEquals(l.fields.toSet(), cells.mapNotNull { it.field }.toSet())
-            assertTrue("${s.id}/${l.id}: a field is outside the drawn header", cells.none { it.field != null && it.bits == 0 })
+            // A field the layout doesn't know would add a row.
+            assertEquals("${s.id}/${l.id}: a field is outside the drawn header", PacketHeaders.rows(l.copy(fields = emptyList())).size, PacketHeaders.rows(l).size)
         }
     }
 
