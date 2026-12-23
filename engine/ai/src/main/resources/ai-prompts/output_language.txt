@@ -1,0 +1,5 @@
+title: Язык ответа
+about: Это правило вставляется во все промпты, где стоит {{language_rule}}.
+value language: язык приложения по-английски, например Russian
+---
+Output language: write every human-readable text (titles, scenarios, explanations, post-mortems, hints, chat replies) in {{language}}. Keep JSON keys, enum values, ids, CLI commands, command output, protocol and vendor terms exactly as used in real life (English).

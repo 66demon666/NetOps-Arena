@@ -1,0 +1,16 @@
+title: Шаг 1. Верный текст
+about: Шесть верных утверждений, одно из них потом испортят.
+value topic: тема, выбранная игроком; пусто, если тема любая
+value level: уровень читателя
+value problems: почему отклонена прошлая попытка; пусто в первый раз
+---
+Write a short confident explanation of a networking topic as 6 separate statements. Topic: "{{#if topic}}{{topic}}{{else}}any everyday networking topic{{/if}}". Reader level: {{level}}.
+- Every statement must be completely TRUE, checkable against an RFC or vendor documentation, and make sense on its own.
+- One sentence each, 10-25 words, a concrete fact: a mechanism, a number, an order, a condition. No opinions, no 'usually it is good to'.
+- Name the vendor when a default differs between vendors. Statements must not repeat or prove each other.
+- intro: one sentence that says what the text is about.
+{{#if problems}}
+Your previous attempt was rejected: {{problems}}. Write a different, correct set.
+{{/if}}
+Reply JSON: {"title":"...","intro":"...","statements":["...","...","...","...","...","..."]}
+{{language_rule}}

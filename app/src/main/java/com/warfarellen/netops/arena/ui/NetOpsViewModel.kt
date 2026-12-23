@@ -4338,7 +4338,7 @@ class NetOpsViewModel(
                 Reply strictly as JSON: {"area": "field (2-3 words)", "title": "headline", "summary": "3-4 sentences of substance",
                 "whyItMatters": "1-2 sentences: why this matters for this particular engineer", "aiPrompt": "a question for a deeper discussion with the AI",
                 "relatedTopicId": "a topic id from the list or an empty string"}
-                ${com.warfarellen.netops.arena.model.AiLanguage.directive()}
+                ${com.warfarellen.netops.arena.data.ai.AiPrompt.OUTPUT_LANGUAGE.text("language" to com.warfarellen.netops.arena.model.AiLanguage.current())}
             """.trimIndent()
             val user = buildString {
                 appendLine(AppText.get(R.string.net_ops_view_model_specializaciya_2, coach.specialization.titleRu, coach.specialization.descriptionRu))

@@ -359,7 +359,7 @@ class SubnetEngineTest {
         assertFalse(prompt.contains("SINGLE_CHOICE"))
         assertFalse(prompt.contains("MULTI_SELECT"))
 
-        val topoPrompt = TopologyEngine.buildTopologyDrawPromptTemplate("Dual-ISP Edge")
+        val topoPrompt = com.warfarellen.netops.arena.data.ai.AiPrompt.TOPOLOGY_DRAW.text("request" to "Dual-ISP Edge")
         assertTrue(topoPrompt.contains("managementIp"))
         assertTrue(topoPrompt.contains("firewallPolicy"))
         assertTrue(topoPrompt.contains("customSettings"))

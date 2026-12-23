@@ -88,16 +88,4 @@ class ModularTopologyEngine(
     override fun parseObjectiveObject(obj: JSONObject?): TopologyObjective? =
         codec.parseObjectiveObject(obj)
 
-    override fun buildTopologyDrawPromptTemplate(request: String): String =
-        codec.buildTopologyDrawPromptTemplate(request)
-
-    override fun buildTopologyChallengePromptTemplate(
-        requirementsPrompt: String,
-        buildFromScratch: Boolean,
-        difficultyBadge: String
-    ): String = codec.buildTopologyChallengePromptTemplate(
-        requirementsPrompt = requirementsPrompt,
-        buildFromScratch = buildFromScratch,
-        difficultyBadge = difficultyBadge
-    )
 }

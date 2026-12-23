@@ -54,10 +54,4 @@ interface TopologyEngineContract {
     fun fromJson(rawText: String, fallbackTitle: String = "Топология"): Result<TopologyGraph>
     fun parseGraphObject(obj: JSONObject, fallbackTitle: String = "Топология"): TopologyGraph
     fun parseObjectiveObject(obj: JSONObject?): TopologyObjective?
-    fun buildTopologyDrawPromptTemplate(request: String): String
-    fun buildTopologyChallengePromptTemplate(
-        requirementsPrompt: String,
-        buildFromScratch: Boolean = true,
-        difficultyBadge: String = "MED"
-    ): String
 }

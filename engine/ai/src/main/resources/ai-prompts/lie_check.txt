@@ -1,0 +1,9 @@
+title: Шаг 3. Независимая проверка
+about: Ищет все ошибки в тексте. Задание остаётся, только если найдена ровно спрятанная.
+value title: заголовок текста
+value statements: утверждения с номерами, одно из них ложное
+---
+Text about "{{title}}". Any number of statements may be false, including none or several.
+{{statements}}
+Check each statement separately and list only those that are factually wrong. Imprecise wording or a missing rare exception is not a mistake.
+Reply JSON: {"checks":[{"number":1,"verdict":"TRUE"|"FALSE","why":"one short sentence"}]} with one entry per statement.

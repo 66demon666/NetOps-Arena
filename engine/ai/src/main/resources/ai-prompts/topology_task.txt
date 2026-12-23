@@ -1,0 +1,72 @@
+title: Задача на топологию
+value request: тема или техзадание
+value level: название сложности
+value from_scratch: заполнено, если сеть строится с нуля; пусто, если чинится готовая
+value fixed_level: заполнено, если выбран определённый уровень, а не «по моему уровню»
+value junior: заполнено для уровня Junior
+value middle: заполнено для уровня Middle
+value senior: заполнено для уровня Senior
+value with_solution: заполнено, если приложение само проверит решение (глубина «Стандарт» и «Глубоко»)
+---
+Design an interactive practical task on building/configuring a network topology (TOPOLOGY_BUILD) for this topic/brief: "{{request}}".
+Difficulty level: {{level}}.
+{{#if from_scratch}}
+"Build from scratch" mode: place only the anchor endpoints in the initial graph (for example a client, a server or a WAN uplink, 2-3 nodes WITHOUT ready intermediate devices and WITHOUT ready links between them), set allowAddNode=true and allowDeleteNode=true, give the required number of intermediate devices in minNodeCountByType (for example {"ROUTER": 2, "FIREWALL": 1}), and use these selectors to check transit through, or configuration of, nodes the player adds: "TYPE:FIREWALL", "ANY:FIREWALL", "ALL:ROUTER".
+{{else}}
+"Lab reconstruction" mode: place 4-6 nodes with faulty/unfinished cabling or wrong config parameters, so that the initial topology does NOT pass the check until the engineer acts.
+{{/if}}
+It is FORBIDDEN to hint at the solution in node names or in the scenario text.
+MATCH THE DESCRIPTION: the lab diagram must reflect the scenario. Every device, segment and link in the scenario text is on the diagram under the same name, and the scenario mentions nothing that is missing from the diagram (except what the player has to add). The initial graph includes ALL endpoints and external networks from the brief (sites, servers, ISPs, client segments); in build-from-scratch mode only intermediate devices and links are missing. Arrange nodes in layers from left to right with different x/y coordinates within 0.05..0.95.
+Give every link of the initial diagram fromPort and toPort (real interface names: Gi0/1, Te1/0/1, eth0), unique within the device.
+
+Return STRICTLY one JSON object without markdown blocks:
+{
+  "title": "Short engineering title of the task",
+  "scenario": "Brief for the network engineer: business context and architectural requirements for the network.",
+  "domain": "ROUTING_L3",
+  "difficulty": "{{level}}",
+  "postMortem": "Detailed engineering review of the reference architecture, shown after success.",
+  "standardRef": "RFC / IEEE / Best Practice",
+  "topologyGraph": {
+    "id": "topo_task",
+    "title": "Lab diagram",
+    "description": "Initial network outline",
+    "nodes": [
+      {"id": "branch", "label": "Branch-LAN", "role": "10.20.0.0/24", "type": "CLIENT", "x": 0.14, "y": 0.50, "status": "OK", "config": {"mtu": 1500, "adminUp": true}},
+      {"id": "dc_srv", "label": "Core-App", "role": "10.90.0.10/32", "type": "SERVER", "x": 0.86, "y": 0.50, "status": "OK", "config": {"mtu": 1500, "adminUp": true}}
+    ],
+    "links": []
+  },
+  "topologyObjective": {
+    "sourceNodeId": "branch",
+    "targetNodeId": "dc_srv",
+    "requiredReachablePairs": [["branch", "dc_srv"]],
+    "forbiddenReachablePairs": [],
+    "forbiddenActiveLinks": [["branch", "dc_srv"]],
+    "forbidCycles": false,
+    "requireAllNodesConnected": true,
+    "minLinkDisjointPaths": 1,
+    "requiredIntermediateNodeId": "TYPE:FIREWALL",
+    "maxPathCost": 40,
+    "minNodeCountByType": {"FIREWALL": 1, "ROUTER": 1},
+    "requiredNodeConfigs": [
+      {"nodeId": "ANY:FIREWALL", "fieldKey": "firewallPolicy", "expectedValue": "STRICT_DMZ", "descriptionRu": "Set firewallPolicy = STRICT_DMZ on the firewall"}
+    ],
+    "allowAddNode": {{#if from_scratch}}true{{else}}false{{/if}},
+    "allowDeleteNode": {{#if from_scratch}}true{{else}}false{{/if}},
+    "allowAddLink": true,
+    "allowToggleLink": true,
+    "allowDeleteLink": true,
+    "allowEditNodeConfig": true,
+    "hintRu": "A guiding engineering hint without a direct spoiler"
+  }
+}
+Allowed node type values: ROUTER, SWITCH, FIREWALL, SERVER, CLIENT, CLOUD.
+Allowed fieldKey values in requiredNodeConfigs: managementIp, vlanId, stpPriority, mtu (supports ">=9000"), ospfArea, bgpAsn, firewallPolicy, adminUp.
+{{#if fixed_level}}
+Scale for the level: {{#if junior}}Junior: 3-5 nodes, 1-2 requirements in topologyObjective (connectivity plus at most one more), the hintRu hint is mandatory.{{/if}}{{#if middle}}Middle: 5-8 nodes, 2-4 requirements (connectivity + isolation or N+1 redundancy).{{/if}}{{#if senior}}Senior: 7-12 nodes, 4-6 requirements (N+1, metric budget, mandatory transit through the firewall, device configuration parameters), hintRu empty.{{/if}} The checks in the sample are only examples: remove those this level does not need (null, false, empty list, minLinkDisjointPaths 1) and add the ones it does. Never combine forbidCycles with minLinkDisjointPaths above 1: they exclude each other. minLinkDisjointPaths 2 means that no single link may be the only way: in the solution the source, the target and every shared hop, the firewall included, need at least two active links (for example two firewalls, each linked to the server).
+{{/if}}
+{{language_rule}}
+{{#if with_solution}}
+Also return "solutionGraph" next to topologyGraph: the final diagram after the player's correct solution (same schema as topologyGraph). The app runs your topologyObjective on it and rejects the task if any check fails, so make sure the objective is really satisfied there.
+{{/if}}
