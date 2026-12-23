@@ -14,7 +14,8 @@ class CareerEngineTest {
     private val bank = EventBank.builtIn
     private val engine = CareerEngine()
     private val day0 = 20_000L * DAY
-    private fun start(seed: Long = 1) = engine.start(seed, day0 + 9 * HOUR)
+    /** The game from the day the first big client is served. */
+    private fun start(seed: Long = 1) = engine.start(seed, day0 + 9 * HOUR).withOffice()
 
     /** Waits until something comes; a player can only wait too. */
     private fun next(from: CareerState, hasAi: Boolean = false): CareerState {
@@ -61,6 +62,7 @@ class CareerEngineTest {
                         is Effect.Reveal -> check(f.target in ids, f)
                         is Effect.AddDebt -> check(f.id in bank.debts, f)
                         is Effect.PayDebt -> check(f.id in bank.debts, f)
+                        is Effect.Offer -> check(f.plan == "any" || JobPlan.of(f.plan) != null, f)
                         is Effect.Schedule -> check(bank[f.event] != null, f)
                         is Effect.Rewire -> when (val c = f.change) {
                             is NetChange.Wire -> check(listOf(c.a, c.b).all { it == "gw" || it in places }, c)
@@ -70,7 +72,7 @@ class CareerEngineTest {
                             is NetChange.Pass, is NetChange.Wide, is NetChange.Split -> Unit
                         }
                         is Effect.Outbreak -> check(f.node in places, f)
-                        is Effect.AddFact, is Effect.Orders, Effect.Promote, Effect.BreakLoops, Effect.Clean, is Effect.Break, is Effect.Mend -> Unit
+                        is Effect.AddFact, is Effect.Orders, Effect.Promote, Effect.Contract, Effect.BreakLoops, Effect.Clean, is Effect.Break, is Effect.Mend -> Unit
                     }
                 }
             }

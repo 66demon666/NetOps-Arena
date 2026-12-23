@@ -49,7 +49,9 @@ data class CareerEvent(
     /** What happens to the world at the moment the event comes. */
     val onArrival: List<Effect> = emptyList(),
     /** Not needed for the event, but any of these makes it far likelier. */
-    val likelier: List<Condition> = emptyList()
+    val likelier: List<Condition> = emptyList(),
+    /** About the player and small jobs; every other event is about the office of the first big client. */
+    val isLife: Boolean = false
 )
 
 /** The offline base: events, entities that can appear, and names of debts. */
@@ -133,6 +135,7 @@ class EventBank(val events: List<CareerEvent>, val entities: List<Entity>, val d
                 },
                 ignored = drafts.singleOrNull { it.head == null }?.success() ?: bad("no ignored outcome"),
                 onArrival = effects(field("on")),
+                isLife = field("life") == "yes",
                 likelier = field("likelier").split(',').filter { it.isNotBlank() }.map { Condition.parse(it) ?: bad("condition $it") }
             )
         }

@@ -13,7 +13,7 @@ object Director {
 
     data class Act(val effect: Effect, val why: String)
     /** The [event] comes at once. [cause] is the entry of the journal it grows from. */
-    data class Turn(val acts: List<Act>, val event: CareerEvent, val cause: Int? = null)
+    data class Turn(val acts: List<Act>, val event: CareerEvent, val cause: Int? = null, /** Work somebody offers at the same time. */ val offer: Job.Draft? = null)
 
     /** One step of the model is smaller than what the rules allow to the player's own decisions. */
     private val step = mapOf(
@@ -29,6 +29,12 @@ object Director {
 
     /** The closed list of actions of every entity, for the prompt. Built from the same tables the check uses. */
     fun actions(s: CareerState, bank: EventBank): String = buildString {
+        s.jobs.forEach { appendLine("- ${if (it.isTaken) "job taken by the player" else "job on offer"}: ${it.client}, \"${it.title}\", pays ${it.pay}") }
+        if (!s.hasContract) {
+            s.entities.forEach { e -> appendLine("- ${e.id} (${e.kind.name.lowercase()}, ${e.name}, ${e.role}): ${e.stats.entries.joinToString { "${it.key.key} ${it.value}" }}. Actions: ${Stat.entries.filter { e.kind in it.kinds }.joinToString { "${it.key}±${step.getValue(it)}" }}") }
+            append("- the player has no office, no network of their own, no staff and no permanent client yet")
+            return@buildString
+        }
         s.entities.forEach { e ->
             val own = Stat.entries.filter { e.kind in it.kinds }.map { "${it.key}±${step.getValue(it)}" }.toMutableList()
             if (e.kind == EntityKind.DEVICE || e.kind == EntityKind.LINK) own += if (e.isUp) "down:${e.id}" else "up:${e.id}"
@@ -83,7 +89,7 @@ object Director {
                 is NetChange.Wire -> listOf(c.a, c.b).firstOrNull { id -> id != "gw" && Net.nodes(s).none { it.id == id } }?.let { "no node $it on the map" }
                 is NetChange.Vlan -> if (Net.nodes(s).any { it.id == c.node && it.hasVlan } && c.vlan in Net.VLANS) null else "${c.text()}: wrong node or VLAN"
                 is NetChange.Stp -> if (Net.nodes(s).any { it.id == c.node && it.kind == NodeKind.SWITCH } && Net.isManaged(s, c.node)) null else "${c.node} has no STP"
-                is NetChange.Pass -> null
+                is NetChange.Pass -> if (s.hasContract) null else "there is no router"
                 is NetChange.Wide, is NetChange.Limit, is NetChange.Split -> if (s.net.with(c, s).within(s) == s.net) "${c.text()} changes nothing or is not possible" else null
             }
             Effect.BreakLoops, Effect.Clean -> null
@@ -91,14 +97,15 @@ object Director {
             is Effect.Orders -> if (s.orders.isEmpty()) "nothing is ordered" else null
             is Effect.Break -> if (isOutcome || effect.kind == null) "a breakdown starts only in acts and needs a kind" else if (s.faults.size >= CareerEngine.MAX_FAULTS || (effect.kind to effect.at) !in Lab(s).candidates()) "${effect.text()}: nothing can break there" else null
             is Effect.Mend -> if (s.faults.any { it.at == effect.at }) null else "nothing is broken at ${effect.at.ifEmpty { "an unnamed point" }}"
-            is Effect.SetTo, is Effect.AddFact, is Effect.Schedule, Effect.Promote -> "${effect.text()} is not available"
+            is Effect.Offer -> if (s.jobs.count { !it.isTaken } >= CareerEngine.MAX_OFFERS) "the board is full" else if (effect.plan == "any" || JobPlan.of(effect.plan)?.let { it.level <= CareerEngine.jobLevel(s) } == true) null else "no such job"
+            is Effect.SetTo, is Effect.AddFact, is Effect.Schedule, Effect.Promote, Effect.Contract -> "${effect.text()} is not available"
         }
     }
 
     private fun isLethal(s: CareerState, e: Entity, c: Effect.Change): Boolean {
         val left = e[c.stat] + c.delta
         return when {
-            c.stat == Stat.MONEY -> left < -CareerEngine.MAX_LOSS[s.chapter - 1] / 2
+            c.stat == Stat.MONEY -> left < -CareerEngine.maxLoss(s) / 2
             (e.kind == EntityKind.BOSS || e.kind == EntityKind.USERS) && c.stat == Stat.TRUST -> left < 10
             c.stat == Stat.ENERGY -> left < 10
             else -> false
@@ -117,7 +124,7 @@ object Director {
         val event = runCatching { paidOnce(EventJson.decode(o)) }.getOrElse { problems += "event \"${o.optString("title")}\": ${it.message}"; return null }
         val wrong = problemsOf(s, event)
         if (wrong.isNotEmpty()) { problems += wrong.map { "event \"${event.title}\": $it" }; return null }
-        return Turn(acts, event, o.optInt("because", 0).takeIf { it > 0 && s.entry(it) != null })
+        return Turn(acts, event, o.optInt("because", 0).takeIf { it > 0 && s.entry(it) != null }, Job.read(raw.optJSONObject("offer"), s, problems))
     }
 
     /** A model tends to name the price twice: as the cost of the choice and again among its effects. */

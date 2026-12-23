@@ -100,11 +100,11 @@ internal fun NetMap(state: CareerState, net: Net, selected: String? = null, onSe
     )
 }
 
-private val netSaver = Saver<Net, String>(save = { it.toJson().toString() }, restore = { Net.fromJson(JSONObject(it)) })
+internal val netSaver = Saver<Net, String>(save = { it.toJson().toString() }, restore = { Net.fromJson(JSONObject(it)) })
 
 /** The map and the settings of the chosen node. */
 @Composable
-private fun NetEditor(state: CareerState, net: Net, onChange: (Net) -> Unit) {
+internal fun NetEditor(state: CareerState, net: Net, onChange: (Net) -> Unit) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val change: (NetChange) -> Unit = { onChange(net.with(it, state).within(state)) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -147,6 +147,20 @@ internal fun Toggle(label: String, isOn: Boolean, tag: String, onChange: (Boolea
     Switch(checked = isOn, onCheckedChange = onChange, modifier = Modifier.testTag(tag).semantics { contentDescription = label })
 }
 
+/** What the map has to do. Whether it does is told only after an attempt. */
+@Composable
+internal fun GoalsCard(goals: List<Pair<Goal, Boolean>>, isTried: Boolean) = PlainCard {
+    Text(stringResource(R.string.career_goals), style = MaterialTheme.typography.titleSmall)
+    goals.forEach { (goal, isMet) ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            val icon = if (!isTried) Icons.Rounded.RadioButtonUnchecked else if (isMet) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel
+            val tint = if (!isTried) MaterialTheme.colorScheme.outline else if (isMet) successColor() else MaterialTheme.colorScheme.error
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            Text(goal.text, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
 @Composable
 internal fun ColumnScope.WorkPage(
     state: CareerState, game: CareerGame, wall: Long, uid: Int, choice: Int, onDone: (LogEntry) -> Unit, onGone: () -> Unit
@@ -173,19 +187,7 @@ internal fun ColumnScope.WorkPage(
             }
         }
         if (tried != null) item { InfoNote(stringResource(R.string.career_work_failed), accent = MaterialTheme.colorScheme.error) }
-        item {
-            PlainCard {
-                Text(stringResource(R.string.career_goals), style = MaterialTheme.typography.titleSmall)
-                (tried ?: remember(state.entities) { game.engine.check(state, work, net) }).forEach { (goal, isMet) ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val icon = if (tried == null) Icons.Rounded.RadioButtonUnchecked else if (isMet) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel
-                        val tint = if (tried == null) MaterialTheme.colorScheme.outline else if (isMet) successColor() else MaterialTheme.colorScheme.error
-                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-                        Text(goal.text, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-        }
+        item { GoalsCard(tried ?: remember(state.entities) { game.engine.check(state, work, net) }, isTried = tried != null) }
         if (open.tries > 0) item { InfoNote(stringResource(R.string.career_hint, work.hint), icon = Icons.Rounded.Lightbulb) }
         item(key = "editor") { NetEditor(state, net) { net = it; tried = null } }
         item { Spacer(Modifier.height(16.dp)) }

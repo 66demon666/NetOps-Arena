@@ -1,6 +1,6 @@
 # The map of the player's network. Format: docs/career-events.md
 # node: id | kind | x | y | appears with | short name for the map
-internet | CLOUD | 0.50 | 0.05 | company | Интернет
+internet | CLOUD | 0.50 | 0.05 | boss | Интернет
 router1 | ROUTER | 0.50 | 0.24 | router1 | Роутер
 router2 | ROUTER | 0.50 | 0.24 | router2 | Маршрутизатор
 core1 | SWITCH | 0.36 | 0.48 | core1 | Ядро 1
@@ -12,8 +12,8 @@ wifi1 | SWITCH | 0.12 | 0.67 | wifi1 | Wi-Fi
 switch1 | SWITCH | 0.38 | 0.69 | switch1 | Коммутатор 1
 switch2 | SWITCH | 0.64 | 0.62 | switch2 | Коммутатор 2
 guests | PLACE | 0.10 | 0.89 | wifi1 | Гости
-accounting | PLACE | 0.29 | 0.89 | company | Бухгалтерия
-sales | PLACE | 0.47 | 0.89 | company | Продажи
+accounting | PLACE | 0.29 | 0.89 | boss | Бухгалтерия
+sales | PLACE | 0.47 | 0.89 | boss | Продажи
 server1 | SERVER | 0.66 | 0.89 | server1 | Сервер
 floor2 | PLACE | 0.86 | 0.89 | switch2 | 2-й этаж
 branch_router | ROUTER | 0.88 | 0.07 | branch_router | Роутер филиала

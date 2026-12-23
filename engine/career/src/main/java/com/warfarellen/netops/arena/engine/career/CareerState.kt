@@ -47,7 +47,7 @@ data class LogEntry(
     /** Uid of the event this entry closes. */
     val event: Int? = null
 ) {
-    enum class Kind { DECISION, IGNORED, DAY, CHAPTER, INFO }
+    enum class Kind { DECISION, IGNORED, DAY, CHAPTER, INFO, /** A job for a client; [choice] is the client, empty when the job was not done. */ JOB }
 }
 
 /**
@@ -89,6 +89,11 @@ data class CareerState(
     val infected: Set<String> = emptySet(),
     /** Breakdowns the player has not found yet. */
     val faults: List<Fault> = emptyList(),
+    /** Work offered to the player and taken by them. */
+    val jobs: List<Job> = emptyList(),
+    val jobsDone: Int = 0,
+    /** Set only while a job is looked at: then the map, the devices and the goals are those of the client. */
+    val site: Site? = null,
     /** False for a game saved by an older version, until its time is set by the clock. */
     val isOnClock: Boolean = true
 ) {
@@ -97,6 +102,10 @@ data class CareerState(
     val isLost: Boolean get() = status != CareerStatus.PLAYING && status != CareerStatus.WON
 
     operator fun get(id: String?): Entity? = entities.firstOrNull { it.id == id }
+    /** The first big client is served; before that there is only the player and small jobs. */
+    val hasContract: Boolean get() = has("boss")
+    /** The network of [job] as a small world of its own, for the map and the checks. */
+    fun at(job: Job): CareerState = job.of.let { at(it.site!!, it.start) }
     fun has(id: String): Boolean = entities.any { it.id == id }
     fun of(kind: EntityKind): List<Entity> = entities.filter { it.kind == kind }
     val money: Int get() = this["company"]?.get(Stat.MONEY) ?: 0
@@ -107,13 +116,18 @@ data class CareerState(
     internal fun moved(f: (Long) -> Long): CareerState = copy(
         time = f(time), nextEventAt = f(nextEventAt), aiWantedAt = aiWantedAt?.let(f), open = open.map { it.copy(arrivedAt = f(it.arrivedAt), deadline = f(it.deadline)) },
         planned = planned.map { it.copy(at = f(it.at)) }, debts = debts.map { it.copy(since = f(it.since)) }, promises = promises.map { it.copy(due = f(it.due)) }, log = log.map { it.copy(time = f(it.time)) },
-        orders = orders.map { it.copy(at = f(it.at)) }, faults = faults.map { it.copy(since = f(it.since)) }
+        jobs = jobs.map { it.copy(until = f(it.until)) }, orders = orders.map { it.copy(at = f(it.at)) }, faults = faults.map { it.copy(since = f(it.since)) }
     )
 
     companion object {
         const val HOUR = 3_600_000L
         const val DAY = 24 * HOUR
         const val LAST_CHAPTER = 4
+
+        fun at(site: Site, net: Net): CareerState = CareerState(
+            seed = 0, lastWall = 0, net = net, site = site,
+            entities = site.providers.map { (a, b) -> Entity("$a-$b", EntityKind.LINK, b, "", mapOf(Stat.QUALITY to 100, Stat.LOAD to 0), ends = listOf(a, b)) }
+        )
     }
 }
 
@@ -136,7 +150,7 @@ object CareerCodec {
             put("uid", i.uid); put("wall", i.wall); put("title", i.title); put("source", i.source.name); put("model", i.model); put("seconds", i.seconds)
             put("acts", i.acts.array(::fillShown)); put("refused", i.refused); put("instead", i.isInstead); put("error", i.error)
         })
-        put("orders", s.orders.array { put("target", it.target); put("at", it.at) }); put("infected", JSONArray(s.infected.toList()))
+        put("orders", s.orders.array { put("target", it.target); put("at", it.at) }); put("infected", JSONArray(s.infected.toList())); put("jobs", JSONArray(s.jobs.map { it.toJson() })); put("jobsDone", s.jobsDone)
         put("faults", s.faults.array { f ->
             put("kind", f.kind.name); put("at", f.at); put("who", f.who); put("since", f.since); putOpt("ticket", f.ticket); put("returns", f.returns); put("checks", f.checks)
             put("readings", f.readings.array { put("title", it.title); put("lines", JSONArray(it.lines)) })
@@ -175,6 +189,7 @@ object CareerCodec {
             aiShare = o.optInt("aiShare", 50), aiWantedAt = if (o.has("aiWantedAt")) o.getLong("aiWantedAt") else null, isOnClock = o.optBoolean("onClock"),
             orders = o.optJSONArray("orders").objects().map { Order(it.getString("target"), it.getLong("at")) },
             infected = o.optJSONArray("infected").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) } }.toSet(),
+            jobs = o.optJSONArray("jobs").objects().mapNotNull { Job.fromJson(it) }, jobsDone = o.optInt("jobsDone"),
             faults = o.optJSONArray("faults").objects().mapNotNull { f ->
                 Fault(
                     enum<FaultKind>(f.optString("kind")) ?: return@mapNotNull null, f.optString("at"), f.optString("who"), f.optLong("since"), f.int("ticket"), f.optInt("returns"),
@@ -195,7 +210,9 @@ object CareerCodec {
             }
         )
         // A game saved before the map existed gets the usual wiring of its devices.
-        val wired = read.copy(net = o.optJSONObject("net")?.let { Net.fromJson(it) } ?: Net.default(read))
+        // The town and its jobs came later than the office: an older game gets them too.
+        val known = if (read.has("city")) read else read.copy(entities = read.entities + EventBank.builtIn.entity("city")!!)
+        val wired = known.copy(net = o.optJSONObject("net")?.let { Net.fromJson(it) } ?: Net.default(known))
         if (read.isOnClock) wired else wired.stretched(o.optInt("from", 9), o.optInt("to", 21))
     }.getOrNull()
 

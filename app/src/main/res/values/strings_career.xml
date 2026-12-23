@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="career_title">Руководитель</string>
-    <string name="career_card_new">От самоучки до руководителя сети. Инциденты случаются без предупреждения, решения не забываются.</string>
+    <string name="career_title">Моя компания</string>
+    <string name="career_card_new">От самоучки с парой заказов до своей компании. Инциденты случаются без предупреждения, решения не забываются.</string>
     <string name="career_card_waiting">Ждут решения: %1$d</string>
     <string name="career_card_quiet">Сейчас тихо</string>
     <string name="career_xp_label">Карьера, глава %1$d</string>
 
-    <string name="career_intro">Вас попросили «посмотреть интернет», потому что вы разбираетесь в компьютерах. Дальше компания растёт, а вместе с ней ваша сеть, люди и последствия ваших решений.</string>
+    <string name="career_intro">Вы один. Диплома нет, офиса нет, есть немного денег, ноутбук и умение разобраться. Дальше всё зависит от заказов, которые вы найдёте, и от того, как вы их сделаете.</string>
     <string name="career_intro_rules">Игра идёт в реальном времени и не останавливается. Инциденты случаются сами, и заранее о них никто не знает. На каждый есть срок. Если не ответить, всё решится без вас и обычно хуже. Ночью люди спят, но техника может сломаться. Проиграть можно: по деньгам, по доверию людей и по собственным силам.</string>
     <string name="career_start">Начать карьеру</string>
     <string name="career_no_notifications">Уведомления выключены, поэтому о событиях вы узнаете, только открыв игру.</string>
     <string name="career_allow_notifications">Включить</string>
 
-    <string name="career_chapter_1">Самоучка</string>
+    <string name="career_chapter_1">Первый постоянный клиент</string>
     <string name="career_chapter_2">Инженер</string>
     <string name="career_chapter_3">Старший инженер</string>
     <string name="career_chapter_4">Руководитель</string>
@@ -23,8 +23,8 @@
     <string name="career_income">%1$+d в день</string>
     <string name="career_hours_left">Часы на сегодня</string>
     <string name="career_energy">Ваши силы</string>
-    <string name="career_boss">Доверие директора</string>
-    <string name="career_users">Доверие сотрудников</string>
+    <string name="career_boss">Доверие директора «Полиграфа»</string>
+    <string name="career_users">Доверие сотрудников клиента</string>
     <string name="career_team">Доверие команды</string>
     <string name="career_clients">Доверие клиентов</string>
 
@@ -42,10 +42,10 @@
     <string name="career_new_text">Эта карьера закончится, и продолжить её будет нельзя. Концовки и достигнутая глава останутся в профиле.</string>
     <string name="career_cancel">Отмена</string>
 
-    <string name="career_world">Ваше хозяйство</string>
+    <string name="career_world">Ваше дело</string>
     <string name="career_people">Люди</string>
     <string name="career_people_sub">Чьё доверие что даёт и кого о чём попросить</string>
-    <string name="career_network">Сеть</string>
+    <string name="career_network">Сеть «Полиграфа»</string>
     <string name="career_network_sub">Слабые места, обслуживание, замена</string>
     <string name="career_network_down">Требует внимания: %1$d</string>
     <string name="career_debts">Долги</string>
@@ -262,7 +262,7 @@
     <string name="career_end_stats">Дней: %1$d. Решений: %2$d. Без ответа: %3$d.</string>
     <string name="career_free_play">Играть дальше</string>
 
-    <string name="career_profile_title">Управление</string>
+    <string name="career_profile_title">Моя компания</string>
     <string name="career_profile_empty">Начните игру «Руководитель» в разделе «Практика», и здесь появятся ваши результаты.</string>
     <string name="career_profile_best">Лучшая глава</string>
     <string name="career_profile_games">Карьер начато</string>
@@ -327,4 +327,55 @@
     <string name="career_check_note">Найденная ошибка снизит цены: того, кто разбирается, труднее обмануть. Раз в день.</string>
     <string name="career_go_interview">Сходить на собеседование</string>
     <string name="career_interview_note">Удачное собеседование прибавит уверенности, а слухи о нём могут дойти и до директора. Раз в день.</string>
+    <string name="career_chapter_0">Самоучка</string>
+    <string name="career_from">С чем вы начинаете</string>
+    <string name="career_from_tech">Собирал сети сам: дома, у друзей, в подъезде</string>
+    <string name="career_from_people">Умею договориться с кем угодно, остальное выучу</string>
+    <string name="career_from_saver">Копил деньги и могу подождать хороший заказ</string>
+    <string name="career_from_stats">Деньги: %1$d тыс. ₽ · техника: %2$d · общение: %3$d</string>
+    <string name="career_jobs">Заказы</string>
+    <string name="career_job">Заказ</string>
+    <string name="career_board">Найти работу</string>
+    <string name="career_board_sub">Предложений сейчас: %1$d</string>
+    <string name="career_board_full">Предложений и так хватает: сначала разберитесь с ними.</string>
+    <string name="career_jobs_taken">Взяты в работу</string>
+    <string name="career_jobs_offered">Предлагают</string>
+    <string name="career_jobs_empty">Пока никто ничего не предлагает. Поищите сами или подождите: о вас узнают от других.</string>
+    <string name="career_reputation">Репутация в городе</string>
+    <string name="career_reputation_note">Растёт от сделанных заказов, падает от брошенных. Чем она выше, тем чаще приходят с работой и тем сложнее и дороже заказы.</string>
+    <string name="career_search">Искать заказы, 1 ч</string>
+    <string name="career_search_chance">Шанс что-то найти: %1$d%%. Его поднимают репутация и общение.</string>
+    <string name="career_search_nothing">Час звонков и объявлений впустую. Так бывает.</string>
+    <string name="career_search_found">Есть новое предложение.</string>
+    <string name="career_job_pay">%1$d тыс. ₽</string>
+    <string name="career_job_hours">%1$d ч</string>
+    <string name="career_job_map">работа на схеме</string>
+    <string name="career_job_help">совет, вопросов: %1$d</string>
+    <string name="career_job_term">сдать: %1$s</string>
+    <string name="career_job_offer_term">ответить: %1$s</string>
+    <string name="career_job_gone">Этого заказа больше нет.</string>
+    <string name="career_job_too_many">Двух заказов сразу достаточно. Сначала сдайте один из них.</string>
+    <string name="career_take">Взяться</string>
+    <string name="career_job_leave">Отказаться от заказа</string>
+    <string name="career_job_given_up">Отказ: %1$s</string>
+    <string name="career_job_lost">Заказ не сделан в срок</string>
+    <string name="career_job_not_yet">Заказчик проверил, и пока не всё работает. Час ушёл, а платить он будет меньше.</string>
+    <string name="career_hand_over">Сдать работу</string>
+    <string name="career_question">Вопрос %1$d из %2$d</string>
+    <string name="career_answer">Ваш ответ</string>
+    <string name="career_answer_check">Ответить</string>
+    <string name="career_answer_next">Дальше</string>
+    <string name="career_answer_finish">Закончить и получить деньги</string>
+    <string name="career_answer_right">Верно, заказчику помогло</string>
+    <string name="career_answer_wrong">Не помогло. Верный ответ: %1$s</string>
+    <string name="career_growth">Чтобы вас заметили компании</string>
+    <string name="career_growth_text">Постоянный договор предлагают тем, о ком слышали хорошее.</string>
+    <string name="career_growth_jobs">Сделано заказов: %1$d из %2$d</string>
+    <string name="career_growth_trust">Репутация: %1$d из %2$d</string>
+    <string name="career_help_town">Объяснить соседям тему</string>
+    <string name="career_help_town_note">Понятное объяснение поднимет репутацию. Считается раз в день, каждая тема один раз.</string>
+    <string name="career_note_offer">новый заказ</string>
+    <string name="career_note_offer_title">Предлагают работу</string>
+    <string name="career_note_contract">постоянный договор</string>
+    <string name="career_answer_all">Вы ответили на всё. Верно: %1$d из %2$d.</string>
 </resources>

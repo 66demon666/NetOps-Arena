@@ -71,7 +71,7 @@ class CareerGameTest {
         assertNull("and there are no more alarms", alarm)
     }
 
-    private val written = """{"acts":[{"do":"boss.trust-3","why":"Директор ждал звонка."}],"event":{"because":0,"title":"Кофе на сервере","text":"Стажёр пролил кофе на стойку.","from":"monitor","choices":[{"text":"Протереть","hours":1,"effects":["users.trust+3"],"result":"Высохло."},{"text":"Ничего","effects":["users.trust-4"],"result":"Пахнет."}],"ignored":{"effects":["users.trust-8"],"result":"Задымилось."}}}"""
+    private val written = """{"acts":[{"do":"city.trust-3","why":"Директор ждал звонка."}],"event":{"because":0,"title":"Кофе на сервере","text":"Стажёр пролил кофе на стойку.","from":"self","choices":[{"text":"Протереть","hours":1,"effects":["city.trust+3"],"result":"Высохло."},{"text":"Ничего","effects":["city.trust-4"],"result":"Пахнет."}],"ignored":{"effects":["city.trust-8"],"result":"Задымилось."}}}"""
 
     /** A game whose incidents are asked from a model, and the service that writes them. */
     private fun withModel(answer: () -> Result<String>): Pair<CareerGame, CareerWriter> {
@@ -140,7 +140,7 @@ class CareerGameTest {
         val save = g.saved.first()
         assertTrue("${save.state!!.status}", save.state!!.status != CareerStatus.PLAYING)
         assertEquals(setOf(save.state!!.status), save.endings)
-        assertEquals((1 until save.bestChapter + if (save.state!!.status == CareerStatus.WON) 1 else 0).toList(), awards.map { it.first })
+        assertEquals((0 until save.bestChapter + if (save.state!!.status == CareerStatus.WON) 1 else 0).toList(), awards.map { it.first })
         assertTrue(awards.all { it.second in 1..it.third })
         g.leave()
         assertNull(g.saved.first().state)

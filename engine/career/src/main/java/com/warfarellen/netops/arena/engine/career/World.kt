@@ -1,7 +1,7 @@
 package com.warfarellen.netops.arena.engine.career
 
 /** Everything in the game is an entity with a few numbers, so that rules and a model can act on all of them in one way. */
-enum class EntityKind { COMPANY, PLAYER, BOSS, USERS, STAFF, CLIENT, SUPPLIER, DEVICE, LINK }
+enum class EntityKind { COMPANY, PLAYER, BOSS, USERS, STAFF, CLIENT, SUPPLIER, DEVICE, LINK, /** What the town says about the player: it decides who comes with work. */ CITY }
 
 /** A number of an entity. [maxStep] limits one change, whoever makes it. */
 enum class Stat(val kinds: Set<EntityKind>, val maxStep: Int, val range: IntRange = 0..100) {
@@ -11,7 +11,7 @@ enum class Stat(val kinds: Set<EntityKind>, val maxStep: Int, val range: IntRang
     HOURS(setOf(EntityKind.PLAYER), 8, 0..24),
     TECH(setOf(EntityKind.PLAYER), 10),
     SOFT(setOf(EntityKind.PLAYER), 10),
-    TRUST(setOf(EntityKind.BOSS, EntityKind.USERS, EntityKind.STAFF, EntityKind.CLIENT, EntityKind.SUPPLIER), 30),
+    TRUST(setOf(EntityKind.BOSS, EntityKind.USERS, EntityKind.STAFF, EntityKind.CLIENT, EntityKind.SUPPLIER, EntityKind.CITY), 30),
     STRESS(setOf(EntityKind.STAFF), 30),
     SKILL(setOf(EntityKind.STAFF), 15),
     PRICE(setOf(EntityKind.SUPPLIER), 20, 50..200),
@@ -64,6 +64,8 @@ sealed interface Effect {
         Clean -> "clean"
         is Orders -> if (isLate) "delay:orders" else "rush:orders"
         is Break -> if (kind == null) "fault:any" else "fault:${kind.name.lowercase()}@$at"
+        Contract -> "contract"
+        is Offer -> "offer:$plan"
         is Mend -> if (at.isEmpty()) "mend" else "mend:$at"
     }
 
@@ -88,6 +90,10 @@ sealed interface Effect {
     data class Orders(val isLate: Boolean) : Effect
     /** A hidden breakdown; without a kind it is the oldest one nobody has looked at, or a random new one. */
     data class Break(val kind: FaultKind?, val at: String) : Effect
+    /** The first big client: the network of its office, its director and people come into the care of the player. */
+    data object Contract : Effect
+    /** A job appears on the board; "any" is a random one the player is good enough for. */
+    data class Offer(val plan: String) : Effect
     /** Without a point it is the breakdown of the event being closed. */
     data class Mend(val at: String) : Effect
 
@@ -100,6 +106,7 @@ sealed interface Effect {
         fun parse(raw: String): Effect? {
             val s = raw.trim()
             if (s == "promote") return Promote
+            if (s == "contract") return Contract
             if (s == "unloop") return BreakLoops
             if (s == "clean") return Clean
             if (s == "mend") return Mend("")
@@ -122,6 +129,7 @@ sealed interface Effect {
                 "delay" -> Orders(true).takeIf { arg == "orders" }
                 "rush" -> Orders(false).takeIf { arg == "orders" }
                 "add" -> Add(arg)
+                "offer" -> Offer(arg)
                 "drop" -> Remove(arg)
                 "reveal" -> Reveal(arg)
                 "debt" -> AddDebt(arg)
@@ -135,5 +143,5 @@ sealed interface Effect {
 
 /** What an applied effect did, for the player: "Директор, доверие, +5". */
 data class Shown(val name: String, val stat: Stat?, val delta: Int, val note: Note? = null) {
-    enum class Note { JOINED, LEFT, UP, DOWN, DEBT, DEBT_PAID, SECRET, WIRED, UNWIRED, SETUP, INFECTED, CLEANED, ORDERED, DELIVERED, LATE, SOONER, TROUBLE, MENDED }
+    enum class Note { JOINED, LEFT, UP, DOWN, DEBT, DEBT_PAID, SECRET, WIRED, UNWIRED, SETUP, INFECTED, CLEANED, ORDERED, DELIVERED, LATE, SOONER, TROUBLE, MENDED, OFFER, CONTRACT }
 }
