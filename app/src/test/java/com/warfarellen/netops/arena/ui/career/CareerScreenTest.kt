@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -27,7 +28,9 @@ import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.CareerStatus
 import com.warfarellen.netops.arena.engine.career.Fault
 import com.warfarellen.netops.arena.engine.career.FaultKind
+import com.warfarellen.netops.arena.engine.career.Effect
 import com.warfarellen.netops.arena.engine.career.OpenEvent
+import com.warfarellen.netops.arena.engine.career.Stat
 import com.warfarellen.netops.arena.ui.text.AppText
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
 import kotlinx.coroutines.flow.first
@@ -58,6 +61,11 @@ class CareerScreenTest {
     private val game = CareerGame(db.netOpsDao(), now = { clock }, zone = { 0 })
 
     @After fun close() = db.close()
+
+    /** The game with the first big client: its network, its director, its people. */
+    private fun office() = engine.apply(engine.start(5, clock), Effect.Contract, 0).first.let { s ->
+        s.copy(entities = s.entities.map { if (it.id == "company") it.with(Stat.MONEY, 40).with(Stat.INCOME, 4) else it })
+    }
 
     private fun put(state: CareerState) = runBlocking { db.netOpsDao().upsertCareer(CareerGameEntity(stateJson = CareerCodec.encode(state), bestChapter = state.chapter, gamesStarted = 1)) }
 
@@ -108,7 +116,7 @@ class CareerScreenTest {
         assertEquals(1, saved().log.size)
         rule.onNodeWithTag("career_continue").performClick()
         wait("career_main")
-        listOf("career_people", "career_network", "career_debts", "career_journal", "career_incidents").forEach { tag ->
+        listOf("career_board", "career_people", "career_debts", "career_journal", "career_incidents").forEach { tag ->
             rule.onNodeWithTag("career_main").performScrollToNode(hasTestTag(tag))
             rule.onNodeWithTag(tag).performClick()
             rule.waitForIdle(); shot(tag)
@@ -120,7 +128,7 @@ class CareerScreenTest {
 
     @Test
     fun aRichChapterShowsPeopleAndTheCauseOfAnEvent() {
-        var s = engine.start(5, clock)
+        var s = office()
         // Decisions that leave debts and pain, then a chapter with people.
         s = s.copy(open = listOf(OpenEvent(900, "no_scheme", 0, CareerState.HOUR * 16)), nextId = 901)
         s = engine.decide(s, 900, 1).state
@@ -144,7 +152,7 @@ class CareerScreenTest {
 
     @Test
     fun endsShowWhatLedToThem() {
-        var s = engine.start(5, clock)
+        var s = office()
         listOf("loop", "wifi_slow").forEachIndexed { i, id ->
             s = s.copy(open = listOf(OpenEvent(900 + i, id, s.time, s.time + 6 * CareerState.HOUR)), nextId = 950 + i * 10)
             s = engine.decide(s, 900 + i, if (i == 0) 1 else 2).state
@@ -158,7 +166,7 @@ class CareerScreenTest {
 
     @Test
     fun aNotificationOpensItsEvent() {
-        put(engine.start(5, clock).copy(open = listOf(OpenEvent(900, "wifi_slow", 0, CareerState.HOUR * 16)), nextId = 901))
+        put(office().copy(open = listOf(OpenEvent(900, "wifi_slow", 0, CareerState.HOUR * 16)), nextId = 901))
         game.eventToOpen.value = 900
         show()
         wait("career_event").assertIsDisplayed()
@@ -167,7 +175,7 @@ class CareerScreenTest {
 
     @Test
     fun aWorkOnTheMapFailsThenSucceeds() {
-        put(engine.start(5, clock).copy(open = listOf(OpenEvent(900, "office_party_speaker", 0, CareerState.HOUR * 16)), nextId = 901, nextEventAt = CareerState.DAY * 50))
+        put(office().copy(open = listOf(OpenEvent(900, "office_party_speaker", 0, CareerState.HOUR * 16)), nextId = 901, nextEventAt = CareerState.DAY * 50))
         show()
         wait("career_event_0").performClick()
         wait("career_choice_0").performClick()
@@ -194,8 +202,8 @@ class CareerScreenTest {
 
     @Test
     fun aGrownNetworkIsReadableAndCanBeRebuilt() {
-        var s = engine.start(5, clock).copy(chapter = 4, open = emptyList(), nextEventAt = CareerState.DAY * 50)
-        com.warfarellen.netops.arena.engine.career.EventBank.builtIn.entities.filter { !s.has(it.id) }.forEach { s = engine.apply(s, com.warfarellen.netops.arena.engine.career.Effect.Add(it.id), 0).first }
+        var s = office().copy(chapter = 4, open = emptyList(), nextEventAt = CareerState.DAY * 50)
+        com.warfarellen.netops.arena.engine.career.EventBank.builtIn.entities.filter { !s.has(it.id) }.forEach { s = engine.apply(s, Effect.Add(it.id), 0).first }
         put(s)
         show()
         wait("career_main").performScrollToNode(hasTestTag("career_network"))
@@ -217,7 +225,7 @@ class CareerScreenTest {
 
     @Test
     fun aTalkIsMarkedDisputedAndRemembered() {
-        val s = engine.start(5, clock)
+        val s = office()
         put(s.copy(entities = s.entities + com.warfarellen.netops.arena.engine.career.EventBank.builtIn.entity("pavel")!!, open = emptyList(), nextEventAt = CareerState.DAY * 50))
         show(hasModel = true)
         wait("career_main").performScrollToNode(hasTestTag("career_people"))
@@ -246,7 +254,7 @@ class CareerScreenTest {
     @Test
     fun theModelWritesAnIncidentAndTheJournalTellsAboutIt() {
         turn = """{"acts":[{"do":"wifi1.load+20","why":"Пришли гости с ноутбуками."}],"event":{"because":0,"title":"Кофе на сервере","text":"Стажёр пролил кофе на стойку, пахнет горелым.","from":"users","choices":[{"text":"Протереть","hours":1,"effects":["users.trust+3"],"result":"Высохло."},{"text":"Ничего","effects":["users.trust-4"],"result":"Пахнет."}],"ignored":{"effects":["users.trust-8"],"result":"Задымилось."}}}"""
-        val s = engine.start(5, clock)
+        val s = office()
         put(s.copy(open = emptyList(), nextEventAt = CareerState.DAY * 50))
         show(hasModel = true)
         wait("career_main")
@@ -269,8 +277,8 @@ class CareerScreenTest {
 
     @Test
     fun theNetworkIsLookedAfterAndPeopleAreAsked() {
-        var s = engine.start(5, clock).copy(open = emptyList(), nextEventAt = CareerState.DAY * 50)
-        s = engine.apply(s, com.warfarellen.netops.arena.engine.career.Effect.Outbreak("guests"), 1).first
+        var s = office().copy(open = emptyList(), nextEventAt = CareerState.DAY * 50)
+        s = engine.apply(s, Effect.Outbreak("guests"), 1).first
         put(s)
         show()
         wait("career_main").performScrollToNode(hasTestTag("career_network"))
@@ -302,9 +310,9 @@ class CareerScreenTest {
 
     @Test
     fun aTaughtColleagueKnowsMore() {
-        var s = engine.start(5, clock).copy(open = emptyList(), nextEventAt = CareerState.DAY * 50)
-        s = engine.apply(s, com.warfarellen.netops.arena.engine.career.Effect.Add("oleg"), 1).first
-        s = engine.apply(s, com.warfarellen.netops.arena.engine.career.Effect.Add("irina"), 1).first
+        var s = office().copy(open = emptyList(), nextEventAt = CareerState.DAY * 50)
+        s = engine.apply(s, Effect.Add("oleg"), 1).first
+        s = engine.apply(s, Effect.Add("irina"), 1).first
         put(s)
         show()
         wait("career_main").performScrollToNode(hasTestTag("career_people"))
@@ -322,8 +330,95 @@ class CareerScreenTest {
     }
 
     @Test
+    fun aJobIsTakenAnsweredAndPaid() {
+        var s = engine.start(5, clock).copy(open = emptyList(), nextEventAt = CareerState.DAY * 50)
+        s = engine.apply(engine.apply(s, Effect.Offer("help_addresses"), 0).first, Effect.Offer("hostel"), 0).first
+        val (advice, site) = s.jobs
+        put(s)
+        show()
+        wait("career_main").performScrollToNode(hasTestTag("career_board")); shot("job_main")
+        rule.onNodeWithTag("career_board").performClick()
+        wait("career_job_${advice.id}"); shot("job_board")
+        rule.onNodeWithTag("career_job_${advice.id}").performClick()
+        wait("career_take").performClick()
+        wait("career_advice")
+        val questions = questionsOf(advice)
+        assertEquals(3, questions.distinctBy { it.id }.size)
+        questions.forEachIndexed { i, q ->
+            rule.onNodeWithTag("career_advice").performScrollToNode(hasTestTag("career_answer"))
+            rule.onNodeWithTag("career_answer").performTextInput(if (i == 1) "не знаю" else q.expectedAnswers.first())
+            if (i == 0) shot("job_question")
+            rule.onNodeWithTag("career_answer_send").performClick()
+            rule.waitUntil(5000) { saved().jobs.first().asked == i + 1 }
+            rule.waitForIdle()
+            if (i == 1) { rule.onNodeWithTag("career_advice").performScrollToNode(hasTestTag("career_answer_why")); shot("job_wrong") }
+            rule.onNodeWithTag("career_answer_send").performClick()
+            rule.waitForIdle()
+        }
+        wait("career_entry"); shot("job_paid")
+        assertEquals(s.money + advice.pay * 2 / 3, saved().money)
+        rule.onNodeWithTag("career_back").performClick()
+        wait("career_job_${site.id}").performClick()
+        shot("job_offer")
+        wait("career_take").performClick()
+        wait("career_site"); shot("job_site")
+        rule.onNodeWithTag("career_hand_over").performClick()
+        rule.waitUntil(5000) { saved().jobs.single().tries == 1 }
+        rule.waitForIdle(); shot("job_site_failed")
+        rule.onNodeWithTag("career_site").performScrollToNode(hasTestTag("career_job_leave"))
+        rule.onNodeWithTag("career_job_leave").performClick()
+        wait("career_jobs")
+        assertTrue(saved().jobs.isEmpty())
+    }
+
+    @Test
+    fun anOwnNetworkIsBoughtWiredAndPeopleGetWork() {
+        val e = engine
+        var s = e.start(5, clock).copy(open = emptyList(), nextEventAt = CareerState.DAY * 50)
+        s = s.copy(entities = s.entities.map { if (it.id == "company") it.with(Stat.MONEY, 300) else it })
+        s = e.apply(e.apply(s, Effect.Candidate("emp_lev"), 0).first, Effect.Offer("hostel"), 0).first
+        put(s)
+        show()
+        fun tap(list: String, tag: String) { wait(list).performScrollToNode(hasTestTag(tag)); rule.onNodeWithTag(tag).performClick(); rule.waitForIdle() }
+        tap("career_main", "career_base_row"); shot("firm_empty")
+        tap("career_base", "career_buy_my_router")
+        rule.waitUntil(5000) { saved().has("my_router") }
+        tap("career_base", "career_buy_my_lab")
+        rule.waitUntil(5000) { saved().has("my_lab") }
+        rule.waitForIdle(); rule.onNodeWithTag("career_base").performScrollToIndex(0); shot("firm_base")
+        rule.onNodeWithTag("career_base").performScrollToNode(hasTestTag("career_own_my_lab")); shot("firm_nodes")
+        tap("career_base", "career_base_wire"); wait("career_base_editor"); shot("firm_wire")
+        rule.onNodeWithTag("career_back").performClick()
+        rule.onNodeWithTag("career_back").performClick()
+        tap("career_main", "career_team_row"); shot("firm_team")
+        tap("career_team", "career_hire_emp_lev"); wait("career_hire_install").performClick()
+        rule.waitUntil(5000) { saved().roles.isNotEmpty() }
+        rule.waitForIdle()
+        rule.onNodeWithTag("career_team").performScrollToNode(hasTestTag("career_dept_install")); shot("firm_dept")
+        rule.onNodeWithTag("career_team").performScrollToNode(hasTestTag("career_staff_emp_lev")); shot("firm_staff")
+        rule.onNodeWithTag("career_back").performClick()
+        tap("career_main", "career_board")
+        wait("career_job_${s.jobs.single().id}").performClick()
+        wait("career_delegate_emp_lev"); shot("firm_delegate")
+        rule.onNodeWithTag("career_delegate_emp_lev").performClick()
+        rule.waitUntil(5000) { saved().jobs.single().worker == "emp_lev" }
+        wait("career_given_${s.jobs.single().id}"); shot("firm_given")
+        rule.onNodeWithTag("career_back").performClick()
+        wait("career_main").performScrollToIndex(1); shot("firm_main")
+    }
+
+    /** Every topic a client may ask about has enough tasks to ask. */
+    @Test
+    fun everyAdviceHasQuestions() {
+        com.warfarellen.netops.arena.engine.career.JobPlan.all.filter { it.kind == com.warfarellen.netops.arena.engine.career.JobPlan.Kind.HELP }.forEach { p ->
+            val s = engine.start(1, clock).let { s -> s.copy(entities = s.entities.map { if (it.id == "city") it.with(Stat.TRUST, 90) else it }) }
+            assertEquals(p.id, p.questions, questionsOf(engine.apply(s, Effect.Offer(p.id), 0).first.jobs.single()).size)
+        }
+    }
+
+    @Test
     fun aHiddenBreakdownIsFoundWithInstruments() {
-        val s = engine.start(5, clock).copy(open = emptyList(), nextEventAt = CareerState.DAY * 50)
+        val s = office().copy(open = emptyList(), nextEventAt = CareerState.DAY * 50)
         val broken = s.copy(faults = listOf(Fault(FaultKind.BAD_CABLE, "accounting-switch1", "accounting", s.time)), planned = listOf(com.warfarellen.netops.arena.engine.career.Planned("net_fault", s.time)))
         put(engine.tick(broken, clock + 1, 0).state)
         show()

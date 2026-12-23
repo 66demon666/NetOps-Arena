@@ -1,8 +1,9 @@
 # id | kind | name | role | stats | secret (staff only) | ends (links only)
-company | COMPANY | Компания | бюджет сети | money 40, income 4
+company | COMPANY | Ваше дело | деньги и доход | money 40, income -2
 me | PLAYER | Вы | отвечаете за сеть | energy 80, hours 8, tech 10, soft 10
-boss | BOSS | Виктор Павлович | директор | trust 50
-users | USERS | Сотрудники компании | пользователи сети | trust 50
+boss | BOSS | Виктор Павлович | директор типографии «Полиграф» | trust 50
+city | CITY | Город | что о вас говорят | trust 25
+users | USERS | Сотрудники «Полиграфа» | пользователи сети клиента | trust 50
 router1 | DEVICE | Домашний роутер | выход в интернет | condition 60, load 50
 switch1 | DEVICE | Коммутатор под столом | 24 порта без настроек | condition 55, load 50
 wifi1 | DEVICE | Точка Wi-Fi | одна на весь офис | condition 60, load 70

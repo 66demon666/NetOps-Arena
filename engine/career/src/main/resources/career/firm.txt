@@ -1,0 +1,35 @@
+# The player's own network. Format: docs/career-events.md
+# node: id | kind | x | y | name | price | ports (0 = one cable) | what it gives
+# need: id | goal | text; a node gives its benefit only while all of its needs hold
+my_internet | CLOUD | 0.50 | 0.06 | Интернет | 0 | 0 |
+my_desk | PLACE | 0.12 | 0.40 | Ваш стол | 0 | 0 |
+my_router | ROUTER | 0.50 | 0.26 | Маршрутизатор | 6 | 3 | До вас легко дозвониться: шанс найти заказ выше на 10%
+my_switch | SWITCH | 0.50 | 0.52 | Коммутатор | 8 | 12 | Двенадцать портов: на трёх портах маршрутизатора далеко не уедешь
+my_phone | SERVER | 0.88 | 0.40 | Телефония | 12 | 0 | Клиенты звонят сами: заказы приходят чаще, предложения ждут ответа дольше
+my_lab | SERVER | 0.12 | 0.62 | Стенд | 14 | 0 | Техника растёт на 1 в день, неудачная сдача не отнимает час
+my_backup | SERVER | 0.32 | 0.78 | Копии | 16 | 0 | Авария сервера у клиента почти не злит людей: файлы есть в копии
+my_monitor | SERVER | 0.66 | 0.78 | Мониторинг | 18 | 0 | Техника клиента изнашивается вдвое медленнее: беду видно заранее
+my_hosting | SERVER | 0.88 | 0.62 | Хостинг | 25 | 0 | Сайты клиентов приносят 3 тыс. ₽ в день
+my_install | PLACE | 0.15 | 0.92 | Монтаж | 0 | 0 |
+my_support | PLACE | 0.50 | 0.94 | Поддержка | 0 | 0 |
+my_sales | PLACE | 0.85 | 0.92 | Продажи | 0 | 0 |
+
+need my_router | reach my_desk my_internet | С вашего стола есть интернет
+need my_switch | reach my_desk my_switch | Коммутатор подключён к остальной сети
+need my_phone | reach my_phone my_internet | У телефонии есть интернет
+need my_phone | reach my_desk my_phone | Звонок доходит до вашего стола
+need my_lab | reach my_desk my_lab | Со стола виден стенд
+need my_lab | apart my_lab my_internet | Стенд отрезан от интернета: опыты не должны выйти наружу
+need my_backup | reach my_desk my_backup | Со стола видны копии
+need my_backup | apart my_backup my_internet | Копии отрезаны от интернета: до них не доберётся вымогатель
+need my_backup | apart my_backup my_hosting | Из хостинга к копиям не пройти
+need my_monitor | reach my_monitor my_internet | Мониторинг видит клиентов через интернет
+need my_monitor | reach my_desk my_monitor | Тревоги приходят на ваш стол
+need my_hosting | reach my_hosting my_internet | Сайты открываются из интернета
+need my_hosting | apart my_hosting my_desk | Взломанный сайт не достанет до вашего стола
+need my_install | reach my_install my_internet | У монтажников есть интернет
+need my_install | reach my_install my_lab | Монтажники собирают схемы на стенде
+need my_support | reach my_support my_internet | У поддержки есть интернет
+need my_support | reach my_support my_monitor | Поддержка видит мониторинг
+need my_sales | reach my_sales my_internet | У продаж есть интернет
+need my_sales | reach my_sales my_phone | Продажи могут звонить

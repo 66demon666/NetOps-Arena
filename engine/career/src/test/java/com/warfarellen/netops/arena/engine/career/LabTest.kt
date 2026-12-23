@@ -11,7 +11,7 @@ import org.junit.Test
 class LabTest {
     private val engine = CareerEngine()
     private val bank = EventBank.builtIn
-    private fun start(vararg more: String) = more.fold(engine.start(1, 20_000L * DAY + 9 * HOUR)) { s, id -> engine.apply(s, Effect.parse(if (':' in id) id else "add:$id")!!, 0).first }
+    private fun start(vararg more: String) = more.fold(engine.start(1, 20_000L * DAY + 9 * HOUR).withOffice()) { s, id -> engine.apply(s, Effect.parse(if (':' in id) id else "add:$id")!!, 0).first }
     private val small = start()
     private val big = start("fact:managed", "router2", "isp2", "switch2", "mini1", "core1", "core2", "branch_router", "branch_vpn", "client1", "backup_srv", "dc_link", "open:1-50", "wire:mini1-switch1", "vlan:sales@20")
 

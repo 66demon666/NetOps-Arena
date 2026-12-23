@@ -110,12 +110,25 @@ internal fun ColumnScope.EventPage(
                 game.launch {
                     val entry = decide(uid, choice)
                     isSending = false
-                    if (entry != null) onDecided(entry, wasPlaying && event.id == "promo_$chapter" && chapter < CareerState.LAST_CHAPTER)
+                    if (entry != null) onDecided(entry, wasPlaying && entry.shown.any { it.note == Shown.Note.CONTRACT } || wasPlaying && event.id == "promo_$chapter" && chapter < CareerState.LAST_CHAPTER)
                 }
             },
             enabled = !isSending && picked?.let { event.choices.getOrNull(it) }?.let { game.engine.block(state, it) == null } == true,
             modifier = Modifier.weight(1f).testTag("career_decide")
         ) { Text(stringResource(if (picked?.let { event.choices.getOrNull(it)?.work } != null) R.string.career_to_map else R.string.career_decide)) }
+    }
+}
+
+/** One of several, chosen by a touch. */
+@Composable
+internal fun PickCard(isPicked: Boolean, tag: String, onPick: () -> Unit, isEnabled: Boolean = true, content: @Composable ColumnScope.() -> Unit) = Surface(
+    onClick = onPick, enabled = isEnabled, modifier = Modifier.fillMaxWidth().testTag(tag).semantics { selected = isPicked; role = Role.RadioButton }, shape = MaterialTheme.shapes.large,
+    color = if (isPicked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+    border = BorderStroke(1.dp, if (isPicked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+) {
+    Row(Modifier.padding(end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(selected = isPicked, onClick = null, enabled = isEnabled, modifier = Modifier.padding(horizontal = 14.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
     }
 }
 
@@ -179,7 +192,12 @@ internal fun ColumnScope.EntryPage(state: CareerState, entry: LogEntry, headline
                 Text(entryTitle(entry), style = MaterialTheme.typography.titleLarge)
                 if (entry.kind == LogEntry.Kind.DAY) Text(stringResource(R.string.career_day_stats, entry.choice, entry.result), style = MaterialTheme.typography.bodyLarge)
                 else {
-                    if (entry.kind != LogEntry.Kind.INFO) Text(
+                    if (entry.kind == LogEntry.Kind.HANDLED) Text(
+                        stringResource(R.string.career_handled, entry.choice), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    ) else if (entry.kind == LogEntry.Kind.JOB) Text(
+                        if (entry.choice.isBlank()) stringResource(R.string.career_job_lost) else entry.choice,
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    ) else if (entry.kind != LogEntry.Kind.INFO) Text(
                         if (entry.choice.isBlank()) stringResource(R.string.career_ignored) else stringResource(R.string.career_chosen) + ": " + entry.choice,
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -209,7 +227,7 @@ private fun merged(shown: List<Shown>): List<Shown> =
 @Composable
 private fun entryTitle(e: LogEntry): String = if (e.kind == LogEntry.Kind.DAY) stringResource(R.string.career_day_title, e.day) else e.title
 
-private val goodWhenLow = setOf(Stat.STRESS, Stat.LOAD, Stat.PRICE)
+private val goodWhenLow = setOf(Stat.STRESS, Stat.LOAD, Stat.PRICE, Stat.SALARY)
 
 @Composable
 internal fun statName(stat: Stat): String = stringResource(
@@ -224,6 +242,7 @@ internal fun statName(stat: Stat): String = stringResource(
         Stat.STRESS -> R.string.career_stat_stress
         Stat.SKILL -> R.string.career_stat_skill
         Stat.PRICE -> R.string.career_stat_price
+        Stat.SALARY -> R.string.career_stat_salary
         Stat.CONDITION -> R.string.career_stat_condition
         Stat.QUALITY -> R.string.career_stat_quality
         Stat.LOAD -> R.string.career_stat_load
@@ -259,6 +278,15 @@ internal fun ShownRow(s: Shown) {
                     Shown.Note.SOONER -> R.string.career_note_sooner
                     Shown.Note.TROUBLE -> R.string.career_note_trouble
                     Shown.Note.MENDED -> R.string.career_note_mended
+                    Shown.Note.OFFER -> R.string.career_note_offer
+                    Shown.Note.BOUGHT -> R.string.career_note_bought
+                    Shown.Note.CANDIDATE -> R.string.career_note_candidate
+                    Shown.Note.INSTALL -> R.string.career_dept_install
+                    Shown.Note.SUPPORT -> R.string.career_dept_support
+                    Shown.Note.SALES -> R.string.career_dept_sales
+                    Shown.Note.NO_DEPT -> R.string.career_dept_none
+                    Shown.Note.HEAD -> R.string.career_head
+                    Shown.Note.CONTRACT -> R.string.career_note_contract
                     Shown.Note.SECRET, null -> R.string.career_note_secret
                 }
             ),
@@ -276,6 +304,7 @@ internal fun EntryCard(e: LogEntry, onOpen: () -> Unit) = PlainCard(onClick = on
         when {
             e.kind == LogEntry.Kind.DAY -> stringResource(R.string.career_day_stats, e.choice, e.result)
             e.kind == LogEntry.Kind.INFO -> stringResource(R.string.career_changes_count, e.shown.size)
+            e.kind == LogEntry.Kind.JOB -> e.choice.ifBlank { stringResource(R.string.career_job_lost) }
             e.choice.isBlank() -> stringResource(R.string.career_ignored)
             else -> e.choice
         },
@@ -375,7 +404,7 @@ internal fun DebtsPage(state: CareerState, onOpenEntry: (Int) -> Unit) =
 
 @Composable
 internal fun PeoplePage(state: CareerState, game: CareerGame, hasModel: Boolean, onAsk: (String) -> Unit, onMode: (Evidence.Mode, String) -> Unit, onTalk: (String) -> Unit) = EntityList(
-    listOf(EntityKind.STAFF, EntityKind.BOSS, EntityKind.USERS, EntityKind.CLIENT, EntityKind.SUPPLIER).flatMap { state.of(it) },
+    listOf(EntityKind.STAFF, EntityKind.BOSS, EntityKind.USERS, EntityKind.CLIENT, EntityKind.SUPPLIER, EntityKind.CITY).flatMap { state.of(it) },
     header = if (hasModel) null else { { InfoNote(stringResource(R.string.career_talk_needs_ai)) } }
 ) { e ->
     val engine = game.engine
@@ -384,6 +413,7 @@ internal fun PeoplePage(state: CareerState, game: CareerGame, hasModel: Boolean,
         EntityKind.SUPPLIER -> stringResource(R.string.career_gives_supplier, engine.orderPrice(state), engine.orderDays(state))
         EntityKind.STAFF -> stringResource(R.string.career_gives_staff)
         EntityKind.CLIENT -> stringResource(R.string.career_gives_client, e[Stat.INCOME])
+        EntityKind.CITY -> stringResource(R.string.career_reputation_note)
         else -> stringResource(R.string.career_gives_users)
     }
     Text(gives, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -395,11 +425,12 @@ internal fun PeoplePage(state: CareerState, game: CareerGame, hasModel: Boolean,
         EntityKind.STAFF -> Triple(CareerEngine.Gain.TAUGHT, Evidence.Mode.EXPLAIN, R.string.career_teach)
         EntityKind.SUPPLIER -> Triple(CareerEngine.Gain.CAUGHT, Evidence.Mode.LIE, R.string.career_check_supplier)
         EntityKind.BOSS -> Triple(CareerEngine.Gain.HIRED, Evidence.Mode.INTERVIEW, R.string.career_go_interview)
+        EntityKind.CITY -> if (state.hasContract) null else Triple(CareerEngine.Gain.TAUGHT, Evidence.Mode.EXPLAIN, R.string.career_help_town)
         else -> null
     }?.let { (gain, mode, label) ->
         if (engine.canGain(state, gain)) Column {
             OutlinedButton(onClick = { onMode(mode, e.id) }, modifier = Modifier.testTag("career_mode_${e.id}")) { Text(stringResource(label)) }
-            Text(stringResource(when (gain) { CareerEngine.Gain.TAUGHT -> R.string.career_teach_note; CareerEngine.Gain.CAUGHT -> R.string.career_check_note; else -> R.string.career_interview_note }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(when (gain) { CareerEngine.Gain.TAUGHT -> if (e.kind == EntityKind.CITY) R.string.career_help_town_note else R.string.career_teach_note; CareerEngine.Gain.CAUGHT -> R.string.career_check_note; else -> R.string.career_interview_note }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (hasModel && e.kind in Talk.KINDS) {
@@ -455,7 +486,7 @@ internal fun EntityList(list: List<Entity>, modifier: Modifier = Modifier, heade
                 color = if (e.isUp) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
             )
             e.stats.forEach { (stat, value) ->
-                if (stat == Stat.INCOME || stat == Stat.PRICE) Text("${statName(stat)}: $value", style = MaterialTheme.typography.bodyMedium)
+                if (stat == Stat.INCOME || stat == Stat.PRICE || stat == Stat.SALARY) Text("${statName(stat)}: $value", style = MaterialTheme.typography.bodyMedium)
                 else Meter(statName(stat).replaceFirstChar { it.uppercase() }, value, stat in goodWhenLow)
             }
             if (e.isSecretKnown) Text(stringResource(R.string.career_secret) + ": " + e.secret, style = MaterialTheme.typography.bodyMedium)

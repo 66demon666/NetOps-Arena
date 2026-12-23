@@ -1,7 +1,7 @@
 package com.warfarellen.netops.arena.engine.career
 
 /** Everything in the game is an entity with a few numbers, so that rules and a model can act on all of them in one way. */
-enum class EntityKind { COMPANY, PLAYER, BOSS, USERS, STAFF, CLIENT, SUPPLIER, DEVICE, LINK }
+enum class EntityKind { COMPANY, PLAYER, BOSS, USERS, STAFF, CLIENT, SUPPLIER, DEVICE, LINK, /** What the town says about the player: it decides who comes with work. */ CITY, /** A thing in the player's own network, see [Firm]. */ OWN }
 
 /** A number of an entity. [maxStep] limits one change, whoever makes it. */
 enum class Stat(val kinds: Set<EntityKind>, val maxStep: Int, val range: IntRange = 0..100) {
@@ -11,11 +11,13 @@ enum class Stat(val kinds: Set<EntityKind>, val maxStep: Int, val range: IntRang
     HOURS(setOf(EntityKind.PLAYER), 8, 0..24),
     TECH(setOf(EntityKind.PLAYER), 10),
     SOFT(setOf(EntityKind.PLAYER), 10),
-    TRUST(setOf(EntityKind.BOSS, EntityKind.USERS, EntityKind.STAFF, EntityKind.CLIENT, EntityKind.SUPPLIER), 30),
+    TRUST(setOf(EntityKind.BOSS, EntityKind.USERS, EntityKind.STAFF, EntityKind.CLIENT, EntityKind.SUPPLIER, EntityKind.CITY), 30),
     STRESS(setOf(EntityKind.STAFF), 30),
     SKILL(setOf(EntityKind.STAFF), 15),
     PRICE(setOf(EntityKind.SUPPLIER), 20, 50..200),
-    CONDITION(setOf(EntityKind.DEVICE), 60),
+    /** Thousands a day. People who came with the office are paid from its budget. */
+    SALARY(setOf(EntityKind.STAFF), 3, 0..15),
+    CONDITION(setOf(EntityKind.DEVICE, EntityKind.OWN), 60),
     QUALITY(setOf(EntityKind.LINK), 30),
     LOAD(setOf(EntityKind.DEVICE, EntityKind.LINK), 40);
 
@@ -64,6 +66,12 @@ sealed interface Effect {
         Clean -> "clean"
         is Orders -> if (isLate) "delay:orders" else "rush:orders"
         is Break -> if (kind == null) "fault:any" else "fault:${kind.name.lowercase()}@$at"
+        Contract -> "contract"
+        is Offer -> "offer:$plan"
+        is Buy -> "buy:$node"
+        is Candidate -> "candidate:$who"
+        is Hire -> "hire:$who"
+        is Assign -> (if (isHead) "head:" else "assign:") + "$who@${dept?.key ?: "none"}"
         is Mend -> if (at.isEmpty()) "mend" else "mend:$at"
     }
 
@@ -88,23 +96,36 @@ sealed interface Effect {
     data class Orders(val isLate: Boolean) : Effect
     /** A hidden breakdown; without a kind it is the oldest one nobody has looked at, or a random new one. */
     data class Break(val kind: FaultKind?, val at: String) : Effect
+    /** The first big client: the network of its office, its director and people come into the care of the player. */
+    data object Contract : Effect
+    /** A job appears on the board; "any" is a random one the player is good enough for. */
+    data class Offer(val plan: String) : Effect
+    /** A node for the own network; it gives nothing until it is wired. */
+    data class Buy(val node: String) : Effect
+    /** Somebody asks for a job; "any" is a random person. */
+    data class Candidate(val who: String) : Effect
+    data class Hire(val who: String) : Effect
+    data class Assign(val who: String, val dept: Dept?, val isHead: Boolean) : Effect
     /** Without a point it is the breakdown of the event being closed. */
     data class Mend(val at: String) : Effect
 
     companion object {
         private val change = Regex("([$\\w]+)\\.(\\w+)\\s*([+\\-=])\\s*(-?\\d+)")
         private val fault = Regex("fault:(\\w+)@(\\w+(?:-\\w+)?)")
+        private val seat = Regex("(assign|head):([$\\w]+)@(\\w+)")
         private val later = Regex("later:(\\w+)@(\\d+)")
 
         /** Reads "boss.trust+5", "sw1.condition=100", "down:isp1", "add:pavel", "debt:no_backup", "later:event@8", "promote". */
         fun parse(raw: String): Effect? {
             val s = raw.trim()
             if (s == "promote") return Promote
+            if (s == "contract") return Contract
             if (s == "unloop") return BreakLoops
             if (s == "clean") return Clean
             if (s == "mend") return Mend("")
             if (s == "fault:any") return Break(null, "")
             fault.matchEntire(s)?.destructured?.let { (k, at) -> return FaultKind.entries.firstOrNull { it.name.equals(k, ignoreCase = true) }?.let { Break(it, at) } }
+            seat.matchEntire(s)?.destructured?.let { (verb, who, dept) -> return if (dept == "none" && verb == "assign") Assign(who, null, false) else Dept.of(dept)?.let { Assign(who, it, verb == "head") } }
             NetChange.parse(s)?.let { return Rewire(it) }
             later.matchEntire(s)?.let { return Schedule(it.groupValues[1], it.groupValues[2].toInt()) }
             change.matchEntire(s)?.let { m ->
@@ -122,6 +143,10 @@ sealed interface Effect {
                 "delay" -> Orders(true).takeIf { arg == "orders" }
                 "rush" -> Orders(false).takeIf { arg == "orders" }
                 "add" -> Add(arg)
+                "offer" -> Offer(arg)
+                "buy" -> Buy(arg)
+                "candidate" -> Candidate(arg)
+                "hire" -> Hire(arg)
                 "drop" -> Remove(arg)
                 "reveal" -> Reveal(arg)
                 "debt" -> AddDebt(arg)
@@ -135,5 +160,5 @@ sealed interface Effect {
 
 /** What an applied effect did, for the player: "Директор, доверие, +5". */
 data class Shown(val name: String, val stat: Stat?, val delta: Int, val note: Note? = null) {
-    enum class Note { JOINED, LEFT, UP, DOWN, DEBT, DEBT_PAID, SECRET, WIRED, UNWIRED, SETUP, INFECTED, CLEANED, ORDERED, DELIVERED, LATE, SOONER, TROUBLE, MENDED }
+    enum class Note { JOINED, LEFT, UP, DOWN, DEBT, DEBT_PAID, SECRET, WIRED, UNWIRED, SETUP, INFECTED, CLEANED, ORDERED, DELIVERED, LATE, SOONER, TROUBLE, MENDED, OFFER, CONTRACT, BOUGHT, CANDIDATE, INSTALL, SUPPORT, SALES, NO_DEPT, HEAD }
 }

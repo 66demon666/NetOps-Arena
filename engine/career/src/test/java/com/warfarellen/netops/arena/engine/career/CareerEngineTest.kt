@@ -14,7 +14,8 @@ class CareerEngineTest {
     private val bank = EventBank.builtIn
     private val engine = CareerEngine()
     private val day0 = 20_000L * DAY
-    private fun start(seed: Long = 1) = engine.start(seed, day0 + 9 * HOUR)
+    /** The game from the day the first big client is served. */
+    private fun start(seed: Long = 1) = engine.start(seed, day0 + 9 * HOUR).withOffice()
 
     /** Waits until something comes; a player can only wait too. */
     private fun next(from: CareerState, hasAi: Boolean = false): CareerState {
@@ -29,11 +30,11 @@ class CareerEngineTest {
 
     @Test
     fun `every reference in the base exists`() {
-        val ids = bank.entities.map { it.id }.toSet() + "\$who"
+        val ids = bank.entities.map { it.id }.toSet() + "\$who" + Firm.shop.map { it.node.id }
         val places = Net.nodes.map { it.id }.toSet()
         assertEquals(bank.events.size, bank.events.map { it.id }.toSet().size)
         val added = bank.events.flatMap { e -> e.choices.flatMap { it.success.effects + it.failure?.effects.orEmpty() } + e.ignored.effects + e.onArrival }
-        val first = start().entities.map { it.id }
+        val first = start().entities.map { it.id } + Firm.shop.map { it.node.id }
         bank.events.forEach { e ->
             fun check(ok: Boolean, what: Any) = assertTrue("${e.id}: $what", ok)
             check(e.from in ids + setOf("self", "monitor"), e.from)
@@ -51,7 +52,7 @@ class CareerEngineTest {
             (e.choices.flatMap { listOfNotNull(it.success, it.failure) } + e.ignored + Outcome(e.onArrival, "on")).forEach { o ->
                 check(o.text.isNotBlank(), "text")
                 o.effects.forEach { f ->
-                    fun stat(t: String, st: Stat) = check(t in ids && (if (t == "\$who") e.with else bank.entity(t)!!.kind) in st.kinds, f)
+                    fun stat(t: String, st: Stat) = check(t in ids && (if (t == "\$who") e.with else bank.entity(t)?.kind ?: EntityKind.OWN) in st.kinds, f)
                     when (f) {
                         is Effect.Change -> { stat(f.target, f.stat); check(kotlin.math.abs(f.delta) <= f.stat.maxStep, f) }
                         is Effect.SetTo -> stat(f.target, f.stat)
@@ -61,6 +62,10 @@ class CareerEngineTest {
                         is Effect.Reveal -> check(f.target in ids, f)
                         is Effect.AddDebt -> check(f.id in bank.debts, f)
                         is Effect.PayDebt -> check(f.id in bank.debts, f)
+                        is Effect.Offer -> check(f.plan == "any" || JobPlan.of(f.plan) != null, f)
+                        is Effect.Candidate -> check(f.who == "any" || Firm.people.any { it.id == f.who }, f)
+                        is Effect.Buy -> check(Firm.shop.any { it.node.id == f.node }, f)
+                        is Effect.Hire, is Effect.Assign -> check(false, f)
                         is Effect.Schedule -> check(bank[f.event] != null, f)
                         is Effect.Rewire -> when (val c = f.change) {
                             is NetChange.Wire -> check(listOf(c.a, c.b).all { it == "gw" || it in places }, c)
@@ -70,7 +75,7 @@ class CareerEngineTest {
                             is NetChange.Pass, is NetChange.Wide, is NetChange.Split -> Unit
                         }
                         is Effect.Outbreak -> check(f.node in places, f)
-                        is Effect.AddFact, is Effect.Orders, Effect.Promote, Effect.BreakLoops, Effect.Clean, is Effect.Break, is Effect.Mend -> Unit
+                        is Effect.AddFact, is Effect.Orders, Effect.Promote, Effect.Contract, Effect.BreakLoops, Effect.Clean, is Effect.Break, is Effect.Mend -> Unit
                     }
                 }
             }
@@ -257,7 +262,7 @@ class CareerEngineTest {
     }
 
     /** Takes a choice; a work is done the way the base suggests. */
-    private fun act(s: CareerState, uid: Int, index: Int): CareerState {
+    internal fun act(s: CareerState, uid: Int, index: Int): CareerState {
         val work = engine.work(engine.event(s, s.open.first { it.uid == uid })!!.choices[index]) ?: return engine.decide(s, uid, index).state
         engine.fault(s, uid)?.let { f ->
             // A usual search: a handful of looks, then the right repair.
@@ -533,7 +538,7 @@ class CareerEngineTest {
         return s
     }
 
-    private fun value(s: CareerState, index: Int): Int {
+    internal fun value(s: CareerState, index: Int): Int {
         val c = engine.event(s, s.open.single())!!.choices[index]
         fun sum(o: Outcome?) = o?.effects.orEmpty().sumOf { e ->
             when (e) {

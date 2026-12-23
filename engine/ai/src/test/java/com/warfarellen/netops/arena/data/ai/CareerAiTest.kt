@@ -14,7 +14,7 @@ import org.junit.Test
 
 class CareerAiTest {
     private val engine = CareerEngine()
-    private val state = engine.start(1, 1_700_000_000_000).copy(entities = EventBank.builtIn.entities, chapter = 4)
+    private val state = engine.apply(engine.start(1, 1_700_000_000_000), com.warfarellen.netops.arena.engine.career.Effect.Contract, 0).first.copy(entities = EventBank.builtIn.entities, chapter = 4)
     private val oleg = state["oleg"]!!
     private val prompts = mutableListOf<String>()
     private fun ai(vararg replies: String) = CareerAi { _, _, prompt, _ -> prompts += prompt; Result.success(replies[(prompts.size - 1).coerceAtMost(replies.size - 1)]) }

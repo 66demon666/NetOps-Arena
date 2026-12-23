@@ -13,12 +13,12 @@ object Director {
 
     data class Act(val effect: Effect, val why: String)
     /** The [event] comes at once. [cause] is the entry of the journal it grows from. */
-    data class Turn(val acts: List<Act>, val event: CareerEvent, val cause: Int? = null)
+    data class Turn(val acts: List<Act>, val event: CareerEvent, val cause: Int? = null, /** Work somebody offers at the same time. */ val offer: Job.Draft? = null)
 
     /** One step of the model is smaller than what the rules allow to the player's own decisions. */
     private val step = mapOf(
         Stat.MONEY to 15, Stat.INCOME to 2, Stat.ENERGY to 8, Stat.HOURS to 2, Stat.TECH to 2, Stat.SOFT to 2, Stat.TRUST to 7, Stat.STRESS to 10,
-        Stat.SKILL to 5, Stat.PRICE to 15, Stat.CONDITION to 25, Stat.QUALITY to 20, Stat.LOAD to 25
+        Stat.SKILL to 5, Stat.SALARY to 1, Stat.PRICE to 15, Stat.CONDITION to 25, Stat.QUALITY to 20, Stat.LOAD to 25
     )
 
     private fun addable(s: CareerState): List<String> = buildList {
@@ -29,13 +29,22 @@ object Director {
 
     /** The closed list of actions of every entity, for the prompt. Built from the same tables the check uses. */
     fun actions(s: CareerState, bank: EventBank): String = buildString {
+        s.jobs.forEach { appendLine("- ${if (it.isTaken) "job taken by the player" else "job on offer"}: ${it.client}, \"${it.title}\", pays ${it.pay}") }
+        if (s.jobs.count { !it.isTaken } < CareerEngine.MAX_OFFERS) appendLine("- work for the player: offer:any")
+        if (s.candidates.size < MAX_CANDIDATES) appendLine("- people looking for a job: candidate:any${s.candidates.joinToString("") { "; waits for an answer: ${it.of.name}, ${it.of.role}" }}")
         s.entities.forEach { e ->
             val own = Stat.entries.filter { e.kind in it.kinds }.map { "${it.key}±${step.getValue(it)}" }.toMutableList()
-            if (e.kind == EntityKind.DEVICE || e.kind == EntityKind.LINK) own += if (e.isUp) "down:${e.id}" else "up:${e.id}"
+            if (e.kind == EntityKind.DEVICE || e.kind == EntityKind.LINK || e.kind == EntityKind.OWN) own += if (e.isUp) "down:${e.id}" else "up:${e.id}"
             if (e.kind == EntityKind.STAFF && canLeave(e)) own += "drop:${e.id}"
+            if (e.kind == EntityKind.STAFF) own += "assign:${e.id}@${Dept.entries.joinToString("|") { it.key }}|none"
             if (e.kind == EntityKind.CLIENT && canLeave(e)) own += "drop:${e.id}"
-            appendLine("- ${e.id} (${e.kind.name.lowercase()}, ${e.name}, ${e.role}): ${e.stats.entries.joinToString { "${it.key.key} ${it.value}" }}${if (e.isUp) "" else ", DOWN"}. Actions: ${own.joinToString()}")
+            appendLine("- ${e.id} (${e.kind.name.lowercase()}, ${e.name}, ${e.role}): ${e.stats.entries.joinToString { "${it.key.key} ${it.value}" }}${if (e.isUp) "" else ", DOWN"}${s.roles[e.id]?.let { ", works in ${it.key}" + if (s.heads[it] == e.id) " as its head" else "" }.orEmpty()}. Actions: ${own.joinToString()}")
         }
+        if (s.of(EntityKind.OWN).isEmpty()) appendLine("- the player has no network of their own yet")
+        else Firm(s).let { f ->
+            appendLine("- the player's own network, apart from the client's: nodes ${f.nodes.joinToString { it.node.id + if (it.node.hasVlan) "@${s.base.vlan(it.node.id)}" else "" }}; cables ${s.base.cables.joinToString { "${it.first}-${it.second}" }}; work as they should: ${f.nodes.filter { s.has(it.node.id) && f.works(it.node.id) }.joinToString { it.node.id }.ifEmpty { "none" }}. Actions: unwire:my_a-my_b, wire:my_a-my_b, vlan:my_node@20")
+        }
+        if (!s.hasContract) { append("- the player has no permanent client yet"); return@buildString }
         addable(s).mapNotNull { bank.entity(it) }.forEach { appendLine("- not in the company yet: add:${it.id} (${it.name}, ${it.role})") }
         val v = NetView.of(s, s.net)
         appendLine("- network map: nodes ${v.nodes.joinToString { n -> n.id + if (n.hasVlan) "@${s.net.vlan(n.id)}" else "" }}; cables ${s.net.cables.joinToString { "${it.first}-${it.second}" }}; closed VLAN pairs ${s.net.closed.joinToString { "${it.first}-${it.second}" }.ifEmpty { "none" }}; STP on ${s.net.stp.joinToString().ifEmpty { "none" }}. Actions: wire:a-b, unwire:a-b, vlan:node@20, open:1-30, close:1-30, stp:switch, nostp:switch, outbreak:node (a virus at a place or a server; it spreads by itself wherever the map lets it; rarely)")
@@ -66,7 +75,7 @@ object Director {
             is Effect.Power -> missing(effect.target) ?: run {
                 val kind = s[effect.target]!!.kind
                 when {
-                    kind != EntityKind.DEVICE && kind != EntityKind.LINK -> "${effect.target} cannot be switched"
+                    kind != EntityKind.DEVICE && kind != EntityKind.LINK && kind != EntityKind.OWN -> "${effect.target} cannot be switched"
                     !effect.isUp && s.entities.any { !it.isUp } -> "one thing is down already"
                     !effect.isUp && isOutcome -> "${effect.text()}: an outcome cannot switch things off"
                     else -> null
@@ -79,11 +88,18 @@ object Director {
             is Effect.Reveal -> missing(effect.target) ?: if (isOutcome) null else "a secret is learned only through a decision"
             is Effect.AddDebt -> if (effect.id in EventBank.builtIn.debts) null else "unknown debt ${effect.id}"
             is Effect.PayDebt -> if (s.debts.any { it.id == effect.id }) null else "there is no debt ${effect.id}"
-            is Effect.Rewire -> when (val c = effect.change) {
+            is Effect.Candidate -> if (s.candidates.size >= MAX_CANDIDATES) "enough people wait for an answer" else if (effect.who == "any" || Firm.people.any { it.id == effect.who && !s.has(it.id) }) null else "no such person"
+            is Effect.Assign -> missing(effect.who) ?: if (effect.isHead) "only the player appoints heads" else if (s[effect.who]!!.kind != EntityKind.STAFF) "${effect.who} is not on the staff" else null
+            is Effect.Buy, is Effect.Hire -> "only the player spends money on that"
+            is Effect.Rewire -> if (Firm.isOwn(effect.change)) {
+                val world = Firm.world(s, s.base)
+                val next = s.base.with(effect.change, world).within(world)
+                if (next == s.base) "${effect.change.text()} changes nothing or is not possible" else if (Firm.overfull(s, next).isNotEmpty()) "${effect.change.text()}: no free sockets" else null
+            } else when (val c = effect.change) {
                 is NetChange.Wire -> listOf(c.a, c.b).firstOrNull { id -> id != "gw" && Net.nodes(s).none { it.id == id } }?.let { "no node $it on the map" }
                 is NetChange.Vlan -> if (Net.nodes(s).any { it.id == c.node && it.hasVlan } && c.vlan in Net.VLANS) null else "${c.text()}: wrong node or VLAN"
                 is NetChange.Stp -> if (Net.nodes(s).any { it.id == c.node && it.kind == NodeKind.SWITCH } && Net.isManaged(s, c.node)) null else "${c.node} has no STP"
-                is NetChange.Pass -> null
+                is NetChange.Pass -> if (s.hasContract) null else "there is no router"
                 is NetChange.Wide, is NetChange.Limit, is NetChange.Split -> if (s.net.with(c, s).within(s) == s.net) "${c.text()} changes nothing or is not possible" else null
             }
             Effect.BreakLoops, Effect.Clean -> null
@@ -91,14 +107,15 @@ object Director {
             is Effect.Orders -> if (s.orders.isEmpty()) "nothing is ordered" else null
             is Effect.Break -> if (isOutcome || effect.kind == null) "a breakdown starts only in acts and needs a kind" else if (s.faults.size >= CareerEngine.MAX_FAULTS || (effect.kind to effect.at) !in Lab(s).candidates()) "${effect.text()}: nothing can break there" else null
             is Effect.Mend -> if (s.faults.any { it.at == effect.at }) null else "nothing is broken at ${effect.at.ifEmpty { "an unnamed point" }}"
-            is Effect.SetTo, is Effect.AddFact, is Effect.Schedule, Effect.Promote -> "${effect.text()} is not available"
+            is Effect.Offer -> if (s.jobs.count { !it.isTaken } >= CareerEngine.MAX_OFFERS) "the board is full" else if (effect.plan == "any" || JobPlan.of(effect.plan)?.let { it.level <= CareerEngine.jobLevel(s) } == true) null else "no such job"
+            is Effect.SetTo, is Effect.AddFact, is Effect.Schedule, Effect.Promote, Effect.Contract -> "${effect.text()} is not available"
         }
     }
 
     private fun isLethal(s: CareerState, e: Entity, c: Effect.Change): Boolean {
         val left = e[c.stat] + c.delta
         return when {
-            c.stat == Stat.MONEY -> left < -CareerEngine.MAX_LOSS[s.chapter - 1] / 2
+            c.stat == Stat.MONEY -> left < -CareerEngine.maxLoss(s) / 2
             (e.kind == EntityKind.BOSS || e.kind == EntityKind.USERS) && c.stat == Stat.TRUST -> left < 10
             c.stat == Stat.ENERGY -> left < 10
             else -> false
@@ -117,7 +134,7 @@ object Director {
         val event = runCatching { paidOnce(EventJson.decode(o)) }.getOrElse { problems += "event \"${o.optString("title")}\": ${it.message}"; return null }
         val wrong = problemsOf(s, event)
         if (wrong.isNotEmpty()) { problems += wrong.map { "event \"${event.title}\": $it" }; return null }
-        return Turn(acts, event, o.optInt("because", 0).takeIf { it > 0 && s.entry(it) != null })
+        return Turn(acts, event, o.optInt("because", 0).takeIf { it > 0 && s.entry(it) != null }, Job.read(raw.optJSONObject("offer"), s, problems))
     }
 
     /** A model tends to name the price twice: as the cost of the choice and again among its effects. */

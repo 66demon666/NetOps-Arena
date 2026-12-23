@@ -128,11 +128,11 @@ data class Net(
 
         fun <T : Comparable<T>> pair(a: T, b: T): Pair<T, T> = if (a <= b) a to b else b to a
         /** The first router leaves the map once a better one takes its cables. */
-        fun nodes(s: CareerState): List<NetNode> = nodes.filter { s.has(it.with) && (it.id != "router1" || !s.has("router2")) }
+        fun nodes(s: CareerState): List<NetNode> = s.site?.nodes ?: nodes.filter { s.has(it.with) && (it.id != "router1" || !s.has("router2")) }
         /** The router the office goes out through. */
-        fun gateway(s: CareerState): String = if (s.has("router2")) "router2" else "router1"
+        fun gateway(s: CareerState): String = s.site?.router ?: if (s.has("router2")) "router2" else "router1"
         /** The first switch is a simple one until it is replaced. */
-        fun isManaged(s: CareerState, node: String): Boolean = when (node) { "mini1" -> false; "switch1" -> "managed" in s.facts; else -> true }
+        fun isManaged(s: CareerState, node: String): Boolean = if (s.site != null) node !in s.site.plain else when (node) { "mini1" -> false; "switch1" -> "managed" in s.facts; else -> true }
 
         /** Two cables work as one only between devices that can agree on it. */
         fun canPair(n: NetNode, s: CareerState): Boolean = when (n.kind) { NodeKind.SWITCH -> isManaged(s, n.id); NodeKind.ROUTER -> n.id != "router1"; NodeKind.SERVER -> true; else -> false }
