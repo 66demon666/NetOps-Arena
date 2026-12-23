@@ -5,7 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /** Kinds of AI work; each has its own model, thinking and depth, set on the screen of that mode. */
-enum class AiActivity { LESSON, QUIZ, TOPOLOGY, INCIDENT, ASSISTANT, DESIGN_REVIEW, CURRICULUM }
+enum class AiActivity { LESSON, QUIZ, TOPOLOGY, INCIDENT, ASSISTANT, DESIGN_REVIEW, CURRICULUM, LIE }
 
 /**
  * How many passes the AI makes for an activity: [FAST] one call (cheap, for weak models and tight quotas),
