@@ -234,7 +234,7 @@ fun TopologyStudioScreen(
                         onDeleteLink = { id -> onUpdateGraph(TopologyEngine.removeLink(graph, id)) },
                         onDeleteNode = { id -> onUpdateGraph(TopologyEngine.removeNode(graph, id)) },
                         onNodeSelected = { node -> onSelectNode(node.id) },
-                        onResetGraph = { onUpdateGraph(TopologyEngine.autoLayout(graph)) }
+                        onArrange = { onUpdateGraph(TopologyEngine.arrange(graph)) }
                     )
                 }
 

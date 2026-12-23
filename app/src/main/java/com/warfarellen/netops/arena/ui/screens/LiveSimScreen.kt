@@ -476,6 +476,7 @@ fun LiveNetworkSessionOverlay(
                                 allowToggleNodeStatus = false,
                                 externalSelectedNodeId = selectedTopoNodeId,
                                 onMoveNode = { id, nx, ny -> onUpdateTopology(TopologyEngine.moveNode(liveGraph, id, nx, ny)) },
+                                onArrange = { onUpdateTopology(TopologyEngine.arrange(liveGraph)) },
                                 onAddLink = { f, t -> onUpdateTopology(TopologyEngine.addLink(liveGraph, f, t)) },
                                 onToggleLink = { id -> onUpdateTopology(TopologyEngine.toggleLinkStatus(liveGraph, id)) },
                                 onNodeSelected = { n -> selectedTopoNodeId = n.id }

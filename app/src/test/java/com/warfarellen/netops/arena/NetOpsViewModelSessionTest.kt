@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import com.warfarellen.netops.arena.data.local.TopologyLayoutStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -148,5 +149,59 @@ class NetOpsViewModelSessionTest {
         org.junit.Assert.assertFalse("no API key in this test", offer.canCreate)
         vm.dismissLevelOffer()
         assertEquals(null, vm.levelOffer.value)
+    }
+
+    private fun layoutPrefs() = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_topology", Context.MODE_PRIVATE)
+
+    private fun newViewModel(): NetOpsViewModel {
+        val engines = NetOpsEngines()
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        return NetOpsViewModel(NetOpsRepository(db.netOpsDao(), engines), AiConfigStore(ctx), engines, layouts = TopologyLayoutStore(layoutPrefs()))
+    }
+
+    @Test
+    fun `the studio opens with the scheme as it was left`() {
+        vm = newViewModel()
+        val graph = await { vm.uiState.first { it.studioTopology.nodes.isNotEmpty() } }.studioTopology
+        vm.updateStudioTopology(graph.copy(nodes = graph.nodes.map { if (it.id == "fw1") it.copy(x = 0.25f, y = 0.75f) else it }))
+        await { while (TopologyLayoutStore(layoutPrefs()).studioDraft == null) kotlinx.coroutines.delay(50) }
+
+        val restarted = newViewModel()
+        val node = await { restarted.uiState.first { st -> st.studioTopology.nodes.any { it.id == "fw1" && it.x == 0.25f } } }
+            .studioTopology.nodes.first { it.id == "fw1" }
+        assertEquals(0.75f, node.y, 1e-3f)
+    }
+
+    @Test
+    fun `a task keeps the places of its nodes after a restart until they are laid out anew`() {
+        vm = newViewModel()
+        vm.startSession(GameMode.TOPOLOGY_LAB)
+        val first = await { vm.uiState.first { it.activeSession?.activeTopologyGraph != null } }.activeSession!!
+        val original = first.activeTopologyGraph!!
+        val id = original.nodes.first().id
+        vm.moveQuestionTopologyNode(id, 0.5f, 0.85f)
+
+        // The stored layout must be readable by a new process and must survive starting the task over.
+        val stored = layoutPrefs().getString("layouts", "").orEmpty()
+        assertTrue(first.currentQuestion!!.id in stored)
+        vm.resetQuestionTopologyGraph()
+        fun graphWhere(y: (Float) -> Boolean) = await {
+            vm.uiState.first { st -> st.activeSession?.activeTopologyGraph?.nodes?.firstOrNull { it.id == id }?.let { y(it.y) } == true }
+        }.activeSession!!.activeTopologyGraph!!
+        graphWhere { it == 0.85f }
+
+        vm.arrangeQuestionTopology()
+        assertEquals(original.nodes.map { it.x to it.y }, graphWhere { it != 0.85f }.nodes.map { it.x to it.y })
+    }
+
+    @Test
+    fun `layouts are read back and only the latest are kept`() {
+        val store = TopologyLayoutStore(layoutPrefs())
+        repeat(201) { store.save("k$it", mapOf("n" to (0.25f to 0.5f))) }
+        val again = TopologyLayoutStore(layoutPrefs())
+        assertEquals(mapOf("n" to (0.25f to 0.5f)), again.positions("k200"))
+        assertTrue(again.positions("k0").isEmpty())
+        layoutPrefs().edit().putString("layouts", "broken").commit()
+        assertTrue(TopologyLayoutStore(layoutPrefs()).positions("k200").isEmpty())
     }
 }

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Refresh
@@ -92,6 +93,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.warfarellen.netops.arena.engine.topology.TopologyGrid
 import com.warfarellen.netops.arena.engine.visualization.VisualizationCanvasFrame
 import com.warfarellen.netops.arena.engine.visualization.VisualizationKind
 import com.warfarellen.netops.arena.model.HopStatus
@@ -158,6 +160,7 @@ fun InteractiveTopologyCanvas(
     animated: Boolean = true,
     /** Interface names at the ends of links; they are noise on a map that has no interfaces. */
     showPorts: Boolean = true,
+    /** Called once, when the finger lets the node go. */
     onMoveNode: (nodeId: String, nx: Float, ny: Float) -> Unit = { _, _, _ -> },
     onAddLink: (fromId: String, toId: String) -> Unit = { _, _ -> },
     onToggleLink: (linkId: String) -> Unit = {},
@@ -165,7 +168,8 @@ fun InteractiveTopologyCanvas(
     onDeleteNode: (nodeId: String) -> Unit = {},
     onToggleNodeStatus: (nodeId: String) -> Unit = {},
     onNodeSelected: ((TopologyNodeSpec) -> Unit)? = null,
-    onResetGraph: (() -> Unit)? = null
+    /** Lays the nodes out anew; null hides the button. */
+    onArrange: (() -> Unit)? = null
 ) {
     var toolMode by remember(editable, allowAddLink, allowDeleteLink) {
         mutableStateOf(TopologyToolMode.MOVE_AND_TOGGLE)
@@ -182,6 +186,12 @@ fun InteractiveTopologyCanvas(
             kotlinx.coroutines.delay(250)
             dragOverride = null
         }
+    }
+
+    val (gridOn, setGridOn) = rememberTopologyGridOn()
+    // With the grid on every node is shown on its grid point; the owner's own positions change only when a node is moved.
+    val shown = remember(graph.nodes, gridOn) {
+        if (gridOn) TopologyGrid.place(graph.nodes) else graph.nodes.associate { it.id to TopologyGrid.Point(it.x, it.y) }
     }
 
     val activeSelectedId = externalSelectedNodeId ?: localSelectedNodeId
@@ -316,18 +326,28 @@ fun InteractiveTopologyCanvas(
                         )
                     }
 
-                    if (onResetGraph != null) {
+                    FilterChip(
+                        selected = gridOn,
+                        onClick = { setGridOn(!gridOn) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.GridOn, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text(stringResource(R.string.interactive_topology_canvas_grid)) },
+                        modifier = Modifier.testTag("topo_tool_grid")
+                    )
+
+                    if (onArrange != null) {
                         FilterChip(
                             selected = false,
                             onClick = {
                                 pendingConnectFromId = null
-                                onResetGraph()
+                                onArrange()
                             },
                             leadingIcon = {
                                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
-                            label = { Text(stringResource(R.string.interactive_topology_canvas_sbros)) },
-                            modifier = Modifier.testTag("topo_tool_reset")
+                            label = { Text(stringResource(R.string.interactive_topology_canvas_arrange)) },
+                            modifier = Modifier.testTag("topo_tool_arrange")
                         )
                     }
                 }
@@ -360,10 +380,11 @@ fun InteractiveTopologyCanvas(
         val nodeById = remember(graph.nodes) { graph.nodes.associateBy { it.id } }
 
         val override = dragOverride
-        val boxes = remember(graph.nodes, override, widthPx, heightPx, tileHalfPx, captionPx, minTouchHalfPx) {
+        val boxes = remember(shown, graph.nodes, override, widthPx, heightPx, tileHalfPx, captionPx, minTouchHalfPx) {
             graph.nodes.map { n ->
-                val nx = if (override != null && override.first == n.id) override.second.x else n.x
-                val ny = if (override != null && override.first == n.id) override.second.y else n.y
+                val at = shown.getValue(n.id)
+                val nx = if (override != null && override.first == n.id) override.second.x else at.x
+                val ny = if (override != null && override.first == n.id) override.second.y else at.y
                 NodeBox(
                     node = n,
                     center = Offset(nx * widthPx, ny * heightPx),
@@ -398,19 +419,8 @@ fun InteractiveTopologyCanvas(
             }
         }
 
-        val gridPoints = remember(widthPx, heightPx, density.density) {
-            val step = 28f * density.density
-            buildList {
-                var gx = step * 0.5f
-                while (gx < widthPx) {
-                    var gy = step * 0.5f
-                    while (gy < heightPx) {
-                        add(Offset(gx, gy))
-                        gy += step
-                    }
-                    gx += step
-                }
-            }
+        val gridPoints = remember(widthPx, heightPx, gridOn) {
+            if (gridOn) TopologyGrid.points.map { Offset(it.x * widthPx, it.y * heightPx) } else emptyList()
         }
 
         val gestureInputs = rememberUpdatedState(
@@ -463,10 +473,13 @@ fun InteractiveTopologyCanvas(
                 onDragMove = { id, posPx ->
                     val nx = clampNorm(posPx.x / widthPx)
                     val ny = clampNorm(posPx.y / heightPx)
-                    dragOverride = id to Offset(nx, ny)
-                    onMoveNode(id, nx, ny)
+                    val target = if (gridOn) TopologyGrid.snap(nx, ny, (shown - id).values) else TopologyGrid.Point(nx, ny)
+                    dragOverride = id to Offset(target.x, target.y)
                 },
-                onDragEnd = { isDragging = false }
+                onDragEnd = {
+                    isDragging = false
+                    dragOverride?.let { (id, at) -> onMoveNode(id, at.x, at.y) }
+                }
             )
         )
 

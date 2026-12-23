@@ -20,8 +20,12 @@ class TopologyMutator {
         if (graph.nodes.isEmpty()) return graph
         val needsLayout = graph.nodes.any { it.x !in 0.04f..0.96f || it.y !in 0.04f..0.96f } ||
             hasTooCloseNodes(graph.nodes)
-        if (!needsLayout) return graph
+        return if (needsLayout) arrange(graph) else graph
+    }
 
+    /** Lays the whole scheme out again, whatever the positions of its nodes are. */
+    fun arrange(graph: TopologyGraph): TopologyGraph {
+        if (graph.nodes.isEmpty()) return graph
         val n = graph.nodes.size
         val positioned = if (n == 1) {
             listOf(graph.nodes.first().copy(x = 0.5f, y = 0.5f))
@@ -77,8 +81,8 @@ class TopologyMutator {
     }
 
     fun moveNode(graph: TopologyGraph, nodeId: String, nx: Float, ny: Float): TopologyGraph {
-        val clampedX = nx.coerceIn(0.08f, 0.92f)
-        val clampedY = ny.coerceIn(0.10f, 0.90f)
+        val clampedX = nx.coerceIn(0.05f, 0.95f)
+        val clampedY = ny.coerceIn(0.05f, 0.95f)
         return graph.copy(
             nodes = graph.nodes.map { if (it.id == nodeId) it.copy(x = clampedX, y = clampedY) else it }
         )
@@ -100,14 +104,14 @@ class TopologyMutator {
             candidateId = "${type.shortBadge.lowercase(Locale.US)}_$idx"
         }
         val cleanLabel = label.trim().ifBlank { "${type.shortBadge}-$idx" }
-        val offset = ((graph.nodes.size % 5) - 2) * 0.06f
+        val spot = TopologyGrid.freeSpot(graph.nodes, x, y)
         val newNode = TopologyNodeSpec(
             id = candidateId,
             label = cleanLabel,
             role = role.ifBlank { type.titleRu },
             type = type,
-            x = (x + offset).coerceIn(0.1f, 0.9f),
-            y = (y + offset * 0.7f).coerceIn(0.12f, 0.88f),
+            x = spot.x,
+            y = spot.y,
             status = HopStatus.OK
         )
         return graph.copy(nodes = graph.nodes + newNode)

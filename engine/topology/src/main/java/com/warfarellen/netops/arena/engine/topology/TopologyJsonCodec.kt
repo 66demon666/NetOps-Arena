@@ -146,6 +146,10 @@ class TopologyJsonCodec(
         }
     }
 
+    fun fromPlacedJson(rawText: String): TopologyGraph? =
+        runCatching { parseGraphObject(JSONObject(rawText)) }.getOrNull()
+            ?.takeIf { g -> g.nodes.isNotEmpty() && g.nodes.all { it.x in 0f..1f && it.y in 0f..1f } }
+
     fun parseGraphObject(obj: JSONObject, fallbackTitle: String = "Топология"): TopologyGraph {
         val nodesArr = obj.optJSONArray("nodes") ?: JSONArray()
         val parsedNodes = buildList {

@@ -227,7 +227,8 @@
     <string name="interactive_topology_canvas_peretaskivayte_uzly_tap_po">Перетаскивайте узлы • тап по бейджу линка (UP ↔ BLK) • тап по узлу открывает конфиг.</string>
     <string name="interactive_topology_canvas_petlya_cikl">ПЕТЛЯ / ЦИКЛ</string>
     <string name="interactive_topology_canvas_put_paketa">Путь пакета</string>
-    <string name="interactive_topology_canvas_sbros">Сброс</string>
+    <string name="interactive_topology_canvas_arrange">Разложить</string>
+    <string name="interactive_topology_canvas_grid">Сетка</string>
     <string name="interactive_topology_canvas_shema_v_obzornom_rezhime">Схема в обзорном режиме • тапните по узлу для инспекции или раскройте во весь экран.</string>
     <string name="interactive_topology_canvas_soedinit">Соединить</string>
     <string name="interactive_topology_canvas_topologiya_uzlov_linkov">Топология: %1$s узлов, %2$s линков</string>
