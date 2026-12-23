@@ -8,12 +8,15 @@ import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.ai.InterviewAi
 import com.warfarellen.netops.arena.data.content.InterviewBank
 import com.warfarellen.netops.arena.model.EngineerLevel
+import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.model.InterviewChoices
 import com.warfarellen.netops.arena.model.InterviewCodec
 import com.warfarellen.netops.arena.model.InterviewFeedback
 import com.warfarellen.netops.arena.model.InterviewPlan
 import com.warfarellen.netops.arena.model.InterviewRun
+import com.warfarellen.netops.arena.model.InterviewTopic
 import com.warfarellen.netops.arena.model.InterviewTrack
+import com.warfarellen.netops.arena.model.Skill
 import com.warfarellen.netops.arena.ui.text.AiErrorText
 import com.warfarellen.netops.arena.ui.text.AppText
 import com.warfarellen.netops.arena.work.AiTask
@@ -39,7 +42,7 @@ data class InterviewUiState(
     val isReplying: Boolean = false,
     val isAssessing: Boolean = false,
     val feedback: InterviewFeedback? = null,
-    val xp: Int = 0,
+    val proof: Evidence? = null,
     val unsent: String? = null,
     val error: String? = null
 ) {
@@ -56,7 +59,7 @@ class InterviewController(
     private val config: () -> AiConfig,
     private val stillHere: () -> (AiWork.Handle) -> Boolean,
     private val onStarted: (id: String, retry: () -> Unit) -> Unit,
-    private val award: suspend (position: String, xp: Int, passed: Int, total: Int, seconds: Int) -> Unit
+    private val award: suspend (position: String, proof: Evidence?, passed: Int, total: Int, seconds: Int) -> Unit
 ) {
     val ui: StateFlow<InterviewUiState> = state
     private var request: Job? = null
@@ -182,15 +185,19 @@ class InterviewController(
         }
     }
 
-    /** Own words are worth twice as much as choosing. A repeated interview brings only what is better than before. */
+    /** A passed interview proves the topics answered well; own words prove more than choosing. */
     private suspend fun finish(run: InterviewRun, f: InterviewFeedback, isOwnWords: Boolean) {
         if (state.value.feedback != null) return
         val plan = run.plan
-        val worth = f.xp(plan.level) / if (isOwnWords) 1 else 2
-        val xp = (worth - (state.value.best[plan.id]?.xp ?: 0)).coerceAtLeast(0)
-        state.update { it.copy(isAssessing = false, feedback = f, xp = xp) }
-        award(plan.position, xp, f.marks.count { it.score >= 3 }, plan.topics.size, ((System.currentTimeMillis() - startedAt) / 1000).toInt())
-        shelf.score(plan.id, f.percent(plan.topics.size), worth)
+        val percent = f.percent(plan.topics.size)
+        val good = f.marks.filter { it.score >= 3 }.mapNotNull { plan.topics.getOrNull(it.topic) }
+        val proof = if (percent < DuelBest.PASS) null else Evidence(
+            "interview:${plan.id}", Evidence.Mode.INTERVIEW, good.flatMap { skillsOf(it) }.toSet() + Skill.ANSWERING, plan.position,
+            AppText.get(if (isOwnWords) R.string.proof_interview else R.string.proof_interview_choice, percent, good.joinToString { it.title }), Evidence.points(plan.level, isOwnWords), System.currentTimeMillis()
+        )
+        state.update { it.copy(isAssessing = false, feedback = f, proof = proof) }
+        award(plan.position, proof, good.size, plan.topics.size, ((System.currentTimeMillis() - startedAt) / 1000).toInt())
+        shelf.score(plan.id, percent)
     }
 
     private fun levelTitle(run: InterviewRun) = (EngineerLevel.entries.firstOrNull { it.taskDifficulty == run.plan.level } ?: EngineerLevel.JUNIOR).titleRu
@@ -201,4 +208,8 @@ class InterviewController(
     }
 
     private fun InterviewUiState.reset() = InterviewUiState(custom = custom, best = best, prefersChoices = prefersChoices, isPreparing = isPreparing)
+
+    companion object {
+        internal fun skillsOf(topic: InterviewTopic): Set<Skill> = Skill.of("${topic.title} ${topic.question} ${topic.expects.joinToString(" ")}")
+    }
 }

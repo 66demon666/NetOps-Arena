@@ -12,6 +12,7 @@ import com.warfarellen.netops.arena.engine.career.CareerEngine
 import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.CareerStatus
 import com.warfarellen.netops.arena.engine.career.Director
+import com.warfarellen.netops.arena.engine.career.Fault
 import com.warfarellen.netops.arena.engine.career.FaultKind
 import com.warfarellen.netops.arena.engine.career.Happening
 import com.warfarellen.netops.arena.engine.career.LogEntry
@@ -20,6 +21,9 @@ import com.warfarellen.netops.arena.engine.career.NetChange
 import com.warfarellen.netops.arena.engine.career.Talk
 import com.warfarellen.netops.arena.engine.career.Tick
 import com.warfarellen.netops.arena.engine.career.Tool
+import com.warfarellen.netops.arena.model.Evidence
+import com.warfarellen.netops.arena.model.Skill
+import com.warfarellen.netops.arena.ui.text.AppText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -56,6 +60,7 @@ class CareerGame(
     private val schedule: (Long?) -> Unit = {},
     private val notify: (CareerState, List<Happening>) -> Unit = { _, _ -> },
     private val award: suspend (chapter: Int, solved: Int, total: Int) -> Unit = { _, _, _ -> },
+    private val prove: suspend (Evidence) -> Unit = {},
     /** A model can be asked for incidents now. */
     private val hasAi: suspend () -> Boolean = { false },
     /** An incident is due and a model has to write it, see [CareerWriter]. */
@@ -129,8 +134,29 @@ class CareerGame(
     /** Repairs what the player thinks is broken. The entry of the journal, or null when it was something else. */
     suspend fun repair(uid: Int, choice: Int, kind: FaultKind, at: String): LogEntry? {
         var id: Int? = null
-        val state = play { s -> id = s.nextId; engine.repair(s, uid, choice, kind, at) }
-        return state?.takeIf { s -> s.open.none { it.uid == uid } }?.log?.lastOrNull { it.id >= (id ?: 0) && it.kind == LogEntry.Kind.DECISION }
+        var found: Pair<Fault, Int>? = null
+        val state = play { s ->
+            id = s.nextId
+            found = engine.fault(s, uid)?.let { f -> f to (s.open.firstOrNull { it.uid == uid }?.tries ?: 0) }
+            engine.repair(s, uid, choice, kind, at)
+        }
+        val entry = state?.takeIf { s -> s.open.none { it.uid == uid } }?.log?.lastOrNull { it.id >= (id ?: 0) && it.kind == LogEntry.Kind.DECISION }
+        if (entry != null) found?.let { (fault, tries) -> found(kind, entry, fault.checks, tries) }
+        return entry
+    }
+
+    private suspend fun found(kind: FaultKind, entry: LogEntry, checks: Int, tries: Int) = prove(
+        Evidence(
+            "career:${now() / 1000}:${entry.id}", Evidence.Mode.CAREER, setOf(Skill.DIAGNOSTICS, skillOf(kind)), entry.title,
+            AppText.get(if (tries == 0) R.string.proof_fault_clean else R.string.proof_fault, kind.fix, checks), Evidence.points(if (tries == 0) 2 else 1, isStrong = checks in 1..6 && tries == 0), now()
+        )
+    )
+
+    private fun skillOf(kind: FaultKind): Skill = when (kind) {
+        FaultKind.BAD_CABLE, FaultKind.DUPLEX, FaultKind.PORT_OFF, FaultKind.WRONG_VLAN -> Skill.SWITCHING
+        FaultKind.ROGUE_DHCP, FaultKind.NO_LEASES, FaultKind.DNS -> Skill.SERVICES
+        FaultKind.IP_CONFLICT -> Skill.ADDRESSING
+        FaultKind.MTU, FaultKind.NO_ROUTE -> Skill.ROUTING
     }
 
     /** One setting of the map at once: a second cable, a tariff, a limit. */
@@ -204,7 +230,12 @@ class CareerGame(
         plan(s)
         if (before != null && (s.chapter > before.chapter || s.status == CareerStatus.WON && before.status != CareerStatus.WON)) {
             val entries = s.log.filter { it.kind == LogEntry.Kind.DECISION || it.kind == LogEntry.Kind.IGNORED }.takeLast(before.handled + 1)
-            award(before.chapter, entries.count { it.kind == LogEntry.Kind.DECISION }, entries.size)
+            val solved = entries.count { it.kind == LogEntry.Kind.DECISION }
+            award(before.chapter, solved, entries.size)
+            prove(Evidence(
+                "career:chapter:${before.chapter}", Evidence.Mode.CAREER, setOf(Skill.LEADING), AppText.get(R.string.career_xp_label, before.chapter),
+                AppText.get(R.string.proof_chapter, solved, entries.size), Evidence.points(before.chapter, isStrong = solved == entries.size), now()
+            ))
         }
         if (!isOnScreen && t.happenings.isNotEmpty()) notify(s, t.happenings)
     }
@@ -217,8 +248,6 @@ class CareerGame(
     private suspend fun guarded(block: suspend () -> Unit) = withContext(NonCancellable + Dispatchers.Default) { lock.withLock { block() } }
 
     companion object {
-        const val CHAPTER_XP = 120
-
         @Volatile private var instance: CareerGame? = null
 
         fun shared(context: Context): CareerGame = instance ?: synchronized(this) {
@@ -226,6 +255,7 @@ class CareerGame(
         }
 
         private fun create(app: Context): CareerGame {
+            AppText.init(app)
             val dao = NetOpsDatabase.getInstance(app).netOpsDao()
             val notifications = CareerNotifications(app)
             return CareerGame(
@@ -234,9 +264,10 @@ class CareerGame(
                 notify = notifications::show,
                 award = { chapter, solved, total ->
                     NetOpsRepository(dao, NetOpsEngines()).awardLabXp(
-                        app.getString(R.string.career_title), app.getString(R.string.career_xp_label, chapter), CHAPTER_XP * chapter, solved, total, 0
+                        app.getString(R.string.career_title), app.getString(R.string.career_xp_label, chapter), 0, solved, total, 0
                     )
                 },
+                prove = { NetOpsRepository(dao, NetOpsEngines()).prove(it) },
                 hasAi = { CareerWriter.config(app).isConfigured },
                 askAi = { CareerJobService.schedule(app) }
             )

@@ -75,8 +75,6 @@ data class InterviewFeedback(val marks: List<InterviewMark>, val summary: String
     /** Skipped topics count as zero, so that skipping is never better than trying. */
     fun percent(topics: Int): Int = if (topics == 0) 0 else marks.sumOf { it.score } * 100 / (topics * MAX_SCORE)
 
-    fun xp(level: Int): Int = marks.sumOf { it.score } * 5 * (1 + level.coerceIn(1, 3)) / 2
-
     companion object {
         const val MAX_SCORE = 4
     }

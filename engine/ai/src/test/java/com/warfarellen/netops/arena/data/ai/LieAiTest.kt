@@ -80,9 +80,9 @@ class LieAiTest {
         assertEquals(missed, missed.accuse(task, 0, "again"))
         assertTrue(missed.accuse(task, 1, "x").let { it.isOver && !it.isWon })
         val second = missed.accuse(task, 2, "x")
-        assertTrue(run.accuse(task, 2, "x").xp(2, true) > run.accuse(task, 2, "x").xp(2, false))
-        assertTrue(second.xp(2, false) in 1 until run.accuse(task, 2, "x").xp(2, false))
-        assertEquals(0, missed.copy(gaveUp = true).xp(2, true))
+        assertTrue(run.accuse(task, 2, "x").isClean)
+        assertTrue(second.isWon && !second.isClean)
+        assertFalse(missed.copy(gaveUp = true).isWon)
     }
 
     @Test

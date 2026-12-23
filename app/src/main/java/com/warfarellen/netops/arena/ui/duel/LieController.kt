@@ -11,9 +11,11 @@ import com.warfarellen.netops.arena.data.ai.DisputeReview
 import com.warfarellen.netops.arena.data.ai.LieAi
 import com.warfarellen.netops.arena.data.content.LieBank
 import com.warfarellen.netops.arena.model.EngineerLevel
+import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.model.LieRun
 import com.warfarellen.netops.arena.model.LieTask
 import com.warfarellen.netops.arena.model.LieTaskCodec
+import com.warfarellen.netops.arena.model.Skill
 import com.warfarellen.netops.arena.ui.text.AiErrorText
 import com.warfarellen.netops.arena.ui.text.AppText
 import com.warfarellen.netops.arena.work.AiTask
@@ -30,7 +32,7 @@ import kotlinx.coroutines.sync.withLock
 @Immutable
 data class LieUiState(
     val custom: List<LieTask> = emptyList(),
-    /** Tasks won at least once: they give no XP again. */
+    /** Tasks won at least once. */
     val won: Set<String> = emptySet(),
     val isGenerating: Boolean = false,
     val error: String? = null,
@@ -41,7 +43,7 @@ data class LieUiState(
     val dispute: Pair<Int, DisputeReview>? = null,
     val isDisputing: Boolean = false,
     val runError: String? = null,
-    val xp: Int? = null
+    val proof: Evidence? = null
 ) {
     val tasks: List<LieTask> get() = custom + LieBank.tasks
     val task: LieTask? get() = run?.let { r -> tasks.firstOrNull { it.id == r.taskId } }
@@ -58,7 +60,7 @@ class LieController(
     /** The player is still on the page the request was made from. */
     private val stillHere: () -> (AiWork.Handle) -> Boolean,
     private val onStarted: (id: String, retry: () -> Unit) -> Unit,
-    private val award: suspend (task: LieTask, xp: Int, won: Boolean, seconds: Int) -> Unit
+    private val award: suspend (task: LieTask, proof: Evidence?, won: Boolean, seconds: Int) -> Unit
 ) {
     val ui: StateFlow<LieUiState> = state
     private var isLoaded = false
@@ -120,7 +122,7 @@ class LieController(
     fun open(id: String) {
         request?.cancel()
         startedAt = System.currentTimeMillis()
-        state.update { it.copy(run = LieRun(id), isReviewing = false, review = null, dispute = null, isDisputing = false, runError = null, xp = null, error = null) }
+        state.update { it.copy(run = LieRun(id), isReviewing = false, review = null, dispute = null, isDisputing = false, runError = null, proof = null, error = null) }
     }
 
     fun close() {
@@ -158,7 +160,7 @@ class LieController(
 
     private fun review(task: LieTask, run: LieRun) {
         state.update { it.copy(isReviewing = true) }
-        // The win is already certain, so closing the page or a failed request must not cost the XP.
+        // The win is already certain, so closing the page or a failed request must not cost it.
         request = scope.launch {
             var isExplained = false
             try {
@@ -197,16 +199,22 @@ class LieController(
 
     private fun finish(task: LieTask, run: LieRun, isExplained: Boolean, countAttempt: Boolean = true) {
         val isFirstWin = run.isWon && task.id !in state.value.won
-        val xp = if (isFirstWin) run.xp(task.level, isExplained) else 0
-        state.update { if (it.run == run) it.copy(xp = xp) else it }
+        val proof = if (!run.isWon) null else Evidence(
+            "lie:${task.id}", Evidence.Mode.LIE, skillsOf(task), task.title,
+            AppText.get(if (isExplained) R.string.proof_lie_explained else if (run.isClean) R.string.proof_lie_clean else R.string.proof_lie), if (run.isClean) Evidence.points(task.level, isExplained) else 1,
+            System.currentTimeMillis()
+        )
+        state.update { if (it.run == run) it.copy(proof = proof) else it }
         val seconds = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
         scope.launch {
-            if (countAttempt || xp > 0) award(task, xp, run.isWon, seconds)
+            if (countAttempt || proof != null) award(task, proof, run.isWon, seconds)
             if (isFirstWin) save { it.copy(won = it.won + task.id) }
         }
     }
 
     companion object {
+        internal fun skillsOf(task: LieTask): Set<Skill> = Skill.of("${task.title} ${task.truth} ${task.topicId.orEmpty()}".replace('_', ' ')) + Skill.CRITICAL
+
         private const val TASKS = "lie_tasks"
         private const val WON = "lie_won"
         private const val MAX_CUSTOM = 30

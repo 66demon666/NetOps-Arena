@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Schema
 import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -95,6 +96,7 @@ fun LabScreen(
     onOpenLie: () -> Unit = {},
     onOpenExplain: () -> Unit = {},
     onOpenInterview: () -> Unit = {},
+    onOpenSkills: () -> Unit = {},
     careerCard: (@Composable () -> Unit)? = null
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -188,6 +190,11 @@ fun LabScreen(
                     ListRow(
                         stringResource(R.string.interview_title), subtitle = stringResource(R.string.interview_row),
                         icon = Icons.Rounded.Badge, accent = tertiary, tag = "open_interview", onClick = onOpenInterview
+                    )
+                    ListDivider()
+                    ListRow(
+                        stringResource(R.string.skills_title), subtitle = stringResource(R.string.skills_row),
+                        icon = Icons.Rounded.Verified, accent = primary, tag = "open_skills", onClick = onOpenSkills
                     )
                 }
             }

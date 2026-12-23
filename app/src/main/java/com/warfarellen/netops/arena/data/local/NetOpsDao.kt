@@ -206,6 +206,19 @@ interface NetOpsDao {
     @Query("DELETE FROM lesson_progress")
     suspend fun clearLessonProgress()
 
+    // ==================== SKILLS ====================
+    @Query("SELECT * FROM skill_evidence ORDER BY atMillis DESC")
+    fun observeEvidence(): Flow<List<SkillEvidenceEntity>>
+
+    @Query("SELECT * FROM skill_evidence WHERE id = :id")
+    suspend fun getEvidence(id: String): SkillEvidenceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertEvidence(evidence: SkillEvidenceEntity)
+
+    @Query("DELETE FROM skill_evidence")
+    suspend fun clearEvidence()
+
     // ==================== CAREER ====================
     @Query("SELECT * FROM career_games WHERE id = 1")
     fun observeCareer(): Flow<CareerGameEntity?>

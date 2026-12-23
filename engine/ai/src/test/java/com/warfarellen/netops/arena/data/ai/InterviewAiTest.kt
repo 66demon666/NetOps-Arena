@@ -41,7 +41,6 @@ class InterviewAiTest {
         assertEquals(listOf("строит дерево, по-моему", ""), f.marks.map { it.quote })
         assertEquals(4, f.marks[0].score)
         assertEquals(20, f.percent(plan.topics.size))
-        assertEquals(20, f.xp(1))
         assertEquals(3, f.advice.size)
     }
 

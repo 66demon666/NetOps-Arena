@@ -90,9 +90,6 @@ object ExplainCodec {
 data class ExplainResult(val answers: List<ExplainAnswer>, val solved: List<Boolean>) {
     val score: Int get() = solved.count { it }
 
-    /** Every solved problem counts, all of them together give a bonus. */
-    fun xp(level: Int): Int = if (score == 0) 0 else (score * 15 + if (score == solved.size) 15 else 0) * (1 + level.coerceIn(1, 3)) / 2
-
     companion object {
         /** The key decides, not the model. Several independent exams must all solve a problem for it to count. */
         fun of(problems: List<ExplainProblem>, exams: List<List<ExplainAnswer>>): ExplainResult {

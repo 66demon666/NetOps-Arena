@@ -53,11 +53,6 @@ class InterviewScreenTest {
         listOf("VLAN", "OSPF", "DHCP", "Поиск сбоя", "Работа с людьми").map { InterviewTopic(it, "Расскажите, как вы работали с темой $it?", listOf("Первое", "Второе")) }
     )
     private val state = MutableStateFlow(InterviewUiState())
-    private val awards = mutableListOf<Pair<Int, Int>>()
-    private var reply: Result<String> = Result.success("")
-
-    private lateinit var controller: InterviewController
-
     private val jobs = kotlinx.coroutines.SupervisorJob()
 
     /** A write that outlives its test would block the shared store for the next one. */
@@ -66,6 +61,11 @@ class InterviewScreenTest {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         jobs.children.none { it.isActive }
     }
+
+    private val awards = mutableListOf<Pair<Int, Int>>()
+    private var reply: Result<String> = Result.success("")
+
+    private lateinit var controller: InterviewController
 
     private fun show(withAi: Boolean = true) {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -77,7 +77,7 @@ class InterviewScreenTest {
         val scope = CoroutineScope(jobs + Dispatchers.Main.immediate)
         controller = InterviewController(
             scope, state, AiWork(scope), store, InterviewAi { _, _, _, _ -> reply }, { config },
-            stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, xp, passed, _, _ -> awards += xp to passed }
+            stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, proof, passed, _, _ -> awards += (proof?.points ?: 0) to passed }
         )
         if (withAi) state.value = InterviewUiState(run = InterviewRun.start(plan))
         rule.setContent {
@@ -113,8 +113,8 @@ class InterviewScreenTest {
         listOf(3, 4, 4, 1, 4).forEach(::pick)
         rule.waitUntil(5000) { state.value.best.isNotEmpty() }
         assertEquals(listOf(3, 4, 4, 1, 4), state.value.feedback!!.marks.map { it.score })
-        assertEquals(DuelBest(80, 40), state.value.best.values.single())
-        assertEquals(listOf(40 to 4), awards)
+        assertEquals(DuelBest(80), state.value.best.values.single())
+        assertEquals(listOf(1 to 4), awards)
         shot("interview_choice_feedback")
     }
 
@@ -148,7 +148,7 @@ class InterviewScreenTest {
         repeat(plan.topics.size) { rule.onNodeWithTag("interview_skip").performClick(); rule.waitForIdle() }
         rule.waitUntil(5000) { awards.isNotEmpty() }
         rule.waitForIdle()
-        assertEquals(listOf(15 to 1), awards)
+        assertEquals(listOf(0 to 1), awards)
         shot("interview_feedback")
         rule.onNodeWithTag("interview_feedback").performScrollToNode(hasTestTag("interview_mark_1"))
     }

@@ -5,9 +5,9 @@ import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** The best result of a case: [percent] of the maximum and the XP it was worth. */
+/** The best result of a case in percent of the maximum. */
 @Immutable
-data class DuelBest(val percent: Int, val xp: Int) {
+data class DuelBest(val percent: Int) {
     val isPassed: Boolean get() = percent >= PASS
 
     companion object {
@@ -33,11 +33,10 @@ internal class DuelShelf<T>(
     suspend fun add(item: T) = change { items, best -> (listOf(item) + items).take(MAX) to best }
     suspend fun remove(itemId: String) = change { items, best -> items.filter { id(it) != itemId } to best - itemId }
 
-    suspend fun score(itemId: String, percent: Int, xp: Int) {
+    suspend fun score(itemId: String, percent: Int) {
         if (itemId.isBlank()) return
         change { items, best ->
-            val old = best[itemId]
-            items to best + (itemId to DuelBest(maxOf(percent, old?.percent ?: 0), maxOf(xp, old?.xp ?: 0)))
+            items to best + (itemId to DuelBest(maxOf(percent, best[itemId]?.percent ?: 0)))
         }
     }
 
@@ -47,7 +46,7 @@ internal class DuelShelf<T>(
         val (items, best) = read().let { (i, b) -> step(i, b) }
         write(items, best)
         store.writeCache("${name}_cases", encode(items))
-        store.writeCache("${name}_best", best.entries.joinToString(",") { "${it.key}:${it.value.percent}:${it.value.xp}" })
+        store.writeCache("${name}_best", best.entries.joinToString(",") { "${it.key}:${it.value.percent}" })
     }
 
     private suspend fun readOnce() {
@@ -55,7 +54,8 @@ internal class DuelShelf<T>(
         val items = decode(store.readCache("${name}_cases"))
         val best = store.readCache("${name}_best").split(',').mapNotNull { e ->
             val p = e.split(':')
-            if (p.size == 3) p[0] to DuelBest(p[1].toIntOrNull() ?: 0, p[2].toIntOrNull() ?: 0) else null
+            // Older versions wrote a third number.
+            if (p.size >= 2) p[0] to DuelBest(p[1].toIntOrNull() ?: 0) else null
         }.toMap()
         val (nowItems, nowBest) = read()
         write((nowItems + items).distinctBy(id), best + nowBest)

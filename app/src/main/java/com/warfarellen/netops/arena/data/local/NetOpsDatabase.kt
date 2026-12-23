@@ -22,7 +22,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TopicSkillEntity::class,
         ContentRevisionEntity::class,
         LessonProgressEntity::class,
-        CareerGameEntity::class
+        CareerGameEntity::class,
+        SkillEvidenceEntity::class
     ],
     version = NetOpsDatabase.VERSION,
     exportSchema = true
@@ -277,8 +278,26 @@ abstract class NetOpsDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS skill_evidence (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        mode TEXT NOT NULL,
+                        skillsCsv TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        fact TEXT NOT NULL,
+                        points INTEGER NOT NULL,
+                        atMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         /** Version of the schema this build uses; must match the @Database annotation. */
-        const val VERSION = 15
+        const val VERSION = 16
 
         private val ALL_MIGRATIONS = arrayOf(
             MIGRATION_1_2,
@@ -294,7 +313,8 @@ abstract class NetOpsDatabase : RoomDatabase() {
             MIGRATION_11_12,
             MIGRATION_12_13,
             MIGRATION_13_14,
-            MIGRATION_14_15
+            MIGRATION_14_15,
+            MIGRATION_15_16
         )
 
         fun getInstance(context: Context): NetOpsDatabase {

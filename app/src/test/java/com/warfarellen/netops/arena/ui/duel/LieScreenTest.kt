@@ -47,11 +47,6 @@ class LieScreenTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val awards = mutableListOf<Pair<Int, Boolean>>()
-    private val state = MutableStateFlow(LieUiState())
-    private var reply = ""
-    private val task = LieBank.tasks.first()
-
     private val jobs = kotlinx.coroutines.SupervisorJob()
 
     /** A write that outlives its test would block the shared store for the next one. */
@@ -60,6 +55,11 @@ class LieScreenTest {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         jobs.children.none { it.isActive }
     }
+
+    private val awards = mutableListOf<Pair<Int, Boolean>>()
+    private val state = MutableStateFlow(LieUiState())
+    private var reply = ""
+    private val task = LieBank.tasks.first()
 
     private fun show(withAi: Boolean = false) {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
@@ -71,7 +71,7 @@ class LieScreenTest {
         val scope = CoroutineScope(jobs + Dispatchers.Main.immediate)
         val controller = LieController(
             scope, state, AiWork(scope), store, LieAi { _, _, _, _ -> Result.success(reply) }, { config },
-            stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, xp, won, _ -> awards += xp to won }
+            stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, proof, won, _ -> awards += (proof?.points ?: 0) to won }
         )
         state.value = LieUiState()
         rule.setContent {
@@ -114,7 +114,7 @@ class LieScreenTest {
     }
 
     @Test
-    fun `without AI a miss and then the right statement give half of the XP`() {
+    fun `without AI a miss and then the right statement give the weakest proof`() {
         show()
         accuse(0)
         rule.onNodeWithTag("lie_dispute_0").assertDoesNotExist()
@@ -124,7 +124,7 @@ class LieScreenTest {
         rule.onNodeWithTag("lie_next").performScrollTo().assertIsEnabled()
         shot("lie_verdict")
         rule.waitUntil(5000) { awards.isNotEmpty() }
-        assertEquals(listOf(15 to true), awards)
+        assertEquals(listOf(1 to true), awards)
     }
 
     @Test
@@ -147,12 +147,12 @@ class LieScreenTest {
     }
 
     @Test
-    fun `a good explanation adds XP once`() {
+    fun `a good explanation is a stronger proof`() {
         reply = """{"grade":"RIGHT","comment":"Да"}"""
         show(withAi = true)
         accuse(task.lieIndex, "MAC шлюза")
         rule.waitUntil(5000) { awards.isNotEmpty() }
-        assertEquals(listOf(45 to true), awards)
+        assertEquals(listOf(2 to true), awards)
         assertEquals("Да", state.value.review?.comment)
     }
 
@@ -164,6 +164,6 @@ class LieScreenTest {
         rule.onNodeWithTag("lie_dispute_0").performScrollTo().performClick()
         rule.waitUntil(5000) { awards.isNotEmpty() }
         assertTrue(state.value.run!!.disputeWon)
-        assertEquals(30 to true, awards.single())
+        assertEquals(1 to true, awards.single())
     }
 }

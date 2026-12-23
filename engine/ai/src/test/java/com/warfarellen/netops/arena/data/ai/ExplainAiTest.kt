@@ -85,11 +85,4 @@ class ExplainAiTest {
         assertEquals(listOf(false, true, false), r.solved)
         assertEquals(ExplainAnswer(null, "t"), r.answers[0])
     }
-
-    @Test
-    fun `XP grows with the score and nothing solved gives nothing`() {
-        fun r(n: Int) = ExplainResult(List(3) { ExplainAnswer(null, "") }, List(3) { it < n })
-        assertEquals(listOf(0, 15, 30, 60), (0..3).map { r(it).xp(1) })
-        assertEquals(120, r(3).xp(3))
-    }
 }

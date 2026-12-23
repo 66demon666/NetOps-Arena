@@ -8,10 +8,12 @@ import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.ai.ExplainAi
 import com.warfarellen.netops.arena.data.content.ExplainBank
 import com.warfarellen.netops.arena.model.EngineerLevel
+import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.model.ExplainCodec
 import com.warfarellen.netops.arena.model.ExplainPlan
 import com.warfarellen.netops.arena.model.ExplainResult
 import com.warfarellen.netops.arena.model.ExplainRun
+import com.warfarellen.netops.arena.model.Skill
 import com.warfarellen.netops.arena.model.TalkLine
 import com.warfarellen.netops.arena.ui.text.AiErrorText
 import com.warfarellen.netops.arena.ui.text.AppText
@@ -45,7 +47,7 @@ data class ExplainUiState(
     val isReplying: Boolean = false,
     val isExam: Boolean = false,
     val result: ExplainResult? = null,
-    val xp: Int = 0,
+    val proof: Evidence? = null,
     /** A line that was not delivered: it goes back to the input field. */
     val unsent: String? = null,
     val error: String? = null
@@ -69,7 +71,7 @@ class ExplainController(
     private val config: () -> AiConfig,
     private val stillHere: () -> (AiWork.Handle) -> Boolean,
     private val onStarted: (id: String, retry: () -> Unit) -> Unit,
-    private val award: suspend (topic: String, xp: Int, score: Int, total: Int, seconds: Int) -> Unit
+    private val award: suspend (topic: String, proof: Evidence?, score: Int, total: Int, seconds: Int) -> Unit
 ) {
     val ui: StateFlow<ExplainUiState> = state
     private var request: Job? = null
@@ -197,14 +199,18 @@ class ExplainController(
         }
     }
 
-    /** Own words are worth twice as much as choosing. A repeated case brings only what is better than before. */
+    /** Two problems of three solved by the novice prove that the explanation works; own words prove more than choosing. */
     private suspend fun finish(plan: ExplainPlan, r: ExplainResult, isOwnWords: Boolean) {
         if (state.value.result != null) return
-        val worth = r.xp(plan.level) / if (isOwnWords) 1 else 2
-        val xp = (worth - (state.value.best[plan.id]?.xp ?: 0)).coerceAtLeast(0)
-        state.update { it.copy(isExam = false, result = r, xp = xp) }
-        award(plan.title, xp, r.score, r.solved.size, ((System.currentTimeMillis() - startedAt) / 1000).toInt())
-        shelf.score(plan.id, r.score * 100 / r.solved.size, worth)
+        val percent = r.score * 100 / r.solved.size
+        val proof = if (percent < DuelBest.PASS) null else Evidence(
+            "explain:${plan.id}", Evidence.Mode.EXPLAIN, skillsOf(plan), plan.title,
+            AppText.get(if (isOwnWords) R.string.proof_explain else R.string.proof_explain_choice, plan.novice.ifBlank { AppText.get(R.string.explain_novice) }, r.score, r.solved.size),
+            Evidence.points(plan.level, isOwnWords), System.currentTimeMillis()
+        )
+        state.update { it.copy(isExam = false, result = r, proof = proof) }
+        award(plan.title, proof, r.score, r.solved.size, ((System.currentTimeMillis() - startedAt) / 1000).toInt())
+        shelf.score(plan.id, percent)
     }
 
     fun close() {
@@ -213,4 +219,9 @@ class ExplainController(
     }
 
     private fun ExplainUiState.reset() = ExplainUiState(topic = topic, lesson = lesson, custom = custom, best = best, prefersChoices = prefersChoices, isPreparing = isPreparing)
+
+    companion object {
+        /** The id of a built-in lesson names its topic too. */
+        internal fun skillsOf(plan: ExplainPlan): Set<Skill> = Skill.of("${plan.title} ${plan.topic} ${plan.lessonId.orEmpty()}".replace('_', ' ')) + Skill.EXPLAINING
+    }
 }

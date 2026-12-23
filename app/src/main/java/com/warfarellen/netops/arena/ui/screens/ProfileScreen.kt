@@ -572,14 +572,14 @@ fun ProfileScreen(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            Surface(
+                                            if (s.xpEarned > 0) Surface(
                                                 shape = RoundedCornerShape(8.dp),
                                                 color = MaterialTheme.colorScheme.surfaceContainerHigh
                                             ) {
                                                 Text(
                                                     text = "+${s.xpEarned} XP",
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    color = if (s.xpEarned > 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
+                                                    color = MaterialTheme.colorScheme.secondary,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                                 )
                                             }

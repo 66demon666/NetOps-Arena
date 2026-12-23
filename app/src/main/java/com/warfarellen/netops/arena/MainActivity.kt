@@ -880,6 +880,7 @@ private fun NetOpsMainShell(
                 currentRoute == "lab/lie" -> AppText.get(R.string.lie_title)
                 currentRoute == "lab/explain" -> AppText.get(R.string.explain_title)
                 currentRoute == "lab/interview" -> AppText.get(R.string.interview_title)
+                currentRoute == "lab/skills" -> AppText.get(R.string.skills_title)
                 currentRoute == "lab/career" -> AppText.get(R.string.career_title)
                 currentRoute == "lab/cidr" -> AppText.get(R.string.main_activity_laboratoriya_cidr_kalkulyator)
                 else -> currentTab.label
@@ -1040,6 +1041,7 @@ private fun NetOpsMainShell(
                                 onOpenLie = { navController.navigate("lab/lie") },
                                 onOpenExplain = { navController.navigate("lab/explain") },
                                 onOpenInterview = { navController.navigate("lab/interview") },
+                                onOpenSkills = { navController.navigate("lab/skills") },
                                 careerCard = {
                                     val context = LocalContext.current
                                     com.warfarellen.netops.arena.ui.career.CareerCard(remember { CareerGame.shared(context) }, Modifier.gutter()) { navController.navigate("lab/career") }
@@ -1131,6 +1133,12 @@ private fun NetOpsMainShell(
                         }
                         composable("lab/interview") {
                             com.warfarellen.netops.arena.ui.duel.InterviewScreen(viewModel.interview, coach.skillLevel, uiState.aiConfig.isConfigured, onExit = { navController.popBackStack() })
+                        }
+                        composable("lab/skills") {
+                            val evidence by viewModel.evidence.collectAsStateWithLifecycle(initialValue = emptyList())
+                            com.warfarellen.netops.arena.ui.duel.SkillsScreen(evidence, onExit = { navController.popBackStack() }) { mode ->
+                                navController.navigate("lab/" + mode.name.lowercase())
+                            }
                         }
                         composable("lab/cidr") {
                             Column(Modifier.fillMaxSize()) {

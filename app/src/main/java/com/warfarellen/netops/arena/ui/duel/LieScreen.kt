@@ -199,10 +199,6 @@ private fun LieProgress(task: LieTask, run: LieRun, state: LieUiState) {
                         )
                     }
                 }
-                if (task.id !in state.won) Text(
-                    stringResource(R.string.lie_xp, run.copy(isCaught = true).xp(task.level, isExplained = false)),
-                    style = MaterialTheme.typography.titleSmall, color = successColor()
-                )
             }
         }
         val share = if (run.isOver) state.tasks.count { it.id in state.won }.toFloat() / state.tasks.size else (total - left).toFloat() / (total - 1)
@@ -313,10 +309,8 @@ private fun Verdict(task: LieTask, run: LieRun, state: LieUiState, onNext: () ->
                 stringResource(if (run.isCaught) R.string.lie_caught else if (run.disputeWon) R.string.lie_dispute_won else R.string.lie_lost),
                 style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f)
             )
-            state.xp?.takeIf { it > 0 }?.let {
-                Text(stringResource(R.string.lie_xp, it), style = MaterialTheme.typography.titleMedium, color = successColor(), modifier = Modifier.testTag("lie_xp"))
-            }
         }
+        state.proof?.let { Proof(it) }
         Part(R.string.lie_truth, task.truth)
         if (run.isCaught && run.correction.isNotBlank()) Part(R.string.lie_yours, run.correction)
         if (state.isReviewing) {

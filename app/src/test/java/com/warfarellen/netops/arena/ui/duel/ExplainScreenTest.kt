@@ -60,11 +60,6 @@ class ExplainScreenTest {
         )
     )
     private val state = MutableStateFlow(ExplainUiState())
-    private val awards = mutableListOf<Pair<Int, Int>>()
-    private var reply: Result<String> = Result.success("")
-
-    private lateinit var controller: ExplainController
-
     private val jobs = kotlinx.coroutines.SupervisorJob()
 
     /** A write that outlives its test would block the shared store for the next one. */
@@ -73,6 +68,11 @@ class ExplainScreenTest {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         jobs.children.none { it.isActive }
     }
+
+    private val awards = mutableListOf<Pair<Int, Int>>()
+    private var reply: Result<String> = Result.success("")
+
+    private lateinit var controller: ExplainController
 
     private fun show(withAi: Boolean = true) {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -84,7 +84,7 @@ class ExplainScreenTest {
         val scope = CoroutineScope(jobs + Dispatchers.Main.immediate)
         controller = ExplainController(
             scope, state, AiWork(scope), store, ExplainAi { _, _, _, _ -> reply }, { config },
-            stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, xp, score, _, _ -> awards += xp to score }
+            stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, proof, score, _, _ -> awards += (proof?.points ?: 0) to score }
         )
         if (withAi) state.value = ExplainUiState(plan = plan, talk = listOf(TalkLine(false, plan.opening)))
         rule.setContent {
@@ -118,7 +118,7 @@ class ExplainScreenTest {
         rule.onNodeWithTag("explain_exam").performClick()
         rule.waitUntil(5000) { awards.isNotEmpty() }
         rule.waitForIdle()
-        assertEquals(listOf(15 to 1), awards)
+        assertEquals(listOf(0 to 1), awards)
         shot("explain_result")
         rule.onNodeWithTag("explain_result").performScrollToNode(hasTestTag("explain_problem_2"))
         shot("explain_result_2")
@@ -146,14 +146,13 @@ class ExplainScreenTest {
         assertEquals(listOf(true, false, false), state.value.result!!.solved)
         assertEquals("a lost explanation is not a wrong one", null, state.value.result!!.answers[2].choice)
         shot("explain_choice_result")
-        // The second time brings only the difference.
         val first = awards.single().first
         rule.runOnIdle { controller.open(state.value.plan!!.id) }
         rule.waitForIdle()
         play(List(3) { ExplainMove.Kind.CLEAR })
         rule.waitUntil(5000) { state.value.best.values.single().percent == 100 }
-        assertEquals(30, awards.sumOf { it.first })
-        assertEquals(7, first)
+        assertEquals("one problem of three proves nothing", 0, first)
+        assertEquals(1, awards.last().first)
     }
 
     @Test

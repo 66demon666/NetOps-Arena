@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.model.EngineerLevel
+import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.ui.components.BusyButtonIcon
 import com.warfarellen.netops.arena.ui.components.FilterDropdown
 import com.warfarellen.netops.arena.ui.components.ListRow
@@ -98,4 +99,11 @@ internal fun StepProgress(done: Int, total: Int, title: String, note: String?) =
 @Composable
 internal fun ReadyAnswers(options: List<String>, used: Set<Int>, tag: String, onPick: (Int) -> Unit) = Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     options.forEachIndexed { i, text -> if (i !in used) PlainCard(Modifier.testTag("${tag}_$i"), onClick = { onPick(i) }) { Text(text, style = MaterialTheme.typography.bodyMedium) } }
+}
+
+/** What the result has proven, instead of points. */
+@Composable
+internal fun Proof(e: Evidence) = Column(Modifier.testTag("duel_proof"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Text(stringResource(R.string.proof_title, e.skills.joinToString(", ") { it.title }), style = MaterialTheme.typography.titleSmall, color = successColor())
+    Text(e.fact, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

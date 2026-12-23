@@ -27,6 +27,9 @@ import com.warfarellen.netops.arena.data.local.ContentRevisionCodec
 import com.warfarellen.netops.arena.data.local.ContentRevisionEntity
 import com.warfarellen.netops.arena.engine.quiz.AdaptiveSkill
 import com.warfarellen.netops.arena.model.EngineerLevel
+import com.warfarellen.netops.arena.model.Evidence
+import com.warfarellen.netops.arena.model.Skill
+import com.warfarellen.netops.arena.data.local.SkillEvidenceEntity
 import com.warfarellen.netops.arena.model.Specialization
 import com.warfarellen.netops.arena.data.local.SessionHistoryEntity
 import com.warfarellen.netops.arena.engine.NetOpsEngines
@@ -1686,6 +1689,18 @@ class NetOpsRepository(
         )
     }
 
+    val evidence: Flow<List<Evidence>> = dao.observeEvidence().map { list ->
+        list.mapNotNull { e ->
+            val mode = Evidence.Mode.entries.firstOrNull { it.name == e.mode } ?: return@mapNotNull null
+            Evidence(e.id, mode, e.skillsCsv.split(',').mapNotNull { n -> Skill.entries.firstOrNull { it.name == n } }.toSet(), e.title, e.fact, e.points, e.atMillis)
+        }
+    }
+
+    /** Keeps the best proof of each case. */
+    suspend fun prove(e: Evidence) = atomic {
+        if ((dao.getEvidence(e.id)?.points ?: 0) <= e.points) dao.upsertEvidence(SkillEvidenceEntity(e.id, e.mode.name, e.skills.joinToString(",") { it.name }, e.title, e.fact, e.points, e.atMillis))
+    }
+
     suspend fun awardSimulatorXp(
         topicLabel: String,
         xpEarned: Int,
@@ -1739,6 +1754,7 @@ class NetOpsRepository(
         dao.clearTopicSkills()
         dao.clearLessonProgress()
         dao.clearCareer()
+        dao.clearEvidence()
         dao.upsertProfile(EngineerProfileEntity(id = 1, callsign = "NetOps-01"))
     }
 

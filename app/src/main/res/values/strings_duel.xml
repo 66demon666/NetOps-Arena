@@ -48,7 +48,6 @@
     <string name="lie_caught">Поймали!</string>
     <string name="lie_dispute_won">Победа в споре</string>
     <string name="lie_lost">В этот раз ИИ вас обманул</string>
-    <string name="lie_xp">+%1$d XP</string>
     <string name="lie_truth">Как на самом деле</string>
     <string name="lie_proof">Как это проверить</string>
     <string name="lie_cost">Чего стоит эта ошибка</string>
@@ -159,4 +158,26 @@
     <string name="interview_leave_title">Уйти с собеседования?</string>
     <string name="interview_leave_text">Разбора не будет. Чтобы получить его раньше, нажмите «Завершить».</string>
     <string name="interview_leave_yes">Уйти</string>
+    <string name="proof_title">Подтверждено: %1$s</string>
+    <string name="proof_explain">%1$s решает %2$d из %3$d задач по вашему объяснению, своими словами</string>
+    <string name="proof_explain_choice">%1$s решает %2$d из %3$d задач по выбранным вами объяснениям</string>
+    <string name="proof_lie_explained">Ошибка найдена, и вы верно объяснили, как правильно</string>
+    <string name="proof_lie_clean">Ошибка найдена с первого обвинения</string>
+    <string name="proof_lie">Ошибка найдена не с первого обвинения</string>
+    <string name="proof_interview">Результат %1$d%%, свои ответы. Хорошо раскрыто: %2$s</string>
+    <string name="proof_interview_choice">Результат %1$d%%, выбор ответов. Хорошо раскрыто: %2$s</string>
+    <string name="proof_fault_clean">%1$s: место и причина названы с первого раза, проверок: %2$d</string>
+    <string name="proof_fault">%1$s: причина найдена не с первого ремонта, проверок: %2$d</string>
+    <string name="proof_chapter">Глава пройдена, решений принято: %1$d из %2$d</string>
+    <string name="skills_title">Карта умений</string>
+    <string name="skills_row">Что вы уже подтвердили делом и чем именно</string>
+    <string name="skills_intro">Умение подтверждает только сделанное: понятое объяснение, найденная ошибка, пройденное собеседование, починенная сеть. Повтор того же случая ничего не добавляет.</string>
+    <string name="skills_topics">Знания</string>
+    <string name="skills_people">Как вы работаете</string>
+    <string name="skills_step_0">Пока нечем подтвердить</string>
+    <string name="skills_step_1">Есть первое подтверждение</string>
+    <string name="skills_step_2">Подтверждено</string>
+    <string name="skills_step_3">Уверенно</string>
+    <string name="skills_count">%1$s, случаев: %2$d</string>
+    <string name="skills_how">Чем подтвердить</string>
 </resources>

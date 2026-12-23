@@ -3627,13 +3627,17 @@ class NetOpsViewModel(
 
     // ---------------- Packet builder + AI ----------------
 
+    val evidence: kotlinx.coroutines.flow.Flow<List<com.warfarellen.netops.arena.model.Evidence>> = repository.evidence
+
     val lie = com.warfarellen.netops.arena.ui.duel.LieController(
         scope = viewModelScope, state = background.lie, work = background.work, store = aiConfigStore,
         ai = com.warfarellen.netops.arena.data.ai.LieAi(engines.ai.llm), config = { uiState.value.aiConfig },
         stillHere = ::stillHere, onStarted = { id, retry -> id.orRetry(retry) },
-        award = { task, xp, won, seconds ->
+        award = { task, proof, won, seconds ->
+            proof?.let { repository.prove(it) }
+            // The attempt goes to the history and keeps the streak; these modes prove skills instead of giving XP.
             repository.awardLabXp(
-                modeTitle = AppText.get(R.string.lie_title), topicLabel = task.title, xpEarned = xp,
+                modeTitle = AppText.get(R.string.lie_title), topicLabel = task.title, xpEarned = 0,
                 correctCount = if (won) 1 else 0, totalCount = 1, durationSec = seconds
             )
         }
@@ -3643,9 +3647,11 @@ class NetOpsViewModel(
         scope = viewModelScope, state = background.explain, work = background.work, store = aiConfigStore,
         ai = com.warfarellen.netops.arena.data.ai.ExplainAi(engines.ai.llm), config = { uiState.value.aiConfig },
         stillHere = ::stillHere, onStarted = { id, retry -> id.orRetry(retry) },
-        award = { topic, xp, score, total, seconds ->
+        award = { topic, proof, score, total, seconds ->
+            proof?.let { repository.prove(it) }
+            // The attempt goes to the history and keeps the streak; these modes prove skills instead of giving XP.
             repository.awardLabXp(
-                modeTitle = AppText.get(R.string.explain_title), topicLabel = topic, xpEarned = xp,
+                modeTitle = AppText.get(R.string.explain_title), topicLabel = topic, xpEarned = 0,
                 correctCount = score, totalCount = total, durationSec = seconds
             )
         }
@@ -3667,9 +3673,11 @@ class NetOpsViewModel(
         scope = viewModelScope, state = background.interview, work = background.work, store = aiConfigStore,
         ai = com.warfarellen.netops.arena.data.ai.InterviewAi(engines.ai.llm), config = { uiState.value.aiConfig },
         stillHere = ::stillHere, onStarted = { id, retry -> id.orRetry(retry) },
-        award = { position, xp, passed, total, seconds ->
+        award = { position, proof, passed, total, seconds ->
+            proof?.let { repository.prove(it) }
+            // The attempt goes to the history and keeps the streak; these modes prove skills instead of giving XP.
             repository.awardLabXp(
-                modeTitle = AppText.get(R.string.interview_title), topicLabel = position, xpEarned = xp,
+                modeTitle = AppText.get(R.string.interview_title), topicLabel = position, xpEarned = 0,
                 correctCount = passed, totalCount = total, durationSec = seconds
             )
         }
