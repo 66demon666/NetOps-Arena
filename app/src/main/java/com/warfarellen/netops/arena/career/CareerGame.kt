@@ -324,6 +324,9 @@ class CareerGame(
         if (s.isRunning && s.aiWantedAt != null) askAi()
     }
 
+    /** For tests: lets the write in progress finish and begins no other, so that the database can be closed. */
+    internal suspend fun hold() = lock.lock()
+
     private suspend fun guarded(block: suspend () -> Unit) = withContext(NonCancellable + Dispatchers.Default) { lock.withLock { block() } }
 
     companion object {
