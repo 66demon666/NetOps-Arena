@@ -151,6 +151,19 @@ class AiWorkTest {
     }
 
     @Test
+    fun `a failed work offers a retry only while it can be repeated`() {
+        val calls = ArrayList<String>()
+        val actions = BackgroundWorkActions({ calls += "open $it" }, {}, {}, {}, onRetry = { calls += "retry $it" }, canRetry = { it == "a" })
+        var items by mutableStateOf(listOf(AiWorkItem("a", AiTask.TOPIC, "Тема", AiWorkState.FAILED, "Нет связи", payload = "topic")))
+        rule.setContent { NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { BackgroundWorkBar(items, true, actions, {}) } }
+        rule.onNodeWithTag("work_bar_retry").performClick()
+        items = listOf(items.single().copy(id = "b"))
+        rule.onNodeWithTag("work_bar_retry").assertDoesNotExist()
+        rule.onNodeWithTag("work_bar_open").performClick()
+        assertEquals(listOf("retry a", "open b"), calls)
+    }
+
+    @Test
     fun `the list stops running work and does not open results during a session`() {
         val calls = ArrayList<String>()
         val actions = BackgroundWorkActions({}, {}, { calls += it }, {})

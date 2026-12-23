@@ -32,7 +32,7 @@ internal class StreamText(
 
     private val text = StringBuilder()
     private var finish = ""
-    private var error: String? = null
+    private var error: AiException? = null
     private var lastSent = 0L
 
     override var overload: String? = null
@@ -56,7 +56,7 @@ internal class StreamText(
         received = true
         val json = runCatching { JSONObject(data) }.getOrNull() ?: return
         json.optJSONObject("error")?.let {
-            error = it.optString("message").ifBlank { it.toString().take(180) }
+            error = AiErrors.inBody(format.name, json)
             if (it.optInt("code") in 500..599 || it.optInt("code") == 429 || it.optString("type") == "overloaded_error") overload = data
         }
         val delta = when (format) {
@@ -74,12 +74,13 @@ internal class StreamText(
     }
 
     fun result(): Result<String> {
-        error?.let { return Result.failure(IllegalStateException("The model stopped with an error: $it")) }
-        if (finish == "refusal") return Result.failure(IllegalStateException("The model declined to answer this request"))
-        if (finish == "max_tokens") {
-            return Result.failure(IllegalStateException("The reply was cut off: the model ran out of tokens (often spent on reasoning)"))
+        error?.let { return Result.failure(it) }
+        AiErrors.finish(finish)?.let { return Result.failure(it) }
+        if (text.isBlank()) return Result.failure(AiErrors.empty(finish))
+        // Not every server names a finish reason, but without one an object that is still open means a lost connection.
+        if (finish.isBlank() && text.trimStart().startsWith("{") && '}' !in text.takeLast(8)) {
+            return Result.failure(AiException(AiErrorKind.INTERRUPTED, "The stream ended in the middle of the reply"))
         }
-        if (text.isBlank()) return Result.failure(IllegalStateException("Empty reply from the model" + if (finish.isBlank()) "" else " ($finish)"))
         onText(text.toString())
         return Result.success(text.toString())
     }

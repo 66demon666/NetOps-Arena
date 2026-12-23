@@ -17,8 +17,8 @@ import org.json.JSONObject
 /** A lesson while it is being written; what is not written yet is empty. */
 data class LiveLesson(val title: String = "", val intro: String = "", val sections: List<LiveSection> = emptyList())
 
-/** [done] is false while the model is still writing the [body]. */
-data class LiveSection(val title: String, val body: String = "", val done: Boolean = false)
+/** [done] is false while the model is still writing the [body]; [failed] means it could not be written and the lesson goes on without it. */
+data class LiveSection(val title: String, val body: String = "", val done: Boolean = false, val failed: Boolean = false)
 
 /**
  * Writes long-form lessons in several passes instead of one short completion:
@@ -77,6 +77,12 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
             report(lesson)
         }
 
+        @Synchronized
+        fun failed(index: Int) {
+            lesson = lesson.copy(sections = lesson.sections.mapIndexed { i, s -> if (i == index) LiveSection(s.title, done = true, failed = true) else s })
+            report(lesson)
+        }
+
         fun report() = report(lesson)
     }
 
@@ -115,9 +121,9 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
 
     /** The first pass; title, introduction and section titles are reported as soon as the model writes them. */
     internal suspend fun plan(config: AiConfig, prompt: String, fallbackTitle: String, onDraft: (LiveLesson) -> Unit): Plan =
-        AiStages.retrying {
-            client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt)), temperature = 0.5) { onDraft(draftOfPlan(it)) }
-                .mapCatching { raw ->
+        AiStages.retrying { previous ->
+            client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt + AiErrors.retryNote(previous))), temperature = 0.5) { onDraft(draftOfPlan(it)) }
+                .parsing { raw ->
                     val json = JSONObject(raw)
                     val outline = json.optJSONArray("sections").toObjects()
                         .map { it.optString("title").trim() to it.optString("goal").trim() }
@@ -188,13 +194,20 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
         val total = outline.size + 2 + extraSteps
         val lock = Any()
         var finished = 0
+        var error: AiException? = null
         fun report(title: String) = onProgress(Progress(1 + finished, total, Stage.SECTION, (finished + 1).coerceAtMost(outline.size), outline.size, title))
         report(outline.first().first)
         val gate = Semaphore(PARALLEL_SECTIONS)
         outline.mapIndexed { i, (title, goal) ->
             async {
                 gate.withPermit {
-                    val body = writeSection(config, lessonTitle, intro, levelTitle, outline, existing, title, goal) { draft.section(i, it) }
+                    val body = try {
+                        writeSection(config, lessonTitle, intro, levelTitle, outline, existing, title, goal) { draft.section(i, it) }
+                    } catch (e: AiException) {
+                        draft.failed(i)
+                        synchronized(lock) { error = error ?: e }
+                        return@withPermit null
+                    }
                     var section = LessonSection(title, body)
                     if (review) {
                         // The unchecked text stays readable during the check.
@@ -209,7 +222,10 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
                     section
                 }
             }
-        }.awaitAll()
+        }.awaitAll().filterNotNull().also { written ->
+            // One bad section must not cost the player the others; the lesson page can add it later. A mere fragment is no lesson.
+            error?.let { if (written.size < (outline.size + 1) / 2) throw it }
+        }
     }
 
     /** Adds the sections an existing lesson is missing (or the ones the user asked for). */
@@ -236,8 +252,8 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
                 |{"sections":[{"title":"...","goal":"what the reader must understand"}], "keyPoints":["new key facts"], "sources":["..."]}""".trimMargin()
             )
         }
-        val (gaps, outline) = AiStages.retrying {
-            client.completeJson(config, authorRules, listOf(SimTurnMessage("user", gapPrompt))).mapCatching { raw ->
+        val (gaps, outline) = AiStages.retrying { previous ->
+            client.completeJson(config, authorRules, listOf(SimTurnMessage("user", gapPrompt + AiErrors.retryNote(previous)))).parsing { raw ->
                 val json = JSONObject(raw)
                 val found = json.optJSONArray("sections").toObjects()
                     .map { it.optString("title").trim() to it.optString("goal").trim() }
@@ -324,9 +340,9 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
             appendLine("Be concrete: numbers, header fields, states, timers, real symptoms in command output.")
             append("""Reply JSON: {"body": "section text"}""")
         }
-        return AiStages.retrying {
-            client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt)), temperature = 0.6) { onText(withoutTitle(bodyOf(it)?.value.orEmpty(), sectionTitle)) }
-                .mapCatching { raw ->
+        return AiStages.retrying { previous ->
+            client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt + AiErrors.retryNote(previous))), temperature = 0.6) { onText(withoutTitle(bodyOf(it)?.value.orEmpty(), sectionTitle)) }
+                .parsing { raw ->
                     // Long markdown inside JSON is where models break the syntax; a finished text is still good.
                     val body = runCatching { JSONObject(raw).optString("body") }.getOrNull() ?: bodyOf(raw)?.takeIf { it.closed }?.value
                     body?.let { withoutTitle(it, sectionTitle) }?.takeIf { it.isNotBlank() } ?: error("Empty section \"$sectionTitle\"")
@@ -353,18 +369,19 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
             outline.forEach { (t, g) -> appendLine("- \"$t\": ${g.ifBlank { t }}") }
             append("""Reply JSON: {"sections":[{"title":"exactly as in the outline","body":"section text"}]}""")
         }
-        return AiStages.retrying {
-            client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt)), temperature = 0.6) { raw ->
+        return AiStages.retrying { previous ->
+            client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt + AiErrors.retryNote(previous))), temperature = 0.6) { raw ->
                 var index = -1
                 PartialJson.strings(raw).forEach { field ->
                     if (field.key == "title") index = outline.indexOfFirst { it.first == field.value.trim() }
                     if (field.key == "body" && index >= 0) draft.section(index, field.value, field.closed)
                 }
-            }.mapCatching { raw ->
+            }.parsing { raw ->
                 val byTitle = JSONObject(raw).optJSONArray("sections").toObjects()
                     .associate { it.optString("title").trim() to it.optString("body").trim() }
                 val result = outline.mapNotNull { (t, _) -> byTitle[t]?.takeIf { it.isNotBlank() }?.let { LessonSection(t, it) } }
                 require(result.size >= (outline.size + 1) / 2) { "The AI returned too few lesson sections" }
+                outline.forEachIndexed { i, (t, _) -> if (result.none { it.title == t }) draft.failed(i) }
                 result
             }
         }.getOrThrow()

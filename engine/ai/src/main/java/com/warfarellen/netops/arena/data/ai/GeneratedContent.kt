@@ -2,7 +2,7 @@ package com.warfarellen.netops.arena.data.ai
 
 /** The model answered, but its content failed the app's checks on every attempt. [message] is technical; the UI shows its own text. */
 class InvalidGeneratedContentException(what: String, val problems: List<String>) :
-    IllegalStateException("The $what is invalid: ${problems.joinToString("; ")}")
+    AiException(AiErrorKind.REJECTED, "The $what is invalid: ${problems.joinToString("; ")}")
 
 /** Checks that generated content is about what was asked for: a DHCP request must not end up as an HTTP task. */
 object RequestMatch {

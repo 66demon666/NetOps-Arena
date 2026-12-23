@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.LiveLesson
+import com.warfarellen.netops.arena.data.ai.LiveSection
 import com.warfarellen.netops.arena.work.AiWorkItem
 import kotlinx.coroutines.flow.StateFlow
 
@@ -73,6 +74,9 @@ internal fun LiveLessonContent(
                     item.canResume -> TextButton(onClick = { actions.onResume(item.id) }, modifier = Modifier.testTag("live_resume")) {
                         Text(stringResource(R.string.work_resume))
                     }
+                    actions.offersRetry(item) -> TextButton(onClick = { actions.onRetry(item.id) }, modifier = Modifier.testTag("live_retry")) {
+                        Text(stringResource(R.string.work_retry))
+                    }
                     item.payload.isNotBlank() -> TextButton(onClick = { actions.onOpen(item.id) }, enabled = canOpen, modifier = Modifier.testTag("live_open")) {
                         Text(stringResource(R.string.work_open))
                     }
@@ -110,12 +114,13 @@ private fun LazyListScope.liveLesson(index: Int, lesson: LiveLesson, isRunning: 
         }
     }
     lesson.sections.forEachIndexed { s, section ->
-        item(key = "section_${index}_$s") { LiveSectionView(section.title, section.body, section.done, isRunning) }
+        item(key = "section_${index}_$s") { LiveSectionView(section, isRunning) }
     }
 }
 
 @Composable
-private fun LiveSectionView(title: String, body: String, done: Boolean, isRunning: Boolean) {
+private fun LiveSectionView(section: LiveSection, isRunning: Boolean) {
+    val (title, body, done) = section
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -128,8 +133,8 @@ private fun LiveSectionView(title: String, body: String, done: Boolean, isRunnin
         }
         when {
             body.isNotBlank() -> MarkdownLiteText(if (done) body else withoutUnfinishedDiagram(body))
-            isRunning -> Text(
-                stringResource(R.string.live_section_pending),
+            isRunning || section.failed -> Text(
+                stringResource(if (section.failed) R.string.live_section_failed else R.string.live_section_pending),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

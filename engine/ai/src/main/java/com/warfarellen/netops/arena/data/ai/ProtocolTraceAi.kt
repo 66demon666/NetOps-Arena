@@ -54,9 +54,9 @@ class ProtocolTraceAi(private val client: LiveNetworkSimulatorClient) {
         var problems: List<String> = emptyList()
         var failure: Throwable? = null
         repeat(2) {
-            val raw = client.completeJson(config, GENERATION_SYSTEM, listOf(SimTurnMessage("user", generationPrompt(request, levelTitle, problems))), temperature = 0.7)
-            val trace = raw.mapCatching { parseTrace(it) }
-            trace.onFailure { failure = it }
+            val raw = client.completeJson(config, GENERATION_SYSTEM, listOf(SimTurnMessage("user", generationPrompt(request, levelTitle, problems) + (if (problems.isEmpty()) AiErrors.retryNote(failure) else ""))), temperature = 0.7)
+            val trace = raw.parsing { parseTrace(it) }
+            trace.onFailure { if (!AiErrors.of(it).kind.canRetry) return Result.failure(it) else failure = it }
             val t = trace.getOrNull() ?: return@repeat
             problems = ProtocolTraceGuard.problems(t) + listOfNotNull(requestProblem(request, t))
             if (problems.isEmpty()) return Result.success(t)
@@ -72,8 +72,8 @@ class ProtocolTraceAi(private val client: LiveNetworkSimulatorClient) {
         var failure: Throwable? = null
         repeat(2) {
             client.completeJson(config, GUIDE_SYSTEM, listOf(SimTurnMessage("user", guidePrompt(trace, problems))), temperature = 0.3)
-                .mapCatching { parseGuide(it) }
-                .onFailure { failure = it }
+                .parsing { parseGuide(it) }
+                .onFailure { if (!AiErrors.of(it).kind.canRetry && best.states.isEmpty()) return Result.failure(it) else failure = it }
                 .onSuccess { g ->
                     if (g.states.size >= best.states.size) best = g
                     problems = ProtocolTraceGuard.guideProblems(trace, best)
@@ -85,8 +85,10 @@ class ProtocolTraceAi(private val client: LiveNetworkSimulatorClient) {
 
     /** A deeper explanation of the open step, or the answer to the reader's own [question] about it. */
     suspend fun explain(config: AiConfig, trace: ProtocolTrace, progress: StepperProgress, question: String): Result<String> =
-        client.completeJson(config, COACH_SYSTEM, listOf(SimTurnMessage("user", explainPrompt(trace, progress, question))), temperature = 0.4)
-            .mapCatching { JSONObject(it).optString("text").trim().ifBlank { error("Empty answer") } }
+        AiStages.retrying(attempts = 2) {
+            client.completeJson(config, COACH_SYSTEM, listOf(SimTurnMessage("user", explainPrompt(trace, progress, question))), temperature = 0.4)
+                .parsing { raw -> JSONObject(raw).optString("text").trim().ifBlank { throw AiErrors.empty() } }
+        }
 
     companion object {
         const val GENERATION_SYSTEM =
