@@ -63,10 +63,24 @@
 
     <string name="explain_title">Объясни мне</string>
     <string name="explain_row">Научите новичка, и он решит задачи с вашими знаниями</string>
-    <string name="explain_intro">Объясните тему новичку своими словами. Потом он решит три новые задачи и воспользуется только тем, что услышал от вас. Чего вы не сказали, того он не знает, а ошибку повторит.</string>
-    <string name="explain_topic">Что будете объяснять</string>
-    <string name="explain_start">Начать</string>
-    <string name="explain_preparing">Готовлю задачи…</string>
+    <string name="explain_intro">Новичок приходит с непонятной историей, а вы объясняете, что произошло. Потом он решит три новые задачи и воспользуется только тем, что услышал от вас. Ошибку он повторит.</string>
+    <string name="explain_total">Научили в %1$d случаях из %2$d</string>
+    <string name="explain_way">Объяснять</string>
+    <string name="explain_way_words">своими словами</string>
+    <string name="explain_way_choices">выбирать из готового</string>
+    <string name="explain_no_ai">Без модели ИИ вы выбираете объяснение из готовых. С ней можно объяснять своими словами.</string>
+    <string name="explain_new_title">Новый случай от ИИ</string>
+    <string name="explain_custom">Случаи от ИИ</string>
+    <string name="explain_builtin">Готовые случаи</string>
+    <string name="explain_step">Вопрос %1$d из %2$d</string>
+    <string name="explain_patience">%1$s ещё переспросит</string>
+    <string name="explain_no_patience">%1$s больше не переспросит</string>
+    <string name="explain_ready_for_exam">%1$s: вопросов больше нет</string>
+    <string name="explain_go_exam">Пусть решает задачи</string>
+    <string name="explain_gave_up">Ладно, пойдём дальше.</string>
+    <string name="explain_next">Следующий</string>
+    <string name="duel_best">%1$s · лучший результат %2$d%%</string>
+    <string name="explain_topic">Тема, если важна. Иначе её выберет ИИ</string>
     <string name="explain_work">Объясни мне: %1$s</string>
     <string name="explain_step_tasks">ИИ готовит задачи для новичка…</string>
     <string name="explain_step_check">Проверяю ответы к задачам…</string>
@@ -93,8 +107,6 @@
     <string name="explain_right">Правильный ответ</string>
     <string name="explain_idea">Что нужно было объяснить</string>
     <string name="explain_why">Почему так</string>
-    <string name="explain_other">Другая тема</string>
-    <string name="explain_again">Новые задачи</string>
     <string name="explain_from_lesson">Объяснить новичку</string>
     <string name="explain_leave_title">Закончить разговор?</string>
     <string name="explain_leave_text">Объяснение не сохранится.</string>

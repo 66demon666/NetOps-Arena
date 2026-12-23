@@ -98,11 +98,6 @@ fun LieScreen(controller: LieController, level: EngineerLevel, aiConfigured: Boo
 }
 
 @Composable
-private fun levelText(level: Int) = stringResource(
-    when (level) { 1 -> R.string.lie_level_1; 2 -> R.string.lie_level_2; else -> R.string.lie_level_3 }
-)
-
-@Composable
 private fun LieList(state: LieUiState, level: EngineerLevel, controller: LieController) {
     var topic by rememberSaveable { mutableStateOf("") }
     var picked by rememberSaveable { mutableStateOf(level) }

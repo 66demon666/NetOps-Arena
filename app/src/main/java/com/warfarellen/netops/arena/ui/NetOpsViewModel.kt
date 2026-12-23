@@ -3640,7 +3640,7 @@ class NetOpsViewModel(
     )
 
     val explain = com.warfarellen.netops.arena.ui.duel.ExplainController(
-        scope = viewModelScope, state = background.explain, work = background.work,
+        scope = viewModelScope, state = background.explain, work = background.work, store = aiConfigStore,
         ai = com.warfarellen.netops.arena.data.ai.ExplainAi(engines.ai.llm), config = { uiState.value.aiConfig },
         stillHere = ::stillHere, onStarted = { id, retry -> id.orRetry(retry) },
         award = { topic, xp, score, total, seconds ->

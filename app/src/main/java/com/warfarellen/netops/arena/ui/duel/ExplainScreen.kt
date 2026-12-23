@@ -3,6 +3,7 @@ package com.warfarellen.netops.arena.ui.duel
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -17,10 +19,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,13 +36,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiActivity
+import com.warfarellen.netops.arena.data.content.ExplainBank
 import com.warfarellen.netops.arena.model.EngineerLevel
 import com.warfarellen.netops.arena.model.ExplainPlan
 import com.warfarellen.netops.arena.model.ExplainResult
+import com.warfarellen.netops.arena.model.ExplainRun
 import com.warfarellen.netops.arena.ui.components.AiModeButton
-import com.warfarellen.netops.arena.ui.components.BusyButtonIcon
 import com.warfarellen.netops.arena.ui.components.FilterDropdown
 import com.warfarellen.netops.arena.ui.components.InfoNote
+import com.warfarellen.netops.arena.ui.components.ListDivider
+import com.warfarellen.netops.arena.ui.components.ListGroup
 import com.warfarellen.netops.arena.ui.components.PlainCard
 import com.warfarellen.netops.arena.ui.components.ScreenTopBar
 import com.warfarellen.netops.arena.ui.components.gutter
@@ -48,8 +53,9 @@ import com.warfarellen.netops.arena.ui.components.successColor
 
 /** "Explain it to me": choose a topic, talk to the novice, see how the novice solves problems with your explanation. */
 @Composable
-fun ExplainScreen(controller: ExplainController, level: EngineerLevel, onExit: () -> Unit) {
+fun ExplainScreen(controller: ExplainController, level: EngineerLevel, aiConfigured: Boolean, onExit: () -> Unit, onOpenTopic: (String) -> Unit) {
     val state by controller.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { controller.load() }
     var leaving by rememberSaveable { mutableStateOf(false) }
     val plan = state.plan
     val result = state.result
@@ -64,14 +70,18 @@ fun ExplainScreen(controller: ExplainController, level: EngineerLevel, onExit: (
     Column(Modifier.fillMaxSize().testTag("explain_screen")) {
         ScreenTopBar(
             title = stringResource(R.string.explain_title),
-            subtitle = plan?.topic,
+            subtitle = plan?.title,
             onBack = back,
             applyStatusBarInsets = false,
             actions = { AiModeButton(AiActivity.EXPLAIN) }
         )
         when {
-            plan == null -> Start(state, level, controller)
-            result != null -> Result(plan, result, state.xp, onAgain = { controller.start(plan.topic, state.level) }, onClose = controller::close)
+            plan == null -> Cases(state, level, aiConfigured, controller)
+            result != null -> Result(
+                plan, result, state.xp, onAgain = { controller.open(plan.id) }, onOpenTopic = plan.lessonId?.let { id -> { onOpenTopic(id) } },
+                onNext = { nextCase(state.cases.map { it.id }, state.best, plan.id)?.let(controller::open) ?: controller.close() }
+            )
+            state.run != null -> ChoiceTalk(plan, state.run!!, state, controller)
             else -> TalkChat(
                 lines = state.talk,
                 isWaiting = state.isReplying || state.isExam,
@@ -108,41 +118,66 @@ fun ExplainScreen(controller: ExplainController, level: EngineerLevel, onExit: (
 }
 
 @Composable
-private fun Start(state: ExplainUiState, level: EngineerLevel, controller: ExplainController) {
+private fun Cases(state: ExplainUiState, level: EngineerLevel, aiConfigured: Boolean, controller: ExplainController) {
     var topic by rememberSaveable(state.topic) { mutableStateOf(state.topic) }
     var picked by rememberSaveable { mutableStateOf(level) }
-    LazyColumn(Modifier.fillMaxSize().imePadding().gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().imePadding().gutter().testTag("explain_cases"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { InfoNote(stringResource(R.string.explain_intro), icon = Icons.Rounded.RecordVoiceOver) }
+        // From a lesson the player has come for its topic, otherwise for the next case.
+        val newCase: @Composable () -> Unit = {
+            NewCaseCard(R.string.explain_new_title, R.string.explain_topic, topic, { topic = it }, picked, { picked = it }, state.isPreparing, state.error, "explain") { controller.generate(topic, picked) }
+        }
+        if (state.topic.isNotBlank()) item { newCase() }
         item {
-            PlainCard {
-                OutlinedTextField(
-                    value = topic, onValueChange = { topic = it }, enabled = !state.isPreparing,
-                    label = { Text(stringResource(R.string.explain_topic)) },
-                    modifier = Modifier.fillMaxWidth().testTag("explain_topic")
-                )
-                FilterDropdown(
-                    label = stringResource(R.string.lie_level),
-                    options = EngineerLevel.entries.map { it.titleRu },
-                    selectedIndex = picked.ordinal,
-                    onSelect = { picked = EngineerLevel.entries[it] },
-                    modifier = Modifier.fillMaxWidth(),
-                    tag = "explain_level"
-                )
-                Button(
-                    onClick = { controller.start(topic, picked) }, enabled = topic.isNotBlank() && !state.isPreparing,
-                    modifier = Modifier.fillMaxWidth().testTag("explain_start")
-                ) {
-                    BusyButtonIcon(busy = state.isPreparing)
-                    Text(stringResource(if (state.isPreparing) R.string.explain_preparing else R.string.explain_start))
-                }
-                state.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            ShelfProgress(state.cases.map { it.id }, state.best, R.string.explain_total, "explain", onNext = controller::open) {
+                if (aiConfigured) FilterDropdown(
+                    label = stringResource(R.string.explain_way), options = listOf(stringResource(R.string.explain_way_words), stringResource(R.string.explain_way_choices)),
+                    selectedIndex = if (state.prefersChoices) 1 else 0, onSelect = { controller.setChoices(it == 1) }, modifier = Modifier.fillMaxWidth(), tag = "explain_way"
+                ) else Text(stringResource(R.string.explain_no_ai), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (state.topic.isBlank()) item { newCase() }
+        if (state.custom.isNotEmpty()) {
+            item { Text(stringResource(R.string.explain_custom), style = MaterialTheme.typography.titleSmall) }
+            items(state.custom, key = { it.id }) { c ->
+                PlainCard {
+                    CaseRow(c.id, c.title, levelText(c.level), state.best[c.id], Icons.Rounded.RecordVoiceOver) { controller.open(c.id) }
+                    TextButton(onClick = { controller.delete(c.id) }) { Text(stringResource(R.string.lie_delete)) }
+                }
+            }
+        }
+        item { Text(stringResource(R.string.explain_builtin), style = MaterialTheme.typography.titleSmall) }
+        item {
+            ListGroup {
+                ExplainBank.cases.forEachIndexed { i, c ->
+                    if (i > 0) ListDivider()
+                    CaseRow(c.id, c.title, levelText(c.level), state.best[c.id], Icons.Rounded.RecordVoiceOver) { controller.open(c.id) }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
 @Composable
-private fun Result(plan: ExplainPlan, result: ExplainResult, xp: Int, onAgain: () -> Unit, onClose: () -> Unit) {
+private fun ColumnScope.ChoiceTalk(plan: ExplainPlan, run: ExplainRun, state: ExplainUiState, controller: ExplainController) {
+    val name = plan.novice.ifBlank { stringResource(R.string.explain_novice) }
+    val isOver = run.isOver(plan)
+    StepProgress(
+        run.step, plan.steps.size,
+        if (isOver) stringResource(R.string.explain_ready_for_exam, name) else stringResource(R.string.explain_step, run.step + 1, plan.steps.size),
+        if (isOver) null else stringResource(if (run.patience > 0) R.string.explain_patience else R.string.explain_no_patience, name)
+    )
+    TalkChat(
+        lines = state.talk, isWaiting = false, waitingText = "", error = state.error, placeholder = "", canWrite = false, onSend = {}, modifier = Modifier.weight(1f)
+    ) {
+        if (isOver) Button(onClick = controller::exam, modifier = Modifier.fillMaxWidth().testTag("explain_exam")) { Text(stringResource(R.string.explain_go_exam)) }
+        else ReadyAnswers(plan.steps[run.step].moves.map { it.text }, run.tried, "explain_move", controller::pick)
+    }
+}
+
+@Composable
+private fun Result(plan: ExplainPlan, result: ExplainResult, xp: Int, onAgain: () -> Unit, onNext: () -> Unit, onOpenTopic: (() -> Unit)?) {
     val name = plan.novice.ifBlank { stringResource(R.string.explain_novice) }
     LazyColumn(Modifier.fillMaxSize().gutter().testTag("explain_result"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -180,9 +215,10 @@ private fun Result(plan: ExplainPlan, result: ExplainResult, xp: Int, onAgain: (
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.explain_other)) }
-                Button(onClick = onAgain, modifier = Modifier.weight(1f).testTag("explain_again")) { Text(stringResource(R.string.explain_again)) }
+                OutlinedButton(onClick = onAgain, modifier = Modifier.weight(1f).testTag("explain_again")) { Text(stringResource(R.string.lie_again)) }
+                Button(onClick = onNext, modifier = Modifier.weight(1f).testTag("explain_next")) { Text(stringResource(R.string.explain_next)) }
             }
+            if (onOpenTopic != null) TextButton(onClick = onOpenTopic, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.lie_open_topic)) }
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
