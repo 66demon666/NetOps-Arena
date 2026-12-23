@@ -33,6 +33,7 @@ class CareerNotifications(private val context: Context) {
                     isUrgent = h.isUrgent && !isLost, uid = h.uid.takeIf { !isLost }
                 )
             }
+        happenings.filter { it.kind == Happening.Kind.DELIVERED }.forEach { post("$TAG${it.uid}", context.getString(R.string.career_note_delivered_title), context.getString(R.string.career_note_delivered_text, it.title)) }
         when {
             happenings.any { it.kind == Happening.Kind.OVER } -> post(TAG, context.getString(R.string.career_note_over), context.getString(R.string.career_note_over_text))
             happenings.any { it.kind == Happening.Kind.CHAPTER } -> post(TAG, context.getString(R.string.career_note_chapter), context.getString(R.string.career_note_chapter_text))

@@ -177,7 +177,11 @@ class NetView(val net: Net, val nodes: List<NetNode>, val links: List<NetLink>, 
     }
 
     /** Places that have no internet though they could have it. */
-    fun cutOff(): List<String> = nodes.filter { it.kind == NodeKind.PLACE && it.id != "guests" && !reach(it.id, "internet") }.map { it.id }
+    fun cutOff(without: String? = null, withoutLink: String? = null, withGuests: Boolean = false): List<String> =
+        nodes.filter { it.kind == NodeKind.PLACE && (withGuests || it.id != "guests") && !reach(it.id, "internet", without, withoutLink) }.map { it.id }
+
+    /** Where a virus gets from [from]: every place and server it can open a connection to. */
+    fun spread(from: String): List<String> = listOf(from) + nodes.filter { it.hasVlan && it.id != from && reach(from, it.id) }.map { it.id }
 
     fun shown(c: NetChange): Shown = when (c) {
         is NetChange.Wire -> Shown("${name(c.a)}, ${name(c.b)}", null, 0, if (c.isOn) Shown.Note.WIRED else Shown.Note.UNWIRED)

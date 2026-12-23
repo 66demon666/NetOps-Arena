@@ -60,6 +60,9 @@ sealed interface Effect {
         Promote -> "promote"
         BreakLoops -> "unloop"
         is Rewire -> change.text()
+        is Outbreak -> "outbreak:$node"
+        Clean -> "clean"
+        is Orders -> if (isLate) "delay:orders" else "rush:orders"
     }
 
     data class Change(val target: String, val stat: Stat, val delta: Int) : Effect
@@ -76,6 +79,11 @@ sealed interface Effect {
     data class Rewire(val change: NetChange) : Effect
     /** Pulls cables out until no loop is left. */
     data object BreakLoops : Effect
+    /** A virus starts at a place of the map and goes wherever the wiring and the VLANs let it. */
+    data class Outbreak(val node: String) : Effect
+    data object Clean : Effect
+    /** Ordered equipment comes a day later or a day earlier. */
+    data class Orders(val isLate: Boolean) : Effect
 
     companion object {
         private val change = Regex("([$\\w]+)\\.(\\w+)\\s*([+\\-=])\\s*(-?\\d+)")
@@ -86,6 +94,7 @@ sealed interface Effect {
             val s = raw.trim()
             if (s == "promote") return Promote
             if (s == "unloop") return BreakLoops
+            if (s == "clean") return Clean
             NetChange.parse(s)?.let { return Rewire(it) }
             later.matchEntire(s)?.let { return Schedule(it.groupValues[1], it.groupValues[2].toInt()) }
             change.matchEntire(s)?.let { m ->
@@ -98,6 +107,9 @@ sealed interface Effect {
             return when (verb) {
                 "up" -> Power(arg, true)
                 "down" -> Power(arg, false)
+                "outbreak" -> Outbreak(arg)
+                "delay" -> Orders(true).takeIf { arg == "orders" }
+                "rush" -> Orders(false).takeIf { arg == "orders" }
                 "add" -> Add(arg)
                 "drop" -> Remove(arg)
                 "reveal" -> Reveal(arg)
@@ -112,5 +124,5 @@ sealed interface Effect {
 
 /** What an applied effect did, for the player: "Директор, доверие, +5". */
 data class Shown(val name: String, val stat: Stat?, val delta: Int, val note: Note? = null) {
-    enum class Note { JOINED, LEFT, UP, DOWN, DEBT, DEBT_PAID, SECRET, WIRED, UNWIRED, SETUP }
+    enum class Note { JOINED, LEFT, UP, DOWN, DEBT, DEBT_PAID, SECRET, WIRED, UNWIRED, SETUP, INFECTED, CLEANED, ORDERED, DELIVERED, LATE, SOONER }
 }

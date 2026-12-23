@@ -93,6 +93,7 @@ private const val EVENT = "event:"
 private const val ENTRY = "entry:"
 private const val WORK = "work:"
 private const val TALK = "talk:"
+private const val ASK = "ask:"
 private const val REBUILD = "rebuild"
 
 /** The career game: a new game, the main page of a running one, its events and lists, and the end. */
@@ -141,6 +142,7 @@ fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, on
                 DEBTS -> stringResource(R.string.career_debts)
                 JOURNAL -> stringResource(R.string.career_journal)
                 INCIDENTS -> stringResource(R.string.career_incidents)
+                "$ASK${page.substringAfter(ASK)}" -> stringResource(R.string.career_ask_title, state?.get(page.removePrefix(ASK))?.name.orEmpty())
                 "$TALK${page.substringAfter(TALK)}" -> state?.get(page.removePrefix(TALK))?.name.orEmpty()
                 else -> stringResource(R.string.career_title)
             },
@@ -169,8 +171,9 @@ fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, on
                 EntryPage(state, e, if (newChapter) stringResource(R.string.career_new_chapter, chapterName(state.chapter)) else null, { open("$ENTRY$it") }, back)
             }
             page.startsWith(TALK) -> TalkPage(state, game, ai, page.removePrefix(TALK), onDone = { entry -> path = path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}"; path = path.trim() }, onLeave = back)
-            page == PEOPLE -> PeoplePage(state, game, hasModel) { open("$TALK$it") }
-            page == NETWORK -> NetworkPage(state) { open(REBUILD) }
+            page == PEOPLE -> PeoplePage(state, game, hasModel, onAsk = { open("$ASK$it") }) { open("$TALK$it") }
+            page.startsWith(ASK) -> AskPage(state, game, page.removePrefix(ASK), onDone = { entry -> path = (path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}").trim() })
+            page == NETWORK -> NetworkPage(state, game, wall, onRebuild = { open(REBUILD) }, onOpenEntry = { open("$ENTRY$it") })
             page == DEBTS -> DebtsPage(state) { open("$ENTRY$it") }
             page == INCIDENTS -> IncidentsPage(state, game, hasModel, onOpenEntry = { open("$ENTRY$it") }, onOpenEvent = { open("$EVENT$it") })
             page == JOURNAL -> JournalPage(state) { open("$ENTRY$it") }
@@ -295,7 +298,7 @@ private fun MainPage(state: CareerState, game: CareerGame, wall: Long, onOpen: (
                 ListGroup {
                     ListRow(stringResource(R.string.career_people), subtitle = stringResource(R.string.career_people_sub), icon = Icons.Rounded.Groups, tag = "career_people", onClick = { onOpen(PEOPLE) })
                     ListDivider()
-                    val down = state.entities.count { !it.isUp }
+                    val down = state.entities.count { !it.isUp } + state.infected.size
                     ListRow(
                         stringResource(R.string.career_network), icon = Icons.Rounded.Hub, tag = "career_network",
                         subtitle = if (down > 0) stringResource(R.string.career_network_down, down) else stringResource(R.string.career_network_sub),
@@ -368,6 +371,7 @@ private fun PressureCard(pressure: Pair<Int, List<Pair<Pressure, Int>>>) = Plain
 
 private fun pressureText(p: Pressure): Int = when (p) {
     Pressure.DOWN -> R.string.career_pressure_down
+    Pressure.INFECTED -> R.string.career_pressure_infected
     Pressure.WORN -> R.string.career_pressure_worn
     Pressure.OVERLOAD -> R.string.career_pressure_overload
     Pressure.DEBTS -> R.string.career_pressure_debts

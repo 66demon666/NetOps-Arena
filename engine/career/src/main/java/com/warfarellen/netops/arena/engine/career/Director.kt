@@ -38,7 +38,9 @@ object Director {
         }
         addable(s).mapNotNull { bank.entity(it) }.forEach { appendLine("- not in the company yet: add:${it.id} (${it.name}, ${it.role})") }
         val v = NetView.of(s, s.net)
-        appendLine("- network map: nodes ${v.nodes.joinToString { n -> n.id + if (n.hasVlan) "@${s.net.vlan(n.id)}" else "" }}; cables ${s.net.cables.joinToString { "${it.first}-${it.second}" }}; closed VLAN pairs ${s.net.closed.joinToString { "${it.first}-${it.second}" }.ifEmpty { "none" }}; STP on ${s.net.stp.joinToString().ifEmpty { "none" }}. Actions: wire:a-b, unwire:a-b, vlan:node@20, open:1-30, close:1-30, stp:switch, nostp:switch")
+        appendLine("- network map: nodes ${v.nodes.joinToString { n -> n.id + if (n.hasVlan) "@${s.net.vlan(n.id)}" else "" }}; cables ${s.net.cables.joinToString { "${it.first}-${it.second}" }}; closed VLAN pairs ${s.net.closed.joinToString { "${it.first}-${it.second}" }.ifEmpty { "none" }}; STP on ${s.net.stp.joinToString().ifEmpty { "none" }}. Actions: wire:a-b, unwire:a-b, vlan:node@20, open:1-30, close:1-30, stp:switch, nostp:switch, outbreak:node (a virus at a place or a server; it spreads by itself wherever the map lets it; rarely)")
+        if (s.infected.isNotEmpty()) appendLine("- infected now: ${s.infected.joinToString()}. Actions: clean")
+        if (s.orders.isNotEmpty()) appendLine("- equipment on its way for: ${s.orders.joinToString { it.target }}. Actions: delay:orders, rush:orders")
         append("- debts (postponed problems) now: ${s.debts.joinToString { it.id }.ifEmpty { "none" }}. Actions: debt:id, pay:id with an id from: ${bank.debts.entries.joinToString("; ") { "${it.key} = ${it.value}" }}")
     }
 
@@ -81,7 +83,9 @@ object Director {
                 is NetChange.Stp -> if (Net.nodes(s).any { it.id == c.node && it.kind == NodeKind.SWITCH } && Net.isManaged(s, c.node)) null else "${c.node} has no STP"
                 is NetChange.Pass -> null
             }
-            Effect.BreakLoops -> null
+            Effect.BreakLoops, Effect.Clean -> null
+            is Effect.Outbreak -> if (isOutcome) "a virus starts only in acts" else if (Net.nodes(s).any { it.id == effect.node && it.hasVlan }) null else "no place or server ${effect.node}"
+            is Effect.Orders -> if (s.orders.isEmpty()) "nothing is ordered" else null
             is Effect.SetTo, is Effect.AddFact, is Effect.Schedule, Effect.Promote -> "${effect.text()} is not available"
         }
     }

@@ -255,6 +255,38 @@ class CareerScreenTest {
         rule.waitUntil(10_000) { saved().aiShare == 100 }
     }
 
+    @Test
+    fun theNetworkIsLookedAfterAndPeopleAreAsked() {
+        var s = engine.start(5, clock).copy(open = emptyList(), nextEventAt = CareerState.DAY * 50)
+        s = engine.apply(s, com.warfarellen.netops.arena.engine.career.Effect.Outbreak("guests"), 1).first
+        put(s)
+        show()
+        wait("career_main").performScrollToNode(hasTestTag("career_network"))
+        rule.onNodeWithTag("career_network").performClick()
+        wait("career_net").performScrollToNode(hasTestTag("career_infected")); shot("career_net_infected")
+        rule.onNodeWithTag("career_cure").performScrollTo().performClick()
+        wait("career_entry"); shot("career_cured")
+        assertTrue(saved().infected.isEmpty())
+        rule.onNodeWithTag("career_back").performClick()
+        wait("career_net").performScrollToNode(hasTestTag("career_order_router1")); shot("career_net_devices")
+        rule.onNodeWithTag("career_order_router1").performClick()
+        wait("career_entry")
+        assertEquals("router1", saved().orders.single().target)
+        rule.onNodeWithTag("career_back").performClick()
+        wait("career_net").performScrollToNode(hasTestTag("career_care_router1")); shot("career_net_ordered")
+        rule.onNodeWithTag("career_back").performClick()
+        wait("career_main").performScrollToNode(hasTestTag("career_people"))
+        rule.onNodeWithTag("career_people").performClick()
+        wait("career_ask_boss"); shot("career_people_asks")
+        rule.onNodeWithTag("career_ask_boss").performClick()
+        wait("career_ask_choice_0").performClick(); shot("career_ask")
+        rule.onNodeWithTag("career_ask_send").performClick()
+        wait("career_entry"); shot("career_asked")
+        rule.onNodeWithTag("career_back").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("career_ask_boss").assertDoesNotExist()
+    }
+
     private fun tapNode(x: Float, y: Float) {
         val canvas = rule.onNodeWithTag("topo_surface")
         canvas.performTouchInput { down(androidx.compose.ui.geometry.Offset(width * x, height * y)); up() }

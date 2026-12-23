@@ -8,7 +8,7 @@ import kotlin.random.Random
 
 /** Something the player should hear about, also as a notification. */
 data class Happening(val kind: Kind, val title: String, val text: String, val uid: Int? = null, val isUrgent: Boolean = false) {
-    enum class Kind { ARRIVED, EXPIRED, DAY, CHAPTER, OVER }
+    enum class Kind { ARRIVED, EXPIRED, DAY, CHAPTER, OVER, DELIVERED }
 }
 
 data class Tick(val state: CareerState, val happenings: List<Happening>)
@@ -67,7 +67,7 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
         if (!s.isRunning) return null
         return listOfNotNull(
             s.nextEventAt.takeIf { s.aiWantedAt == null && canCome(s) }, s.aiWantedAt?.plus(AI_WAIT),
-            s.planned.minOfOrNull { it.at }, s.open.minOfOrNull { it.deadline }, (s.time / DAY + 1) * DAY
+            s.planned.minOfOrNull { it.at }, s.orders.minOfOrNull { it.at }, s.open.minOfOrNull { it.deadline }, (s.time / DAY + 1) * DAY
         ).min()
     }
 
@@ -86,6 +86,7 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
             if (s.time / DAY > dayBefore) s = newDay(s, out)
             if (!s.isRunning) return@repeat
             s.open.filter { it.deadline <= s.time }.forEach { e -> if (s.isRunning) s = expire(s, e, out) }
+            s.orders.filter { it.at <= s.time }.forEach { o -> if (s.isRunning) s = delivered(s, o, out) }
             s.planned.filter { it.at <= s.time }.forEach { p ->
                 s = s.copy(planned = s.planned - p)
                 if (s.isRunning) s = arrive(s, p.eventId, p.who, p.cause, out)
@@ -107,6 +108,7 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
         val silence = silence(s)
         val parts = listOf(
             Pressure.DOWN to s.entities.count { !it.isUp } * 12,
+            Pressure.INFECTED to (s.infected.size * 6).coerceAtMost(24),
             Pressure.WORN to devices.count { it[Stat.CONDITION] < 40 } * 8,
             Pressure.OVERLOAD to (devices + s.of(EntityKind.LINK)).count { it[Stat.LOAD] > 80 } * 5,
             Pressure.DEBTS to s.debts.sumOf { 3 + ((s.time - it.since) / DAY).toInt().coerceIn(0, 4) }.coerceAtMost(30),
@@ -130,7 +132,7 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
     private fun later(s: CareerState, random: Random): Long {
         val pressure = pressure(s).first
         val quiet = silence(s)
-        val mean = (200 - 1.3 * pressure) * (1 + 1.5 * quiet)
+        val mean = (200 - 1.3 * pressure) * (1 + 2.5 * quiet)
         val minutes = if (quiet == 0 && random.nextInt(100) < 12) 5 + 20 * random.nextDouble() else {
             // The long tail is cut off without piling up at the limit.
             val longest = 420.0 * (1 + quiet / 2)
@@ -175,23 +177,53 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
         val debt = e(event)?.let { id -> s.debts.firstOrNull { it.id == id } }
         // An old debt comes due sooner; repeated small things give way to events not seen yet.
         val age = debt?.let { (s.time - it.since).toDouble() / DAY }
-        return (if (age != null) 0.5 + 1.5 * age else 1.0) / (1 + s.usedEvents.count { it == event.id }) * if (event.isOnce) 1.5 else 1.0
+        return (if (age != null) 0.5 + 1.5 * age else if (event.with == EntityKind.DEVICE || event.with == EntityKind.LINK) s.of(event.with).sumOf { wear(it) } / 60 else 1.0) / (1 + s.usedEvents.count { it == event.id }) * if (event.isOnce) 1.5 else 1.0
     }
 
     private fun arrive(state: CareerState, id: String, who: String?, cause: Int?, out: MutableList<Happening>, source: Incident.Source = Incident.Source.CHAIN): CareerState {
         val event = find(state, id) ?: return state
         if (state.open.any { it.eventId == id && it.who == who } || !event.needs.all { it.holds(state) }) return state
         val (s, random) = roll(state)
-        val person = who?.takeIf { s.has(it) } ?: event.with?.let { k -> s.of(k).takeIf { it.isNotEmpty() }?.random(random)?.id ?: return s }
+        val person = who?.takeIf { s.has(it) } ?: event.with?.let { k -> victim(s, k, random) ?: return s }
         val open = OpenEvent(s.nextId, id, s.time, due(s.time, event.hours), person, cause)
-        out += Happening(Happening.Kind.ARRIVED, text(s, event.title, person), text(s, event.text, person), open.uid, event.isUrgent)
         var next = s.copy(open = s.open + open, nextId = s.nextId + 1, usedEvents = s.usedEvents + id,
             incidents = (s.incidents + Incident(open.uid, s.lastWall, text(s, event.title, person), source)).takeLast(MAX_INCIDENTS))
         event.onArrival.forEach { e -> runCatching { apply(next, bind(e, person), open.uid) }.onSuccess { next = it.first } }
+        out += Happening(Happening.Kind.ARRIVED, text(next, event.title, person), text(next, event.text, person), open.uid, event.isUrgent)
         return next
     }
 
-    fun text(s: CareerState, raw: String, who: String?): String = if (who == null) raw else raw.replace("{who}", s[who]?.name ?: "…")
+    /** The more worn and loaded a thing is, the likelier it is the one to break. */
+    private fun wear(e: Entity): Double {
+        val state = if (e.kind == EntityKind.DEVICE) e[Stat.CONDITION] else e[Stat.QUALITY]
+        return if (!e.isUp) 0.0 else 5.0 + (80 - state).coerceAtLeast(0) + (e[Stat.LOAD] - 60).coerceAtLeast(0)
+    }
+
+    private fun victim(s: CareerState, kind: EntityKind, random: Random): String? {
+        val all = s.of(kind)
+        if (kind != EntityKind.DEVICE && kind != EntityKind.LINK) return all.takeIf { it.isNotEmpty() }?.random(random)?.id
+        var point = random.nextDouble() * all.sumOf { wear(it) }
+        return all.filter { it.isUp }.let { up -> up.firstOrNull { point -= wear(it); point <= 0 } ?: up.lastOrNull() }?.id
+    }
+
+    fun text(s: CareerState, raw: String, who: String?): String {
+        val named = if (who == null) raw else raw.replace("{who}", s[who]?.name ?: "…")
+        return if ("{cut}" !in named) named else named.replace("{cut}", outage(s, who.orEmpty()))
+    }
+
+    /** Whom the breakdown of [id] has left without the network: it depends on how the player has wired it. */
+    private fun outage(s: CareerState, id: String): String {
+        val view = NetView.of(s, s.net)
+        val before = NetView.of(s.copy(entities = s.entities.map { if (it.id == id) it.copy(isUp = true) else it }), s.net).cutOff(withGuests = true)
+        val cut = view.cutOff(withGuests = true) - before.toSet()
+        return when {
+            s[id]?.isUp != false -> "Сейчас всё снова работает."
+            view.nodes.any { it.id == id && it.kind == NodeKind.SERVER } -> "Всё, что на нём лежит, недоступно."
+            s[id]?.ends?.contains("dc") == true -> "Площадка в дата-центре недоступна."
+            cut.isNotEmpty() -> "Без сети остались: ${cut.joinToString(", ") { view.name(it) }}."
+            else -> "Люди ничего не заметили: связь пошла другим путём."
+        }
+    }
 
     /** Id of the entity the event comes from; null for monitoring and own thoughts. */
     fun sender(s: CareerState, open: OpenEvent): Entity? = find(s, open.eventId)?.from?.let { if (it == "\$who") s[open.who] else s[it] }
@@ -430,7 +462,11 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
             is Effect.Power -> {
                 val e = target(effect.target)
                 if (e.kind != EntityKind.DEVICE && e.kind != EntityKind.LINK) throw Refused("${e.id} cannot be switched")
-                put(e.copy(isUp = effect.isUp)) to if (e.isUp == effect.isUp) emptyList() else listOf(Shown(e.name, null, 0, if (effect.isUp) Shown.Note.UP else Shown.Note.DOWN))
+                val next = put(e.copy(isUp = effect.isUp))
+                if (e.isUp == effect.isUp) next to emptyList()
+                else if (effect.isUp) next to listOf(Shown(e.name, null, 0, Shown.Note.UP))
+                else hurt(next, NetView.of(next, next.net).cutOff() - NetView.of(s, s.net).cutOff().toSet(), if (Net.nodes(s).any { it.id == e.id && it.kind == NodeKind.SERVER }) 3 else 0)
+                    .let { (n, what) -> n to listOf(Shown(e.name, null, 0, Shown.Note.DOWN)) + what }
             }
             is Effect.Add -> {
                 val e = bank.entity(effect.entity) ?: throw Refused("unknown entity ${effect.entity}")
@@ -473,9 +509,134 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
                 val view = NetView.of(s, next)
                 s.copy(net = next) to s.net.changesTo(next).map { view.shown(it) }
             }
+            is Effect.Outbreak -> {
+                if (Net.nodes(s).none { it.id == effect.node && it.hasVlan }) throw Refused("no place ${effect.node}")
+                infect(s, setOf(effect.node))
+            }
+            Effect.Clean -> NetView.of(s, s.net).let { v -> s.copy(infected = emptySet()) to s.infected.map { Shown(v.name(it), null, 0, Shown.Note.CLEANED) } }
+            is Effect.Orders -> {
+                if (s.orders.isEmpty()) throw Refused("nothing is ordered")
+                s.copy(orders = s.orders.map { it.copy(at = if (effect.isLate) it.at + DAY else maxOf(s.time + HOUR, it.at - DAY)) }) to
+                    s.orders.mapNotNull { o -> s[o.target]?.let { Shown(it.name, null, 0, if (effect.isLate) Shown.Note.LATE else Shown.Note.SOONER) } }
+            }
             Effect.Promote -> s.copy(chapter = (s.chapter + 1).coerceAtMost(CareerState.LAST_CHAPTER), handled = 0) to emptyList()
         }
     }
+
+    /** People who lost the network or their files are angry at once. The last bit of trust is lost only by decisions. */
+    private fun hurt(state: CareerState, places: List<String>, more: Int = 0): Pair<CareerState, List<Shown>> {
+        var s = state
+        val shown = mutableListOf<Shown>()
+        fun lose(id: String, by: Int) {
+            val e = s[id] ?: return
+            val delta = -minOf(by, (e[Stat.TRUST] - 5).coerceAtLeast(0))
+            if (delta != 0) { s = s.copy(entities = s.entities.map { if (it.id == id) it.with(Stat.TRUST, it[Stat.TRUST] + delta) else it }); shown += Shown(e.name, Stat.TRUST, delta) }
+        }
+        lose("users", (places.count { it != "pharmacy" } * 2 + more).coerceAtMost(5))
+        if ("pharmacy" in places) lose("client1", 6)
+        return s to shown
+    }
+
+    /** The virus takes everything it can reach from [from]. */
+    private fun infect(s: CareerState, from: Set<String>): Pair<CareerState, List<Shown>> {
+        val view = NetView.of(s, s.net)
+        val fresh = from.filter { it in view }.flatMap { view.spread(it) }.distinct().filter { it !in s.infected }
+        val sick = s.copy(infected = s.infected + fresh, entities = s.entities.map { if (it.id in fresh && it.kind == EntityKind.DEVICE) it.with(Stat.CONDITION, it[Stat.CONDITION] - 20) else it })
+        val (next, lost) = hurt(sick, fresh.filter { id -> id != "guests" && s[id] == null }, fresh.count { s[it] != null } * 2)
+        return next to fresh.map { Shown(view.name(it), null, 0, Shown.Note.INFECTED) } + lost
+    }
+
+    // ---------- the player's own steps in the network ----------
+
+    /** What stops working if this one thing breaks. */
+    data class WeakSpot(val name: String, val cut: List<String>)
+
+    fun weakSpots(s: CareerState): List<WeakSpot> {
+        val v = NetView.of(s, s.net)
+        val now = v.cutOff().toSet()
+        val devices = v.nodes.filter { (it.kind == NodeKind.SWITCH || it.kind == NodeKind.ROUTER) && v.isUp(it.id) }.map { it.id to v.cutOff(without = it.id) }
+        val links = v.links.filter { it.isProvider && it.isUp }.map { it.id to v.cutOff(withoutLink = it.id) }
+        return (devices + links).map { (id, cut) -> WeakSpot(v.name(id), (cut - now).map { v.name(it) }) }.filter { it.cut.isNotEmpty() }.sortedByDescending { it.cut.size }
+    }
+
+    /** Where a virus from the guests' phones would get. */
+    fun exposed(s: CareerState): List<String> = NetView.of(s, s.net).let { v -> if ("guests" in v) v.spread("guests").drop(1).map { v.name(it) } else emptyList() }
+
+    /** One step the player takes without any event: its price in hours and money, and a line in the journal. */
+    private fun step(state: CareerState, title: String, hours: Int, money: Int = 0, change: (CareerState, Int) -> Pair<CareerState, List<Shown>>): Tick {
+        if (!state.isRunning) return Tick(state, emptyList())
+        val logId = state.nextId
+        var s = state.copy(nextId = logId + 1)
+        val shown = mutableListOf<Shown>()
+        val extra = (hours - (s["me"]?.get(Stat.HOURS) ?: 0)).coerceAtLeast(0)
+        listOf(Effect.Change("me", Stat.HOURS, -hours), Effect.Change("me", Stat.ENERGY, -extra * OVERTIME_ENERGY), Effect.Change("company", Stat.MONEY, -money)).forEach { e -> apply(s, e, logId).let { (n, w) -> s = n; shown += w } }
+        change(s, logId).let { (n, w) -> s = n; shown += w }
+        s = s.copy(log = (s.log + LogEntry(logId, s.time, s.day, LogEntry.Kind.INFO, title, shown = shown)).takeLast(MAX_LOG))
+        val out = mutableListOf<Happening>()
+        return Tick(checkEnd(s, out), out)
+    }
+
+    /** Once a day a device can be cleaned and checked, and a provider can be pressed. */
+    fun canCare(s: CareerState, id: String): Boolean = s.isRunning && s[id]?.let { it.isUp && s.talks[id] != s.day && (if (it.kind == EntityKind.DEVICE) it[Stat.CONDITION] else it[Stat.QUALITY]) < 95 } == true
+
+    fun care(state: CareerState, id: String, title: String): Tick {
+        val e = state[id] ?: return Tick(state, emptyList())
+        if (!canCare(state, id)) return Tick(state, emptyList())
+        val effect = if (e.kind == EntityKind.DEVICE) Effect.Change(id, Stat.CONDITION, 20) else Effect.Change(id, Stat.QUALITY, 12)
+        return step(state, title, careHours(e)) { s, log -> apply(s.copy(talks = s.talks + (id to s.day)), effect, log) }
+    }
+
+    fun careHours(e: Entity): Int = if (e.kind == EntityKind.DEVICE) 2 else 1
+
+    /** A supplier who trusts the player sells cheaper and brings sooner. */
+    fun orderPrice(s: CareerState): Int = (22 * (s["supplier1"]?.get(Stat.PRICE) ?: 100) / 100.0 * (1.2 - (s["supplier1"]?.get(Stat.TRUST) ?: 50) / 250.0)).toInt()
+    fun orderDays(s: CareerState): Int = (s["supplier1"]?.get(Stat.TRUST) ?: 50).let { if (it >= 70) 1 else if (it >= 40) 2 else 4 }
+    fun canOrder(s: CareerState, id: String): Boolean = s.isRunning && s[id]?.kind == EntityKind.DEVICE && s.orders.none { it.target == id } && s.money >= orderPrice(s)
+
+    fun order(state: CareerState, id: String, title: String): Tick {
+        if (!canOrder(state, id)) return Tick(state, emptyList())
+        return step(state, title, 0, orderPrice(state)) { s, _ -> s.copy(orders = s.orders + Order(id, due(s.time + orderDays(state) * DAY, 1.0))) to listOf(Shown(s[id]!!.name, null, 0, Shown.Note.ORDERED)) }
+    }
+
+    private fun delivered(state: CareerState, o: Order, out: MutableList<Happening>): CareerState {
+        val s = state.copy(orders = state.orders - o)
+        val e = s[o.target] ?: return s
+        val fresh = e.with(Stat.CONDITION, 100).with(Stat.LOAD, e[Stat.LOAD] - 20).copy(isUp = true)
+        val shown = listOf(Shown(e.name, null, 0, Shown.Note.DELIVERED), Shown(e.name, Stat.CONDITION, 100 - e[Stat.CONDITION]), Shown(e.name, Stat.LOAD, fresh[Stat.LOAD] - e[Stat.LOAD])).filter { it.stat == null || it.delta != 0 }
+        out += Happening(Happening.Kind.DELIVERED, e.name, "", s.nextId)
+        return s.copy(
+            nextId = s.nextId + 1, entities = s.entities.map { if (it.id == e.id) fresh else it }, planned = s.planned.filterNot { it.who == e.id && it.eventId in setOf("repair", "device_worn") },
+            log = (s.log + LogEntry(s.nextId, s.time, s.day, LogEntry.Kind.INFO, e.name, shown = shown)).takeLast(MAX_LOG)
+        )
+    }
+
+    fun cureHours(s: CareerState): Int = (s.infected.size + 1).coerceAtMost(6)
+    fun cure(state: CareerState, title: String): Tick = if (state.infected.isEmpty()) Tick(state, emptyList()) else step(state, title, cureHours(state)) { s, log -> apply(s, Effect.Clean, log) }
+
+    // ---------- requests ----------
+
+    /** What the player can ask this person for: choices of a built-in event, so the same rules decide them. */
+    fun asks(s: CareerState, who: String): CareerEvent? = s[who]?.let { bank["ask_${it.kind.name.lowercase()}"] }
+    fun canAsk(s: CareerState, who: String): Boolean = s.isRunning && asks(s, who) != null && s.talks["ask:$who"] != s.day
+    fun askChance(s: CareerState, who: String, choice: Choice): Int = ((s[who]?.get(Stat.TRUST) ?: 50) + (choice.chance?.percent ?: 0) - 100).coerceIn(5, 95)
+    /** A request about something that is not there makes no sense. */
+    fun isAskable(s: CareerState, choice: Choice): Boolean = choice.success.effects.none { it is Effect.Orders && s.orders.isEmpty() || it is Effect.Schedule && s.planned.any { p -> p.eventId == it.event } }
+
+    fun ask(state: CareerState, who: String, index: Int): Tick {
+        val none = Tick(state, emptyList())
+        val event = asks(state, who)?.takeIf { canAsk(state, who) } ?: return none
+        val choice = event.choices.getOrNull(index)?.takeIf { block(state, it) == null && isAskable(state, it) } ?: return none
+        val (s0, random) = roll(state)
+        val isGiven = random.nextInt(100) < askChance(state, who, choice)
+        val s = s0.copy(nextId = s0.nextId + 1, talks = s0.talks + ("ask:$who" to s0.day))
+        val out = mutableListOf<Happening>()
+        val costs = listOf(if ((s["me"]?.get(Stat.HOURS) ?: 0) > 0) Effect.Change("me", Stat.HOURS, -1) else Effect.Change("me", Stat.ENERGY, -OVERTIME_ENERGY)) +
+            listOfNotNull(choice.money.takeIf { it > 0 && isGiven }?.let { Effect.Change("company", Stat.MONEY, -it) })
+        return Tick(close(s, OpenEvent(s0.nextId, event.id, s.time, s.time, who), event, choice.text, costs, if (isGiven) choice.success else choice.failure ?: choice.success, LogEntry.Kind.DECISION, out), out)
+    }
+
+    /** What the boss adds to the budget each day or takes from it. */
+    fun bossBudget(s: CareerState): Int = ((s["boss"]?.get(Stat.TRUST) ?: 50) - 50) / 12
 
     // ---------- day ----------
 
@@ -486,7 +647,12 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
         fun change(id: String, stat: Stat, delta: Int) {
             if (delta != 0) runCatching { apply(s, Effect.Change(id, stat, delta), logId) }.onSuccess { (n, w) -> s = n; shown += w }
         }
-        change("company", Stat.MONEY, s["company"]?.get(Stat.INCOME) ?: 0)
+        change("company", Stat.MONEY, (s["company"]?.get(Stat.INCOME) ?: 0) + bossBudget(s))
+        // An untreated virus goes on spreading along the wiring of today.
+        if (s.infected.isNotEmpty()) {
+            change("users", Stat.TRUST, -3)
+            infect(s, s.infected).let { (n, w) -> s = n; shown += w }
+        }
         s = s.copy(entities = s.entities.map { if (it.kind == EntityKind.PLAYER) it.with(Stat.HOURS, 8) else it })
         change("me", Stat.ENERGY, 16)
         // People get used to good work: yesterday's success is not worth as much today.

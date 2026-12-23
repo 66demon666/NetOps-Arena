@@ -123,6 +123,21 @@ class CareerGame(
     /** Planned works on the map without any event. */
     suspend fun rebuild(net: Net, title: String) = play { engine.rebuild(it, net, title) }
 
+    /** A look inside a device or a call to a provider; null when it cannot be done now. */
+    suspend fun care(id: String, title: String): LogEntry? = step { engine.care(it, id, title) }
+
+    /** Buys a new device in place of [id]. */
+    suspend fun order(id: String, title: String): LogEntry? = step { engine.order(it, id, title) }
+
+    suspend fun cure(title: String): LogEntry? = step { engine.cure(it, title) }
+
+    suspend fun ask(who: String, choice: Int): LogEntry? = step { engine.ask(it, who, choice) }
+
+    private suspend fun step(op: (CareerState) -> Tick): LogEntry? {
+        var id: Int? = null
+        return play { s -> id = s.nextId; op(s) }?.let { s -> s.entry(id) ?: s.log.lastOrNull { it.event != null && it.event == id } }
+    }
+
     suspend fun arrive(turn: Director.Turn, title: String, model: String, seconds: Int, refused: Int) = play { engine.arrive(it, turn, title, model, seconds, refused) }
 
     suspend fun aiFailed(error: String, model: String) = play { engine.aiFailed(it, error, model) }

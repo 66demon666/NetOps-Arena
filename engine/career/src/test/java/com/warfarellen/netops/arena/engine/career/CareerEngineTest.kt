@@ -67,7 +67,8 @@ class CareerEngineTest {
                             is NetChange.Stp -> check(c.node in places, c)
                             is NetChange.Pass -> Unit
                         }
-                        is Effect.AddFact, Effect.Promote, Effect.BreakLoops -> Unit
+                        is Effect.Outbreak -> check(f.node in places, f)
+                        is Effect.AddFact, is Effect.Orders, Effect.Promote, Effect.BreakLoops, Effect.Clean -> Unit
                     }
                 }
             }
@@ -312,7 +313,7 @@ class CareerEngineTest {
     fun `every effect is written and read back the same`() {
         val all = bank.events.flatMap { e -> e.choices.flatMap { listOfNotNull(it.success, it.failure) } + e.ignored + Outcome(e.onArrival, "") }.flatMap { it.effects }.distinct()
         all.forEach { assertEquals(it, Effect.parse(it.text())) }
-        bank.events.filter { e -> e.needs.isEmpty() && e.choices.none { it.work != null } && e.onArrival.isEmpty() }.forEach { e ->
+        bank.events.filter { e -> !e.id.startsWith("ask_") && e.needs.isEmpty() && e.choices.none { it.work != null } && e.onArrival.isEmpty() }.forEach { e ->
             val back = EventJson.decode(org.json.JSONObject(EventJson.encode(e).toString()))
             assertEquals(e.choices, back.choices)
             assertEquals(e.ignored, back.ignored)
@@ -405,6 +406,87 @@ class CareerEngineTest {
         val rude = engine.finishTalk(start().copy(entities = bank.entities), "oleg", Talk(listOf(Talk.Mark.BLAMED), isSecretTold = true), "Разговор").state
         assertFalse("nobody opens up to an accuser", rude["oleg"]!!.isSecretKnown)
         assertEquals(45 - 7, rude["oleg"]!![Stat.TRUST])
+    }
+
+    private fun grown(): CareerState = bank.entities.fold(start().copy(nextEventAt = 1000 * DAY)) { s, e -> if (s.has(e.id)) s else engine.apply(s, Effect.Add(e.id), 0).first }
+
+    @Test
+    fun `a breakdown hurts as many people as the wiring leaves without the network`() {
+        fun lost(s: CareerState, id: String) = s["users"]!![Stat.TRUST] - engine.apply(s, Effect.Power(id, false), 1).first["users"]!![Stat.TRUST]
+        val s = engine.apply(grown(), Effect.parse("wire:core1-switch2")!!, 0).first
+        assertTrue(lost(s, "core1") > lost(s, "switch2") && lost(s, "switch2") > 0)
+        val ring = listOf("wire:gw-core2", "wire:core2-switch1", "wire:core2-switch2", "wire:core1-core2", "stp:core1", "stp:core2").fold(s) { now, c -> engine.apply(now, Effect.parse(c)!!, 0).first }
+        assertEquals("a second core hides the failure of the first", 0, lost(ring, "core1"))
+        assertTrue(engine.weakSpots(s).any { "Ядро, первый узел" == it.name })
+        assertFalse(engine.weakSpots(ring).any { "Ядро, первый узел" == it.name })
+        fun told(from: CareerState): String {
+            val down = engine.apply(from, Effect.Power("core1", false), 1).first
+            return engine.text(down, bank["device_dies"]!!.text, "core1")
+        }
+        assertTrue(told(s), "Бухгалтерия" in told(s))
+        assertTrue(told(ring), "ничего не заметили" in told(ring))
+    }
+
+    @Test
+    fun `the worn thing is the one that breaks`() {
+        val s = grown().let { g -> g.copy(entities = g.entities.map { if (it.kind == EntityKind.DEVICE) it.with(Stat.CONDITION, if (it.id == "wifi1") 5 else 100).with(Stat.LOAD, 10) else it }) }
+        val hits = (1L..100L).mapNotNull { seed -> next(s.copy(seed = seed, planned = listOf(Planned("device_dies", s.time + HOUR)))).open.firstOrNull()?.who }
+        assertEquals(100, hits.size)
+        assertTrue("${hits.count { it == "wifi1" }}", hits.count { it == "wifi1" } > 40)
+    }
+
+    @Test
+    fun `a virus goes where the map lets it and is cured by the player`() {
+        val s = start().copy(nextEventAt = 1000 * DAY)
+        val open = engine.apply(s, Effect.Outbreak("guests"), 1).first
+        assertEquals(setOf("guests", "accounting", "sales", "server1"), open.infected)
+        assertEquals(40, open["server1"]!![Stat.CONDITION])
+        assertTrue(engine.exposed(s).isNotEmpty())
+        val split = listOf("vlan:guests@30", "close:1-30").fold(s) { now, c -> engine.apply(now, Effect.parse(c)!!, 0).first }
+        val held = engine.apply(split, Effect.Outbreak("guests"), 1).first
+        assertEquals(setOf("guests"), held.infected)
+        assertEquals(s["users"], held["users"])
+        // Opened again, the untreated virus goes on at midnight.
+        val leak = engine.apply(held, Effect.parse("open:1-30")!!, 0).first
+        assertEquals(4, engine.tick(leak, day0 + DAY + HOUR, 0).state.infected.size)
+        val cured = engine.cure(open, "Лечение").state
+        assertTrue(cured.infected.isEmpty())
+        assertEquals(8 - 5, cured["me"]!![Stat.HOURS])
+    }
+
+    @Test
+    fun `equipment is cared for once a day and ordered through the supplier`() {
+        var s = start().copy(nextEventAt = 1000 * DAY)
+        val cared = engine.care(s, "router1", "x").state
+        assertEquals(80, cared["router1"]!![Stat.CONDITION])
+        assertEquals(cared, engine.care(cared, "router1", "x").state)
+        fun trust(n: Int) = s.copy(entities = s.entities.map { if (it.id == "supplier1") it.with(Stat.TRUST, n) else it })
+        assertTrue(engine.orderPrice(trust(90)) < engine.orderPrice(trust(20)))
+        assertEquals(listOf(1, 2, 4), listOf(90, 50, 20).map { engine.orderDays(trust(it)) })
+        s = engine.order(s, "router1", "x").state
+        assertFalse(engine.canOrder(s, "router1"))
+        assertEquals(40 - 22, s.money)
+        val at = s.orders.single().at
+        assertEquals(at - DAY, engine.apply(s, Effect.Orders(false), 1).first.orders.single().at)
+        s = CareerCodec.decode(CareerCodec.encode(s))!!
+        val tick = engine.tick(s, engine.wallOf(s, at), 0)
+        assertTrue(tick.happenings.any { it.kind == Happening.Kind.DELIVERED })
+        assertEquals(100, tick.state["router1"]!![Stat.CONDITION])
+        assertTrue(tick.state.orders.isEmpty())
+    }
+
+    @Test
+    fun `people give what is asked if they trust, once a day`() {
+        fun trust(n: Int) = start().let { s -> s.copy(nextEventAt = 1000 * DAY, entities = s.entities.map { if (it.id == "boss") it.with(Stat.TRUST, n) else it }) }
+        val budget = engine.asks(start(), "boss")!!.choices[0]
+        assertTrue(engine.askChance(trust(80), "boss", budget) > engine.askChance(trust(20), "boss", budget))
+        fun given(n: Int) = (1L..200L).count { engine.ask(trust(n).copy(seed = it), "boss", 0).state.money == 70 }
+        assertTrue("${given(80)} ${given(20)}", given(80) > 150 && given(20) < 80)
+        val once = engine.ask(trust(80), "boss", 0).state
+        assertEquals(once, engine.ask(once, "boss", 1).state)
+        assertEquals(LogEntry.Kind.DECISION, once.log.single().kind)
+        assertFalse("nothing to bring sooner", engine.isAskable(trust(50), engine.asks(start(), "supplier1")!!.choices[1]))
+        assertTrue(engine.bossBudget(trust(90)) > 0 && engine.bossBudget(trust(10)) < 0)
     }
 
     /** Plays to the end, deciding every event as soon as it comes. */

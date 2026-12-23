@@ -120,26 +120,26 @@ internal fun ColumnScope.EventPage(
 }
 
 @Composable
-private fun ChoiceCard(state: CareerState, game: CareerGame, choice: Choice, text: String, isPicked: Boolean, tag: String, onPick: () -> Unit) {
+private fun ChoiceCard(state: CareerState, game: CareerGame, choice: Choice, text: String, isPicked: Boolean, tag: String, isEnabled: Boolean = true, note: String? = null, onPick: () -> Unit) {
     val block = game.engine.block(state, choice)
     val overtime = game.engine.overtime(state, choice)
     val costs = listOfNotNull(
         choice.hours.takeIf { it > 0 }?.let { stringResource(R.string.career_cost_hours, it) },
         choice.money.takeIf { it > 0 }?.let { stringResource(R.string.career_cost_money, it) },
         overtime.takeIf { it > 0 }?.let { stringResource(R.string.career_cost_overtime, it * CareerEngine.OVERTIME_ENERGY) }
-    ).ifEmpty { listOf(stringResource(R.string.career_cost_free)) } + listOfNotNull(choice.chance?.let { stringResource(R.string.career_risky) }, choice.work?.let { stringResource(R.string.career_by_hand) })
+    ).ifEmpty { listOfNotNull(stringResource(R.string.career_cost_free).takeIf { note == null }) } + listOfNotNull(choice.chance?.let { stringResource(R.string.career_risky) }, choice.work?.let { stringResource(R.string.career_by_hand) }, note)
     Surface(
-        onClick = onPick, enabled = block == null,
+        onClick = onPick, enabled = block == null && isEnabled,
         modifier = Modifier.fillMaxWidth().testTag(tag).semantics { selected = isPicked; role = Role.RadioButton },
         shape = MaterialTheme.shapes.large,
         color = if (isPicked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, if (isPicked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(Modifier.padding(end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = isPicked, onClick = null, enabled = block == null, modifier = Modifier.padding(horizontal = 14.dp))
+            RadioButton(selected = isPicked, onClick = null, enabled = block == null && isEnabled, modifier = Modifier.padding(horizontal = 14.dp))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val main = if (isPicked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                Text(text, style = MaterialTheme.typography.bodyLarge, color = if (block == null) main else MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text, style = MaterialTheme.typography.bodyLarge, color = if (block == null && isEnabled) main else MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     costs.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                     color = if (isPicked) main else MaterialTheme.colorScheme.onSurfaceVariant
@@ -235,7 +235,7 @@ private fun ShownRow(s: Shown) {
     val stat = s.stat
     val isGood = when {
         stat != null -> (s.delta > 0) != (stat in goodWhenLow)
-        else -> s.note !in setOf(Shown.Note.LEFT, Shown.Note.DOWN, Shown.Note.DEBT)
+        else -> s.note !in setOf(Shown.Note.LEFT, Shown.Note.DOWN, Shown.Note.DEBT, Shown.Note.INFECTED, Shown.Note.LATE)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(if (stat != null) "${s.name}, ${statName(stat)}" else s.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -251,6 +251,12 @@ private fun ShownRow(s: Shown) {
                     Shown.Note.WIRED -> R.string.career_note_wired
                     Shown.Note.UNWIRED -> R.string.career_note_unwired
                     Shown.Note.SETUP -> R.string.career_note_setup
+                    Shown.Note.INFECTED -> R.string.career_note_infected
+                    Shown.Note.CLEANED -> R.string.career_note_cleaned
+                    Shown.Note.ORDERED -> R.string.career_note_ordered
+                    Shown.Note.DELIVERED -> R.string.career_note_delivered
+                    Shown.Note.LATE -> R.string.career_note_late
+                    Shown.Note.SOONER -> R.string.career_note_sooner
                     Shown.Note.SECRET, null -> R.string.career_note_secret
                 }
             ),
@@ -282,6 +288,8 @@ internal fun JournalPage(state: CareerState, onOpenEntry: (Int) -> Unit) =
         if (state.log.isEmpty()) item { InfoNote(stringResource(R.string.career_journal_empty)) }
         items(state.log.asReversed(), key = { it.id }) { e -> EntryCard(e) { onOpenEntry(e.id) } }
     }
+
+private fun dateTime(wall: Long): String = java.text.SimpleDateFormat("d MMMM, HH:mm", java.util.Locale.getDefault()).format(wall)
 
 @Composable
 internal fun authorText(i: Incident): String = when (i.source) {
@@ -320,8 +328,7 @@ internal fun IncidentsPage(state: CareerState, game: CareerGame, hasModel: Boole
 @Composable
 private fun IncidentCard(state: CareerState, i: Incident, isOpen: Boolean, end: LogEntry?, onOpen: (() -> Unit)?) = PlainCard(onClick = onOpen, modifier = Modifier.testTag("career_incident_${i.uid}")) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val time = remember(i.wall) { java.text.SimpleDateFormat("d MMMM, HH:mm", java.util.Locale.getDefault()).format(i.wall) }
-    Text(time, style = MaterialTheme.typography.bodySmall, color = muted)
+    Text(dateTime(i.wall), style = MaterialTheme.typography.bodySmall, color = muted)
     Text(i.title, style = MaterialTheme.typography.titleSmall)
     Text(
         authorText(i) + if (i.source == Incident.Source.AI) ", " + stringResource(R.string.career_incident_seconds, i.seconds) else "",
@@ -365,29 +372,121 @@ internal fun DebtsPage(state: CareerState, onOpenEntry: (Int) -> Unit) =
     }
 
 @Composable
-internal fun PeoplePage(state: CareerState, game: CareerGame, hasModel: Boolean, onTalk: (String) -> Unit) = EntityList(
+internal fun PeoplePage(state: CareerState, game: CareerGame, hasModel: Boolean, onAsk: (String) -> Unit, onTalk: (String) -> Unit) = EntityList(
     listOf(EntityKind.STAFF, EntityKind.BOSS, EntityKind.USERS, EntityKind.CLIENT, EntityKind.SUPPLIER).flatMap { state.of(it) },
     header = if (hasModel) null else { { InfoNote(stringResource(R.string.career_talk_needs_ai)) } }
 ) { e ->
+    val engine = game.engine
+    val gives = when (e.kind) {
+        EntityKind.BOSS -> stringResource(R.string.career_gives_boss, engine.bossBudget(state))
+        EntityKind.SUPPLIER -> stringResource(R.string.career_gives_supplier, engine.orderPrice(state), engine.orderDays(state))
+        EntityKind.STAFF -> stringResource(R.string.career_gives_staff)
+        EntityKind.CLIENT -> stringResource(R.string.career_gives_client, e[Stat.INCOME])
+        else -> stringResource(R.string.career_gives_users)
+    }
+    Text(gives, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     state.promises.filter { it.who == e.id }.forEach { Text(stringResource(R.string.career_promise, it.text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary) }
+    if (engine.canAsk(state, e.id)) Button(onClick = { onAsk(e.id) }, modifier = Modifier.testTag("career_ask_${e.id}")) { Text(stringResource(R.string.career_ask)) }
+    else if (state.isRunning && engine.asks(state, e.id) != null) Text(stringResource(R.string.career_ask_tomorrow), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (hasModel && e.kind in Talk.KINDS) {
-        if (game.engine.canTalk(state, e.id)) OutlinedButton(onClick = { onTalk(e.id) }, modifier = Modifier.testTag("career_talk_${e.id}")) { Text(stringResource(R.string.career_talk)) }
+        if (engine.canTalk(state, e.id)) OutlinedButton(onClick = { onTalk(e.id) }, modifier = Modifier.testTag("career_talk_${e.id}")) { Text(stringResource(R.string.career_talk)) }
         else if (state.isRunning) Text(stringResource(R.string.career_talk_tomorrow), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
+/** What to ask a person for. Trust decides, and the player sees how much of it there is. */
 @Composable
-internal fun NetworkPage(state: CareerState, onRebuild: () -> Unit) = EntityList(state.of(EntityKind.DEVICE) + state.of(EntityKind.LINK)) {
-    NetMap(state, state.net)
+internal fun ColumnScope.AskPage(state: CareerState, game: CareerGame, who: String, onDone: (LogEntry) -> Unit) {
+    val event = game.engine.asks(state, who) ?: return
+    var picked by rememberSaveable(who) { mutableStateOf<Int?>(null) }
+    var isSending by remember(who) { mutableStateOf(false) }
+    LazyColumn(Modifier.weight(1f).gutter().testTag("career_ask"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            PlainCard {
+                Text(event.text, style = MaterialTheme.typography.bodyLarge)
+                Meter(stringResource(R.string.career_stat_trust).replaceFirstChar { it.uppercase() }, state[who]?.get(Stat.TRUST) ?: 0)
+            }
+        }
+        items(event.choices.size) { i ->
+            val choice = event.choices[i]
+            val isAskable = game.engine.isAskable(state, choice)
+            ChoiceCard(
+                state, game, choice.copy(chance = null), choice.text, picked == i, "career_ask_choice_$i", isEnabled = isAskable && !isSending,
+                note = if (isAskable) stringResource(R.string.career_ask_chance, game.engine.askChance(state, who, choice)) else stringResource(R.string.career_ask_nothing)
+            ) { picked = i }
+        }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+    StickyActionBar(applyNavigationBarInsets = false) {
+        Button(
+            onClick = {
+                val choice = picked ?: return@Button
+                isSending = true
+                game.launch { val entry = ask(who, choice); isSending = false; if (entry != null) onDone(entry) }
+            },
+            enabled = !isSending && picked?.let { game.engine.block(state, event.choices[it]) == null && game.engine.isAskable(state, event.choices[it]) } == true && game.engine.canAsk(state, who),
+            modifier = Modifier.weight(1f).testTag("career_ask_send")
+        ) { Text(stringResource(R.string.career_ask)) }
+    }
+}
+
+/** The network as a thing to look after: what is wrong now, what is weak, and what can be done with each device. */
+@Composable
+internal fun NetworkPage(state: CareerState, game: CareerGame, wall: Long, onRebuild: () -> Unit, onOpenEntry: (Int) -> Unit) {
+    val engine = game.engine
+    var isSending by remember { mutableStateOf(false) }
+    fun run(step: suspend CareerGame.() -> LogEntry?) { if (!isSending) { isSending = true; game.launch { val entry = step(); isSending = false; entry?.let { onOpenEntry(it.id) } } } }
     val view = remember(state) { NetView.of(state, state.net) }
-    val cut = view.cutOff()
-    if (cut.isNotEmpty()) InfoNote(stringResource(R.string.career_cut_off, cut.joinToString(", ") { view.name(it) }), accent = MaterialTheme.colorScheme.error)
-    if (view.hasLoop()) InfoNote(stringResource(R.string.career_loop), accent = MaterialTheme.colorScheme.error)
-    if (state.isRunning) Button(onClick = onRebuild, modifier = Modifier.fillMaxWidth().testTag("career_rebuild")) { Text(stringResource(R.string.career_rebuild)) }
+    val cureTitle = stringResource(R.string.career_cure_title)
+    EntityList(state.of(EntityKind.DEVICE) + state.of(EntityKind.LINK), Modifier.testTag("career_net"), header = {
+        NetMap(state, state.net)
+        val down = state.entities.filter { !it.isUp }
+        if (down.isNotEmpty()) InfoNote(stringResource(R.string.career_net_down, down.joinToString(", ") { it.name }), accent = MaterialTheme.colorScheme.error)
+        val cut = view.cutOff()
+        if (cut.isNotEmpty()) InfoNote(stringResource(R.string.career_cut_off, cut.joinToString(", ") { view.name(it) }), accent = MaterialTheme.colorScheme.error)
+        if (view.hasLoop()) InfoNote(stringResource(R.string.career_loop), accent = MaterialTheme.colorScheme.error)
+        if (state.infected.isNotEmpty()) PlainCard(accent = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("career_infected")) {
+            Text(stringResource(R.string.career_infected, state.infected.joinToString(", ") { view.name(it) }), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.career_infected_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state.isRunning) Button(onClick = { run { cure(cureTitle) } }, enabled = !isSending, modifier = Modifier.testTag("career_cure")) { Text(stringResource(R.string.career_cure, engine.cureHours(state))) }
+        }
+        if (state.isRunning) Button(onClick = onRebuild, modifier = Modifier.fillMaxWidth().testTag("career_rebuild")) { Text(stringResource(R.string.career_rebuild)) }
+        val weak = remember(state) { engine.weakSpots(state).take(4) }
+        val exposed = remember(state) { engine.exposed(state) }
+        PlainCard(Modifier.testTag("career_weak")) {
+            Text(stringResource(R.string.career_weak), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (weak.isEmpty() && exposed.isEmpty()) Text(stringResource(R.string.career_weak_none), style = MaterialTheme.typography.bodyMedium, color = successColor())
+            weak.forEach { w ->
+                Column {
+                    Text(stringResource(R.string.career_weak_if, w.name), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.career_weak_cut, w.cut.joinToString(", ")), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (exposed.isNotEmpty()) Column {
+                Text(stringResource(R.string.career_weak_virus), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.career_weak_reach, exposed.joinToString(", ")), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        SectionTitle(stringResource(R.string.career_devices))
+    }) { e ->
+        val isDevice = e.kind == EntityKind.DEVICE
+        val careTitle = stringResource(if (isDevice) R.string.career_care_device else R.string.career_care_link, e.name)
+        val orderTitle = stringResource(R.string.career_order_title, e.name)
+        val order = state.orders.firstOrNull { it.target == e.id }
+        if (order != null) Text(stringResource(R.string.career_order_waits, dateTime(game.wallOf(state, order.at))), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
+        if (state.isRunning) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (engine.canCare(state, e.id)) OutlinedButton(onClick = { run { care(e.id, careTitle) } }, enabled = !isSending, modifier = Modifier.testTag("career_care_${e.id}")) {
+                Text(stringResource(if (isDevice) R.string.career_care else R.string.career_press, engine.careHours(e)))
+            }
+            if (isDevice && order == null) OutlinedButton(onClick = { run { order(e.id, orderTitle) } }, enabled = !isSending && engine.canOrder(state, e.id), modifier = Modifier.testTag("career_order_${e.id}")) {
+                Text(stringResource(R.string.career_order, engine.orderPrice(state)))
+            }
+        }
+    }
 }
 
 @Composable
-private fun EntityList(list: List<Entity>, header: (@Composable ColumnScope.() -> Unit)? = null, more: @Composable ColumnScope.(Entity) -> Unit = {}) = LazyColumn(Modifier.fillMaxSize().gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun EntityList(list: List<Entity>, modifier: Modifier = Modifier, header: (@Composable ColumnScope.() -> Unit)? = null, more: @Composable ColumnScope.(Entity) -> Unit = {}) = LazyColumn(modifier.fillMaxSize().gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     if (header != null) item(key = "header") { Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = header) }
     items(list, key = { it.id }) { e ->
         PlainCard(accent = if (e.isUp) null else MaterialTheme.colorScheme.error) {
