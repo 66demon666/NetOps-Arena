@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.data.ai.AiDepth
 import com.warfarellen.netops.arena.data.ai.AiReasoning
 import com.warfarellen.netops.arena.data.ai.ReasoningChoice
 import com.warfarellen.netops.arena.data.ai.ReasoningEffort
@@ -39,6 +40,14 @@ internal fun reasoningTitleRes(effort: ReasoningEffort?): Int = when (effort) {
     ReasoningEffort.XHIGH -> R.string.ai_reasoning_xhigh
     ReasoningEffort.MAX -> R.string.ai_reasoning_max
 }
+
+/** What the model really gets: "без размышлений", "низкий" and so on. */
+@Composable
+internal fun reasoningChoiceText(choice: ReasoningChoice, support: ReasoningSupport): String = when (choice) {
+    ReasoningChoice.ModelDefault -> stringResource(R.string.ai_reasoning_auto)
+    ReasoningChoice.Off -> stringResource(if (support.offIsMinimal) R.string.ai_reasoning_minimal else R.string.ai_reasoning_no_thinking)
+    is ReasoningChoice.Level -> stringResource(reasoningTitleRes(choice.effort))
+}.lowercase()
 
 @StringRes
 private fun hintRes(effort: ReasoningEffort?): Int = when (effort) {
@@ -78,17 +87,26 @@ fun AiReasoningSettingsCard(
                 return@Column
             }
 
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .toggleable(value = isOn, enabled = support.canTurnOff, role = Role.Switch) { onChange(reasoning.copy(enabled = it)) }
-                    .testTag("ai_reasoning_switch"),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(stringResource(R.string.ai_reasoning_switch), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Switch(checked = isOn, onCheckedChange = null, enabled = support.canTurnOff)
+            SwitchRow(R.string.ai_reasoning_by_depth, reasoning.byDepth, "ai_reasoning_by_depth") { onChange(reasoning.copy(byDepth = it)) }
+            if (reasoning.byDepth) {
+                Note(stringResource(R.string.ai_reasoning_by_depth_hint))
+                AiDepth.entries.forEach { depth ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(stringResource(depth.titleRes()), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            reasoningChoiceText(support.fit(reasoning.at(depth)), support),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("ai_reasoning_at_${depth.name}")
+                        )
+                    }
+                }
+                if (!support.isKnown) Note(stringResource(R.string.ai_reasoning_unknown, modelName))
+                return@Column
             }
+
+            SwitchRow(R.string.ai_reasoning_switch, isOn, "ai_reasoning_switch", support.canTurnOff) { onChange(reasoning.copy(enabled = it)) }
             when {
                 !support.canTurnOff -> Note(stringResource(R.string.ai_reasoning_always_on, modelName))
                 !isOn && support.offIsMinimal -> Note(stringResource(R.string.ai_reasoning_off_minimal, modelName))
@@ -121,6 +139,18 @@ fun AiReasoningSettingsCard(
             }
             if (!support.isKnown) Note(stringResource(R.string.ai_reasoning_unknown, modelName))
         }
+    }
+}
+
+@Composable
+private fun SwitchRow(@StringRes title: Int, checked: Boolean, tag: String, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange).testTag(tag),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(stringResource(title), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

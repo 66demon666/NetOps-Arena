@@ -5,6 +5,7 @@
     <string name="ai_models_default">основная</string>
     <string name="ai_models_no_key">нет ключа, нажмите, чтобы ввести</string>
     <string name="ai_models_thinking">размышления: %1$s</string>
+    <string name="ai_models_thinking_by_depth">по глубине материалов</string>
     <string name="ai_models_thinking_off">без размышлений</string>
     <string name="ai_models_add">Добавить модель</string>
     <string name="ai_models_new">Новая модель</string>
@@ -18,6 +19,7 @@
     <string name="ai_activity_title">Материалы</string>
     <string name="ai_activity_subtitle">Глубина для каждого вида материалов. Чем глубже, тем больше запросов: точнее, но дольше и дороже по лимитам</string>
     <string name="ai_activity_subtitle_models">Модель и глубина для каждого вида материалов. Чем глубже, тем больше запросов: точнее, но дольше и дороже по лимитам</string>
+    <string name="ai_activity_thinking">размышления модели: %1$s</string>
     <string name="ai_activity_model">Модель</string>
     <string name="ai_activity_model_default">основная</string>
     <string name="ai_activity_model_no_key">У выбранной модели нет ключа, пока работает основная</string>
