@@ -1,0 +1,94 @@
+package com.warfarellen.netops.arena.engine.career
+
+/** Everything in the game is an entity with a few numbers, so that rules and a model can act on all of them in one way. */
+enum class EntityKind { COMPANY, PLAYER, BOSS, USERS, STAFF, CLIENT, SUPPLIER, DEVICE, LINK }
+
+/** A number of an entity. [maxStep] limits one change, whoever makes it. */
+enum class Stat(val kinds: Set<EntityKind>, val maxStep: Int, val range: IntRange = 0..100) {
+    MONEY(setOf(EntityKind.COMPANY), 300, -100_000..100_000),
+    INCOME(setOf(EntityKind.COMPANY, EntityKind.CLIENT), 20, -100..500),
+    ENERGY(setOf(EntityKind.PLAYER), 25),
+    HOURS(setOf(EntityKind.PLAYER), 8, 0..24),
+    TECH(setOf(EntityKind.PLAYER), 10),
+    SOFT(setOf(EntityKind.PLAYER), 10),
+    TRUST(setOf(EntityKind.BOSS, EntityKind.USERS, EntityKind.STAFF, EntityKind.CLIENT, EntityKind.SUPPLIER), 30),
+    STRESS(setOf(EntityKind.STAFF), 30),
+    SKILL(setOf(EntityKind.STAFF), 15),
+    PRICE(setOf(EntityKind.SUPPLIER), 20, 50..200),
+    CONDITION(setOf(EntityKind.DEVICE), 60),
+    QUALITY(setOf(EntityKind.LINK), 30),
+    LOAD(setOf(EntityKind.DEVICE, EntityKind.LINK), 40);
+
+    val key: String get() = name.lowercase()
+
+    companion object {
+        fun of(key: String): Stat? = entries.firstOrNull { it.key == key.trim().lowercase() }
+    }
+}
+
+data class Entity(
+    val id: String,
+    val kind: EntityKind,
+    val name: String,
+    val role: String,
+    val stats: Map<Stat, Int>,
+    /** Hidden reason of a person's behaviour; the player learns it in a talk. */
+    val secret: String = "",
+    val isSecretKnown: Boolean = false,
+    /** Devices and links can be down. */
+    val isUp: Boolean = true,
+    val ends: List<String> = emptyList()
+) {
+    operator fun get(stat: Stat): Int = stats[stat] ?: 0
+    fun with(stat: Stat, value: Int): Entity = copy(stats = stats + (stat to value.coerceIn(stat.range)))
+}
+
+/** The closed list of things that can happen in the world. Events and, later, the model speak only in these. */
+sealed interface Effect {
+    data class Change(val target: String, val stat: Stat, val delta: Int) : Effect
+    data class SetTo(val target: String, val stat: Stat, val value: Int) : Effect
+    data class Power(val target: String, val isUp: Boolean) : Effect
+    data class Add(val entity: String) : Effect
+    data class Remove(val target: String) : Effect
+    data class Reveal(val target: String) : Effect
+    data class AddDebt(val id: String) : Effect
+    data class PayDebt(val id: String) : Effect
+    data class AddFact(val id: String) : Effect
+    data class Schedule(val event: String, val hours: Int) : Effect
+    data object Promote : Effect
+
+    companion object {
+        private val change = Regex("([$\\w]+)\\.(\\w+)\\s*([+\\-=])\\s*(-?\\d+)")
+        private val later = Regex("later:(\\w+)@(\\d+)")
+
+        /** Reads "boss.trust+5", "sw1.condition=100", "down:isp1", "add:pavel", "debt:no_backup", "later:event@8", "promote". */
+        fun parse(raw: String): Effect? {
+            val s = raw.trim()
+            if (s == "promote") return Promote
+            later.matchEntire(s)?.let { return Schedule(it.groupValues[1], it.groupValues[2].toInt()) }
+            change.matchEntire(s)?.let { m ->
+                val (target, stat, op, number) = m.destructured
+                val st = Stat.of(stat) ?: return null
+                val n = number.toIntOrNull() ?: return null
+                return when (op) { "+" -> Change(target, st, n); "-" -> Change(target, st, -n); else -> SetTo(target, st, n) }
+            }
+            val (verb, arg) = s.split(':', limit = 2).takeIf { it.size == 2 && it[1].isNotBlank() } ?: return null
+            return when (verb) {
+                "up" -> Power(arg, true)
+                "down" -> Power(arg, false)
+                "add" -> Add(arg)
+                "drop" -> Remove(arg)
+                "reveal" -> Reveal(arg)
+                "debt" -> AddDebt(arg)
+                "pay" -> PayDebt(arg)
+                "fact" -> AddFact(arg)
+                else -> null
+            }
+        }
+    }
+}
+
+/** What an applied effect did, for the player: "Директор, доверие, +5". */
+data class Shown(val name: String, val stat: Stat?, val delta: Int, val note: Note? = null) {
+    enum class Note { JOINED, LEFT, UP, DOWN, DEBT, DEBT_PAID, SECRET }
+}

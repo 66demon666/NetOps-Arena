@@ -1403,7 +1403,14 @@ class NetOpsViewModel(
         background.openRequest.value = null
         // After a cold start the content is still being loaded.
         uiState.first { it.categories.isNotEmpty() }
-        openWork(id)
+        if (id == com.warfarellen.netops.arena.career.CareerNotifications.OPEN) openCareer() else openWork(id)
+    }
+
+    private fun openCareer() {
+        if (!canOpenResult()) return
+        closePages()
+        activeSessionFlow.value = null
+        navigateInShell("lab/career")
     }
 
     /** Goes on with a course that was stopped, interrupted or left without some lessons. */
@@ -3233,6 +3240,7 @@ class NetOpsViewModel(
                         "LIE" -> navigateInShell("lab/lie")
                         "EXPLAIN" -> navigateInShell("lab/explain")
                         "INTERVIEW" -> navigateInShell("lab/interview")
+                        "CAREER" -> openCareer()
                         else -> navigateInShell("lab/live")
                     }; null
                 }

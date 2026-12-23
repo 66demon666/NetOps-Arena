@@ -1,0 +1,25 @@
+# id | kind | name | role | stats | secret (staff only) | ends (links only)
+company | COMPANY | Компания | бюджет сети | money 40, income 4
+me | PLAYER | Вы | отвечаете за сеть | energy 80, hours 8, tech 10, soft 10
+boss | BOSS | Виктор Павлович | директор | trust 50
+users | USERS | Сотрудники компании | пользователи сети | trust 50
+router1 | DEVICE | Домашний роутер | выход в интернет | condition 60, load 50
+switch1 | DEVICE | Коммутатор под столом | 24 порта без настроек | condition 55, load 50
+wifi1 | DEVICE | Точка Wi-Fi | одна на весь офис | condition 60, load 70
+server1 | DEVICE | Файловый сервер | обычный ПК с общими папками | condition 60, load 40
+isp1 | LINK | Интернет «Городок» | основной канал | quality 70, load 50 | | router1, internet
+supplier1 | SUPPLIER | ТехноСклад | поставщик оборудования | trust 50, price 100
+router2 | DEVICE | Нормальный маршрутизатор | заменил домашний роутер | condition 100, load 30
+ups1 | DEVICE | Источник питания | держит стойку 20 минут | condition 100, load 40
+isp2 | LINK | Интернет «Магистраль» | резервный канал | quality 90, load 5 | | router1, internet
+branch_router | DEVICE | Маршрутизатор филиала | филиал на 20 человек | condition 100, load 30
+branch_vpn | LINK | Туннель в филиал | VPN через интернет | quality 75, load 40 | | router1, branch_router
+client1 | CLIENT | Аптеки «Лад» | арендуют вашу сеть для касс | trust 60, income 3
+pavel | STAFF | Павел | младший инженер | trust 55, stress 25, skill 35 | Боится спрашивать: на прошлой работе за вопросы высмеивали.
+irina | STAFF | Ирина | инженер по безопасности | trust 50, stress 30, skill 65 | Получила предложение от конкурента и ждёт, оценят ли её здесь.
+oleg | STAFF | Олег | старший инженер, строил ядро | trust 45, stress 45, skill 85 | Не делится знаниями: уверен, что после этого его уволят.
+svetlana | STAFF | Светлана | инженер мониторинга | trust 55, stress 40, skill 60 | По вечерам ухаживает за больной матерью и скрывает это.
+core1 | DEVICE | Ядро, первый узел | коммутатор ядра | condition 80, load 60
+core2 | DEVICE | Ядро, второй узел | пара для первого | condition 100, load 10
+dc_link | LINK | Канал в дата-центр | оптика до площадки | quality 90, load 60 | | core1, dc
+backup_srv | DEVICE | Сервер копий | хранит копии данных и настроек | condition 100, load 30

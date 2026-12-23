@@ -181,3 +181,16 @@ data class LessonProgressEntity(
     val bestTotal: Int = 0,
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
+
+/** The career game "Head of the network": one row with the whole game and what stays after it ends. */
+@Entity(tableName = "career_games")
+data class CareerGameEntity(
+    @PrimaryKey val id: Int = 1,
+    /** Empty when no game was started or the player has left the last one. */
+    val stateJson: String,
+    val bestChapter: Int = 0,
+    /** Endings reached in all games. */
+    val endingsCsv: String = "",
+    val gamesStarted: Int = 0,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)

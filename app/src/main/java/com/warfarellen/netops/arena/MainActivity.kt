@@ -80,7 +80,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.warfarellen.netops.arena.career.CareerGame
 import com.warfarellen.netops.arena.data.NetOpsRepository
+import com.warfarellen.netops.arena.ui.components.gutter
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.local.NetOpsDatabase
 import com.warfarellen.netops.arena.engine.NetOpsEngines
@@ -163,12 +165,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openWorkFrom(intent: Intent?) {
+        intent?.getIntExtra(EXTRA_CAREER_EVENT, 0)?.takeIf { it > 0 }?.let { CareerGame.shared(this).eventToOpen.value = it }
         intent?.getStringExtra(EXTRA_WORK_ID)?.let { background.openRequest.value = it }
     }
 
     companion object {
         /** Id of the background work whose result a notification opens. */
         const val EXTRA_WORK_ID = "work_id"
+
+        /** Event of the career game a notification opens. */
+        const val EXTRA_CAREER_EVENT = "career_event"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -287,6 +293,10 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     autoSpecialization = autoSpec,
                     onSetAutoSpecialization = viewModel::setAutoSpecialization,
                     onApplySpecializationGuess = viewModel::applySpecializationGuess,
+                    careerCard = {
+                        val context = LocalContext.current
+                        com.warfarellen.netops.arena.ui.career.CareerProfileCard(remember { CareerGame.shared(context) })
+                    },
                     backupCard = { com.warfarellen.netops.arena.ui.components.BackupCard() },
                     onClose = viewModel::closeProfile,
                     initialSection = viewModel.profileSection.collectAsStateWithLifecycle().value
@@ -870,6 +880,7 @@ private fun NetOpsMainShell(
                 currentRoute == "lab/lie" -> AppText.get(R.string.lie_title)
                 currentRoute == "lab/explain" -> AppText.get(R.string.explain_title)
                 currentRoute == "lab/interview" -> AppText.get(R.string.interview_title)
+                currentRoute == "lab/career" -> AppText.get(R.string.career_title)
                 currentRoute == "lab/cidr" -> AppText.get(R.string.main_activity_laboratoriya_cidr_kalkulyator)
                 else -> currentTab.label
             }
@@ -1029,6 +1040,10 @@ private fun NetOpsMainShell(
                                 onOpenLie = { navController.navigate("lab/lie") },
                                 onOpenExplain = { navController.navigate("lab/explain") },
                                 onOpenInterview = { navController.navigate("lab/interview") },
+                                careerCard = {
+                                    val context = LocalContext.current
+                                    com.warfarellen.netops.arena.ui.career.CareerCard(remember { CareerGame.shared(context) }, Modifier.gutter()) { navController.navigate("lab/career") }
+                                },
                                 onOpenCidr = { navController.navigate("lab/cidr") },
                                 onOpenQuestionBank = viewModel::openQuizManager,
                                 onOpenAiCache = { showAiCache = true },
@@ -1091,6 +1106,13 @@ private fun NetOpsMainShell(
                                 onDeleteCustom = viewModel::deletePacketScenario,
                                 onConsumeOpen = viewModel::consumeOpenPacketScenario,
                                 onLoadCustom = viewModel::loadPacketScenarios
+                            )
+                        }
+                        composable("lab/career") {
+                            val context = LocalContext.current
+                            com.warfarellen.netops.arena.ui.career.CareerScreen(
+                                game = remember { CareerGame.shared(context) },
+                                onExit = { navController.popBackStack() }
                             )
                         }
                         composable("lab/lie") {
