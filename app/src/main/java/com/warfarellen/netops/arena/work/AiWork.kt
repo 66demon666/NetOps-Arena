@@ -134,7 +134,6 @@ class AiWork(
     private suspend fun coroutineContextIsActive(): Boolean = kotlin.coroutines.coroutineContext.isActive
 
     private fun close(id: String, completed: Boolean, onStopped: () -> Unit) {
-        if (!completed) onStopped()
         // A stopped job was already moved out of RUNNING by stop(), so what is still running simply ended.
         itemsFlow.update { list -> list.filterNot { it.id == id && it.isRunning } }
         trim()
@@ -142,6 +141,8 @@ class AiWork(
         itemsFlow.value.firstOrNull { it.id == id }
             ?.takeIf { it.state == AiWorkState.READY || it.state == AiWorkState.FAILED }
             ?.let(onFinished)
+        // Last: once the screens are idle the same id can be started again, and its new item must not be touched here.
+        if (!completed) onStopped()
     }
 
     /** Stops the work for good; an item that can be continued stays in the list. */
