@@ -234,7 +234,8 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
           com.warfarellen.netops.arena.ui.components.LocalAiModeSettings provides com.warfarellen.netops.arena.ui.components.AiModeSettings(
               config = uiState.aiConfig,
               actions = viewModel.aiModelActions,
-              onOpenConnections = viewModel::openAiConnectionSettings,
+              onOpenAll = viewModel::openAiSettings,
+              onOpenPrompts = { viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.Prompts(it)) },
               isTesting = uiState.isTestingAi,
               testStatus = uiState.aiTestStatus
           )
@@ -245,7 +246,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         val activePacketLab = uiState.packetLabProtocolId
         val activeAnatomyType = uiState.deviceAnatomyType
 
-        val aiSettingsOpen by viewModel.isAiSettingsOpen.collectAsStateWithLifecycle()
+        val aiSettingsPages by viewModel.aiSettingsPages.collectAsStateWithLifecycle()
         // Keeps the current tab, its back stack and scroll while a full-screen page covers the shell.
         val shellState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
 
@@ -261,8 +262,13 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).then(if (showWorkBar) Modifier.consumeWindowInsets(bottomInset) else Modifier)) {
         when {
-            aiSettingsOpen -> {
-                AiConnectionScreen(uiState = uiState, viewModel = viewModel)
+            aiSettingsPages.isNotEmpty() -> {
+                com.warfarellen.netops.arena.ui.screens.AiSettingsScreen(
+                    pages = aiSettingsPages,
+                    names = viewModel.modelList.collectAsStateWithLifecycle().value,
+                    onOpen = viewModel::openAiSettings,
+                    onBack = viewModel::backInAiSettings
+                )
             }
             uiState.isProfileOpen -> {
                 val achievements by viewModel.achievements.collectAsStateWithLifecycle()
@@ -285,7 +291,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onOpenAiSettings = {
                         // The model page replaces the profile on screen; coming back must land on the same tab.
                         viewModel.openProfile(PROFILE_SETTINGS_SECTION)
-                        viewModel.openAiConnectionSettings()
+                        viewModel.openAiSettings()
                     },
                     achievements = achievements,
                     aboutMe = aboutMe,
@@ -340,7 +346,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onClearTopologyMissionError = viewModel::clearTopologyMissionError,
                     onHideWork = viewModel::hideWork,
                     onCreateTaskFromStudio = viewModel::createTopologyTaskFromStudio,
-                    onOpenApiSettings = viewModel::openAiConnectionSettings,
+                    onOpenApiSettings = viewModel::openAiSettings,
                     designReview = coach.designReview,
                     onRunDesignReview = viewModel::reviewStudioTopology,
                     onClearDesignReview = viewModel::clearDesignReview
@@ -567,7 +573,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 aiConfigured = uiState.aiConfig.isConfigured,
                 onSend = { viewModel.askAssistant(it) },
                 onRunAction = viewModel::runAssistantAction,
-                onOpenAiSettings = viewModel::openAiConnectionSettings,
+                onOpenAiSettings = viewModel::openAiSettings,
                 onDismiss = { viewModel.setAssistantSheet(false) },
                 busyTools = busyAssistantTools(uiState, coach)
             )
@@ -813,34 +819,6 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.
 
 /** Saved models with their keys, opened above any screen. What a mode does with them is set inside that mode. */
 @Composable
-private fun AiConnectionScreen(uiState: NetOpsUiState, viewModel: NetOpsViewModel) {
-    androidx.activity.compose.BackHandler { viewModel.closeAiConnectionSettings() }
-    Scaffold(
-        modifier = Modifier.fillMaxSize().testTag("ai_connection_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing
-    ) { inner ->
-        Column(Modifier.fillMaxSize().padding(inner)) {
-            ScreenTopBar(
-                title = stringResource(R.string.ai_settings_title),
-                onBack = viewModel::closeAiConnectionSettings,
-                backTag = "ai_connection_back",
-                applyStatusBarInsets = false
-            )
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
-                com.warfarellen.netops.arena.ui.components.AiModelsCard(
-                    models = uiState.aiConfig.models,
-                    actions = viewModel.aiModelActions,
-                    names = viewModel.modelList.collectAsStateWithLifecycle().value,
-                    isTesting = uiState.isTestingAi,
-                    testStatus = uiState.aiTestStatus
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun NetOpsMainShell(
     uiState: NetOpsUiState,
     coach: com.warfarellen.netops.arena.ui.coach.CoachState,
@@ -889,7 +867,7 @@ private fun NetOpsMainShell(
         )
     }
 
-    val openAiSettings: () -> Unit = viewModel::openAiConnectionSettings
+    val openAiSettings: () -> Unit = viewModel::openAiSettings
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 680.dp

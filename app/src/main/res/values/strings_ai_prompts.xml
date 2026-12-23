@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_settings_modes">Режимы</string>
+    <string name="ai_settings_modes_caption">Своя модель, размышления и глубина для каждого</string>
+    <string name="ai_settings_mode_no_model">нет модели</string>
+    <string name="ai_prompts_title">Промпты</string>
+    <string name="ai_prompts_all">Все промпты</string>
+    <string name="ai_prompts_count">%1$d текстов, можно изменить любой</string>
+    <string name="ai_prompts_count_changed">%1$d текстов, изменено: %2$d</string>
+    <string name="ai_prompts_shared">Общие правила</string>
+    <string name="ai_prompts_search">Найти по названию или тексту</string>
+    <string name="ai_prompts_nothing">Ничего не нашлось</string>
+    <string name="ai_prompts_changed">изменён</string>
+    <string name="ai_prompts_outdated">стандартный обновился</string>
+    <string name="ai_prompts_broken">не работает</string>
+    <string name="ai_prompts_reset_all">Вернуть все стандартные</string>
+    <string name="ai_prompts_reset_all_title">Вернуть все стандартные промпты?</string>
+    <string name="ai_prompts_reset_all_text">Ваши тексты будут удалены, изменённых промптов: %1$d.</string>
+    <string name="ai_prompt_tab_text">Текст</string>
+    <string name="ai_prompt_tab_preview">Для модели</string>
+    <string name="ai_prompt_tab_standard">Стандартный</string>
+    <string name="ai_prompt_insert_value">Значение</string>
+    <string name="ai_prompt_insert_condition">Условие</string>
+    <string name="ai_prompt_preview_sent">Со значениями последнего запроса</string>
+    <string name="ai_prompt_preview_empty">Этот промпт ещё не отправлялся, вместо значений стоят их описания</string>
+    <string name="ai_prompt_reset">Вернуть стандартный</string>
+    <string name="ai_prompt_reset_title">Вернуть стандартный текст?</string>
+    <string name="ai_prompt_reset_text">Ваш текст этого промпта будет удалён.</string>
+    <string name="ai_prompt_leave_title">Сохранить изменения?</string>
+    <string name="ai_prompt_leave_discard">Не сохранять</string>
+    <string name="ai_prompt_leave_stay">Продолжить правку</string>
+    <string name="ai_prompt_outdated_text">После вашей правки приложение обновилось, и стандартный текст стал другим. Сравните его со своим на вкладке «Стандартный».</string>
+    <string name="ai_prompt_empty">Текст пустой</string>
+    <string name="ai_prompt_unknown">Такого значения нет: {{%1$s}}</string>
+    <string name="ai_prompt_condition">Условие без пары: %1$s</string>
+    <string name="ai_prompt_missing">Модель не узнает: %1$s</string>
+    <string name="ai_prompt_missing_fields">Из текста пропали поля ответа: %1$s. Без них приложение может не прочитать ответ.</string>
+</resources>

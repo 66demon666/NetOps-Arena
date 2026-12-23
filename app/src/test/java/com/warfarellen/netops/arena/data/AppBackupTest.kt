@@ -14,6 +14,8 @@ import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.ai.AiDepth
 import com.warfarellen.netops.arena.data.ai.AiModel
 import com.warfarellen.netops.arena.data.ai.AiProvider
+import com.warfarellen.netops.arena.data.ai.AiPrompt
+import com.warfarellen.netops.arena.data.ai.AiPromptEdits
 import com.warfarellen.netops.arena.data.ai.AiReasoning
 import com.warfarellen.netops.arena.data.ai.ReasoningEffort
 import com.warfarellen.netops.arena.data.ai.SecretBox
@@ -159,6 +161,20 @@ class AppBackupTest {
         assertEquals(ReasoningEffort.HIGH, models.list[1].reasoning.effort)
         assertEquals("b", models.byActivity[AiActivity.LESSON])
         assertEquals("a", models.defaultId)
+    }
+
+    @Test
+    fun `edited prompts are in force once the settings are read, and move with the backup`() {
+        val prompt = AiPrompt.LIE_DISPUTE
+        runBlocking { store.setPrompt(prompt, "Mine {{topic}}") }
+        assertEquals("Mine {{topic}}", config().prompts[prompt]?.text)
+        assertEquals("Mine NAT", prompt.text("topic" to "NAT", "statement" to "", "objection" to ""))
+        val file = export(old)
+        runBlocking { store.resetPrompts() }
+        assertEquals(AiPromptEdits(), config().prompts)
+        assertEquals(AiPromptEdits(), AiPromptEdits.current)
+        import(new, file)
+        assertEquals("Mine {{topic}}", config().prompts[prompt]?.text)
     }
 
     @Test

@@ -475,7 +475,7 @@
     <string name="net_ops_view_model_net_etalonnogo_otveta">Нет эталонного ответа</string>
     <string name="net_ops_view_model_net_par">Нет пар</string>
     <string name="net_ops_view_model_nuzhen_api_klyuch_laboratoriya">Нужен API-ключ (Лаборатория → Сеть AI)</string>
-    <string name="net_ops_view_model_nuzhen_api_klyuch_laboratoriya_2">Нужен API-ключ (Профиль → Настройки → Подключения ИИ)</string>
+    <string name="net_ops_view_model_nuzhen_api_klyuch_laboratoriya_2">Нужен API-ключ (Профиль → Настройки → Настройки ИИ)</string>
     <string name="net_ops_view_model_nuzhno_minimum_2_pary">Нужно минимум 2 пары</string>
     <string name="net_ops_view_model_nuzhno_minimum_3_shaga">Нужно минимум 3 шага</string>
     <string name="net_ops_view_model_oshibka">Ошибка: %1$s</string>
