@@ -3,11 +3,24 @@ package com.warfarellen.netops.arena.engine.career
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class Pace(val gapMinutes: Int, val maxOpen: Int) { CALM(200, 2), NORMAL(95, 3), FLOOD(30, 6) }
-
 enum class CareerStatus { PLAYING, FIRED, REVOLT, BANKRUPT, BURNOUT, ALONE, WON }
 
-enum class PauseReason { PLAYER, AWAY }
+/**
+ * Where an incident came from. The player sees it only after the incident has come. [acts] is what the
+ * model changed together with it, [refused] how many of its actions broke the rules.
+ */
+data class Incident(
+    val uid: Int, val wall: Long, val title: String, val source: Source, val model: String = "", val seconds: Int = 0,
+    val acts: List<Shown> = emptyList(), val refused: Int = 0,
+    /** The model was asked first and did not manage it; [error] says why. */
+    val isInstead: Boolean = false, val error: String = ""
+) {
+    /** [CHAIN]: it grew out of an earlier decision by the rules. */
+    enum class Source { BASE, AI, CHAIN }
+}
+
+/** What makes trouble more frequent now, with its weight. */
+enum class Pressure { DOWN, WORN, OVERLOAD, DEBTS, BOSS, USERS, TEAM, MONEY, TIRED, SILENCE }
 
 /** An unwanted leftover of a decision. The older it is, the likelier it comes back as an event. */
 data class Debt(val id: String, val since: Long, val cause: Int)
@@ -28,25 +41,21 @@ data class LogEntry(
     val result: String = "",
     val shown: List<Shown> = emptyList(),
     /** The earlier decision this event grew from. */
-    val cause: Int? = null
+    val cause: Int? = null,
+    /** Uid of the event this entry closes. */
+    val event: Int? = null
 ) {
     enum class Kind { DECISION, IGNORED, DAY, CHAPTER, INFO }
 }
 
 /**
- * The whole game. [time] counts only the hours when the game runs (inside the player's working hours and not on
- * pause), so nothing expires at night. [lastWall] is the clock moment up to which it was counted.
+ * The whole game. [time] is real time that never stops: milliseconds since the midnight of the first day by the
+ * player's clock. [lastWall] is the clock moment up to which it was counted.
  */
 data class CareerState(
     val seed: Long,
     val time: Long = 0,
     val lastWall: Long,
-    val fromHour: Int = 9,
-    val toHour: Int = 21,
-    val pace: Pace = Pace.NORMAL,
-    val paused: PauseReason? = null,
-    /** Game time when the player last opened the game. */
-    val seenAt: Long = 0,
     val status: CareerStatus = CareerStatus.PLAYING,
     val isFreePlay: Boolean = false,
     val chapter: Int = 1,
@@ -67,13 +76,16 @@ data class CareerState(
     val promises: List<Promise> = emptyList(),
     /** Game day of the last talk with a person. */
     val talks: Map<String, Int> = emptyMap(),
-    /** A model may act for the entities of this game. */
-    val isDirected: Boolean = false,
-    val directedAt: Long = 0
+    /** Share of incidents a model writes, in percent; the rest comes from the base. */
+    val aiShare: Int = 50,
+    /** An incident is due and the model has been asked for it since this moment. */
+    val aiWantedAt: Long? = null,
+    val incidents: List<Incident> = emptyList(),
+    /** False for a game saved by an older version, until its time is set by the clock. */
+    val isOnClock: Boolean = true
 ) {
-    val dayLength: Long get() = (toHour - fromHour).coerceAtLeast(1) * HOUR
-    val day: Int get() = (time / dayLength).toInt() + 1
-    val isRunning: Boolean get() = paused == null && (status == CareerStatus.PLAYING || isFreePlay)
+    val day: Int get() = (time / DAY).toInt() + 1
+    val isRunning: Boolean get() = status == CareerStatus.PLAYING || isFreePlay
     val isLost: Boolean get() = status != CareerStatus.PLAYING && status != CareerStatus.WON
 
     operator fun get(id: String?): Entity? = entities.firstOrNull { it.id == id }
@@ -83,40 +95,52 @@ data class CareerState(
     val teamTrust: Int? get() = of(EntityKind.STAFF).takeIf { it.isNotEmpty() }?.let { s -> s.sumOf { it[Stat.TRUST] } / s.size }
     fun entry(id: Int?): LogEntry? = log.firstOrNull { it.id == id }
 
+    /** The same game with every moment put through [f]. */
+    internal fun moved(f: (Long) -> Long): CareerState = copy(
+        time = f(time), nextEventAt = f(nextEventAt), aiWantedAt = aiWantedAt?.let(f), open = open.map { it.copy(arrivedAt = f(it.arrivedAt), deadline = f(it.deadline)) },
+        planned = planned.map { it.copy(at = f(it.at)) }, debts = debts.map { it.copy(since = f(it.since)) }, promises = promises.map { it.copy(due = f(it.due)) }, log = log.map { it.copy(time = f(it.time)) }
+    )
+
     companion object {
         const val HOUR = 3_600_000L
+        const val DAY = 24 * HOUR
         const val LAST_CHAPTER = 4
     }
 }
 
 object CareerCodec {
     fun encode(s: CareerState): String = JSONObject().apply {
-        put("v", 1); put("seed", s.seed); put("time", s.time); put("lastWall", s.lastWall); put("from", s.fromHour); put("to", s.toHour)
-        put("pace", s.pace.name); putOpt("paused", s.paused?.name); put("seenAt", s.seenAt); put("status", s.status.name); put("free", s.isFreePlay)
+        put("v", 2); put("seed", s.seed); put("time", s.time); put("lastWall", s.lastWall); put("onClock", s.isOnClock); put("status", s.status.name); put("free", s.isFreePlay)
         put("chapter", s.chapter); put("handled", s.handled); put("nextEventAt", s.nextEventAt); put("nextId", s.nextId)
         put("facts", JSONArray(s.facts.toList())); put("used", JSONArray(s.usedEvents))
         put("entities", s.entities.array { e ->
             put("id", e.id); put("kind", e.kind.name); put("name", e.name); put("role", e.role); put("secret", e.secret); put("known", e.isSecretKnown); put("up", e.isUp)
             put("ends", JSONArray(e.ends)); put("stats", JSONObject().apply { e.stats.forEach { (k, v) -> put(k.name, v) } })
         })
-        put("net", s.net.toJson()); put("directed", s.isDirected); put("directedAt", s.directedAt); put("talks", JSONObject(s.talks as Map<*, *>))
+        put("net", s.net.toJson()); put("aiShare", s.aiShare); putOpt("aiWantedAt", s.aiWantedAt); put("talks", JSONObject(s.talks as Map<*, *>))
         put("custom", JSONArray(s.custom.map { EventJson.encode(it) }))
         put("promises", s.promises.array { put("who", it.who); put("text", it.text); put("event", it.eventId); put("due", it.due) })
         put("debts", s.debts.array { put("id", it.id); put("since", it.since); put("cause", it.cause) })
         put("open", s.open.array { put("uid", it.uid); put("event", it.eventId); put("at", it.arrivedAt); put("deadline", it.deadline); putOpt("who", it.who); putOpt("cause", it.cause); put("tries", it.tries) })
         put("planned", s.planned.array { put("event", it.eventId); put("at", it.at); putOpt("who", it.who); putOpt("cause", it.cause) })
+        put("incidents", s.incidents.array { i ->
+            put("uid", i.uid); put("wall", i.wall); put("title", i.title); put("source", i.source.name); put("model", i.model); put("seconds", i.seconds)
+            put("acts", i.acts.array(::fillShown)); put("refused", i.refused); put("instead", i.isInstead); put("error", i.error)
+        })
         put("log", s.log.array { l ->
-            put("id", l.id); put("time", l.time); put("day", l.day); put("kind", l.kind.name); put("title", l.title); put("choice", l.choice); put("result", l.result); putOpt("cause", l.cause)
-            put("shown", l.shown.array { put("name", it.name); putOpt("stat", it.stat?.name); put("delta", it.delta); putOpt("note", it.note?.name) })
+            put("id", l.id); put("time", l.time); put("day", l.day); put("kind", l.kind.name); put("title", l.title); put("choice", l.choice); put("result", l.result); putOpt("cause", l.cause); putOpt("event", l.event)
+            put("shown", l.shown.array(::fillShown))
         })
     }.toString()
+
+    private fun fillShown(o: JSONObject, s: Shown) { o.put("name", s.name); o.putOpt("stat", s.stat?.name); o.put("delta", s.delta); o.putOpt("note", s.note?.name) }
+    private fun shown(a: JSONArray?) = a.objects().map { Shown(it.optString("name"), enum<Stat>(it.optString("stat")), it.optInt("delta"), enum<Shown.Note>(it.optString("note"))) }
 
     /** Null when the text is not a saved game. Unknown entries of a newer version are skipped, not fatal. */
     fun decode(raw: String): CareerState? = runCatching {
         val o = JSONObject(raw)
         val read = CareerState(
-            seed = o.getLong("seed"), time = o.getLong("time"), lastWall = o.getLong("lastWall"), fromHour = o.getInt("from"), toHour = o.getInt("to"),
-            pace = enum<Pace>(o.optString("pace")) ?: Pace.NORMAL, paused = enum<PauseReason>(o.optString("paused")), seenAt = o.optLong("seenAt"),
+            seed = o.getLong("seed"), time = o.getLong("time"), lastWall = o.getLong("lastWall"),
             status = enum<CareerStatus>(o.optString("status")) ?: CareerStatus.PLAYING, isFreePlay = o.optBoolean("free"),
             chapter = o.getInt("chapter"), handled = o.optInt("handled"), nextEventAt = o.optLong("nextEventAt"), nextId = o.getInt("nextId"),
             facts = o.optJSONArray("facts").strings().toSet(), usedEvents = o.optJSONArray("used").strings(),
@@ -134,17 +158,30 @@ object CareerCodec {
             custom = o.optJSONArray("custom").objects().mapNotNull { runCatching { EventJson.decode(it) }.getOrNull() },
             promises = o.optJSONArray("promises").objects().map { Promise(it.getString("who"), it.optString("text"), it.getString("event"), it.optLong("due")) },
             talks = o.optJSONObject("talks")?.let { t -> t.keys().asSequence().associateWith { t.getInt(it) } }.orEmpty(),
-            isDirected = o.optBoolean("directed"), directedAt = o.optLong("directedAt"),
+            aiShare = o.optInt("aiShare", 50), aiWantedAt = if (o.has("aiWantedAt")) o.getLong("aiWantedAt") else null, isOnClock = o.optBoolean("onClock"),
+            incidents = o.optJSONArray("incidents").objects().map { i ->
+                Incident(
+                    i.getInt("uid"), i.optLong("wall"), i.optString("title"), enum<Incident.Source>(i.optString("source")) ?: Incident.Source.BASE, i.optString("model"), i.optInt("seconds"),
+                    shown(i.optJSONArray("acts")), i.optInt("refused"), i.optBoolean("instead"), i.optString("error")
+                )
+            },
             log = o.optJSONArray("log").objects().mapNotNull { l ->
                 LogEntry(
                     l.getInt("id"), l.optLong("time"), l.optInt("day"), enum<LogEntry.Kind>(l.optString("kind")) ?: return@mapNotNull null, l.optString("title"), l.optString("choice"), l.optString("result"),
-                    l.optJSONArray("shown").objects().map { Shown(it.optString("name"), enum<Stat>(it.optString("stat")), it.optInt("delta"), enum<Shown.Note>(it.optString("note"))) }, l.int("cause")
+                    shown(l.optJSONArray("shown")), l.int("cause"), l.int("event")
                 )
             }
         )
         // A game saved before the map existed gets the usual wiring of its devices.
-        read.copy(net = o.optJSONObject("net")?.let { Net.fromJson(it) } ?: Net.default(read))
+        val wired = read.copy(net = o.optJSONObject("net")?.let { Net.fromJson(it) } ?: Net.default(read))
+        if (read.isOnClock) wired else wired.stretched(o.optInt("from", 9), o.optInt("to", 21))
     }.getOrNull()
+
+    /** Older versions counted only the working hours: their days become real ones. */
+    private fun CareerState.stretched(from: Int, to: Int): CareerState {
+        val length = (to - from).coerceAtLeast(1) * CareerState.HOUR
+        return moved { t -> Math.floorDiv(t, length) * CareerState.DAY + from * CareerState.HOUR + Math.floorMod(t, length) }
+    }
 
     private inline fun <reified T : Enum<T>> enum(name: String): T? = enumValues<T>().firstOrNull { it.name == name }
     private fun JSONObject.text(key: String): String? = if (has(key)) optString(key) else null

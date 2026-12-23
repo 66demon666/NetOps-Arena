@@ -3,7 +3,6 @@ package com.warfarellen.netops.arena.data.ai
 import com.warfarellen.netops.arena.engine.career.CareerEngine
 import com.warfarellen.netops.arena.engine.career.EntityKind
 import com.warfarellen.netops.arena.engine.career.EventBank
-import com.warfarellen.netops.arena.engine.career.Pace
 import com.warfarellen.netops.arena.engine.career.Talk
 import com.warfarellen.netops.arena.model.TalkLine
 import kotlinx.coroutines.runBlocking
@@ -15,7 +14,7 @@ import org.junit.Test
 
 class CareerAiTest {
     private val engine = CareerEngine()
-    private val state = engine.start(1, 1_700_000_000_000, Pace.NORMAL).copy(entities = EventBank.builtIn.entities, chapter = 4)
+    private val state = engine.start(1, 1_700_000_000_000).copy(entities = EventBank.builtIn.entities, chapter = 4)
     private val oleg = state["oleg"]!!
     private val prompts = mutableListOf<String>()
     private fun ai(vararg replies: String) = CareerAi { _, _, prompt, _ -> prompts += prompt; Result.success(replies[(prompts.size - 1).coerceAtMost(replies.size - 1)]) }
@@ -23,11 +22,11 @@ class CareerAiTest {
 
     @Test
     fun `the world is asked again when nothing in its turn can be used`() = runBlocking {
-        val turn = ai("""{"acts":[{"do":"boss.trust-90","why":"x"}],"events":[]}""", """{"acts":[{"do":"boss.trust-3","why":"Директор ждал звонка."}],"events":[$event]}""").turn(AiConfig(), state).getOrThrow()
+        val turn = ai("""{"acts":[{"do":"boss.trust-90","why":"x"}],"event":{}}""", """{"acts":[{"do":"boss.trust-3","why":"Директор ждал звонка."}],"event":$event}""").turn(AiConfig(), state).getOrThrow()
         assertEquals(2, prompts.size)
         assertTrue(prompts[1], "at most" in prompts[1])
-        assertEquals(1, turn.acts.size)
-        assertEquals(1, turn.events.size)
+        assertEquals(1, turn.turn.acts.size)
+        assertEquals("Кофе на сервере", turn.turn.event.title)
         assertTrue(ai("""{"acts":[]}""").turn(AiConfig(), state).isFailure)
     }
 

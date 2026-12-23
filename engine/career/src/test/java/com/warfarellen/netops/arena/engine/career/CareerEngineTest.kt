@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.engine.career
 
+import com.warfarellen.netops.arena.engine.career.CareerState.Companion.DAY
 import com.warfarellen.netops.arena.engine.career.CareerState.Companion.HOUR
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,8 +13,19 @@ import kotlin.random.Random
 class CareerEngineTest {
     private val bank = EventBank.builtIn
     private val engine = CareerEngine()
-    private val day0 = 20_000L * 24 * HOUR
-    private fun start(seed: Long = 1, pace: Pace = Pace.NORMAL) = engine.start(seed, day0 + 9 * HOUR, pace)
+    private val day0 = 20_000L * DAY
+    private fun start(seed: Long = 1) = engine.start(seed, day0 + 9 * HOUR)
+
+    /** Waits until something comes; a player can only wait too. */
+    private fun next(from: CareerState, hasAi: Boolean = false): CareerState {
+        var s = from
+        repeat(300) {
+            val tick = engine.tick(s, engine.wallOf(s, engine.nextMoment(s) ?: return s), 0, hasAi)
+            s = tick.state
+            if (s.aiWantedAt != null || tick.happenings.any { it.kind == Happening.Kind.ARRIVED }) return s
+        }
+        return s
+    }
 
     @Test
     fun `every reference in the base exists`() {
@@ -66,43 +78,111 @@ class CareerEngineTest {
     }
 
     @Test
-    fun `time stands still at night and on pause`() {
-        val s = start().copy(nextEventAt = 1000 * HOUR)
-        val evening = engine.tick(engine.seen(s), day0 + 23 * HOUR, 0).state
-        assertEquals(12 * HOUR, evening.time)
-        assertEquals(12 * HOUR + HOUR, engine.tick(engine.seen(evening), day0 + 34 * HOUR, 0).state.time)
-        val paused = engine.pause(s, true)
-        assertEquals(0, engine.tick(paused, day0 + 15 * HOUR, 0).state.time)
+    fun `time never stops and follows the clock of the player`() {
+        val s = start().copy(nextEventAt = 1000 * DAY)
+        assertEquals(9 * HOUR, s.time)
+        assertEquals(23 * HOUR, engine.tick(s, day0 + 23 * HOUR, 0).state.time)
+        val morning = engine.tick(s, day0 + DAY + 7 * HOUR, 0)
+        assertEquals(DAY + 7 * HOUR, morning.state.time)
+        assertEquals(2, morning.state.day)
         // Turning the clock back gives nothing and breaks nothing.
-        assertEquals(evening.time, engine.tick(evening, day0, 0).state.time)
+        assertEquals(morning.state.time, engine.tick(morning.state, day0, 0).state.time)
+        assertEquals("local midnight counts", 12 * HOUR, engine.start(1, day0 + 9 * HOUR, 3 * HOUR).time)
     }
 
     @Test
-    fun `an alarm is set for the right clock moment`() {
-        val s = start()
-        assertEquals(day0 + 12 * HOUR, engine.wallOf(s, 3 * HOUR, 0))
-        assertEquals("the next morning", day0 + 24 * HOUR + 10 * HOUR, engine.wallOf(s, 13 * HOUR, 0))
-        val zone = 3 * HOUR
-        val local = engine.start(1, day0 + 9 * HOUR - zone, Pace.NORMAL)
-        assertEquals(day0 + 24 * HOUR + 10 * HOUR - zone, engine.wallOf(local, 13 * HOUR, zone))
+    fun `nobody waits for an answer at night`() {
+        assertEquals(12 * HOUR, engine.due(10 * HOUR, 2.0))
+        assertEquals("the rest of the time comes in the morning", DAY + 9 * HOUR, engine.due(20 * HOUR, 2.0))
+        assertEquals(DAY + 10 * HOUR, engine.due(23 * HOUR, 2.0))
+        assertEquals(10 * HOUR, engine.due(3 * HOUR, 2.0))
+    }
+
+    @Test
+    fun `moments are random, stay within limits and come more often under pressure`() {
+        fun gaps(change: (CareerState) -> CareerState): List<Long> = (1L..60L).flatMap { seed ->
+            var s = change(start(seed))
+            buildList {
+                repeat(6) {
+                    // Always from the same hour, with nothing waiting.
+                    s = engine.tick(s.copy(open = emptyList(), planned = emptyList()), s.lastWall + (s.nextEventAt - s.time), 0).state
+                    add(s.nextEventAt - s.time)
+                    s = change(s.copy(time = 9 * HOUR, nextEventAt = 9 * HOUR + (s.nextEventAt - s.time)))
+                }
+            }
+        }
+        val calm = gaps { it }
+        assertTrue("${calm.min() / 60_000} ${calm.max() / 60_000}", calm.all { it >= 5 * 60_000L && it <= 20 * HOUR })
+        assertTrue("hardly two alike", calm.distinct().size > calm.size * 0.95)
+        assertTrue("both bursts and quiet", calm.any { it < 20 * 60_000L } && calm.any { it > 5 * HOUR })
+        val hard = gaps { s -> s.copy(debts = bank.debts.keys.take(8).map { Debt(it, 0, 1) }, entities = s.entities.map { if (it.kind == EntityKind.DEVICE) it.with(Stat.CONDITION, 20) else it }) }
+        assertTrue("${hard.average()} ${calm.average()}", hard.average() < calm.average() * 0.8)
+    }
+
+    @Test
+    fun `at night only machines make trouble`() {
+        val night = (1L..150L).flatMap { seed ->
+            var s = start(seed).copy(usedEvents = listOf("x"), debts = bank.debts.keys.map { Debt(it, 0, 1) }, time = 23 * HOUR, nextEventAt = 23 * HOUR)
+            s = engine.tick(s, s.lastWall, 0).state
+            s.open.map { bank[it.eventId]!!.from }
+        }
+        assertTrue(night.isNotEmpty())
+        assertEquals(setOf("monitor"), night.toSet())
     }
 
     @Test
     fun `an ignored event resolves itself and is remembered`() {
-        val first = engine.skip(start()).state
+        val first = next(start())
         val open = first.open.single()
-        val late = engine.tick(first, engine.wallOf(first, open.deadline, 0) + 1, 0)
+        val late = engine.tick(first, engine.wallOf(first, open.deadline) + 1, 0)
         assertTrue(late.happenings.any { it.kind == Happening.Kind.EXPIRED && it.uid == open.uid })
-        assertEquals(LogEntry.Kind.IGNORED, late.state.log.first { it.kind != LogEntry.Kind.DAY }.kind)
+        val entry = late.state.log.first { it.kind != LogEntry.Kind.DAY }
+        assertEquals(LogEntry.Kind.IGNORED, entry.kind)
+        assertEquals("the incident finds its end", first.incidents.single().uid, entry.event)
     }
 
     @Test
-    fun `a player who went away finds the game on pause, not lost`() {
-        val s = engine.tick(start(), day0 + 30 * 24 * HOUR, 0).state
-        assertEquals(PauseReason.AWAY, s.paused)
-        assertFalse(s.isLost)
-        assertTrue(s.day <= 3)
-        assertTrue(engine.pause(s, false).isRunning)
+    fun `a day away costs trust, weeks away cost the job`() {
+        val days = (1L..30L).map { engine.tick(start(it), day0 + 33 * HOUR, 0).state }
+        assertTrue("${days.count { it.isLost }}", days.count { it.isLost } <= 2)
+        assertTrue((1L..30L).all { engine.tick(start(it), day0 + 30 * DAY, 0).state.isLost })
+    }
+
+    @Test
+    fun `an older game goes on by the clock`() {
+        val old = org.json.JSONObject(CareerCodec.encode(start().copy(time = 14 * HOUR, nextEventAt = 15 * HOUR, open = listOf(OpenEvent(5, "loop", 13 * HOUR, 16 * HOUR)))))
+        old.remove("onClock"); old.put("from", 9); old.put("to", 21); old.put("paused", "PLAYER")
+        val read = CareerCodec.decode(old.toString())!!
+        assertEquals("the second hour of the second day", DAY + 11 * HOUR, read.time)
+        val now = engine.tick(read, day0 + 50 * DAY + 15 * HOUR, 0).state
+        assertEquals(DAY + 15 * HOUR, now.time)
+        assertEquals("the time left is the same", 2 * HOUR, now.open.single().deadline - now.time)
+        assertTrue(now.isOnClock && now.isRunning)
+    }
+
+    @Test
+    fun `the slider decides who invents an incident`() {
+        fun asked(share: Int, hasAi: Boolean = true) = (1L..200L).count { engine.tick(start(it).copy(aiShare = share), day0 + 9 * HOUR, 0, hasAi).state.aiWantedAt != null }
+        assertEquals(0, asked(0))
+        assertEquals(200, asked(100))
+        assertEquals("no key, no model", 0, asked(100, hasAi = false))
+        assertTrue(asked(25) < asked(50) && asked(50) < asked(75))
+        assertTrue(asked(50) in 70..130)
+        // What was due while the phone was off comes from the base.
+        val late = engine.tick(start().copy(aiShare = 100, nextEventAt = 10 * HOUR), day0 + 14 * HOUR, 0, true).state
+        assertEquals(Incident.Source.BASE, late.incidents.first().source)
+    }
+
+    @Test
+    fun `a silent model is replaced by the base`() {
+        val asked = engine.tick(start().copy(aiShare = 100), day0 + 9 * HOUR, 0, true).state
+        assertTrue(asked.open.isEmpty())
+        val failed = engine.aiFailed(asked, "Квота кончилась", "m").state
+        assertEquals("Квота кончилась", failed.incidents.single().error)
+        assertTrue(failed.incidents.single().isInstead && failed.open.size == 1)
+        assertEquals("only one incident for one moment", failed, engine.aiFailed(failed, "x").state)
+        val late = engine.tick(asked, day0 + 9 * HOUR + CareerEngine.AI_WAIT, 0, true).state
+        assertTrue(late.incidents.single().isInstead && late.open.size == 1 && late.aiWantedAt == null)
     }
 
     @Test
@@ -113,7 +193,7 @@ class CareerEngineTest {
         s = engine.decide(s, 50, 1).state
         val cause = s.log.single()
         assertEquals("open_admin", s.debts.single().id)
-        val back = generateSequence(s) { p -> engine.skip(p.open.fold(engine.seen(p)) { a, o -> act(a, o.uid, a.let { engine.event(a, o)!!.choices.indexOfFirst { c -> engine.block(a, c) == null } }) }).state }
+        val back = generateSequence(s) { p -> next(p.open.fold(p) { a, o -> act(a, o.uid, a.let { engine.event(a, o)!!.choices.indexOfFirst { c -> engine.block(a, c) == null } }) }) }
             .take(60).flatMap { it.open }.firstOrNull { it.eventId == "router_hacked" }
         assertNotNull(back)
         assertEquals(cause.id, back!!.cause)
@@ -203,7 +283,7 @@ class CareerEngineTest {
 
     @Test
     fun `a failed attempt costs, a planned work pays the debt, a careless one makes a loop`() {
-        var s = start().copy(open = listOf(OpenEvent(9, "office_party_speaker", 0, 6 * HOUR)), nextId = 10, nextEventAt = 100 * HOUR)
+        var s = start().copy(open = listOf(OpenEvent(9, "office_party_speaker", 0, 6 * HOUR)), nextId = 10, nextEventAt = 100 * DAY)
         val failed = engine.attempt(s, 9, 0, s.net).state
         assertEquals(1, failed.open.single().tries)
         assertEquals(7, failed["me"]!![Stat.HOURS])
@@ -218,7 +298,7 @@ class CareerEngineTest {
         val ring = s.net.with(NetChange.Wire("mini1", "switch1", true), s).with(NetChange.Wire("mini1", "wifi1", true), s)
         val bad = engine.rebuild(s, ring, "works").state
         assertEquals("own_loop", bad.planned.single().eventId)
-        assertEquals("own_loop", engine.skip(bad).state.open.single().eventId)
+        assertEquals("own_loop", next(bad).open.single().eventId)
     }
 
     @Test
@@ -239,8 +319,8 @@ class CareerEngineTest {
         }
     }
 
-    private fun answer(vararg acts: String, events: String = "") = org.json.JSONObject("""{"acts":[${acts.joinToString { "{\"do\":\"$it\",\"why\":\"Причина.\"}" }}],"events":[$events]}""")
-    private val written = """{"title":"Кофе на сервере","text":"Стажёр пролил кофе на стойку, и пахнет горелым.","from":"users","in_hours":2,"choices":[{"text":"Протереть","hours":1,"effects":["users.trust+3"],"result":"Высохло."},{"text":"Ничего","effects":["users.trust-4"],"result":"Пахнет."}],"ignored":{"effects":["users.trust-8"],"result":"Задымилось."}}"""
+    private val written = """{"title":"Кофе на сервере","text":"Стажёр пролил кофе на стойку, и пахнет горелым.","from":"users","choices":[{"text":"Протереть","hours":1,"effects":["users.trust+3"],"result":"Высохло."},{"text":"Ничего","effects":["users.trust-4"],"result":"Пахнет."}],"ignored":{"effects":["users.trust-8"],"result":"Задымилось."}}"""
+    private fun answer(vararg acts: String, event: String = written) = org.json.JSONObject("""{"acts":[${acts.joinToString { "{\"do\":\"$it\",\"why\":\"Причина.\"}" }}],"event":$event}""")
 
     @Test
     fun `a model acts for any entity but only inside the list`() {
@@ -259,32 +339,36 @@ class CareerEngineTest {
     @Test
     fun `a turn of the model is applied, saved and leads to its event`() {
         val problems = mutableListOf<String>()
-        var s = engine.direct(start(), true).copy(nextEventAt = 100 * HOUR)
-        val turn = Director.read(answer("down:wifi1", "boss.trust-3", "boss.trust-99", "nonsense", events = written), s, problems)
+        var s = engine.tick(start().copy(aiShare = 100), day0 + 9 * HOUR, 0, true).state
+        val raw = answer("down:wifi1", "boss.trust-3", "boss.trust-99", "nonsense")
+        val turn = Director.read(raw, s, problems)!!
         assertEquals(2, problems.size)
-        s = engine.direct(s, turn, "Мир").state
+        s = engine.arrive(s, turn, "Мир", "m", 4, problems.size).state
         assertFalse(s["wifi1"]!!.isUp)
         assertEquals("Причина. Причина.", s.log.single().result)
+        val incident = s.incidents.single()
+        assertEquals(listOf<Any>("Кофе на сервере", Incident.Source.AI, "m", 4, 2), listOf(incident.title, incident.source, incident.model, incident.seconds, incident.refused))
+        assertEquals(2, incident.acts.size)
+        assertEquals("a second answer for the same moment is dropped", s, engine.arrive(s, turn, "Мир").state)
         s = CareerCodec.decode(CareerCodec.encode(s))!!.also { assertEquals(s, it) }
-        s = engine.skip(s).state
-        assertEquals("a thing switched off brings its repair", "repair", s.open.single().eventId)
-        assertEquals(s.log.single().id, s.open.single().cause)
-        s = engine.decide(s, s.open.single().uid, 0).state
-        assertTrue(s["wifi1"]!!.isUp)
-        s = engine.skip(s.copy(nextEventAt = 100 * HOUR)).state
         assertEquals("Кофе на сервере", engine.event(s, s.open.single())!!.title)
         val before = s["users"]!![Stat.TRUST]
         s = engine.decide(s, s.open.single().uid, 0).state
         assertEquals(before + 3, s["users"]!![Stat.TRUST])
         assertTrue("a decided event is not kept", s.custom.isEmpty())
+        s = next(s.copy(nextEventAt = 100 * DAY))
+        assertEquals("a thing switched off brings its repair", "repair", s.open.single().eventId)
+        assertEquals(Incident.Source.CHAIN, s.incidents.last().source)
+        s = engine.decide(s, s.open.single().uid, 0).state
+        assertTrue(s["wifi1"]!!.isUp)
     }
 
     @Test
     fun `an event with a gift for silence or a wrong target is refused`() {
         val s = start()
-        val twice = Director.read(answer(events = written.replace("\"hours\":1,\"effects\":[", "\"hours\":1,\"money\":10,\"effects\":[\"company.money-10\",")), s, mutableListOf()).events.single().first
+        val twice = Director.read(answer(event = written.replace("\"hours\":1,\"effects\":[", "\"hours\":1,\"money\":10,\"effects\":[\"company.money-10\",")), s, mutableListOf())!!.event
         assertEquals("the price is taken once", listOf<Effect>(Effect.Change("users", Stat.TRUST, 3)), twice.choices[0].success.effects)
-        fun problems(json: String) = mutableListOf<String>().also { Director.read(answer(events = json), s, it) }
+        fun problems(json: String) = mutableListOf<String>().also { Director.read(answer(event = json), s, it) }
         assertTrue(problems(written).isEmpty())
         assertTrue(problems(written.replace("users.trust-8", "users.trust+8")).any { "ignoring" in it })
         assertTrue(problems(written.replace("users.trust+3", "ghost.trust+3")).any { "ghost" in it })
@@ -295,7 +379,7 @@ class CareerEngineTest {
 
     @Test
     fun `a talk changes trust once a day and a promise comes back`() {
-        var s = start().copy(nextEventAt = 1000 * HOUR, entities = bank.entities.filter { it.id in setOf("company", "me", "boss", "users", "router1", "pavel") })
+        var s = start().copy(nextEventAt = 1000 * DAY, entities = bank.entities.filter { it.id in setOf("company", "me", "boss", "users", "router1", "pavel") })
         val talk = Talk(listOf(Talk.Mark.LISTENED, Talk.Mark.LISTENED, Talk.Mark.PROMISED), Talk.PromiseKind.TRAINING to "Отправлю вас на курс", isSecretTold = true)
         assertFalse(engine.canTalk(s, "users"))
         s = engine.finishTalk(s, "pavel", talk, "Разговор").state
@@ -305,7 +389,7 @@ class CareerEngineTest {
         assertEquals("only one talk a day", s, engine.finishTalk(s, "pavel", talk, "Разговор").state)
         assertEquals(1, s.promises.size)
         s = CareerCodec.decode(CareerCodec.encode(s))!!
-        s = generateSequence(s) { engine.skip(engine.seen(it)).state }.first { it.open.isNotEmpty() }
+        s = next(s)
         val event = engine.event(s, s.open.single())!!
         assertTrue("Отправлю вас на курс" in event.text)
         assertEquals("pavel", s.open.single().who)
@@ -324,17 +408,16 @@ class CareerEngineTest {
     }
 
     /** Plays to the end, deciding every event as soon as it comes. */
-    private fun play(seed: Long, pace: Pace = Pace.NORMAL, choose: (CareerState, List<Int>) -> Int?): CareerState {
-        var s = start(seed, pace)
+    private fun play(seed: Long, choose: (CareerState, List<Int>) -> Int?): CareerState {
+        var s = start(seed)
         repeat(600) {
             if (!s.isRunning) return s
-            s = engine.seen(s)
             val open = s.open.firstOrNull()
-            s = if (open == null) engine.skip(s).state else {
+            s = if (open == null) next(s) else {
                 val event = engine.event(s, open)!!
                 val options = event.choices.indices.filter { engine.block(s, event.choices[it]) == null }
                 val pick = if (options.isEmpty()) null else choose(s.copy(open = listOf(open)), options)
-                if (pick == null) engine.tick(s, engine.wallOf(s, open.deadline, 0) + 1, 0).state else act(s, open.uid, pick)
+                if (pick == null) engine.tick(s, engine.wallOf(s, open.deadline) + 1, 0).state else act(s, open.uid, pick)
             }
         }
         return s

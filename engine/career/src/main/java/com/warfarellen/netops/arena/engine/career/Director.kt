@@ -10,11 +10,10 @@ import org.json.JSONObject
 object Director {
     const val PREFIX = "ai_"
     const val MAX_ACTS = 4
-    const val MAX_EVENTS = 2
 
     data class Act(val effect: Effect, val why: String)
-    /** Events with the number of hours until they come. */
-    data class Turn(val acts: List<Act>, val events: List<Pair<CareerEvent, Double>>)
+    /** The [event] comes at once. [cause] is the entry of the journal it grows from. */
+    data class Turn(val acts: List<Act>, val event: CareerEvent, val cause: Int? = null)
 
     /** One step of the model is smaller than what the rules allow to the player's own decisions. */
     private val step = mapOf(
@@ -97,21 +96,19 @@ object Director {
         }
     }
 
-    /** Reads a model's answer. Wrong parts are left out and named in [problems]; the rest is usable. */
-    fun read(raw: JSONObject, s: CareerState, problems: MutableList<String>): Turn {
+    /** Reads a model's answer. Wrong acts are left out and named in [problems]. Null when there is no usable event. */
+    fun read(raw: JSONObject, s: CareerState, problems: MutableList<String>): Turn? {
         val acts = raw.optJSONArray("acts").objects().take(MAX_ACTS).mapNotNull { o ->
             val text = o.optString("do")
             val effect = Effect.parse(text) ?: run { problems += "act \"$text\" is not in the list"; return@mapNotNull null }
             problem(s, effect)?.let { problems += it; return@mapNotNull null }
             Act(effect, o.optString("why").trim().take(200))
         }.distinctBy { it.effect }
-        val events = raw.optJSONArray("events").objects().take(MAX_EVENTS).mapNotNull { o ->
-            val event = runCatching { paidOnce(EventJson.decode(o)) }.getOrElse { problems += "event \"${o.optString("title")}\": ${it.message}"; return@mapNotNull null }
-            val wrong = problemsOf(s, event)
-            if (wrong.isNotEmpty()) { problems += wrong.map { "event \"${event.title}\": $it" }; return@mapNotNull null }
-            event to o.optDouble("in_hours", 3.0).let { if (it.isNaN()) 3.0 else it }.coerceIn(0.5, 12.0)
-        }
-        return Turn(acts, events)
+        val o = raw.optJSONObject("event") ?: run { problems += "needs an event"; return null }
+        val event = runCatching { paidOnce(EventJson.decode(o)) }.getOrElse { problems += "event \"${o.optString("title")}\": ${it.message}"; return null }
+        val wrong = problemsOf(s, event)
+        if (wrong.isNotEmpty()) { problems += wrong.map { "event \"${event.title}\": $it" }; return null }
+        return Turn(acts, event, o.optInt("because", 0).takeIf { it > 0 && s.entry(it) != null })
     }
 
     /** A model tends to name the price twice: as the cost of the choice and again among its effects. */

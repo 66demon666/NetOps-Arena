@@ -1,22 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="career_title">Руководитель</string>
-    <string name="career_card_new">От самоучки до руководителя сети. События приходят по часам, решения не забываются.</string>
+    <string name="career_card_new">От самоучки до руководителя сети. Инциденты случаются без предупреждения, решения не забываются.</string>
     <string name="career_card_waiting">Ждут решения: %1$d</string>
     <string name="career_card_quiet">Сейчас тихо</string>
-    <string name="career_card_paused">На паузе</string>
     <string name="career_xp_label">Карьера, глава %1$d</string>
 
     <string name="career_intro">Вас попросили «посмотреть интернет», потому что вы разбираетесь в компьютерах. Дальше компания растёт, а вместе с ней ваша сеть, люди и последствия ваших решений.</string>
-    <string name="career_intro_rules">Игра идёт в реальном времени и только в выбранные часы. События приходят уведомлениями, на каждое есть срок. Если не ответить, всё решится без вас и обычно хуже. Проиграть можно: по деньгам, по доверию людей и по собственным силам.</string>
-    <string name="career_pace">События</string>
-    <string name="career_pace_calm">спокойно, несколько в день</string>
-    <string name="career_pace_normal">обычно, раз в полтора часа</string>
-    <string name="career_pace_flood">завал, каждые полчаса</string>
-    <string name="career_from">С</string>
-    <string name="career_to">До</string>
-    <string name="career_hour">%1$02d:00</string>
-    <string name="career_hours_note">Вне этих часов сроки стоят на месте.</string>
+    <string name="career_intro_rules">Игра идёт в реальном времени и не останавливается. Инциденты случаются сами, и заранее о них никто не знает. На каждый есть срок. Если не ответить, всё решится без вас и обычно хуже. Ночью люди спят, но техника может сломаться. Проиграть можно: по деньгам, по доверию людей и по собственным силам.</string>
     <string name="career_start">Начать карьеру</string>
     <string name="career_no_notifications">Уведомления выключены, поэтому о событиях вы узнаете, только открыв игру.</string>
     <string name="career_allow_notifications">Включить</string>
@@ -38,20 +29,13 @@
     <string name="career_clients">Доверие клиентов</string>
 
     <string name="career_events">Ждут решения</string>
-    <string name="career_quiet">Всё спокойно. Следующее событие придёт само.</string>
-    <string name="career_quiet_night">Рабочие часы закончились. Игра продолжится в %1$02d:00.</string>
-    <string name="career_skip">Не ждать</string>
+    <string name="career_quiet">Сейчас всё спокойно.</string>
     <string name="career_until">до %1$s</string>
     <string name="career_until_later">до %1$s, %2$s</string>
     <string name="career_minutes_left">срочно, осталось %1$d мин</string>
-    <string name="career_time_left">осталось %1$d ч %2$d мин</string>
     <string name="career_from_monitor">Мониторинг</string>
     <string name="career_from_self">Ваши мысли</string>
 
-    <string name="career_pause">Пауза</string>
-    <string name="career_resume">Продолжить</string>
-    <string name="career_paused">Игра на паузе, сроки стоят на месте.</string>
-    <string name="career_away">Вас не было, и несколько событий прошли без ответа. Игра остановилась сама и ждёт вас.</string>
     <string name="career_menu">Ещё</string>
     <string name="career_new_game">Начать заново</string>
     <string name="career_new_title">Начать заново?</string>
@@ -87,6 +71,7 @@
     <string name="career_gone">Срок вышел, событие решилось без вас. Подробности в журнале.</string>
     <string name="career_why">Почему это случилось?</string>
     <string name="career_why_text">Это выросло из решения «%1$s» (день %2$d)</string>
+    <string name="career_why_info">Перед этим: %1$s</string>
     <string name="career_chosen">Вы решили</string>
     <string name="career_ignored">Вы не ответили</string>
     <string name="career_changes">Изменения</string>
@@ -126,12 +111,47 @@
     <string name="career_note_unwired">кабель убран</string>
     <string name="career_note_setup">настроено</string>
 
-    <string name="career_ai">Миром управляет ИИ</string>
-    <string name="career_ai_note">Модель действует за людей, технику, клиентов и поставщиков и придумывает события под вашу историю. Проверяет её игра. Около трёх запросов за игровой день.</string>
-    <string name="career_ai_none">Нужна модель ИИ. Без неё игра работает на встроенных событиях.</string>
-    <string name="career_ai_on">Передать мир ИИ</string>
-    <string name="career_ai_off">Забрать мир у ИИ</string>
-    <string name="career_ai_failed">ИИ не смог сделать ход, игра идёт на встроенных событиях. %1$s</string>
+    <string name="career_source">Кто придумывает инциденты</string>
+    <string name="career_source_ai">Только ИИ, пока есть ключ</string>
+    <string name="career_source_more_ai">Чаще ИИ</string>
+    <string name="career_source_equal">Поровну</string>
+    <string name="career_source_more_base">Чаще база</string>
+    <string name="career_source_base">Только база</string>
+    <string name="career_source_left">ИИ</string>
+    <string name="career_source_right">База</string>
+    <string name="career_source_note">ИИ пишет инцидент по вашим прошлым решениям и по тому, что сейчас в компании. Если он не ответит, инцидент возьмётся из базы.</string>
+    <string name="career_source_no_model">Модель ИИ не подключена, поэтому пока все инциденты берутся из базы.</string>
+    <string name="career_incidents">Журнал инцидентов</string>
+    <string name="career_incidents_sub">Всего: %1$d, от ИИ: %2$d</string>
+    <string name="career_incidents_empty">Здесь появятся случившиеся инциденты: когда, кто придумал и чем закончилось.</string>
+    <string name="career_incident_counts">Придумал ИИ: %1$d\nВзято из базы: %2$d\nПоследствия прошлых событий: %3$d\nИИ не ответил: %4$d</string>
+    <string name="career_incident_only_ai">Только запросы к ИИ</string>
+    <string name="career_incident_seconds">писал %1$d с</string>
+    <string name="career_incident_error">Почему не ИИ: %1$s</string>
+    <string name="career_incident_acts">Что ИИ при этом изменил</string>
+    <string name="career_incident_refused">Игра отклонила действий ИИ: %1$d</string>
+    <string name="career_incident_open">Ждёт вашего решения</string>
+    <string name="career_incident_closed">Закрыт</string>
+    <string name="career_author_ai">Придумал ИИ, %1$s</string>
+    <string name="career_author_base">Взят из базы</string>
+    <string name="career_author_instead">Взят из базы, потому что ИИ не ответил</string>
+    <string name="career_author_chain">Последствие прошлых событий</string>
+    <string name="career_pressure">Обстановка</string>
+    <string name="career_pressure_low">Спокойно</string>
+    <string name="career_pressure_middle">Напряжённо</string>
+    <string name="career_pressure_high">Тяжело</string>
+    <string name="career_pressure_none">Ничего лишнего не давит. Инцидентов меньше, когда техника цела, а люди довольны.</string>
+    <string name="career_pressure_why">Инциденты случаются чаще, потому что: %1$s.</string>
+    <string name="career_pressure_down">что-то не работает</string>
+    <string name="career_pressure_worn">техника изношена</string>
+    <string name="career_pressure_overload">сеть перегружена</string>
+    <string name="career_pressure_debts">копятся отложенные проблемы</string>
+    <string name="career_pressure_boss">директор вам не верит</string>
+    <string name="career_pressure_users">сотрудники недовольны</string>
+    <string name="career_pressure_team">команда устала</string>
+    <string name="career_pressure_money">деньги в минусе</string>
+    <string name="career_pressure_tired">у вас нет сил</string>
+    <string name="career_pressure_silence">вы не отвечаете</string>
     <string name="career_ai_retry">Повторить</string>
     <string name="career_ai_turn">Тем временем в компании</string>
     <string name="career_talk">Поговорить, 1 ч</string>
@@ -219,8 +239,6 @@
     <string name="career_note_expired">Без вас: %1$s</string>
     <string name="career_note_over">Карьера закончилась</string>
     <string name="career_note_over_text">Откройте игру, чтобы узнать, чем и почему.</string>
-    <string name="career_note_away">Игра ждёт вас</string>
-    <string name="career_note_away_text">Несколько событий прошли без ответа, поэтому время остановлено.</string>
     <string name="career_note_chapter">Новая глава</string>
     <string name="career_note_chapter_text">Вас повысили. Посмотрите, что теперь на вас.</string>
     <string name="career_note_day_text">Денег осталось: %1$d тыс. ₽</string>

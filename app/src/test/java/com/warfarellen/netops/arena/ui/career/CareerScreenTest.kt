@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.room.Room
@@ -25,7 +26,6 @@ import com.warfarellen.netops.arena.engine.career.CareerEngine
 import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.CareerStatus
 import com.warfarellen.netops.arena.engine.career.OpenEvent
-import com.warfarellen.netops.arena.engine.career.Pace
 import com.warfarellen.netops.arena.ui.text.AppText
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
 import kotlinx.coroutines.flow.first
@@ -105,23 +105,21 @@ class CareerScreenTest {
         assertEquals(1, saved().log.size)
         rule.onNodeWithTag("career_continue").performClick()
         wait("career_main")
-        listOf("career_people", "career_network", "career_debts", "career_journal").forEach { tag ->
+        listOf("career_people", "career_network", "career_debts", "career_journal", "career_incidents").forEach { tag ->
             rule.onNodeWithTag("career_main").performScrollToNode(hasTestTag(tag))
             rule.onNodeWithTag(tag).performClick()
             rule.waitForIdle(); shot(tag)
             rule.onNodeWithTag("career_back").performClick()
             wait("career_main")
         }
-        rule.onNodeWithTag("career_pause").performClick()
-        wait("career_resume").performClick()
-        rule.waitUntil(10_000) { saved().paused == null }
+        rule.onNodeWithTag("career_main").performScrollToNode(hasTestTag("career_pressure")); shot("career_pressure")
     }
 
     @Test
     fun aRichChapterShowsPeopleAndTheCauseOfAnEvent() {
-        var s = engine.start(5, clock, Pace.NORMAL)
+        var s = engine.start(5, clock)
         // Decisions that leave debts and pain, then a chapter with people.
-        s = s.copy(open = listOf(OpenEvent(900, "no_scheme", 0, CareerState.HOUR * 6)), nextId = 901)
+        s = s.copy(open = listOf(OpenEvent(900, "no_scheme", 0, CareerState.HOUR * 16)), nextId = 901)
         s = engine.decide(s, 900, 1).state
         val cause = s.log.last().id
         val add = listOf("pavel", "oleg", "irina").mapNotNull { com.warfarellen.netops.arena.engine.career.EventBank.builtIn.entity(it) }
@@ -143,7 +141,7 @@ class CareerScreenTest {
 
     @Test
     fun endsShowWhatLedToThem() {
-        var s = engine.start(5, clock, Pace.NORMAL)
+        var s = engine.start(5, clock)
         listOf("loop", "wifi_slow").forEachIndexed { i, id ->
             s = s.copy(open = listOf(OpenEvent(900 + i, id, s.time, s.time + 6 * CareerState.HOUR)), nextId = 950 + i * 10)
             s = engine.decide(s, 900 + i, if (i == 0) 1 else 2).state
@@ -157,7 +155,7 @@ class CareerScreenTest {
 
     @Test
     fun aNotificationOpensItsEvent() {
-        put(engine.start(5, clock, Pace.NORMAL).copy(open = listOf(OpenEvent(900, "wifi_slow", 0, CareerState.HOUR)), nextId = 901))
+        put(engine.start(5, clock).copy(open = listOf(OpenEvent(900, "wifi_slow", 0, CareerState.HOUR * 16)), nextId = 901))
         game.eventToOpen.value = 900
         show()
         wait("career_event").assertIsDisplayed()
@@ -166,7 +164,7 @@ class CareerScreenTest {
 
     @Test
     fun aWorkOnTheMapFailsThenSucceeds() {
-        put(engine.start(5, clock, Pace.NORMAL).copy(open = listOf(OpenEvent(900, "office_party_speaker", 0, CareerState.HOUR * 6)), nextId = 901, nextEventAt = CareerState.HOUR * 50))
+        put(engine.start(5, clock).copy(open = listOf(OpenEvent(900, "office_party_speaker", 0, CareerState.HOUR * 16)), nextId = 901, nextEventAt = CareerState.DAY * 50))
         show()
         wait("career_event_0").performClick()
         wait("career_choice_0").performClick()
@@ -193,7 +191,7 @@ class CareerScreenTest {
 
     @Test
     fun aGrownNetworkIsReadableAndCanBeRebuilt() {
-        var s = engine.start(5, clock, Pace.NORMAL).copy(chapter = 4, open = emptyList(), nextEventAt = CareerState.HOUR * 50)
+        var s = engine.start(5, clock).copy(chapter = 4, open = emptyList(), nextEventAt = CareerState.DAY * 50)
         com.warfarellen.netops.arena.engine.career.EventBank.builtIn.entities.filter { !s.has(it.id) }.forEach { s = engine.apply(s, com.warfarellen.netops.arena.engine.career.Effect.Add(it.id), 0).first }
         put(s)
         show()
@@ -207,8 +205,8 @@ class CareerScreenTest {
 
     @Test
     fun aTalkIsMarkedDisputedAndRemembered() {
-        val s = engine.start(5, clock, Pace.NORMAL)
-        put(s.copy(entities = s.entities + com.warfarellen.netops.arena.engine.career.EventBank.builtIn.entity("pavel")!!, open = emptyList(), nextEventAt = CareerState.HOUR * 50))
+        val s = engine.start(5, clock)
+        put(s.copy(entities = s.entities + com.warfarellen.netops.arena.engine.career.EventBank.builtIn.entity("pavel")!!, open = emptyList(), nextEventAt = CareerState.DAY * 50))
         show(hasModel = true)
         wait("career_main").performScrollToNode(hasTestTag("career_people"))
         rule.onNodeWithTag("career_people").performClick()
@@ -234,20 +232,27 @@ class CareerScreenTest {
     }
 
     @Test
-    fun theModelMovesTheWorldWhenItIsAllowedTo() {
-        turn = """{"acts":[{"do":"wifi1.load+20","why":"Пришли гости с ноутбуками."}],"events":[{"title":"Кофе на сервере","text":"Стажёр пролил кофе на стойку, пахнет горелым.","from":"users","in_hours":2,"choices":[{"text":"Протереть","hours":1,"effects":["users.trust+3"],"result":"Высохло."},{"text":"Ничего","effects":["users.trust-4"],"result":"Пахнет."}],"ignored":{"effects":["users.trust-8"],"result":"Задымилось."}}]}"""
-        val s = engine.start(5, clock, Pace.NORMAL).copy(open = emptyList(), nextEventAt = CareerState.HOUR * 50, time = CareerState.HOUR * 5, seenAt = CareerState.HOUR * 5)
-        put(s)
+    fun theModelWritesAnIncidentAndTheJournalTellsAboutIt() {
+        turn = """{"acts":[{"do":"wifi1.load+20","why":"Пришли гости с ноутбуками."}],"event":{"because":0,"title":"Кофе на сервере","text":"Стажёр пролил кофе на стойку, пахнет горелым.","from":"users","choices":[{"text":"Протереть","hours":1,"effects":["users.trust+3"],"result":"Высохло."},{"text":"Ничего","effects":["users.trust-4"],"result":"Пахнет."}],"ignored":{"effects":["users.trust-8"],"result":"Задымилось."}}}"""
+        val s = engine.start(5, clock)
+        put(s.copy(open = emptyList(), nextEventAt = CareerState.DAY * 50))
         show(hasModel = true)
         wait("career_main")
-        assertTrue("the player has not handed the world over", asked.isEmpty())
-        runBlocking { game.setDirected(true) }
-        rule.runOnUiThread { ai.direct(game, saved()) }
-        rule.waitUntil(10_000) { saved().custom.isNotEmpty() }
+        assertTrue("nothing is due, nothing is asked", asked.isEmpty())
+        put(s.copy(aiWantedAt = s.time, nextEventAt = CareerState.DAY * 50))
+        rule.runOnUiThread { ai.write(game) }
+        wait("career_event_0")
         assertEquals(90, saved()["wifi1"]!![com.warfarellen.netops.arena.engine.career.Stat.LOAD])
-        rule.onNodeWithTag("career_skip").performClick()
-        wait("career_event_0").performClick()
-        wait("career_choice_0"); shot("career_ai_event")
+        rule.onNodeWithTag("career_event_0").performClick()
+        wait("career_author"); shot("career_ai_event")
+        rule.onNodeWithTag("career_back").performClick()
+        // Failures and the base are in the journal as well.
+        put(saved().let { it.copy(incidents = listOf(com.warfarellen.netops.arena.engine.career.Incident(500, clock - CareerState.HOUR, "Медленный Wi-Fi", com.warfarellen.netops.arena.engine.career.Incident.Source.BASE, isInstead = true, error = "Модель перегружена. Попробуйте позже.")) + it.incidents) })
+        wait("career_main").performScrollToNode(hasTestTag("career_incidents"))
+        rule.onNodeWithTag("career_incidents").performClick()
+        wait("career_incident_500"); shot("career_incidents_ai")
+        rule.onNodeWithTag("career_source").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(0f) }
+        rule.waitUntil(10_000) { saved().aiShare == 100 }
     }
 
     private fun tapNode(x: Float, y: Float) {

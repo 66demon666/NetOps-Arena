@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.career.CareerGame
+import com.warfarellen.netops.arena.career.CareerWriter
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.CareerAi
@@ -61,8 +62,6 @@ import kotlinx.coroutines.launch
 
 @Immutable
 data class CareerAiUiState(
-    val isDirecting: Boolean = false,
-    val directorError: String? = null,
     val who: String? = null,
     val lines: List<TalkLine> = emptyList(),
     val hasToldSecret: Boolean = false,
@@ -89,27 +88,18 @@ class CareerAiController(
 ) {
     val ui: StateFlow<CareerAiUiState> = state
     private var request: Job? = null
-    private var failedAt = 0L
     private fun aiConfig() = config().forActivity(AiActivity.CAREER)
 
-    fun direct(game: CareerGame, s: CareerState, isRetry: Boolean = false) {
-        if (state.value.isDirecting || !game.engine.isDirectorDue(s) || !aiConfig().isConfigured) return
-        // A broken key or an empty quota must not be hit every few seconds.
-        if (!isRetry && now() - failedAt < RETRY_AFTER) return
-        state.update { it.copy(isDirecting = true, directorError = null) }
-        scope.launch {
-            ai.turn(aiConfig(), s)
-                .onSuccess { turn -> failedAt = 0; game.direct(turn, AppText.get(R.string.career_ai_turn)) }
-                .onFailure { e -> failedAt = now(); state.update { it.copy(directorError = AiErrorText.of(e)) } }
-            state.update { it.copy(isDirecting = false) }
-        }
+    /** Writes the incident the game waits for right here while the game is open, without waiting for the background service. */
+    fun write(game: CareerGame) {
+        scope.launch { CareerWriter(game, ai, { aiConfig() }, now).write() }
     }
 
     /** The person speaks first. */
     fun open(s: CareerState, who: Entity, about: String) {
         if (state.value.who == who.id && state.value.review == null && state.value.lines.isNotEmpty()) return
         request?.cancel()
-        state.update { CareerAiUiState(isDirecting = it.isDirecting, directorError = it.directorError, who = who.id) }
+        state.update { CareerAiUiState(who = who.id) }
         answer(s, who, about, emptyList(), null)
     }
 
@@ -155,7 +145,7 @@ class CareerAiController(
 
     fun close() {
         request?.cancel()
-        state.update { CareerAiUiState(isDirecting = it.isDirecting, directorError = it.directorError) }
+        state.value = CareerAiUiState()
     }
 
     private companion object { const val RETRY_AFTER = 10 * 60_000L }

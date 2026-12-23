@@ -6,13 +6,17 @@ import android.content.Context
 import android.content.Intent
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.warfarellen.netops.arena.data.ai.AiConfig
+import com.warfarellen.netops.arena.data.ai.AiModel
+import com.warfarellen.netops.arena.data.ai.AiModels
+import com.warfarellen.netops.arena.data.ai.CareerAi
 import com.warfarellen.netops.arena.data.local.NetOpsDatabase
 import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.CareerStatus
 import com.warfarellen.netops.arena.engine.career.Happening
 import com.warfarellen.netops.arena.engine.career.LogEntry
-import com.warfarellen.netops.arena.engine.career.Pace
-import com.warfarellen.netops.arena.engine.career.PauseReason
+import com.warfarellen.netops.arena.engine.career.Incident
+import com.warfarellen.netops.arena.ui.text.AppText
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
@@ -52,10 +56,10 @@ class CareerGameTest {
 
     @Test
     fun alarmsAloneBringEventsAndTheConsequencesOfIgnoring() = runBlocking {
-        game().start(Pace.NORMAL, 9, 21)
+        game().start()
         assertEquals("the first event comes at once", 1, game().state().open.size)
         assertTrue("nothing to tell about: it was handed over on start only", told.count { it.kind == Happening.Kind.ARRIVED } == 1)
-        repeat(60) {
+        repeat(300) {
             clock = alarm ?: return@repeat
             // Every alarm finds a new process.
             game().refresh()
@@ -63,38 +67,71 @@ class CareerGameTest {
         val s = game().state()
         assertTrue(told.any { it.kind == Happening.Kind.EXPIRED })
         assertTrue(s.log.any { it.kind == LogEntry.Kind.IGNORED })
-        assertEquals("the game waits for a player who has gone", PauseReason.AWAY, s.paused)
-        assertNull("and sets no more alarms", alarm)
+        assertTrue("nobody waits for a player who has gone", s.isLost)
+        assertNull("and there are no more alarms", alarm)
+    }
+
+    private val written = """{"acts":[{"do":"boss.trust-3","why":"Директор ждал звонка."}],"event":{"because":0,"title":"Кофе на сервере","text":"Стажёр пролил кофе на стойку.","from":"monitor","choices":[{"text":"Протереть","hours":1,"effects":["users.trust+3"],"result":"Высохло."},{"text":"Ничего","effects":["users.trust-4"],"result":"Пахнет."}],"ignored":{"effects":["users.trust-8"],"result":"Задымилось."}}}"""
+
+    /** A game whose incidents are asked from a model, and the service that writes them. */
+    private fun withModel(answer: () -> Result<String>): Pair<CareerGame, CareerWriter> {
+        AppText.init(context)
+        val config = AiModel("m", apiKey = "k").let { AiConfig().with(it).copy(models = AiModels().save(it)) }
+        val game = CareerGame(db.netOpsDao(), now = { clock }, zone = { 0 }, schedule = { alarm = it }, notify = { _, h -> told += h }, hasAi = { true }, askAi = { asked++ })
+        return game to CareerWriter(game, CareerAi { _, _, _, _ -> answer() }, { config }, { clock })
+    }
+    private var asked = 0
+
+    @Test
+    fun theBackgroundServiceWritesTheIncidentAndTellsAboutIt() = runBlocking {
+        var requests = 0
+        val (g, writer) = withModel { requests++; Result.success(written) }
+        g.start(aiShare = 100)
+        assertTrue("the service is called, nothing has happened yet", asked > 0 && told.isEmpty() && g.state().open.isEmpty())
+        List(3) { async { writer.write() } }.awaitAll()
+        assertEquals("one incident is paid for once", 1, requests)
+        val s = g.state()
+        assertEquals("Кофе на сервере", told.single { it.kind == Happening.Kind.ARRIVED }.title)
+        assertEquals(Incident.Source.AI, s.incidents.single().source)
+        assertEquals(clock, s.incidents.single().wall)
+        writer.write()
+        assertEquals("nothing is due, nothing is asked", 1, requests)
     }
 
     @Test
-    fun alarmsFallIntoWorkingHours() = runBlocking {
-        val g = game()
-        g.start(Pace.FLOOD, 9, 21)
-        repeat(80) {
-            val at = alarm ?: return@repeat
-            assertTrue(at > clock)
-            assertTrue("${(at % day) / CareerState.HOUR}", at % day in 9 * CareerState.HOUR..21 * CareerState.HOUR)
-            clock = at
-            g.refresh(isSeen = true)
-            g.state().open.firstOrNull()?.let { o -> g.decide(o.uid, 0) }
-        }
+    fun aFailedModelLeavesATraceAndTheBaseTakesOver() = runBlocking {
+        val (g, writer) = withModel { Result.failure(java.io.IOException("secret details")) }
+        g.start(aiShare = 100)
+        writer.write()
+        val i = g.state().incidents.single()
+        assertTrue(i.isInstead && i.error.isNotBlank() && "secret" !in i.error)
+        assertEquals(1, g.state().open.size)
+    }
+
+    @Test
+    fun aModelThatNeverAnswersIsNotWaitedFor() = runBlocking {
+        val (g, _) = withModel { error("not called") }
+        g.start(aiShare = 100)
+        clock = alarm!!
+        g.refresh()
+        assertEquals(1, g.state().open.size)
+        assertTrue(g.state().incidents.single().isInstead)
     }
 
     @Test
     fun aDecisionIsSavedOnceAndTheGameCanBeFinished() = runBlocking {
         val g = game()
-        g.start(Pace.NORMAL, 9, 21)
+        g.start()
         val first = g.state().open.first()
         val entry = g.decide(first.uid, 0)
         assertNotNull(entry)
         assertEquals(entry, game().state().entry(entry!!.id))
         assertNull("the event has gone", g.decide(first.uid, 0))
-        repeat(400) {
+        repeat(1500) {
             val s = g.state()
             if (s.status != CareerStatus.PLAYING) return@repeat
-            clock += 20 * 60_000
-            g.skip()
+            clock = alarm!!
+            g.refresh()
             val open = g.state().open.firstOrNull() ?: return@repeat
             val event = g.engine.event(g.state(), open)!!
             val best = event.choices.indices.filter { g.engine.block(g.state(), event.choices[it]) == null }.first()
@@ -113,9 +150,9 @@ class CareerGameTest {
     @Test
     fun simultaneousCallsDoNotLoseADecision() = runBlocking {
         val g = game()
-        g.start(Pace.NORMAL, 9, 21)
+        g.start()
         val uid = g.state().open.first().uid
-        val results = (List(5) { async { g.refresh(isSeen = true); null } } + List(5) { async { g.decide(uid, 0) } }).awaitAll()
+        val results = (List(5) { async { g.refresh(); null } } + List(5) { async { g.decide(uid, 0) } }).awaitAll()
         assertEquals(1, results.count { it != null })
         assertEquals(1, g.state().log.count { it.kind == LogEntry.Kind.DECISION })
     }
@@ -123,10 +160,10 @@ class CareerGameTest {
     @Test
     fun openingTheScreenWritesNothingWhileNothingHappens() = runBlocking {
         val g = game()
-        g.start(Pace.CALM, 9, 21)
+        g.start()
         val before = db.netOpsDao().getCareer()
         clock += 60_000
-        g.refresh(isSeen = true)
+        g.refresh()
         assertEquals(before, db.netOpsDao().getCareer())
     }
 
@@ -140,7 +177,7 @@ class CareerGameTest {
 
         shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val engine = com.warfarellen.netops.arena.engine.career.CareerEngine()
-        val state = engine.start(1, clock, Pace.NORMAL)
+        val state = engine.start(1, clock)
         CareerNotifications(context).show(state, listOf(
             Happening(Happening.Kind.ARRIVED, "Петля", "Сеть встала", 7, isUrgent = true),
             Happening(Happening.Kind.ARRIVED, "Wi-Fi", "Медленно", 8),

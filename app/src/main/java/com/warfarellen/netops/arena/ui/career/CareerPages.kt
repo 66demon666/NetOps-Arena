@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -46,6 +47,7 @@ import com.warfarellen.netops.arena.engine.career.Choice
 import com.warfarellen.netops.arena.engine.career.Entity
 import com.warfarellen.netops.arena.engine.career.EntityKind
 import com.warfarellen.netops.arena.engine.career.EventBank
+import com.warfarellen.netops.arena.engine.career.Incident
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.NetView
 import com.warfarellen.netops.arena.engine.career.Shown
@@ -85,6 +87,7 @@ internal fun ColumnScope.EventPage(
                 )
                 Text(text(event.title), style = MaterialTheme.typography.titleLarge)
                 Text(text(event.text), style = MaterialTheme.typography.bodyLarge)
+                state.incidents.firstOrNull { it.uid == uid }?.let { Text(authorText(it), Modifier.testTag("career_author"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
         state.entry(open.cause)?.let { c -> item { Cause(c, onOpenEntry) } }
@@ -159,7 +162,7 @@ private fun Cause(cause: LogEntry, onOpenEntry: (Int) -> Unit) = PlainCard(onCli
         Column {
             Text(stringResource(R.string.career_why), style = MaterialTheme.typography.titleSmall)
             Text(
-                stringResource(R.string.career_why_text, cause.choice.ifBlank { cause.title }, cause.day),
+                if (cause.kind == LogEntry.Kind.INFO) stringResource(R.string.career_why_info, cause.result.ifBlank { cause.title }) else stringResource(R.string.career_why_text, cause.choice.ifBlank { cause.title }, cause.day),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -281,6 +284,71 @@ internal fun JournalPage(state: CareerState, onOpenEntry: (Int) -> Unit) =
     }
 
 @Composable
+internal fun authorText(i: Incident): String = when (i.source) {
+    Incident.Source.AI -> stringResource(R.string.career_author_ai, i.model)
+    Incident.Source.CHAIN -> stringResource(R.string.career_author_chain)
+    Incident.Source.BASE -> stringResource(if (i.isInstead) R.string.career_author_instead else R.string.career_author_base)
+}
+
+/** Everything that has come so far: when, who invented it, from what, and what became of it. */
+@Composable
+internal fun IncidentsPage(state: CareerState, game: CareerGame, hasModel: Boolean, onOpenEntry: (Int) -> Unit, onOpenEvent: (Int) -> Unit) {
+    var onlyAi by rememberSaveable { mutableStateOf(false) }
+    val shown = state.incidents.asReversed().filter { !onlyAi || it.source == Incident.Source.AI || it.isInstead }
+    LazyColumn(Modifier.fillMaxSize().gutter().testTag("career_incident_list"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (state.isRunning) item(key = "source") { PlainCard { SourceSlider(state.aiShare, hasModel) { share -> game.launch { setAiShare(share) } } } }
+        item(key = "counts") {
+            val by = state.incidents.groupingBy { it.source }.eachCount()
+            PlainCard {
+                Text(
+                    stringResource(R.string.career_incident_counts, by[Incident.Source.AI] ?: 0, by[Incident.Source.BASE] ?: 0, by[Incident.Source.CHAIN] ?: 0, state.incidents.count { it.isInstead }),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                FilterChip(selected = onlyAi, onClick = { onlyAi = !onlyAi }, label = { Text(stringResource(R.string.career_incident_only_ai)) }, modifier = Modifier.testTag("career_only_ai"))
+            }
+        }
+        if (shown.isEmpty()) item(key = "empty") { InfoNote(stringResource(R.string.career_incidents_empty)) }
+        items(shown, key = { it.uid }) { i ->
+            val open = state.open.firstOrNull { it.uid == i.uid }
+            val end = state.log.firstOrNull { it.event == i.uid }
+            IncidentCard(state, i, open != null, end, when { open != null -> { { onOpenEvent(i.uid) } }; end != null -> { { onOpenEntry(end.id) } }; else -> null })
+        }
+        item(key = "end") { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun IncidentCard(state: CareerState, i: Incident, isOpen: Boolean, end: LogEntry?, onOpen: (() -> Unit)?) = PlainCard(onClick = onOpen, modifier = Modifier.testTag("career_incident_${i.uid}")) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val time = remember(i.wall) { java.text.SimpleDateFormat("d MMMM, HH:mm", java.util.Locale.getDefault()).format(i.wall) }
+    Text(time, style = MaterialTheme.typography.bodySmall, color = muted)
+    Text(i.title, style = MaterialTheme.typography.titleSmall)
+    Text(
+        authorText(i) + if (i.source == Incident.Source.AI) ", " + stringResource(R.string.career_incident_seconds, i.seconds) else "",
+        style = MaterialTheme.typography.bodyMedium, color = if (i.source == Incident.Source.AI) MaterialTheme.colorScheme.primary else muted
+    )
+    if (i.error.isNotBlank()) Text(stringResource(R.string.career_incident_error, i.error), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+    // An entry about what the model did meanwhile is not a decision of the player.
+    val cause = end?.cause ?: state.open.firstOrNull { it.uid == i.uid }?.cause
+    state.entry(cause)?.takeIf { it.kind != LogEntry.Kind.INFO }?.let { Text(stringResource(R.string.career_why_text, it.choice.ifBlank { it.title }, it.day), style = MaterialTheme.typography.bodyMedium) }
+    if (i.acts.isNotEmpty()) {
+        Text(stringResource(R.string.career_incident_acts), style = MaterialTheme.typography.bodySmall, color = muted)
+        merged(i.acts).forEach { ShownRow(it) }
+    }
+    if (i.refused > 0) Text(stringResource(R.string.career_incident_refused, i.refused), style = MaterialTheme.typography.bodySmall, color = muted)
+    Text(
+        when {
+            isOpen -> stringResource(R.string.career_incident_open)
+            end == null -> stringResource(R.string.career_incident_closed)
+            end.kind == LogEntry.Kind.IGNORED -> stringResource(R.string.career_ignored)
+            else -> stringResource(R.string.career_chosen) + ": " + end.choice
+        },
+        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+        color = if (end?.kind == LogEntry.Kind.IGNORED) MaterialTheme.colorScheme.error else if (isOpen) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
+    )
+}
+
+@Composable
 internal fun DebtsPage(state: CareerState, onOpenEntry: (Int) -> Unit) =
     LazyColumn(Modifier.fillMaxSize().gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { InfoNote(stringResource(if (state.debts.isEmpty()) R.string.career_debts_none else R.string.career_debts_note)) }
@@ -289,7 +357,7 @@ internal fun DebtsPage(state: CareerState, onOpenEntry: (Int) -> Unit) =
             PlainCard(onClick = cause?.let { { onOpenEntry(it.id) } }) {
                 Text(EventBank.builtIn.debts[d.id].orEmpty(), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    listOfNotNull(stringResource(R.string.career_debt_since, (d.since / state.dayLength).toInt() + 1), cause?.let { it.choice.ifBlank { it.title } }).joinToString(". "),
+                    listOfNotNull(stringResource(R.string.career_debt_since, (d.since / CareerState.DAY).toInt() + 1), cause?.let { it.choice.ifBlank { it.title } }).joinToString(". "),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

@@ -15,7 +15,6 @@ import com.warfarellen.netops.arena.engine.career.Director
 import com.warfarellen.netops.arena.engine.career.Happening
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.Net
-import com.warfarellen.netops.arena.engine.career.Pace
 import com.warfarellen.netops.arena.engine.career.Talk
 import com.warfarellen.netops.arena.engine.career.Tick
 import kotlinx.coroutines.CoroutineScope
@@ -53,11 +52,17 @@ class CareerGame(
     /** Clock moment of the next thing that happens by itself, or null when nothing does. */
     private val schedule: (Long?) -> Unit = {},
     private val notify: (CareerState, List<Happening>) -> Unit = { _, _ -> },
-    private val award: suspend (chapter: Int, solved: Int, total: Int) -> Unit = { _, _, _ -> }
+    private val award: suspend (chapter: Int, solved: Int, total: Int) -> Unit = { _, _, _ -> },
+    /** A model can be asked for incidents now. */
+    private val hasAi: suspend () -> Boolean = { false },
+    /** An incident is due and a model has to write it, see [CareerWriter]. */
+    private val askAi: () -> Unit = {}
 ) {
     /** Decisions must be saved even when the player leaves the screen at once. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val lock = Mutex()
+    /** Held while a model writes an incident, on the screen or in the background. */
+    internal val writing = Mutex()
 
     /** Notifications are for the time when the game is not in front of the player. */
     @Volatile var isOnScreen = false
@@ -72,13 +77,13 @@ class CareerGame(
         row.endingsCsv.split(',').mapNotNull { n -> CareerStatus.entries.firstOrNull { it.name == n } }.toSet(), row.gamesStarted
     )
 
-    fun wallOf(state: CareerState, time: Long): Long = engine.wallOf(state, time, zone(state.lastWall))
+    fun wallOf(state: CareerState, time: Long): Long = engine.wallOf(state, time)
     fun clock(): Long = now()
 
-    suspend fun start(pace: Pace, fromHour: Int, toHour: Int, isDirected: Boolean = false): Unit = guarded {
+    suspend fun start(aiShare: Int = 0): Unit = guarded {
         val before = read(dao.getCareer())
         val wall = now()
-        save(engine.tick(engine.start(wall, wall, pace, fromHour, toHour).copy(isDirected = isDirected), wall, zone(wall)), before.copy(bestChapter = maxOf(1, before.bestChapter), gamesStarted = before.gamesStarted + 1))
+        save(engine.tick(engine.start(wall, wall, zone(wall), aiShare), wall, zone(wall), aiShare > 0 && hasAi()), before.copy(bestChapter = maxOf(1, before.bestChapter), gamesStarted = before.gamesStarted + 1))
     }
 
     /** Forgets the game, keeps the record. */
@@ -87,14 +92,11 @@ class CareerGame(
         schedule(null)
     }
 
-    /** Brings the game up to date; with [isSeen] the player is looking at it. */
-    suspend fun refresh(isSeen: Boolean = false) = change { if (isSeen) engine.seen(it) else it }
+    /** Brings the game up to date. */
+    suspend fun refresh() = change { it }
 
-    suspend fun setPaused(isPaused: Boolean) = change { engine.pause(it, isPaused) }
-
-    suspend fun setPace(pace: Pace) = change { it.copy(pace = pace) }
-
-    suspend fun skip() = play { engine.skip(it).let { t -> t.copy(state = engine.seen(t.state)) } }
+    /** How many incidents of a hundred a model writes. */
+    suspend fun setAiShare(percent: Int) = change { it.copy(aiShare = percent.coerceIn(0, 100)) }
 
     suspend fun freePlay() = change { engine.freePlay(it) }
 
@@ -103,7 +105,7 @@ class CareerGame(
         var id: Int? = null
         val state = play { s ->
             id = s.nextId.takeIf { s.open.any { it.uid == uid } }
-            engine.decide(engine.seen(s), uid, choice)
+            engine.decide(s, uid, choice)
         }
         return state?.entry(id)
     }
@@ -113,23 +115,22 @@ class CareerGame(
         var id: Int? = null
         val state = play { s ->
             id = s.nextId
-            engine.attempt(engine.seen(s), uid, choice, net)
+            engine.attempt(s, uid, choice, net)
         }
         return state?.takeIf { s -> s.open.none { it.uid == uid } }?.log?.lastOrNull { it.id >= (id ?: 0) && it.kind == LogEntry.Kind.DECISION }
     }
 
     /** Planned works on the map without any event. */
-    suspend fun rebuild(net: Net, title: String) = play { engine.rebuild(engine.seen(it), net, title) }
+    suspend fun rebuild(net: Net, title: String) = play { engine.rebuild(it, net, title) }
 
-    /** Lets a model act for the world, or stops it. */
-    suspend fun setDirected(isOn: Boolean) = change { engine.direct(it, isOn) }
+    suspend fun arrive(turn: Director.Turn, title: String, model: String, seconds: Int, refused: Int) = play { engine.arrive(it, turn, title, model, seconds, refused) }
 
-    suspend fun direct(turn: Director.Turn, title: String) = play { if (it.isDirected && it.isRunning) engine.direct(it, turn, title) else Tick(it, emptyList()) }
+    suspend fun aiFailed(error: String, model: String) = play { engine.aiFailed(it, error, model) }
 
     /** The entry of the journal with what the talk has changed, or null when it cannot count any more. */
     suspend fun finishTalk(who: String, talk: Talk, title: String): LogEntry? {
         var id: Int? = null
-        val state = play { s -> id = s.nextId.takeIf { engine.canTalk(s, who) }; engine.finishTalk(engine.seen(s), who, talk, title) }
+        val state = play { s -> id = s.nextId.takeIf { engine.canTalk(s, who) }; engine.finishTalk(s, who, talk, title) }
         return state?.entry(id)
     }
 
@@ -143,11 +144,12 @@ class CareerGame(
             val record = read(dao.getCareer())
             val before = record.state ?: return@guarded
             val wall = now()
-            val ticked = engine.tick(before, wall, zone(wall))
+            val isDue = before.aiShare > 0 && engine.nextMoment(before)?.let { engine.wallOf(before, it) <= wall } == true
+            val ticked = engine.tick(before, wall, zone(wall), isDue && hasAi())
             val done = op(ticked.state)
             result = done.state
             // A passing minute alone is not worth a write: the next reading counts it again.
-            if (done.state.copy(time = before.time, lastWall = before.lastWall, seenAt = before.seenAt) == before && done.state.seenAt - before.seenAt < SEEN_STEP) {
+            if (done.state.copy(time = before.time, lastWall = before.lastWall) == before) {
                 plan(before)
                 return@guarded
             }
@@ -176,12 +178,14 @@ class CareerGame(
         if (!isOnScreen && t.happenings.isNotEmpty()) notify(s, t.happenings)
     }
 
-    private fun plan(s: CareerState) = schedule(engine.nextMoment(s)?.let { maxOf(wallOf(s, it), now() + 1000) })
+    private fun plan(s: CareerState) {
+        schedule(engine.nextMoment(s)?.let { maxOf(wallOf(s, it), now() + 1000) })
+        if (s.isRunning && s.aiWantedAt != null) askAi()
+    }
 
     private suspend fun guarded(block: suspend () -> Unit) = withContext(NonCancellable + Dispatchers.Default) { lock.withLock { block() } }
 
     companion object {
-        private const val SEEN_STEP = 5 * 60_000L
         const val CHAPTER_XP = 120
 
         @Volatile private var instance: CareerGame? = null
@@ -201,7 +205,9 @@ class CareerGame(
                     NetOpsRepository(dao, NetOpsEngines()).awardLabXp(
                         app.getString(R.string.career_title), app.getString(R.string.career_xp_label, chapter), CHAPTER_XP * chapter, solved, total, 0
                     )
-                }
+                },
+                hasAi = { CareerWriter.config(app).isConfigured },
+                askAi = { CareerJobService.schedule(app) }
             )
         }
     }
