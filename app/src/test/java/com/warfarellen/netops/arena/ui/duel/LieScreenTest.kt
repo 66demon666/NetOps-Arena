@@ -52,6 +52,15 @@ class LieScreenTest {
     private var reply = ""
     private val task = LieBank.tasks.first()
 
+    private val jobs = kotlinx.coroutines.SupervisorJob()
+
+    /** A write that outlives its test would block the shared store for the next one. */
+    @org.junit.After
+    fun finishWrites() = rule.waitUntil(5000) {
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        jobs.children.none { it.isActive }
+    }
+
     private fun show(withAi: Boolean = false) {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         AppText.init(ctx)
@@ -59,7 +68,7 @@ class LieScreenTest {
         // Results of other tests stay in the same store.
         runBlocking { store.writeCache("lie_won", "") }
         val config = if (withAi) AiConfig().let { c -> AiModel("m", apiKey = "k").let { c.with(it).copy(models = AiModels().save(it)) } } else AiConfig()
-        val scope = CoroutineScope(Dispatchers.Main.immediate)
+        val scope = CoroutineScope(jobs + Dispatchers.Main.immediate)
         val controller = LieController(
             scope, state, AiWork(scope), store, LieAi { _, _, _, _ -> Result.success(reply) }, { config },
             stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, xp, won, _ -> awards += xp to won }

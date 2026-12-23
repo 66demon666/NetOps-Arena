@@ -4,9 +4,14 @@ import androidx.compose.runtime.Immutable
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiConfig
+import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.ai.InterviewAi
+import com.warfarellen.netops.arena.data.content.InterviewBank
 import com.warfarellen.netops.arena.model.EngineerLevel
+import com.warfarellen.netops.arena.model.InterviewChoices
+import com.warfarellen.netops.arena.model.InterviewCodec
 import com.warfarellen.netops.arena.model.InterviewFeedback
+import com.warfarellen.netops.arena.model.InterviewPlan
 import com.warfarellen.netops.arena.model.InterviewRun
 import com.warfarellen.netops.arena.model.InterviewTrack
 import com.warfarellen.netops.arena.ui.text.AiErrorText
@@ -22,7 +27,13 @@ import kotlinx.coroutines.launch
 
 @Immutable
 data class InterviewUiState(
-    val level: EngineerLevel = EngineerLevel.JUNIOR,
+    /** Interviews written by a model. */
+    val custom: List<InterviewPlan> = emptyList(),
+    val best: Map<String, DuelBest> = emptyMap(),
+    /** The player asked to choose ready answers although a model is available. */
+    val prefersChoices: Boolean = false,
+    /** Answers chosen so far; null when the player writes. */
+    val choices: InterviewChoices? = null,
     val isPreparing: Boolean = false,
     val run: InterviewRun? = null,
     val isReplying: Boolean = false,
@@ -31,13 +42,16 @@ data class InterviewUiState(
     val xp: Int = 0,
     val unsent: String? = null,
     val error: String? = null
-)
+) {
+    val plans: List<InterviewPlan> get() = custom + InterviewBank.plans
+}
 
 /** The interview: preparing the plan, the talk and the final feedback. */
 class InterviewController(
     private val scope: CoroutineScope,
     private val state: MutableStateFlow<InterviewUiState>,
     private val work: AiWork,
+    store: AiConfigStore,
     private val ai: InterviewAi,
     private val config: () -> AiConfig,
     private val stillHere: () -> (AiWork.Handle) -> Boolean,
@@ -49,24 +63,48 @@ class InterviewController(
     private var startedAt = 0L
     private fun aiConfig() = config().forActivity(AiActivity.INTERVIEW)
 
-    fun start(track: InterviewTrack, level: EngineerLevel, vacancy: String) {
+    private val shelf = DuelShelf(
+        store, "interview", InterviewCodec::encodeAll, InterviewCodec::decodeAll, InterviewPlan::id,
+        read = { state.value.custom to state.value.best }, write = { custom, best -> state.update { it.copy(custom = custom, best = best) } }
+    )
+
+    fun load() { scope.launch { shelf.load() } }
+    fun setChoices(on: Boolean) = state.update { it.copy(prefersChoices = on) }
+    fun delete(id: String) { scope.launch { shelf.remove(id) } }
+
+    fun open(id: String) {
+        val plan = state.value.plans.firstOrNull { it.id == id } ?: return
+        val byChoice = plan.hasAnswers && (state.value.prefersChoices || !aiConfig().isConfigured)
+        if (!byChoice && !aiConfig().isConfigured) {
+            state.update { it.copy(error = AppText.get(R.string.ai_mode_no_model)) }
+            return
+        }
+        request?.cancel()
+        startedAt = System.currentTimeMillis()
+        state.update { it.reset().copy(run = InterviewRun.start(plan), choices = if (byChoice) InterviewChoices() else null) }
+    }
+
+    /** The model writes an interview; the vacancy is optional. */
+    fun generate(track: InterviewTrack, level: EngineerLevel, vacancy: String) {
         val config = aiConfig()
         if (state.value.isPreparing) return
         if (!config.isConfigured) {
             state.update { it.copy(error = AppText.get(R.string.ai_mode_no_model)) }
             return
         }
-        state.value = InterviewUiState(level = level, isPreparing = true)
+        val known = state.value.plans.filter { it.track == track }.flatMap { p -> p.topics.map { it.question } }.take(20)
+        state.update { it.copy(isPreparing = true, error = null) }
         val here = stillHere()
         val id = work.start(
             AiTask.INTERVIEW, AppText.get(R.string.interview_work, level.titleRu), AppText.get(R.string.interview_step_plan),
             onStopped = { state.update { it.copy(isPreparing = false) } }
         ) {
-            ai.prepare(config, track, level.titleRu, vacancy.trim())
-                .onSuccess { plan ->
-                    startedAt = System.currentTimeMillis()
-                    state.update { it.copy(isPreparing = false, run = InterviewRun.start(plan), error = null) }
-                    if (!here(this)) ready(AppText.get(R.string.interview_ready), "")
+            ai.prepare(config, track, level.titleRu, vacancy.trim(), known)
+                .onSuccess { written ->
+                    val plan = written.copy(id = "int_ai_${System.currentTimeMillis()}", track = track, level = level.taskDifficulty)
+                    shelf.add(plan)
+                    state.update { it.copy(isPreparing = false) }
+                    if (here(this) && state.value.run == null) open(plan.id) else ready(AppText.get(R.string.interview_ready), "")
                 }
                 .onFailure { e ->
                     val text = AiErrorText.of(e)
@@ -74,17 +112,28 @@ class InterviewController(
                     failed(text)
                 }
         }
-        onStarted(id) { start(track, level, vacancy) }
+        onStarted(id) { generate(track, level, vacancy) }
+    }
+
+    /** A ready answer. */
+    fun pick(index: Int) {
+        val s = state.value
+        val run = s.run?.takeIf { !it.isOver } ?: return
+        val choices = s.choices ?: return
+        val (after, next) = choices.pick(run, choices.options(run).getOrNull(index) ?: return)
+        state.update { it.copy(run = next, choices = after) }
+        if (next.isOver) assess()
     }
 
     fun say(text: String) {
         val s = state.value
+        if (s.choices != null) return
         val before = s.run?.takeIf { !it.isOver } ?: return
         if (text.isBlank() || s.isReplying) return
         val run = before.say(text.trim().take(2500))
         state.update { it.copy(run = run, isReplying = true, unsent = null, error = null) }
         request = scope.launch {
-            ai.reply(aiConfig(), run, s.level.titleRu)
+            ai.reply(aiConfig(), run, levelTitle(run))
                 .onSuccess { r ->
                     val next = run.reply(r.text, r.isFollowUp)
                     state.update { it.copy(run = next, isReplying = false) }
@@ -119,20 +168,37 @@ class InterviewController(
             state.update { it.copy(feedback = InterviewFeedback(emptyList(), AppText.get(R.string.interview_silent), emptyList())) }
             return
         }
+        s.choices?.let { c ->
+            val marks = c.marks(run.plan)
+            val f = InterviewFeedback(marks, "", marks.filter { it.score < 3 }.map { run.plan.topics[it.topic].title })
+            scope.launch { finish(run, f, isOwnWords = false) }
+            return
+        }
         state.update { it.copy(isAssessing = true, error = null) }
         request = scope.launch {
-            ai.assess(aiConfig(), run, s.level.titleRu)
-                .onSuccess { f ->
-                    val xp = f.xp(s.level.taskDifficulty)
-                    state.update { it.copy(isAssessing = false, feedback = f, xp = xp) }
-                    award(run.plan.position, xp, f.marks.count { it.score >= 3 }, run.plan.topics.size, ((System.currentTimeMillis() - startedAt) / 1000).toInt())
-                }
+            ai.assess(aiConfig(), run, levelTitle(run))
+                .onSuccess { finish(run, it, isOwnWords = true) }
                 .onFailure { e -> state.update { it.copy(isAssessing = false, error = AiErrorText.of(e)) } }
         }
     }
 
+    /** Own words are worth twice as much as choosing. A repeated interview brings only what is better than before. */
+    private suspend fun finish(run: InterviewRun, f: InterviewFeedback, isOwnWords: Boolean) {
+        if (state.value.feedback != null) return
+        val plan = run.plan
+        val worth = f.xp(plan.level) / if (isOwnWords) 1 else 2
+        val xp = (worth - (state.value.best[plan.id]?.xp ?: 0)).coerceAtLeast(0)
+        state.update { it.copy(isAssessing = false, feedback = f, xp = xp) }
+        award(plan.position, xp, f.marks.count { it.score >= 3 }, plan.topics.size, ((System.currentTimeMillis() - startedAt) / 1000).toInt())
+        shelf.score(plan.id, f.percent(plan.topics.size), worth)
+    }
+
+    private fun levelTitle(run: InterviewRun) = (EngineerLevel.entries.firstOrNull { it.taskDifficulty == run.plan.level } ?: EngineerLevel.JUNIOR).titleRu
+
     fun close() {
         request?.cancel()
-        state.value = InterviewUiState(level = state.value.level)
+        state.update { it.reset() }
     }
+
+    private fun InterviewUiState.reset() = InterviewUiState(custom = custom, best = best, prefersChoices = prefersChoices, isPreparing = isPreparing)
 }

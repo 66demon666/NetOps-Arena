@@ -17,10 +17,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,14 +33,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiActivity
+import com.warfarellen.netops.arena.data.content.InterviewBank
 import com.warfarellen.netops.arena.model.EngineerLevel
 import com.warfarellen.netops.arena.model.InterviewFeedback
 import com.warfarellen.netops.arena.model.InterviewPlan
 import com.warfarellen.netops.arena.model.InterviewTrack
 import com.warfarellen.netops.arena.ui.components.AiModeButton
-import com.warfarellen.netops.arena.ui.components.BusyButtonIcon
 import com.warfarellen.netops.arena.ui.components.FilterDropdown
 import com.warfarellen.netops.arena.ui.components.InfoNote
+import com.warfarellen.netops.arena.ui.components.ListDivider
+import com.warfarellen.netops.arena.ui.components.ListGroup
 import com.warfarellen.netops.arena.ui.components.PlainCard
 import com.warfarellen.netops.arena.ui.components.ScreenTopBar
 import com.warfarellen.netops.arena.ui.components.gutter
@@ -56,8 +58,9 @@ private fun InterviewTrack.titleRes() = when (this) {
 }
 
 @Composable
-fun InterviewScreen(controller: InterviewController, level: EngineerLevel, onExit: () -> Unit) {
+fun InterviewScreen(controller: InterviewController, level: EngineerLevel, aiConfigured: Boolean, onExit: () -> Unit) {
     val state by controller.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { controller.load() }
     var leaving by rememberSaveable { mutableStateOf(false) }
     val run = state.run
     val feedback = state.feedback
@@ -81,8 +84,17 @@ fun InterviewScreen(controller: InterviewController, level: EngineerLevel, onExi
             actions = { AiModeButton(AiActivity.INTERVIEW) }
         )
         when {
-            run == null -> Start(state, level, controller)
-            feedback != null -> Feedback(run.plan, feedback, state.xp, controller::close)
+            run == null -> Plans(state, level, aiConfigured, controller)
+            feedback != null -> Feedback(
+                run.plan, feedback, state.xp, isByModel = state.choices == null, onAgain = { controller.open(run.plan.id) },
+                onNext = { nextCase(state.plans.map { it.id }, state.best, run.plan.id)?.let(controller::open) ?: controller.close() }
+            )
+            state.choices != null -> {
+                StepProgress(run.topic, run.plan.topics.size, stringResource(R.string.interview_progress, run.topic + 1, run.plan.topics.size), run.plan.topics[run.topic].title)
+                TalkChat(lines = run.talk, isWaiting = false, waitingText = "", error = null, placeholder = "", canWrite = false, onSend = {}, modifier = Modifier.weight(1f)) {
+                    if (!run.isOver) ReadyAnswers(state.choices!!.options(run).map { it.text }, emptySet(), "interview_answer", controller::pick)
+                }
+            }
             else -> TalkChat(
                 lines = run.talk,
                 isWaiting = state.isReplying || state.isAssessing,
@@ -118,46 +130,68 @@ fun InterviewScreen(controller: InterviewController, level: EngineerLevel, onExi
 }
 
 @Composable
-private fun Start(state: InterviewUiState, level: EngineerLevel, controller: InterviewController) {
+private fun Plans(state: InterviewUiState, level: EngineerLevel, aiConfigured: Boolean, controller: InterviewController) {
     var track by rememberSaveable { mutableStateOf(InterviewTrack.GENERAL) }
     var picked by rememberSaveable { mutableStateOf(level) }
     var vacancy by rememberSaveable { mutableStateOf("") }
-    LazyColumn(Modifier.fillMaxSize().imePadding().gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().imePadding().gutter().testTag("interview_plans"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { InfoNote(stringResource(R.string.interview_intro), icon = Icons.Rounded.Badge) }
         item {
-            PlainCard {
+            ShelfProgress(state.plans.map { it.id }, state.best, R.string.interview_total, "interview", onNext = controller::open) {
+                if (aiConfigured) FilterDropdown(
+                    label = stringResource(R.string.interview_way), options = listOf(stringResource(R.string.explain_way_words), stringResource(R.string.explain_way_choices)),
+                    selectedIndex = if (state.prefersChoices) 1 else 0, onSelect = { controller.setChoices(it == 1) }, modifier = Modifier.fillMaxWidth(), tag = "interview_way"
+                ) else Text(stringResource(R.string.interview_no_ai), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        item {
+            NewCaseCard(R.string.interview_new_title, R.string.interview_vacancy, vacancy, { vacancy = it.take(4000) }, picked, { picked = it }, state.isPreparing, state.error, "interview", extra = {
                 FilterDropdown(
                     label = stringResource(R.string.interview_track), options = InterviewTrack.entries.map { stringResource(it.titleRes()) },
                     selectedIndex = track.ordinal, onSelect = { track = InterviewTrack.entries[it] }, modifier = Modifier.fillMaxWidth(), tag = "interview_track"
                 )
-                FilterDropdown(
-                    label = stringResource(R.string.lie_level), options = EngineerLevel.entries.map { it.titleRu },
-                    selectedIndex = picked.ordinal, onSelect = { picked = EngineerLevel.entries[it] }, modifier = Modifier.fillMaxWidth(), tag = "interview_level"
-                )
-                OutlinedTextField(
-                    value = vacancy, onValueChange = { vacancy = it.take(4000) }, label = { Text(stringResource(R.string.interview_vacancy)) },
-                    supportingText = { Text(stringResource(R.string.interview_vacancy_hint)) },
-                    minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth().testTag("interview_vacancy")
-                )
-                Button(onClick = { controller.start(track, picked, vacancy) }, enabled = !state.isPreparing, modifier = Modifier.fillMaxWidth().testTag("interview_start")) {
-                    BusyButtonIcon(busy = state.isPreparing)
-                    Text(stringResource(if (state.isPreparing) R.string.interview_preparing else R.string.interview_start))
+            }) { controller.generate(track, picked, vacancy) }
+        }
+        if (state.custom.isNotEmpty()) {
+            item { Text(stringResource(R.string.interview_custom), style = MaterialTheme.typography.titleSmall) }
+            items(state.custom, key = { it.id }) { p ->
+                PlainCard {
+                    PlanRow(p, state, controller)
+                    TextButton(onClick = { controller.delete(p.id) }) { Text(stringResource(R.string.lie_delete)) }
                 }
-                state.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
         }
+        item { Text(stringResource(R.string.interview_builtin), style = MaterialTheme.typography.titleSmall) }
+        item {
+            ListGroup {
+                InterviewBank.plans.forEachIndexed { i, p ->
+                    if (i > 0) ListDivider()
+                    PlanRow(p, state, controller)
+                }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
 @Composable
-private fun Feedback(plan: InterviewPlan, feedback: InterviewFeedback, xp: Int, onClose: () -> Unit) {
+private fun PlanRow(p: InterviewPlan, state: InterviewUiState, controller: InterviewController) =
+    CaseRow(p.id, p.position.ifBlank { stringResource(p.track.titleRes()) }, p.company + " · " + levelText(p.level), state.best[p.id], Icons.Rounded.Badge) { controller.open(p.id) }
+
+@Composable
+private fun Feedback(plan: InterviewPlan, feedback: InterviewFeedback, xp: Int, isByModel: Boolean, onAgain: () -> Unit, onNext: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize().gutter().testTag("interview_feedback"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             PlainCard {
-                Text(stringResource(R.string.interview_result, feedback.percent(plan.topics.size)), style = MaterialTheme.typography.titleLarge)
+                val percent = feedback.percent(plan.topics.size)
+                Text(stringResource(R.string.interview_result, percent), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    stringResource(if (percent >= 80) R.string.interview_hired else if (percent >= DuelBest.PASS) R.string.interview_maybe else R.string.interview_refused, plan.interviewer.ifBlank { stringResource(R.string.interview_interviewer) }),
+                    style = MaterialTheme.typography.titleMedium, color = if (percent >= DuelBest.PASS) successColor() else MaterialTheme.colorScheme.error
+                )
                 if (xp > 0) Text(stringResource(R.string.lie_xp, xp), style = MaterialTheme.typography.titleMedium, color = successColor())
-                Text(feedback.summary, style = MaterialTheme.typography.bodyLarge)
-                Text(stringResource(R.string.interview_disclaimer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (feedback.summary.isNotBlank()) Text(feedback.summary, style = MaterialTheme.typography.bodyLarge)
+                if (isByModel) Text(stringResource(R.string.interview_disclaimer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (feedback.advice.isNotEmpty()) item {
@@ -190,7 +224,12 @@ private fun Feedback(plan: InterviewPlan, feedback: InterviewFeedback, xp: Int, 
                 }
             }
         }
-        item { Button(onClick = onClose, modifier = Modifier.fillMaxWidth().testTag("interview_close")) { Text(stringResource(R.string.interview_new)) } }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onAgain, modifier = Modifier.weight(1f).testTag("interview_again")) { Text(stringResource(R.string.lie_again)) }
+                Button(onClick = onNext, modifier = Modifier.weight(1f).testTag("interview_next")) { Text(stringResource(R.string.lie_next)) }
+            }
+        }
         item { Spacer(Modifier.height(24.dp)) }
     }
 }
