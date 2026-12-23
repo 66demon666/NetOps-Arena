@@ -168,6 +168,27 @@ class ReviewAndImportTest {
     }
 
     @Test
+    fun `a new pack with a taken id does not replace another category or topic`() = runBlocking {
+        fun titled(category: String, topic: String) = pack("CAT_CUSTOM", "top_custom_custom").let {
+            it.copy(category = it.category!!.copy(titleRu = category), topic = it.topic.copy(titleRu = topic))
+        }
+        repo.importNewPack(titled("Безопасность", "Межсетевые экраны"))
+        val (second, added) = repo.importNewPack(titled("Мониторинг", "Сбор метрик"))
+
+        assertEquals(2, added)
+        assertEquals(setOf("Безопасность", "Мониторинг"), dao.getCustomCategoriesOnce().map { it.titleRu }.toSet())
+        assertEquals(setOf("Межсетевые экраны", "Сбор метрик"), dao.getCustomTopicsOnce().map { it.titleRu }.toSet())
+        assertEquals(second.category!!.id, dao.getCustomTopicsOnce().single { it.titleRu == "Сбор метрик" }.categoryId)
+        assertEquals(2, dao.getCustomArticlesOnce().size)
+        assertEquals(2, dao.getCustomQuestionsOnce().count { it.topicId == second.topic.id && it.categoryId == second.category!!.id })
+        assertEquals("the lesson is found by its topic", "man_${second.topic.id}", repo.storedCurriculumPack(second.topic.id)!!.article!!.id)
+
+        repo.importNewPack(titled("Безопасность", "Межсетевые экраны"))
+        assertEquals("the same pack updates its own items", 2, dao.getCustomCategoriesOnce().size)
+        assertEquals(2, dao.getCustomTopicsOnce().size)
+    }
+
+    @Test
     fun `a failed import leaves nothing behind`() = runBlocking {
         db.openHelper.writableDatabase.execSQL(
             "CREATE TRIGGER fail_article BEFORE INSERT ON custom_articles BEGIN SELECT RAISE(ABORT, 'disk'); END"

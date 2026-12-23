@@ -953,6 +953,37 @@ class NetOpsRepository(
      * Built-in categories, topics and articles are never replaced (a hidden one becomes visible again);
      * the player's own items are snapshotted first; tasks the topic already has are skipped.
      */
+    /**
+     * Imports a pack from outside (AI or pasted JSON). Its ids can repeat: templates suggest the same ones, and Russian
+     * titles all give "CUSTOM". An id that belongs to the player's item with another title is replaced with a new one,
+     * so nothing is overwritten; with the same title it is an update of that item.
+     */
+    suspend fun importNewPack(pack: ImportedCurriculumPackDto): Pair<ImportedCurriculumPackDto, Int> {
+        val free = withFreeIds(pack)
+        return free to importCurriculumPack(free)
+    }
+
+    private suspend fun withFreeIds(pack: ImportedCurriculumPackDto): ImportedCurriculumPackDto = withContext(Dispatchers.IO) {
+        fun freeId(id: String, title: String, storedTitle: String?): String =
+            if (storedTitle == null || normalizeTitleKey(storedTitle) == normalizeTitleKey(title)) id
+            else "${id}_${java.util.UUID.randomUUID().toString().take(8)}"
+
+        val category = pack.category?.takeIf { it.id !in builtInCategoryIds }?.let { cat ->
+            cat.copy(id = freeId(cat.id, cat.titleRu, dao.getCustomCategoriesOnce().firstOrNull { it.id == cat.id }?.titleRu))
+        } ?: pack.category
+        val categoryId = if (pack.topic.categoryId == pack.category?.id) category!!.id else pack.topic.categoryId
+        val topicId = pack.topic.id.takeIf { it in builtInTopicIds }
+            ?: freeId(pack.topic.id, pack.topic.titleRu, dao.getCustomTopicsOnce().firstOrNull { it.id == pack.topic.id }?.titleRu)
+        pack.copy(
+            category = category,
+            topic = pack.topic.copy(id = topicId, categoryId = categoryId),
+            questions = pack.questions.map { it.copy(topicId = topicId, categoryId = categoryId) },
+            article = pack.article?.let {
+                it.copy(id = if (it.id == "man_${pack.topic.id}") "man_$topicId" else it.id, topicId = topicId, categoryId = categoryId)
+            }
+        )
+    }
+
     suspend fun importCurriculumPack(pack: ImportedCurriculumPackDto): Int = atomic {
         val origin = originOf(pack.topic.sourceLabel)
         pack.category?.takeIf { it.id in builtInCategoryIds }?.let { unhideBuiltInCategory(it.id) }

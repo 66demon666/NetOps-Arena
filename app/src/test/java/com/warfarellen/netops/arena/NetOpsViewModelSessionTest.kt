@@ -54,6 +54,21 @@ class NetOpsViewModelSessionTest {
         runBlocking { withTimeout(timeoutMs) { block() } }
 
     @Test
+    fun `categories with Russian titles do not replace each other`() {
+        listOf("Безопасность", "Мониторинг").forEach { title ->
+            vm.saveCategory("", title, "", "")
+            await { vm.uiState.first { st -> st.categories.any { it.titleRu == title } } }
+        }
+        val own = await { db.netOpsDao().getCustomCategoriesOnce() }
+        assertEquals(setOf("Безопасность", "Мониторинг"), own.map { it.titleRu }.toSet())
+
+        val edited = own.first { it.titleRu == "Мониторинг" }
+        vm.saveCategory(edited.id, "Мониторинг сети", "", "")
+        await { vm.uiState.first { st -> st.categories.any { it.titleRu == "Мониторинг сети" } } }
+        assertEquals("an edit changes the same category", 2, await { db.netOpsDao().getCustomCategoriesOnce() }.size)
+    }
+
+    @Test
     fun `finishing a session with a double tap awards XP and history only once`() {
         vm.startSession(GameMode.SUBNET_BLITZ)
         val total = await { vm.uiState.first { it.activeSession != null }.activeSession!!.questions.size }
