@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -98,7 +99,7 @@ internal class StreamText(
         val choice = json.optJSONArray("choices")?.optJSONObject(0) ?: return ""
         if (!choice.isNull("finish_reason")) finish = choice.optString("finish_reason")
         val delta = choice.optJSONObject("delta") ?: return ""
-        return if (delta.isNull("content")) "" else delta.optString("content")
+        return openAiText(delta.opt("content"))
     }
 
     private fun anthropicDelta(json: JSONObject): String {
@@ -106,6 +107,17 @@ internal class StreamText(
         if (!delta.isNull("stop_reason")) finish = delta.optString("stop_reason")
         return if (delta.optString("type") == "text_delta") delta.optString("text") else ""
     }
+}
+
+/**
+ * The answer in the `content` of an OpenAI-style message. Mistral sends a list of parts when the model thinks:
+ * the thoughts are left out. A missing text comes as null, which optString would turn into the word "null".
+ */
+internal fun openAiText(content: Any?): String = when (content) {
+    is String -> content
+    is JSONArray -> (0 until content.length()).mapNotNull { content.optJSONObject(it) }
+        .filter { it.optString("type") == "text" }.joinToString("") { it.optString("text") }
+    else -> ""
 }
 
 /** Reads string values out of a JSON text that is still being written. */

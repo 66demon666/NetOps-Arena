@@ -77,7 +77,7 @@ object AiErrors {
             has("location is not supported", "available in your country", "unsupported_country", "country, region, or territory") -> AiErrorKind.REGION
             code == 402 || has("insufficient_quota", "insufficient balance", "credit balance") -> AiErrorKind.NO_BALANCE
             code == 429 -> if (isUsedUp(body)) AiErrorKind.DAILY_LIMIT else AiErrorKind.RATE_LIMIT
-            code == 401 || has("api key not valid", "api_key_invalid", "invalid api key", "invalid_api_key") -> AiErrorKind.BAD_KEY
+            code == 401 || has("api key not valid", "api_key_invalid", "invalid api key", "invalid_api_key", "incorrect api key") -> AiErrorKind.BAD_KEY
             code == 403 -> if (has("moderation", "flagged")) AiErrorKind.DECLINED else AiErrorKind.BAD_KEY
             code == 413 || has("context length", "context_length", "maximum context", "prompt is too long", "input token count") -> AiErrorKind.TOO_LONG
             // APIs explain themselves in JSON; a web page means that the address is not one.

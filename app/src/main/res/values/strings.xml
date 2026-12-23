@@ -294,7 +294,6 @@
     <string name="live_sim_vvedite_klyuch_i_nazhmite">Введите ключ и нажмите ▾ — приложение запросит список доступных моделей.</string>
     <string name="live_sim_vyyti_iz_simulyatora">Выйти из симулятора</string>
     <string name="live_sim_zadacha_na_topologiyu_po">Задача на топологию по ТЗ (ИИ)</string>
-    <string name="live_sim_zagruzit_spisok_modeley">Загрузить список моделей</string>
     <string name="live_sim_zapustit_zhivuyu_set">Запустить «Живую сеть»</string>
     <string name="main_activity_adaptivno">адаптивно</string>
     <string name="main_activity_ai_kviz">AI Квиз • </string>

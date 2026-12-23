@@ -104,7 +104,17 @@ class AiReasoningTest {
         check("gpt-4.1", false)
         check("deepseek-v4-pro", true, LOW, HIGH, MAX)
         check("deepseek-flash", true, LOW, HIGH, MAX)
+        check("gemini-helium", true, LOW, MEDIUM, HIGH, XHIGH)
+        check("grok-4.7", false, LOW, MEDIUM, HIGH, XHIGH)
+        check("grok-4.3", true, LOW, MEDIUM)
+        check("kimi-k3.1-pro-highspeed", false, LOW, HIGH, MAX)
+        check("moonshotai/kimi-k3.1-pro", false, LOW, HIGH, MAX)
+        check("qwen4-max", true, LOW, HIGH, XHIGH)
+        check("glm-5.4", false, LOW, HIGH, MAX)
+        check("mistral-large-4", false, LOW, MEDIUM, HIGH)
+        check("MiniMax-M4", false, LOW, MEDIUM, HIGH, XHIGH, MAX)
         assertFalse(ReasoningSupport.of("my-local-model").isKnown)
+        assertFalse("its effort is a number of agents", ReasoningSupport.of("grok-4.20-multi-agent").isKnown)
     }
 
     @Test
@@ -191,6 +201,17 @@ class AiReasoningTest {
             assertEquals("max", it.getString("reasoning_effort"))
         }
         body(AiReasoning()).let { assertFalse(it.has("thinking") || it.has("reasoning_effort")) }
+    }
+
+    @Test
+    fun `qwen has its own switch for thinking too`() {
+        val client = client { openAiOk }
+        val url = AiService.QWEN.baseUrl
+        listOf(off, level(HIGH)).forEach { assertTrue(client.ask(openAi("qwen4-max", it, url)).isSuccess) }
+        assertFalse(bodies[0].getBoolean("enable_thinking"))
+        assertFalse(bodies[0].has("reasoning_effort"))
+        assertEquals("high", bodies[1].getString("reasoning_effort"))
+        assertFalse(bodies[1].has("enable_thinking"))
     }
 
     @Test

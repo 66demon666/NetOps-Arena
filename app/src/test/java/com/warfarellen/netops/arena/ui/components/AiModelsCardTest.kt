@@ -22,6 +22,9 @@ import com.warfarellen.netops.arena.data.ai.AiModel
 import com.warfarellen.netops.arena.data.ai.AiModels
 import com.warfarellen.netops.arena.data.ai.AiProvider
 import com.warfarellen.netops.arena.data.ai.AiReasoning
+import com.warfarellen.netops.arena.data.ai.AiService
+import com.warfarellen.netops.arena.data.ai.at
+import com.warfarellen.netops.arena.data.ai.service
 import com.warfarellen.netops.arena.ui.AiModelActions
 import com.warfarellen.netops.arena.ui.coach.ModelListUi
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
@@ -118,5 +121,53 @@ class AiModelsCardTest {
         rule.onNodeWithTag("save_ai_config_button").performScrollTo().assertIsNotEnabled()
         type("ai_base_url_input", "https://api.openai.com/v1")
         rule.onNodeWithTag("save_ai_config_button").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun `a service fills in everything except the key`() {
+        show()
+        click("ai_service")
+        click("ai_service_KIMI", scroll = false)
+        rule.onNodeWithTag("ai_get_key").assertExists()
+        type("ai_api_key_input", "k1")
+        rule.onNodeWithTag("ai_get_key").assertDoesNotExist()
+        click("ai_load_models")
+        click("ai_preset_kimi-k3.1-pro-highspeed", scroll = false)
+        click("save_ai_config_button")
+        rule.runOnIdle {
+            val saved = models.list.single()
+            assertEquals(AiService.KIMI, saved.service)
+            assertEquals(listOf("https://api.moonshot.ai/v1", "kimi-k3.1-pro-highspeed", "k1"), listOf(saved.baseUrl, saved.modelName, saved.apiKey))
+        }
+    }
+
+    @Test
+    fun `a server can still be set up by hand`() {
+        show()
+        click("ai_service")
+        click("ai_service_manual_OPENAI_COMPATIBLE", scroll = false)
+        type("ai_api_key_input", "k1")
+        type("ai_model_input", "my-model")
+        rule.onNodeWithTag("save_ai_config_button").performScrollTo().assertIsNotEnabled()
+        type("ai_base_url_input", "https://llm.example.com/v1")
+        click("save_ai_config_button")
+        rule.runOnIdle {
+            val saved = models.list.single()
+            assertEquals(null, saved.service)
+            assertEquals(listOf("https://llm.example.com/v1", "my-model"), listOf(saved.baseUrl, saved.modelName))
+        }
+    }
+
+    @Test
+    fun `the key of one service does not go to another one`() {
+        models = AiModels().save(AiModel("a", apiKey = "k1").at(AiService.DEEPSEEK))
+        show()
+        click("ai_model_add")
+        click("ai_service", scroll = false)
+        click("ai_service_GROK", scroll = false)
+        rule.onNodeWithTag("save_ai_config_button").assertIsNotEnabled()
+        click("ai_service", scroll = false)
+        click("ai_service_DEEPSEEK", scroll = false)
+        rule.onNodeWithTag("save_ai_config_button").assertIsEnabled()
     }
 }

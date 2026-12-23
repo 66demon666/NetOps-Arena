@@ -18,17 +18,14 @@ import org.json.JSONObject
 private val Context.aiDataStore: DataStore<Preferences> by preferencesDataStore(name = "netops_ai_config")
 
 enum class AiProvider(
-    val titleRu: String,
     val defaultModel: String,
     val defaultBaseUrl: String
 ) {
     GEMINI(
-        titleRu = "Google Gemini API",
         defaultModel = "gemini-3.5-flash-lite",
         defaultBaseUrl = "https://generativelanguage.googleapis.com"
     ),
     OPENAI_COMPATIBLE(
-        titleRu = "OpenAI / Совместимый API",
         defaultModel = "gpt-4o-mini",
         defaultBaseUrl = "https://api.openai.com/v1"
     )
