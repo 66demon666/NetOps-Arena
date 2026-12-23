@@ -5,6 +5,7 @@ import com.warfarellen.netops.arena.ui.coach.LabAiUiState
 import com.warfarellen.netops.arena.ui.coach.PacketAiUiState
 import com.warfarellen.netops.arena.ui.coach.StepperAiUiState
 import com.warfarellen.netops.arena.ui.coach.TopicGenUiState
+import com.warfarellen.netops.arena.ui.text.AiErrorText
 import com.warfarellen.netops.arena.work.AiWork
 import com.warfarellen.netops.arena.work.AiWorkNotifications
 import com.warfarellen.netops.arena.work.AiWorkService
@@ -57,7 +58,8 @@ class AiBackground(val work: AiWork = AiWork(processScope())) {
                     scope = processScope(),
                     journal = journal,
                     onStarted = { if (background.isAppVisible) AiWorkService.start(app) },
-                    onFinished = { if (!background.isAppVisible) notifications.showDone(it) }
+                    onFinished = { if (!background.isAppVisible) notifications.showDone(it) },
+                    describe = AiErrorText::of
                 )
             )
             return background

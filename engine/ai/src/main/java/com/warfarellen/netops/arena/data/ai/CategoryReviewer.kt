@@ -19,7 +19,7 @@ data class CategoryReviewResult(
     /** Problems the last check still saw and code could not solve by removing a task. */
     val unresolved: Int = 0,
     /** Not null when the AI part of the check did not run; code checks were still applied. */
-    val error: String? = null
+    val error: Throwable? = null
 ) {
     val changed: Boolean get() = duplicates + brokenTasks + newTasks + rewrittenArticles > 0 || reordered
 }
@@ -67,14 +67,14 @@ internal class CategoryReviewer(
             val checked = state.packs
             val wrongKeys = if (depth == AiDepth.FAST) emptyMap() else checkKeys(checked, verified)
             val reply = complete(SYSTEM, checkPrompt(categoryTitle, checked), LiveNetworkSimulatorClient.VERIFY_TEMPERATURE)
-                .mapCatching { JSONObject(it) }
+                .parsing { JSONObject(it) }
             reply.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             val root = reply.getOrDefault(JSONObject())
             if (round == 0) state = reorder(state, parseOrder(root, checked))
             // After the reorder, so that the task of the earlier lesson is the one that stays.
             val byCode = codeDuplicates(state.packs)
             val findings = parseFindings(root, checked, byCode).let { it.copy(broken = wrongKeys.filterKeys { id -> id !in it.duplicates } + it.broken) }
-            if (reply.isFailure) return drop(state, findings, byCode.keys).copy(error = reply.exceptionOrNull()?.message.orEmpty())
+            if (reply.isFailure) return drop(state, findings, byCode.keys).copy(error = reply.exceptionOrNull())
             if (findings.isClean) return state
             state = if (round < fixRounds) fix(categoryTitle, state, findings, byCode.keys, onStep) else drop(state, findings, byCode.keys)
         }

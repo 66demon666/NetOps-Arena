@@ -40,25 +40,29 @@ data class AiDepthPrefs(val levels: Map<AiActivity, AiDepth> = emptyMap()) {
 object AiStages {
     /**
      * Runs [block] up to [attempts] times with exponential backoff (free-tier quotas and flaky mobile networks
-     * fail the first call surprisingly often). Cancellation is never swallowed.
+     * fail the first call surprisingly often). Cancellation is never swallowed, and an error that a repeat cannot cure
+     * (a wrong key, an empty balance) ends it at once. [block] gets the previous failure, see [AiErrors.retryNote].
      */
     suspend fun <T> retrying(
         attempts: Int = 3,
         baseDelayMs: Long = 800,
-        block: suspend () -> Result<T>
+        block: suspend (previous: Throwable?) -> Result<T>
     ): Result<T> {
-        var last: Result<T> = Result.failure(IllegalStateException("no attempts"))
+        var last: Result<T>? = null
         for (i in 0 until attempts) {
-            last = try {
-                block()
+            val result = try {
+                block(last?.exceptionOrNull())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Result.failure(e)
             }
-            if (last.isSuccess) return last
+            last = result
+            val error = result.exceptionOrNull() ?: return result
+            if (error is CancellationException) throw error
+            if (!AiErrors.of(error).kind.canRetry) return result
             if (i < attempts - 1) delay(baseDelayMs shl i)
         }
-        return last
+        return last ?: Result.failure(IllegalStateException("no attempts"))
     }
 }

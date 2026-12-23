@@ -118,7 +118,7 @@ class CategoryReviewerTest {
     @Test
     fun aFailedCheckStillAppliesTheCodePart() = runBlocking {
         val r = Script(listOf(Result.failure(IllegalStateException("429")))).reviewer.review("C", listOf(a, b), AiDepth.STANDARD)
-        assertEquals("429", r.error)
+        assertEquals("429", r.error?.message)
         assertEquals(2, r.packs[1].questions.size)
     }
 

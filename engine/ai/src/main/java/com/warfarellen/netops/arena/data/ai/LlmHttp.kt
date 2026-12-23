@@ -49,7 +49,7 @@ internal class LlmHttp(
                 val (answer, retryAfterSec) = await(caller, request, stream)
                 // An overloaded provider can also give up in the middle of a stream that began well.
                 val reply = stream?.overload?.let { Reply(503, it) } ?: answer
-                if (!isRetryable(reply.code) || (reply.code == 429 && isUsedUp(reply.body))) return reply
+                if (!isRetryable(reply.code) || (reply.code == 429 && AiErrors.isUsedUp(reply.body))) return reply
                 if (reply.code in BUSY_CODES && quota != null && quotaWaits < MAX_QUOTA_WAITS) {
                     // Waiting for a busy provider is part of a long job, not a failed attempt.
                     quotaWaits++
@@ -150,9 +150,6 @@ internal class LlmHttp(
 
         /** Gemini names the wait in the body of the error instead of a header. */
         private fun retryDelay(body: String): Long? = retryDelayField.find(body)?.groupValues?.get(1)?.toLongOrNull()?.plus(1)
-
-        /** A daily limit or an empty balance: waiting a minute does not help. */
-        private fun isUsedUp(body: String): Boolean = body.contains("PerDay") || body.contains("insufficient_quota")
 
         private const val MAX_RETRY_AFTER_SEC = 8L
         private const val PATIENT_READ_TIMEOUT_MIN = 10L

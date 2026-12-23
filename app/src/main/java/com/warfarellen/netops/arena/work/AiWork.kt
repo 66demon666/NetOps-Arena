@@ -62,7 +62,9 @@ class AiWork(
     private val scope: CoroutineScope,
     private val journal: Journal = Journal.None,
     private val onStarted: () -> Unit = {},
-    private val onFinished: (AiWorkItem) -> Unit = {}
+    private val onFinished: (AiWorkItem) -> Unit = {},
+    /** The text for the player when the work ends with an exception. */
+    private val describe: (Throwable) -> String = { it.message.orEmpty() }
 ) {
     interface Journal {
         fun read(): String
@@ -150,7 +152,7 @@ class AiWork(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                handle.failed(e.message.orEmpty())
+                handle.failed(describe(e))
             } finally {
                 jobs.remove(id)
                 close(id, completed, onStopped)

@@ -25,10 +25,10 @@ class PacketBuilderAi(private val client: LiveNetworkSimulatorClient) {
         var problems: List<String> = emptyList()
         var failure: Throwable? = null
         repeat(2) {
-            val prompt = generationPrompt(request, levelTitle, problems)
+            val prompt = generationPrompt(request, levelTitle, problems) + (if (problems.isEmpty()) AiErrors.retryNote(failure) else "")
             val raw = client.completeJson(config, GENERATION_SYSTEM, listOf(SimTurnMessage("user", prompt)), temperature = 0.8)
-            val scenario = raw.mapCatching { parseScenario(it) }
-            scenario.onFailure { failure = it }
+            val scenario = raw.parsing { parseScenario(it) }
+            scenario.onFailure { if (!AiErrors.of(it).kind.canRetry) return Result.failure(it) else failure = it }
             val s = scenario.getOrNull() ?: return@repeat
             problems = PacketScenarioGuard.problems(s) + listOfNotNull(requestProblem(request, s))
             if (problems.isEmpty()) return Result.success(s)
@@ -40,8 +40,10 @@ class PacketBuilderAi(private val client: LiveNetworkSimulatorClient) {
     /** [hint]: a nudge without the answer; otherwise a full explanation of the mistakes (only for a finished or given-up attempt). */
     suspend fun coach(config: AiConfig, scenario: PacketScenario, progress: PacketBuilderProgress, hint: Boolean): Result<String> {
         val prompt = coachPrompt(scenario, progress, hint)
-        return client.completeJson(config, COACH_SYSTEM, listOf(SimTurnMessage("user", prompt)), temperature = 0.4)
-            .mapCatching { JSONObject(it).optString("text").trim().ifBlank { error("Empty answer") } }
+        return AiStages.retrying(attempts = 2) {
+            client.completeJson(config, COACH_SYSTEM, listOf(SimTurnMessage("user", prompt)), temperature = 0.4)
+                .parsing { raw -> JSONObject(raw).optString("text").trim().ifBlank { throw AiErrors.empty() } }
+        }
     }
 
     companion object {

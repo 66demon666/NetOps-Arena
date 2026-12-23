@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_error_not_configured">Не заданы ключ API или модель. Укажите их: Профиль → Настройки → Модели ИИ.</string>
+    <string name="ai_error_bad_key">Сервер модели не принял ключ API. Проверьте ключ: Профиль → Настройки → Модели ИИ.</string>
+    <string name="ai_error_no_balance">На счёте у поставщика модели закончились деньги. Пополните баланс или выберите другую модель.</string>
+    <string name="ai_error_daily_limit">Исчерпан дневной лимит запросов, или модель не входит в ваш тариф. Попробуйте завтра или выберите другую модель.</string>
+    <string name="ai_error_rate_limit">Слишком много запросов за минуту. Подождите немного и повторите.</string>
+    <string name="ai_error_overloaded">Сервер модели перегружен или временно не работает. Повторите через несколько минут или выберите другую модель.</string>
+    <string name="ai_error_model_not_found">Сервер не знает такую модель. Проверьте название модели и адрес API: Профиль → Настройки → Модели ИИ.</string>
+    <string name="ai_error_region">Поставщик модели не обслуживает вашу страну. Выберите другую модель.</string>
+    <string name="ai_error_too_long">Запрос слишком длинный для этой модели. Сократите его или выберите модель с большим контекстом.</string>
+    <string name="ai_error_bad_request">Сервер модели отклонил запрос. Его ответ: %1$s</string>
+    <string name="ai_error_no_network">Нет связи с сервером модели. Проверьте интернет и адрес API.</string>
+    <string name="ai_error_timeout">Модель слишком долго не отвечала. Снизьте уровень размышлений или выберите модель побыстрее.</string>
+    <string name="ai_error_interrupted">Ответ модели оборвался на середине. Повторите запрос.</string>
+    <string name="ai_error_wrong_address">По указанному адресу отвечает не API модели. Проверьте адрес: Профиль → Настройки → Модели ИИ.</string>
+    <string name="ai_error_cut_off">Модель не уместила ответ в свой лимит длины. Снизьте уровень размышлений или глубину либо выберите другую модель.</string>
+    <string name="ai_error_declined">Модель отказалась отвечать на этот запрос. Сформулируйте его иначе или выберите другую модель.</string>
+    <string name="ai_error_empty">Модель прислала пустой ответ. Повторите запрос или выберите другую модель.</string>
+    <string name="ai_error_bad_answer">Модель прислала ответ, который приложение не смогло прочитать. Повторите запрос или выберите другую модель.</string>
+    <string name="ai_error_rejected">Ответ модели не прошёл проверку приложения. Повторите или уточните запрос.</string>
+    <string name="ai_error_unknown">Не удалось получить ответ модели.</string>
+    <string name="ai_error_details">Ответ сервера: %1$s</string>
+    <string name="work_retry">Повторить</string>
+    <string name="work_sections_failed">Не удалось написать разделы: %1$s. Их можно добавить, углубив урок.</string>
+    <string name="live_section_failed">Этот раздел написать не удалось. Его можно добавить, углубив урок.</string>
+</resources>

@@ -2,6 +2,7 @@ package com.warfarellen.netops.arena.ui
 
 import com.warfarellen.netops.arena.R
 
+import com.warfarellen.netops.arena.ui.text.AiErrorText
 import com.warfarellen.netops.arena.ui.text.AppText
 
 import androidx.compose.runtime.Immutable
@@ -16,6 +17,7 @@ import com.warfarellen.netops.arena.data.ai.AiCachePrefs
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.AiDepth
+import com.warfarellen.netops.arena.data.ai.AiErrors
 import com.warfarellen.netops.arena.data.ai.CategoryReviewResult
 import com.warfarellen.netops.arena.data.ai.CategoryReviewStep
 import com.warfarellen.netops.arena.data.ai.CategorySeries
@@ -632,7 +634,7 @@ class NetOpsViewModel(
                     ))
                 },
                 onFailure = { err ->
-                    val text = err.message ?: AppText.get(R.string.net_ops_view_model_oshibka_generacii_ai_kviza)
+                    val text = AiErrorText.of(err)
                     if (onFailureFallback != null && here(this)) {
                         aiQuizStatusFlow.value = false to null
                         onFailureFallback()
@@ -642,7 +644,7 @@ class NetOpsViewModel(
                     }
                 }
             )
-        }
+        }.orRetry { startAiQuiz(focusLabel, difficulty, topicId, mode, count, onFailureFallback) }
     }
 
     /** Topic the coach would practise now: weakest, else the next one of the track. */
@@ -772,12 +774,12 @@ class NetOpsViewModel(
                     if (opened) studioStateFlow.update { it.copy(isOpen = false) }
                 },
                 onFailure = { err ->
-                    val text = err.message ?: AppText.get(R.string.net_ops_view_model_oshibka_generacii_zadachi_na)
+                    val text = AiErrorText.of(err)
                     topologyMissionStatusFlow.value = false to text
                     failed(text)
                 }
             )
-        }
+        }.orRetry { startAiTopologyChallenge(requirementsPrompt, difficulty, buildFromScratch) }
     }
 
     /** Hides the launcher error; a generation that is still running goes on. */
@@ -1065,7 +1067,7 @@ class NetOpsViewModel(
         if (curriculumStatusFlow.value.first) return
         val config = uiState.value.aiConfig.forActivity(AiActivity.CURRICULUM)
         if (createNewCategory) {
-            generateCategorySeries(config, cleanTopic)
+            generateCategorySeries(config, cleanTopic).orRetry { generateCurriculumWithAi(topicPrompt, categoryId, categoryTitle, true, tier) }
             return
         }
         val started = AppText.get(R.string.net_ops_view_model_generiruem_temu_razdel_spravki)
@@ -1091,17 +1093,17 @@ class NetOpsViewModel(
             ).mapCatching { pack -> pack to repository.importCurriculumPack(pack) }
             res.fold(
                 onSuccess = { (pack, added) ->
-                    val text = AppText.get(R.string.net_ops_view_model_dobavleno_keysov_razdel_v, pack.topic.titleRu, added)
+                    val text = AppText.get(R.string.net_ops_view_model_dobavleno_keysov_razdel_v, pack.topic.titleRu, added) + failedSectionsNote()
                     curriculumStatusFlow.value = false to text
                     ready(text, pack.topic.id)
                 },
                 onFailure = { err ->
-                    val text = AppText.get(R.string.ai_test_error, err.message ?: AppText.get(R.string.err_topic_gen))
+                    val text = AppText.get(R.string.ai_test_error, AiErrorText.of(err))
                     curriculumStatusFlow.value = false to text
                     failed(text)
                 }
             )
-        }
+        }.orRetry { generateCurriculumWithAi(topicPrompt, categoryId, categoryTitle, createNewCategory, tier) }
     }
 
     /** New category from AI: plan a syllabus first, then generate every lesson (topic + article + tasks) into that category. */
@@ -1120,16 +1122,16 @@ class NetOpsViewModel(
                     writeSeries(config, SeriesPlan(syllabus.copy(category = category), shortUid()))
                 },
                 onFailure = { err ->
-                    val text = AppText.get(R.string.ai_test_error, err.message ?: AppText.get(R.string.err_topic_gen))
+                    val text = AppText.get(R.string.ai_test_error, AiErrorText.of(err))
                     curriculumStatusFlow.value = false to text
                     failed(text)
                 }
             )
         }
 
-    private fun startSeries(title: String, message: String, id: String = java.util.UUID.randomUUID().toString(), block: suspend AiWork.Handle.() -> Unit) {
+    private fun startSeries(title: String, message: String, id: String = java.util.UUID.randomUUID().toString(), block: suspend AiWork.Handle.() -> Unit): String {
         curriculumStatusFlow.value = true to message
-        startReadable(AiTask.COURSE, title, message, id, onStopped = { curriculumStatusFlow.value = false to null }, block = block)
+        return startReadable(AiTask.COURSE, title, message, id, onStopped = { curriculumStatusFlow.value = false to null }, block = block)
     }
 
     /** Writes the lessons of [plan] that are not in the database yet, then checks the course as a whole. */
@@ -1147,9 +1149,11 @@ class NetOpsViewModel(
         }
 
         val written = lessons.indices.map { repository.storedCurriculumPack(plan.topicId(it)) }.toTypedArray()
-        var lastError: String? = null
+        var lastError: Throwable? = null
+        // An empty balance or a wrong key fails every further lesson in the same way.
+        var isBlocked = false
         lessons.forEachIndexed { index, lesson ->
-            if (written[index] != null) return@forEachIndexed
+            if (written[index] != null || isBlocked) return@forEachIndexed
             kotlin.coroutines.coroutineContext.ensureActive()
             progress(AppText.get(R.string.series_progress, index + 1, lessons.size, lesson.title), index)
             val prompt = buildString {
@@ -1182,12 +1186,21 @@ class NetOpsViewModel(
                 CategorySeries.attach(pack, category, lesson, plan.topicId(index), isFirst).also { repository.importCurriculumPack(it) }
             }.onSuccess { written[index] = it }.onFailure {
                 if (it is CancellationException) throw it
-                lastError = it.message
+                lastError = it
+                isBlocked = AiErrors.of(it).kind.stopsAll
             }
         }
         val packs = written.filterNotNull()
         if (packs.isEmpty()) {
-            val text = AppText.get(R.string.ai_test_error, lastError ?: AppText.get(R.string.err_topic_gen))
+            val text = AppText.get(R.string.ai_test_error, AiErrorText.of(lastError))
+            curriculumStatusFlow.value = false to text
+            failed(text, payload, canResume = true)
+            return
+        }
+        val missing = lessons.size - packs.size
+        val incomplete = if (missing > 0) AiErrorText.of(lastError) + "\n" + AppText.get(R.string.work_course_incomplete, missing) else ""
+        if (isBlocked) {
+            val text = AppText.get(R.string.series_done, category.titleRu, packs.size, lessons.size, packs.sumOf { it.questions.size }) + "\n" + incomplete
             curriculumStatusFlow.value = false to text
             failed(text, payload, canResume = true)
             return
@@ -1208,9 +1221,8 @@ class NetOpsViewModel(
             review
         }.onFailure { if (it is CancellationException) throw it }
         val finalPacks = check.getOrNull()?.packs ?: packs
-        val missing = lessons.size - packs.size
         val text = AppText.get(R.string.series_done, category.titleRu, packs.size, lessons.size, finalPacks.sumOf { it.questions.size }) +
-            "\n" + reviewSummary(check) + if (missing > 0) "\n" + AppText.get(R.string.work_course_incomplete, missing) else ""
+            "\n" + reviewSummary(check) + failedSectionsNote() + if (missing > 0) "\n" + incomplete else ""
         curriculumStatusFlow.value = false to text
         ready(text, payload, canResume = missing > 0)
     }
@@ -1231,9 +1243,40 @@ class NetOpsViewModel(
     private fun startReadable(
         task: AiTask, title: String, message: String, id: String = java.util.UUID.randomUUID().toString(),
         onStopped: () -> Unit, block: suspend AiWork.Handle.() -> Unit
-    ) {
+    ): String {
         if (!coachState.value.assistant.sheetOpen) readingWorkFlow.value = id
-        background.work.start(task, title, message, id, onStopped, block)
+        return background.work.start(task, title, message, id, onStopped, block)
+    }
+
+    /** Names the sections a lesson was saved without, on a new line; empty when there are none. */
+    private fun AiWork.Handle.failedSectionsNote(): String {
+        val titles = liveDrafts.value[id].orEmpty().flatMap { it.sections }.filter { it.failed }.map { "«${it.title}»" }
+        return if (titles.isEmpty()) "" else "\n" + AppText.get(R.string.work_sections_failed, titles.joinToString(", "))
+    }
+
+    /** How to ask for the same thing again, by work id. In memory only: after a restart the request has to be written anew. */
+    private val retries = java.util.concurrent.ConcurrentHashMap<String, () -> Unit>()
+
+    /** [again] runs with the settings of that moment, so a corrected key or another model is used. */
+    private fun String.orRetry(again: () -> Unit) {
+        val known = background.work.items.value.mapTo(HashSet()) { it.id }
+        retries.keys.retainAll(known)
+        if (this in known) retries[this] = again
+    }
+
+    fun canRetryWork(id: String): Boolean = retries.containsKey(id)
+
+    fun retryWork(id: String) {
+        val again = retries[id] ?: return
+        val work = background.work
+        if (work.items.value.none { it.id == id && it.state == com.warfarellen.netops.arena.work.AiWorkState.FAILED }) return
+        val before = work.items.value.mapTo(HashSet()) { it.id }
+        again()
+        // Nothing started when the same kind of work is already running: the failed one stays to be tried later.
+        if (work.items.value.any { it.id !in before }) {
+            retries.remove(id)
+            work.dismiss(id)
+        }
     }
 
     private var isCleared = false
@@ -1392,9 +1435,9 @@ class NetOpsViewModel(
     private fun shortUid(): String = java.util.UUID.randomUUID().toString().take(6)
 
     private fun reviewSummary(check: Result<CategoryReviewResult>): String {
-        val r = check.getOrElse { return AppText.get(R.string.series_review_failed, it.message.orEmpty()) }
+        val r = check.getOrElse { return AppText.get(R.string.series_review_failed, AiErrorText.of(it).trimEnd('.')) }
         val parts = buildList {
-            r.error?.let { add(AppText.get(R.string.series_review_failed, it)) }
+            r.error?.let { add(AppText.get(R.string.series_review_failed, AiErrorText.of(it).trimEnd('.'))) }
             if (r.duplicates > 0) add(AppText.get(R.string.series_review_duplicates, r.duplicates))
             if (r.brokenTasks > 0) add(AppText.get(R.string.series_review_broken, r.brokenTasks))
             if (r.newTasks > 0) add(AppText.get(R.string.series_review_new, r.newTasks))
@@ -1824,7 +1867,7 @@ class NetOpsViewModel(
                     }
                     "OK: $msg" + (note?.let { "\n" + AppText.get(it) } ?: "")
                 },
-                onFailure = { err -> AppText.get(R.string.ai_test_error, err.message ?: AppText.get(R.string.ai_test_unknown)) }
+                onFailure = { err -> AppText.get(R.string.ai_test_error, AiErrorText.withDetails(err)) }
             )
         }
     }
@@ -1891,7 +1934,7 @@ class NetOpsViewModel(
                     liveSimFlow.update {
                         it?.copy(
                             isLoading = false,
-                            errorMessage = err.message ?: AppText.get(R.string.net_ops_view_model_oshibka_zaprosa_k_neyroseti)
+                            errorMessage = AiErrorText.of(err)
                         )
                     }
                 }
@@ -1998,7 +2041,7 @@ class NetOpsViewModel(
                     liveSimFlow.update {
                         it?.copy(
                             isLoading = false,
-                            errorMessage = err.message ?: AppText.get(R.string.net_ops_view_model_oshibka_vypolneniya_komandy_v)
+                            errorMessage = AiErrorText.of(err)
                         )
                     }
                 }
@@ -2101,12 +2144,12 @@ class NetOpsViewModel(
                     )
                 },
                 onFailure = { err ->
-                    val text = AppText.get(R.string.ai_test_error, err.message ?: AppText.get(R.string.err_topology_gen))
+                    val text = AppText.get(R.string.ai_test_error, AiErrorText.of(err))
                     studioStateFlow.update { it.copy(isGenerating = false, statusMessage = text) }
                     failed(text)
                 }
             )
-        }
+        }.orRetry { generateStudioTopologyWithAi(prompt) }
     }
 
     fun importStudioTopologyJson(rawJson: String) {
@@ -2393,12 +2436,12 @@ class NetOpsViewModel(
                     readyUnless(here(this), AppText.get(R.string.work_scheme_ready), article.id)
                 },
                 onFailure = { err ->
-                    val text = err.message ?: AppText.get(R.string.net_ops_view_model_ne_udalos_sgenerirovat_shemu)
+                    val text = AiErrorText.of(err)
                     articleAnatomyFlow.value = null to text
                     failed(text)
                 }
             )
-        }
+        }.orRetry { generateArticleAnatomyWithAi(article, archType, customInstruction) }
     }
 
     fun clearArticleAnatomy(article: ManualArticle) {
@@ -2503,10 +2546,10 @@ class NetOpsViewModel(
                         topicId = draft.topicId ?: editor?.topicId
                     )
                     // With the app minimised the draft is kept as well: the system may close the editor before the player returns.
-                    readyUnless(editorWaits && background.isAppVisible, AppText.get(R.string.work_draft_ready), repository.encodeArticle(kept).toString())
+                    readyUnless(editorWaits && background.isAppVisible, AppText.get(R.string.work_draft_ready) + failedSectionsNote(), repository.encodeArticle(kept).toString())
                 },
                 onFailure = { err ->
-                    val text = err.message ?: AppText.get(R.string.net_ops_view_model_oshibka_ai_generatora_statey)
+                    val text = AiErrorText.of(err)
                     articleEditorFlow.update { it.copy(isAiGenerating = false, aiError = text) }
                     failed(text)
                 }
@@ -2515,8 +2558,9 @@ class NetOpsViewModel(
         val title = AppText.get(R.string.work_article, instructionPrompt.trim().take(80))
         val started = AppText.get(R.string.work_article_running)
         val onStopped = { articleEditorFlow.update { it.copy(isAiGenerating = false) } }
-        if (writesLesson) startReadable(AiTask.ARTICLE, title, started, onStopped = onStopped, block = block)
+        val id = if (writesLesson) startReadable(AiTask.ARTICLE, title, started, onStopped = onStopped, block = block)
         else background.work.start(AiTask.ARTICLE, title, started, onStopped = onStopped, block = block)
+        id.orRetry { generateOrEditArticleWithAi(instructionPrompt, existingArticle, targetSection, domain, categoryId, includeAnatomyEmbed) }
     }
 
     fun clearArticleEditorAiDraft() {
@@ -2654,12 +2698,12 @@ class NetOpsViewModel(
                     )
                 },
                 onFailure = { err ->
-                    val text = err.message ?: AppText.get(R.string.net_ops_view_model_oshibka_ai_redaktora_kviza)
+                    val text = AiErrorText.of(err)
                     quizEditorFlow.update { it.copy(isAiGenerating = false, aiError = text) }
                     failed(text)
                 }
             )
-        }
+        }.orRetry { generateOrEditQuestionWithAi(instructionPrompt, existingQuestion, domain, categoryId, topicId, preferredType, difficulty) }
     }
 
     fun clearQuizEditorAiDraft() {
@@ -3020,7 +3064,7 @@ class NetOpsViewModel(
             assistantFlow.update { st ->
                 val msg = result.fold(
                     onSuccess = { com.warfarellen.netops.arena.ui.coach.ChatMessage(++chatIds, false, it.text.ifBlank { AppText.get(R.string.net_ops_view_model_gotovo) }, it.actions) },
-                    onFailure = { com.warfarellen.netops.arena.ui.coach.ChatMessage(++chatIds, false, AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message), isError = true) }
+                    onFailure = { com.warfarellen.netops.arena.ui.coach.ChatMessage(++chatIds, false, AppText.get(R.string.net_ops_view_model_oshibka_ii, AiErrorText.of(it)), isError = true) }
                 )
                 st.copy(messages = st.messages + msg, isThinking = false)
             }
@@ -3462,21 +3506,20 @@ class NetOpsViewModel(
             AiTask.PROTOCOL, AppText.get(R.string.work_protocol), AppText.get(R.string.work_generating),
             onStopped = { clearLabAiStatus() }
         ) {
-            val raw = engines.ai.llm.transformContentJson(
+            val parsed = engines.ai.llm.transformContentJson(
                 config = config,
                 kindDescriptionRu = AppText.get(R.string.net_ops_view_model_protokol_dlya_wire_lab),
                 templateJson = com.warfarellen.netops.arena.engine.anatomy.ProtocolLabCodec.toJson(template),
                 instruction = instruction,
                 editExisting = existing != null,
                 extraRules = AppText.get(R.string.net_ops_view_model_bytestart_byteend_dolzhny_popadat)
-            )
-            val parsed = raw.mapCatching { json ->
+            ) { json ->
                 com.warfarellen.netops.arena.engine.anatomy.ProtocolLabCodec.parseJson(
                     json,
                     fallbackDomain = template.domain,
                     fallbackId = existing?.id,
                     sourceLabel = "AI"
-                ).getOrThrow()
+                )
             }
             parsed.onSuccess { proto ->
                 repository.saveProtocolBlueprint(proto)
@@ -3486,10 +3529,10 @@ class NetOpsViewModel(
                     packetLabFlow.value = proto.id
                 } else ready(AppText.get(R.string.net_ops_view_model_protokol_sohranen, proto.name), proto.id)
             }.onFailure {
-                labAiFlow.value = com.warfarellen.netops.arena.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message), isError = true)
-                failed(it.message.orEmpty())
+                labAiFlow.value = com.warfarellen.netops.arena.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_oshibka_ii, AiErrorText.of(it)), isError = true)
+                failed(AiErrorText.of(it))
             }
-        }
+        }.orRetry { generateProtocolWithAi(instruction, existing) }
     }
 
     fun generateAnatomyScenarioWithAi(
@@ -3511,7 +3554,7 @@ class NetOpsViewModel(
             AiTask.ANATOMY, AppText.get(R.string.work_anatomy), AppText.get(R.string.work_generating),
             onStopped = { clearLabAiStatus() }
         ) {
-            val raw = engines.ai.llm.transformContentJson(
+            val parsed = engines.ai.llm.transformContentJson(
                 config = config,
                 kindDescriptionRu = AppText.get(R.string.net_ops_view_model_scenariy_prohozhdeniya_paketa_cherez, archType.name),
                 templateJson = com.warfarellen.netops.arena.engine.anatomy.AnatomyJsonCodec.scenarioToJson(archType, template),
@@ -3519,11 +3562,10 @@ class NetOpsViewModel(
                 editExisting = existing != null,
                 extraRules = AppText.get(R.string.net_ops_view_model_componentid_i_checktargetcomponentid_beri) +
                     com.warfarellen.netops.arena.engine.anatomy.AnatomyJsonCodec.buildPromptComponentCatalog(engines.anatomy)
-            )
-            val parsed = raw.mapCatching { json ->
+            ) { json ->
                 com.warfarellen.netops.arena.engine.anatomy.AnatomyJsonCodec.parseScenarioJson(
                     json, fallbackType = archType, engine = engines.anatomy, sourceLabel = "AI"
-                ).getOrThrow()
+                )
             }
             parsed.onSuccess { (type, scenario) ->
                 val finalScenario = if (existing == null) scenario.copy(
@@ -3534,10 +3576,10 @@ class NetOpsViewModel(
                 labAiFlow.value = com.warfarellen.netops.arena.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_scenariy_sohranen, finalScenario.titleRu))
                 readyUnless(here(this), AppText.get(R.string.net_ops_view_model_scenariy_sohranen, finalScenario.titleRu), type.name)
             }.onFailure {
-                labAiFlow.value = com.warfarellen.netops.arena.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message), isError = true)
-                failed(it.message.orEmpty())
+                labAiFlow.value = com.warfarellen.netops.arena.ui.coach.LabAiUiState(message = AppText.get(R.string.net_ops_view_model_oshibka_ii, AiErrorText.of(it)), isError = true)
+                failed(AiErrorText.of(it))
             }
-        }
+        }.orRetry { generateAnatomyScenarioWithAi(archType, instruction, existing) }
     }
 
     fun clearLabAiStatus() { labAiFlow.value = com.warfarellen.netops.arena.ui.coach.LabAiUiState() }
@@ -3545,7 +3587,7 @@ class NetOpsViewModel(
     /** Failed checks are technical English text for the model's retry; the player gets a plain explanation. */
     private fun generationError(e: Throwable): String =
         if (e is com.warfarellen.netops.arena.data.ai.InvalidGeneratedContentException) AppText.get(R.string.ai_generated_content_invalid)
-        else AppText.get(R.string.net_ops_view_model_oshibka_ii, e.message)
+        else AppText.get(R.string.net_ops_view_model_oshibka_ii, AiErrorText.of(e))
 
     /** The model sometimes leaves "request" empty: then the player's own last message says what to create. */
     private fun creationRequest(args: org.json.JSONObject, messageId: Long): String =
@@ -3597,7 +3639,7 @@ class NetOpsViewModel(
                     packetAiFlow.value = packetAiFlow.value.copy(isGenerating = false, error = generationError(it))
                     failed(generationError(it))
                 }
-        }
+        }.orRetry { generatePacketScenario(request, openAfter) }
     }
 
     /** [hint] true: a nudge without the answer; false: an explanation with the reference solution. */
@@ -3612,7 +3654,7 @@ class NetOpsViewModel(
             packetBuilderAi.coach(config, scenario, progress, hint)
                 .onSuccess { packetAiFlow.value = packetAiFlow.value.copy(isCoaching = false, coachText = it) }
                 .onFailure {
-                    packetAiFlow.value = packetAiFlow.value.copy(isCoaching = false, error = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message))
+                    packetAiFlow.value = packetAiFlow.value.copy(isCoaching = false, error = AppText.get(R.string.net_ops_view_model_oshibka_ii, AiErrorText.of(it)))
                 }
         }
     }
@@ -3674,7 +3716,7 @@ class NetOpsViewModel(
                     stepperAiFlow.value = stepperAiFlow.value.copy(isGenerating = false, error = generationError(it))
                     failed(generationError(it))
                 }
-        }
+        }.orRetry { generateProtocolTrace(request, openAfter) }
     }
 
     fun coachProtocol(trace: com.warfarellen.netops.arena.model.ProtocolTrace, progress: com.warfarellen.netops.arena.data.ai.StepperProgress, question: String) {
@@ -3688,7 +3730,7 @@ class NetOpsViewModel(
             protocolTraceAi.explain(config, trace, progress, question)
                 .onSuccess { stepperAiFlow.value = stepperAiFlow.value.copy(isCoaching = false, coachText = it) }
                 .onFailure {
-                    stepperAiFlow.value = stepperAiFlow.value.copy(isCoaching = false, error = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message))
+                    stepperAiFlow.value = stepperAiFlow.value.copy(isCoaching = false, error = AppText.get(R.string.net_ops_view_model_oshibka_ii, AiErrorText.of(it)))
                 }
         }
     }
@@ -3717,7 +3759,7 @@ class NetOpsViewModel(
                     stepperAiFlow.value = stepperAiFlow.value.copy(isWritingGuide = false, error = generationError(it))
                     failed(generationError(it))
                 }
-        }
+        }.orRetry { writeProtocolGuide(trace) }
     }
 
     /** The reader moved to another step: an answer about the previous one must not appear there. */
@@ -3781,7 +3823,7 @@ class NetOpsViewModel(
                 )
                 designReviewFlow.value = com.warfarellen.netops.arena.ui.coach.DesignReviewUiState(review = it)
             }.onFailure {
-                designReviewFlow.value = com.warfarellen.netops.arena.ui.coach.DesignReviewUiState(error = AppText.get(R.string.net_ops_view_model_oshibka_ii, it.message))
+                designReviewFlow.value = com.warfarellen.netops.arena.ui.coach.DesignReviewUiState(error = AppText.get(R.string.net_ops_view_model_oshibka_ii, AiErrorText.of(it)))
             }
         }
     }
@@ -3860,8 +3902,10 @@ class NetOpsViewModel(
             ?: coachState.value.skills[topicId]?.level?.toQuizDifficulty()
             ?: QuizDifficulty.ADAPTIVE
         val here = stillHere()
+        // Known outside the work too: a retry after failed tasks must not write the lesson a second time.
+        var savedLesson = lesson
+        var needsLesson = withLesson
         val block: suspend AiWork.Handle.() -> Unit = block@{
-            var savedLesson = lesson
             if (withLesson) {
                 val coach = coachState.value
                 lessonWriter.write(
@@ -3883,12 +3927,13 @@ class NetOpsViewModel(
                 ).onSuccess { art ->
                     repository.saveManualArticle(art)
                     savedLesson = art
+                    needsLesson = false
                     val text = AppText.get(R.string.net_ops_view_model_urok_gotov_sostavlyayu_zadachi)
                     topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(topicId, isRunning = true, message = text)
                     val steps = item?.total ?: 0
                     step(text, (steps - 1).coerceAtLeast(0), steps)
                 }.onFailure {
-                    val text = AppText.get(R.string.net_ops_view_model_urok_ne_sozdan, it.message)
+                    val text = AppText.get(R.string.net_ops_view_model_urok_ne_sozdan, AiErrorText.of(it))
                     topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(topicId, message = text, isError = true)
                     failed(text, topicId)
                     return@block
@@ -3933,6 +3978,7 @@ class NetOpsViewModel(
                                 bound.size, topic.titleRu
                             )
                         )
+                        append(failedSectionsNote())
                     }
                 )
                 val shown = here(this)
@@ -3942,15 +3988,16 @@ class NetOpsViewModel(
                     else startSession(GameMode.TRACK_DRILL, focusTopicId = topic.id, difficultyOverride = QuizDifficulty.ADAPTIVE)
                 }
             }.onFailure {
-                val text = AppText.get(R.string.net_ops_view_model_zadachi_ne_sozdany, it.message)
+                val text = AppText.get(R.string.net_ops_view_model_zadachi_ne_sozdany, AiErrorText.of(it))
                 topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(topicId, message = text, isError = true)
                 failed(text, topicId)
             }
         }
         val title = AppText.get(R.string.work_topic, topic.titleRu)
         val started = topicGenFlow.value.message.orEmpty()
-        if (withLesson) startReadable(AiTask.TOPIC, title, started, onStopped = { clearTopicGenStatus() }, block = block)
+        val id = if (withLesson) startReadable(AiTask.TOPIC, title, started, onStopped = { clearTopicGenStatus() }, block = block)
         else background.work.start(AiTask.TOPIC, title, started, onStopped = { clearTopicGenStatus() }, block = block)
+        id.orRetry { generateTopicTasks(topicId, count, level, needsLesson, startAfter, savedLesson) }
     }
 
     fun clearTopicGenStatus() { topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState() }
@@ -4038,9 +4085,9 @@ class NetOpsViewModel(
                     if (questions.isNotEmpty() && here(this)) openStepCheck(topic, step, questions)
                     else ready(AppText.get(R.string.work_step_check_ready), topic.id)
                 },
-                onFailure = { failed(AppText.get(R.string.net_ops_view_model_proverka_ne_sozdana, it.message), topic.id) }
+                onFailure = { failed(AppText.get(R.string.net_ops_view_model_proverka_ne_sozdana, AiErrorText.of(it)), topic.id) }
             )
-        }
+        }.orRetry { writeStepCheck(topic, step) }
     }
 
     private var courseCheckJob: kotlinx.coroutines.Job? = null
@@ -4078,7 +4125,7 @@ class NetOpsViewModel(
             topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState()
             bound
         }.onFailure {
-            topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(topic.id, message = AppText.get(R.string.net_ops_view_model_proverka_ne_sozdana, it.message), isError = true)
+            topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(topic.id, message = AppText.get(R.string.net_ops_view_model_proverka_ne_sozdana, AiErrorText.of(it)), isError = true)
         }
     }
 
@@ -4121,7 +4168,7 @@ class NetOpsViewModel(
                     )
                 }
                 .onFailure {
-                    _modelList.value = com.warfarellen.netops.arena.ui.coach.ModelListUi(error = AppText.get(R.string.net_ops_view_model_ne_udalos_poluchit_spisok, it.message), forKey = config.apiKey.trim())
+                    _modelList.value = com.warfarellen.netops.arena.ui.coach.ModelListUi(error = AppText.get(R.string.net_ops_view_model_ne_udalos_poluchit_spisok, AiErrorText.withDetails(it)), forKey = config.apiKey.trim())
                 }
         }
     }
@@ -4156,15 +4203,15 @@ class NetOpsViewModel(
                 onDraft = { draft(it) }
             ).onSuccess { deeper ->
                 repository.saveManualArticle(deeper)
-                val text = AppText.get(R.string.net_ops_view_model_dobavleno_razdelov_prezhnyaya_versiya, deeper.sections.size - article.sections.size)
+                val text = AppText.get(R.string.net_ops_view_model_dobavleno_razdelov_prezhnyaya_versiya, deeper.sections.size - article.sections.size) + failedSectionsNote()
                 topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(key, message = text)
                 readyUnless(here(this), text, article.topicId.orEmpty())
             }.onFailure {
-                val text = AppText.get(R.string.net_ops_view_model_ne_udalos_uglubit, it.message)
+                val text = AppText.get(R.string.net_ops_view_model_ne_udalos_uglubit, AiErrorText.of(it))
                 topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(key, message = text, isError = true)
                 failed(text)
             }
-        }
+        }.orRetry { deepenLesson(article, focus) }
     }
 
     // ---------------- AI "кругозор дня" ----------------

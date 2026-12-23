@@ -46,8 +46,13 @@ class BackgroundWorkActions(
     val onStop: (String) -> Unit,
     val onDismiss: (String) -> Unit,
     /** Shows the text that is being written. */
-    val onRead: (String) -> Unit = {}
-)
+    val onRead: (String) -> Unit = {},
+    /** Asks for a failed work again. */
+    val onRetry: (String) -> Unit = {},
+    private val canRetry: (String) -> Boolean = { false }
+) {
+    fun offersRetry(item: AiWorkItem): Boolean = item.state == AiWorkState.FAILED && !item.canResume && canRetry(item.id)
+}
 
 /**
  * Strip at the bottom of every page while AI generation runs or its result waits for the player.
@@ -112,6 +117,10 @@ fun BackgroundWorkBar(
                         if (item.canResume) {
                             TextButton(onClick = { actions.onResume(item.id) }, modifier = Modifier.testTag("work_bar_resume")) {
                                 Text(stringResource(R.string.work_resume))
+                            }
+                        } else if (actions.offersRetry(item)) {
+                            TextButton(onClick = { actions.onRetry(item.id) }, modifier = Modifier.testTag("work_bar_retry")) {
+                                Text(stringResource(R.string.work_retry))
                             }
                         } else if (item.payload.isNotBlank() && canOpen) {
                             TextButton(onClick = { actions.onOpen(item.id) }, modifier = Modifier.testTag("work_bar_open")) {
@@ -190,6 +199,11 @@ private fun WorkRow(item: AiWorkItem, canOpen: Boolean, actions: BackgroundWorkA
                 if (item.payload.isNotBlank()) {
                     TextButton(onClick = { actions.onOpen(item.id) }, enabled = canOpen, modifier = Modifier.testTag("work_open_${item.id}")) {
                         Text(stringResource(R.string.work_open))
+                    }
+                }
+                if (actions.offersRetry(item)) {
+                    TextButton(onClick = { actions.onRetry(item.id) }, modifier = Modifier.testTag("work_retry_${item.id}")) {
+                        Text(stringResource(R.string.work_retry))
                     }
                 }
                 if (item.canResume) {

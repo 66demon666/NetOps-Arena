@@ -69,10 +69,12 @@ class NetOpsViewModelAiTest {
 
     private class SlowAi : AiEngineContract by ModularAiEngine() {
         val incident = CompletableDeferred<Result<SimStepPayload>>()
-        val quiz = CompletableDeferred<Result<List<ChallengeQuestion>>>()
+        var quiz = CompletableDeferred<Result<List<ChallengeQuestion>>>()
         val graph = CompletableDeferred<Result<TopologyGraph>>()
         val article = CompletableDeferred<Result<ManualArticle>>()
         var packCalls = 0
+        /** From this lesson on every request fails with it. */
+        var lessonFailure: Pair<Int, Throwable>? = null
         /** Which model each kind of request went to, in the order of the calls. */
         val models = java.util.Collections.synchronizedList(mutableListOf<String>())
         /** Later lessons never come, as if the app was stopped in the middle. */
@@ -112,6 +114,7 @@ class NetOpsViewModelAiTest {
             onDraft(LiveLesson("Lesson $packCalls", "intro", listOf(LiveSection("S", "text of lesson $packCalls"))))
             onProgress(LessonWriter.Progress(1, 2, LessonWriter.Stage.SECTION, 1, 1, "S"))
             models += "lesson:${config.modelName}"
+            lessonFailure?.let { (from, error) -> if (packCalls >= from) return Result.failure(error) }
             if (packCalls > lessonsBeforeHang) return kotlinx.coroutines.awaitCancellation()
             return CurriculumTransfer.parseCurriculumPackJson(
             """{"topic":{"id":"top_custom_custom","titleRu":"T"},"article":{"title":"A","summary":"text"},"questions":[
@@ -231,6 +234,60 @@ class NetOpsViewModelAiTest {
         vm.startAiQuiz("BGP")
         awaitWork { list -> list.count { it.state == AiWorkState.READY } == 2 }
         assertNull(vm.uiState.value.activeSession)
+    }
+
+    @Test
+    fun `a failed quiz says why and can be asked for again`() {
+        vm.startAiQuiz("OSPF")
+        val first = background.work.items.value.single().id
+        assertFalse(vm.canRetryWork("unknown"))
+        ai.quiz.complete(Result.failure(com.warfarellen.netops.arena.data.ai.AiErrors.http("API", 402, """{"error":{"message":"Insufficient Balance"}}""")))
+        val failed = awaitWork { it.singleOrNull()?.state == AiWorkState.FAILED }.single()
+        assertTrue(failed.message, failed.message.contains("закончились деньги") && !failed.message.contains("Insufficient"))
+        assertEquals(failed.message, awaitState { it.aiQuizError != null }.aiQuizError)
+        assertTrue(vm.canRetryWork(first))
+
+        ai.quiz = CompletableDeferred()
+        vm.retryWork(first)
+        val again = awaitWork { it.singleOrNull()?.isRunning == true }.single()
+        assertTrue(again.id != first)
+        ai.quiz.complete(Result.success(listOf(question("q1"))))
+        awaitState { it.activeSession != null }
+        assertEquals(listOf("quiz:m", "quiz:m"), ai.models)
+    }
+
+    @Test
+    fun `a failed work stays when the same kind of work is running`() {
+        vm.startAiQuiz("OSPF")
+        val failed = background.work.items.value.single().id
+        ai.quiz.complete(Result.failure(java.io.IOException("reset")))
+        awaitWork { it.single().state == AiWorkState.FAILED }
+        ai.quiz = CompletableDeferred()
+        vm.startAiQuiz("BGP")
+        vm.retryWork(failed)
+        assertEquals(listOf(AiWorkState.FAILED, AiWorkState.RUNNING), background.work.items.value.map { it.state })
+        assertTrue(vm.canRetryWork(failed))
+    }
+
+    @Test
+    fun `a course that ran out of money keeps its lessons and goes on later`() {
+        ai.lessonFailure = 2 to com.warfarellen.netops.arena.data.ai.AiErrors.http("API", 402, "{}")
+        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        val item = awaitWork { it.singleOrNull()?.state == AiWorkState.FAILED }.single()
+        assertTrue(item.message, item.message.contains("создано уроков 1 из 2") && item.message.contains("закончились деньги"))
+        assertTrue(item.canResume)
+        ai.lessonFailure = null
+        vm.resumeWork(item.id)
+        awaitWork { it.singleOrNull()?.state == AiWorkState.READY }
+        assertEquals(listOf("One", "Two"), runBlocking { db.netOpsDao().getCustomTopicsOnce().map { it.titleRu }.sorted() })
+    }
+
+    @Test
+    fun `every kind of model error has a Russian text`() {
+        com.warfarellen.netops.arena.data.ai.AiErrorKind.entries.forEach { kind ->
+            val text = com.warfarellen.netops.arena.ui.text.AiErrorText.of(com.warfarellen.netops.arena.data.ai.AiException(kind, ""))
+            assertTrue("$kind: $text", text.any { it in 'а'..'я' })
+        }
     }
 
     @Test

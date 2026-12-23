@@ -234,7 +234,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         val work by viewModel.backgroundWork.collectAsStateWithLifecycle()
         val canOpenWork = activeSession?.isFinished != false && activeLiveSim == null
         val workActions = remember(viewModel) {
-            BackgroundWorkActions(viewModel::openWork, viewModel::resumeWork, viewModel::stopWork, viewModel::dismissWork, viewModel::readWork)
+            BackgroundWorkActions(viewModel::openWork, viewModel::resumeWork, viewModel::stopWork, viewModel::dismissWork, viewModel::readWork, viewModel::retryWork, viewModel::canRetryWork)
         }
         var showWork by remember { mutableStateOf(false) }
         // While the player types, the strip would only take space from the keyboard's neighbour.
@@ -513,7 +513,8 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     BackgroundWorkActions(
                         onOpen = { showWork = false; viewModel.openWork(it) },
                         onResume = viewModel::resumeWork, onStop = viewModel::stopWork, onDismiss = viewModel::dismissWork,
-                        onRead = { showWork = false; viewModel.readWork(it) }
+                        onRead = { showWork = false; viewModel.readWork(it) },
+                        onRetry = viewModel::retryWork, canRetry = viewModel::canRetryWork
                     )
                 },
                 onDismiss = { showWork = false }
@@ -527,7 +528,8 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 actions = remember(viewModel) {
                     BackgroundWorkActions(
                         onOpen = { viewModel.closeWorkReader(); viewModel.openWork(it) },
-                        onResume = viewModel::resumeWork, onStop = viewModel::stopWork, onDismiss = viewModel::dismissWork
+                        onResume = viewModel::resumeWork, onStop = viewModel::stopWork, onDismiss = viewModel::dismissWork,
+                        onRetry = viewModel::retryWork, canRetry = viewModel::canRetryWork
                     )
                 },
                 onDismiss = viewModel::closeWorkReader
