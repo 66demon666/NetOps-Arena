@@ -9,12 +9,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /** What the AI is making; decides what "Open" does with the result. */
 enum class AiTask { COURSE, TOPIC, QUIZ, TOPOLOGY, PACKET, PROTOCOL_TRACE, PROTOCOL, ANATOMY, ARTICLE, QUESTION, ARTICLE_SCHEME, STUDIO }
@@ -49,7 +51,9 @@ data class AiWorkItem(
     /** There is text to read while the work goes on, see [AiWork.drafts]. */
     val hasText: Boolean = false,
     /** Not 0 while the work waits for the request limit of the provider. */
-    val waitSeconds: Int = 0
+    val waitSeconds: Int = 0,
+    /** Tells a continued work from its earlier run, which has the same [id]. */
+    val run: Long = 0
 ) {
     val isRunning: Boolean get() = state == AiWorkState.RUNNING
 }
@@ -77,6 +81,7 @@ class AiWork(
     }
 
     private val jobs = ConcurrentHashMap<String, Job>()
+    private val runs = AtomicLong()
     private val itemsFlow = MutableStateFlow(
         decode(journal.read()).map { if (it.isRunning) it.copy(state = AiWorkState.INTERRUPTED, message = "") else it }
     )
@@ -135,7 +140,8 @@ class AiWork(
         block: suspend Handle.() -> Unit
     ): String {
         val handle = Handle(id)
-        itemsFlow.update { list -> list.filterNot { it.id == id } + AiWorkItem(id, task, title, message = message) }
+        val run = runs.incrementAndGet()
+        itemsFlow.update { list -> list.filterNot { it.id == id } + AiWorkItem(id, task, title, message = message, run = run) }
         save()
         draftsFlow.update { it - id }
         val waiting = AtomicInteger()
@@ -154,8 +160,8 @@ class AiWork(
             } catch (e: Exception) {
                 handle.failed(describe(e))
             } finally {
-                jobs.remove(id)
-                close(id, completed, onStopped)
+                jobs.remove(id, coroutineContext.job)
+                close(id, run, completed, onStopped)
             }
         }
         if (job.isActive) jobs[id] = job
@@ -165,13 +171,14 @@ class AiWork(
 
     private suspend fun coroutineContextIsActive(): Boolean = kotlin.coroutines.coroutineContext.isActive
 
-    private fun close(id: String, completed: Boolean, onStopped: () -> Unit) {
+    private fun close(id: String, run: Long, completed: Boolean, onStopped: () -> Unit) {
         // A stopped job was already moved out of RUNNING by stop(), so what is still running simply ended.
-        itemsFlow.update { list -> list.filterNot { it.id == id && it.isRunning } }
+        // A failed work can be continued before its first run gets here: the new item is not this run's to remove.
+        itemsFlow.update { list -> list.filterNot { it.id == id && it.run == run && it.isRunning } }
         trim()
         dropDrafts()
         save()
-        itemsFlow.value.firstOrNull { it.id == id }
+        itemsFlow.value.firstOrNull { it.id == id && it.run == run }
             ?.takeIf { it.state == AiWorkState.READY || it.state == AiWorkState.FAILED }
             ?.let(onFinished)
         // Last: once the screens are idle the same id can be started again, and its new item must not be touched here.
