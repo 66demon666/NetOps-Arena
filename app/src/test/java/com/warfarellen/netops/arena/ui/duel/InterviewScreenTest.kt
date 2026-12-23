@@ -58,6 +58,15 @@ class InterviewScreenTest {
 
     private lateinit var controller: InterviewController
 
+    private val jobs = kotlinx.coroutines.SupervisorJob()
+
+    /** A write that outlives its test would block the shared store for the next one. */
+    @org.junit.After
+    fun finishWrites() = rule.waitUntil(5000) {
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        jobs.children.none { it.isActive }
+    }
+
     private fun show(withAi: Boolean = true) {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         AppText.init(ctx)
@@ -65,7 +74,7 @@ class InterviewScreenTest {
         // Results of other tests stay in the same store.
         runBlocking { store.writeCache("interview_best", ""); store.writeCache("interview_cases", "") }
         val config = if (withAi) AiModel("m", apiKey = "k").let { AiConfig().with(it).copy(models = AiModels().save(it)) } else AiConfig()
-        val scope = CoroutineScope(Dispatchers.Main.immediate)
+        val scope = CoroutineScope(jobs + Dispatchers.Main.immediate)
         controller = InterviewController(
             scope, state, AiWork(scope), store, InterviewAi { _, _, _, _ -> reply }, { config },
             stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, xp, passed, _, _ -> awards += xp to passed }
