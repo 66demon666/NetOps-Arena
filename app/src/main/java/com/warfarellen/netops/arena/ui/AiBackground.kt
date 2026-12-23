@@ -34,6 +34,7 @@ class AiBackground(val work: AiWork = AiWork(processScope())) {
     internal val topicGen = MutableStateFlow(TopicGenUiState())
     internal val labAi = MutableStateFlow(LabAiUiState())
     internal val packetAi = MutableStateFlow(PacketAiUiState())
+    internal val lie = MutableStateFlow(com.warfarellen.netops.arena.ui.duel.LieUiState())
     internal val stepperAi = MutableStateFlow(StepperAiUiState())
 
     companion object {

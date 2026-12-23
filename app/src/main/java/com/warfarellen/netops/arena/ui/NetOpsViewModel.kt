@@ -1368,6 +1368,11 @@ class NetOpsViewModel(
                 packetAiFlow.update { it.copy(openScenarioId = item.payload) }
                 navigateInShell("lab/builder")
             }
+            AiTask.LIE -> {
+                lie.load()
+                lie.open(item.payload)
+                navigateInShell("lab/lie")
+            }
             AiTask.PROTOCOL_TRACE -> {
                 loadStepperTraces()
                 stepperAiFlow.update { it.copy(openTraceId = item.payload, openRun = -1) }
@@ -3223,6 +3228,7 @@ class NetOpsViewModel(
                         "QUESTION_BANK" -> openQuizManager()
                         "HORIZON" -> openHorizon()
                         "CIDR" -> navigateInShell("lab/cidr")
+                        "LIE" -> navigateInShell("lab/lie")
                         else -> navigateInShell("lab/live")
                     }; null
                 }
@@ -3608,6 +3614,18 @@ class NetOpsViewModel(
         }
 
     // ---------------- Packet builder + AI ----------------
+
+    val lie = com.warfarellen.netops.arena.ui.duel.LieController(
+        scope = viewModelScope, state = background.lie, work = background.work, store = aiConfigStore,
+        ai = com.warfarellen.netops.arena.data.ai.LieAi(engines.ai.llm), config = { uiState.value.aiConfig },
+        stillHere = ::stillHere, onStarted = { id, retry -> id.orRetry(retry) },
+        award = { task, xp, won, seconds ->
+            repository.awardLabXp(
+                modeTitle = AppText.get(R.string.lie_title), topicLabel = task.title, xpEarned = xp,
+                correctCount = if (won) 1 else 0, totalCount = 1, durationSec = seconds
+            )
+        }
+    )
 
     private val packetAiFlow = background.packetAi
     val packetAi: StateFlow<com.warfarellen.netops.arena.ui.coach.PacketAiUiState> = packetAiFlow

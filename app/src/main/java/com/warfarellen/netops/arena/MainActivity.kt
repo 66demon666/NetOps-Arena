@@ -860,6 +860,7 @@ private fun NetOpsMainShell(
                 currentRoute == "lab/live" -> AppText.get(R.string.main_activity_laboratoriya_zhivaya_set_nastroyki)
                 currentRoute == "lab/stepper" -> AppText.get(R.string.stepper_title)
                 currentRoute == "lab/builder" -> AppText.get(R.string.assistant_screen_builder)
+                currentRoute == "lab/lie" -> AppText.get(R.string.lie_title)
                 currentRoute == "lab/cidr" -> AppText.get(R.string.main_activity_laboratoriya_cidr_kalkulyator)
                 else -> currentTab.label
             }
@@ -1016,6 +1017,7 @@ private fun NetOpsMainShell(
                                 onOpenProtocolStepper = { navController.navigate("lab/stepper") },
                                 onOpenPacketBuilder = { navController.navigate("lab/builder") },
                                 onOpenAnatomy = { viewModel.openDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) },
+                                onOpenLie = { navController.navigate("lab/lie") },
                                 onOpenCidr = { navController.navigate("lab/cidr") },
                                 onOpenQuestionBank = viewModel::openQuizManager,
                                 onOpenAiCache = { showAiCache = true },
@@ -1078,6 +1080,15 @@ private fun NetOpsMainShell(
                                 onDeleteCustom = viewModel::deletePacketScenario,
                                 onConsumeOpen = viewModel::consumeOpenPacketScenario,
                                 onLoadCustom = viewModel::loadPacketScenarios
+                            )
+                        }
+                        composable("lab/lie") {
+                            com.warfarellen.netops.arena.ui.duel.LieScreen(
+                                controller = viewModel.lie,
+                                level = coach.skillLevel,
+                                aiConfigured = uiState.aiConfig.isConfigured,
+                                onExit = { navController.popBackStack() },
+                                onOpenTopic = viewModel::openTopicPage
                             )
                         }
                         composable("lab/cidr") {

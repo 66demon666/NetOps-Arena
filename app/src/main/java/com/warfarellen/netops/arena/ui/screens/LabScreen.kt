@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Terminal
@@ -88,7 +89,8 @@ fun LabScreen(
     onClearTopologyMissionError: () -> Unit = {},
     /** The launcher window was closed while its request goes on. */
     onHideWork: (com.warfarellen.netops.arena.work.AiTask) -> Unit = {},
-    onOpenAiSettings: () -> Unit = {}
+    onOpenAiSettings: () -> Unit = {},
+    onOpenLie: () -> Unit = {}
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
@@ -159,6 +161,17 @@ fun LabScreen(
                     ListRow(
                         stringResource(R.string.lab_zhivaya_set), subtitle = if (ai) stringResource(R.string.lab_incident_v_realnom_vremeni, uiState.aiConfig.forActivity(com.warfarellen.netops.arena.data.ai.AiActivity.INCIDENT).displayModelLabel) else stringResource(R.string.lab_nuzhen_api_klyuch_nastroyka),
                         icon = Icons.Rounded.AutoAwesome, accent = tertiary, tag = "lab_live", onClick = onOpenLive
+                    )
+                }
+            }
+        }
+        item(key = "practice_duel") {
+            Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle(stringResource(R.string.duel_title), caption = stringResource(R.string.duel_caption))
+                ListGroup {
+                    ListRow(
+                        stringResource(R.string.lie_title), subtitle = stringResource(R.string.lie_row),
+                        icon = Icons.Rounded.Gavel, accent = tertiary, tag = "open_lie", onClick = onOpenLie
                     )
                 }
             }
