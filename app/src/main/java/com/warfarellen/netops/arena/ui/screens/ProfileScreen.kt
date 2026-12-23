@@ -73,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.data.ai.AiCachePrefs
 import com.warfarellen.netops.arena.ui.NetOpsUiState
+import com.warfarellen.netops.arena.ui.components.AboutCard
 import com.warfarellen.netops.arena.ui.components.AiCacheSettingsCard
 import com.warfarellen.netops.arena.ui.components.BlueprintCollapsibleCard
 import com.warfarellen.netops.arena.ui.components.BlueprintScreenHeader
@@ -629,6 +630,10 @@ fun ProfileScreen(
 
                 if (section == PROFILE_SETTINGS_SECTION && backupCard != null) {
                     item(key = "profile_backup", contentType = "backup") { backupCard() }
+                }
+
+                if (section == PROFILE_SETTINGS_SECTION) {
+                    item(key = "profile_about_app", contentType = "about_app") { AboutCard() }
                 }
 
                 if (section == PROFILE_SETTINGS_SECTION) {

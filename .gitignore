@@ -17,3 +17,7 @@ local.properties
 .env
 .android-preview/
 dist/
+
+# Signing keys never go to the repository (debug.keystore is a public test key).
+*.jks
+*.p12

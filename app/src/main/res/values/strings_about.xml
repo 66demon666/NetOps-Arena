@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_title">О приложении</string>
+    <string name="about_version">Версия %1$s</string>
+    <string name="about_privacy">Политика конфиденциальности</string>
+    <string name="about_licenses">Лицензии библиотек и шрифтов</string>
+    <string name="about_source">Исходный код и сообщения об ошибках</string>
+    <string name="about_no_browser">Не нашлось браузера. Адрес: %1$s</string>
+    <string name="about_close">Закрыть</string>
+    <string name="about_licenses_intro">Библиотеки AndroidX, Jetpack Compose, Room, DataStore, Kotlin, kotlinx.coroutines, OkHttp, Okio, Guava ListenableFuture, JSpecify и значки Material распространяются по лицензии Apache 2.0. Шрифты JetBrains Mono, Plus Jakarta Sans и Space Grotesk распространяются по лицензии SIL OFL 1.1. Полные тексты обеих лицензий ниже.</string>
+</resources>

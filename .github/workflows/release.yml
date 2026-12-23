@@ -1,12 +1,13 @@
 name: Release APK
 
-# Builds the APK and publishes it as a GitHub Release.
-# Run it from the Actions tab ("Run workflow", enter a tag like v6.0) or by pushing a tag v*.
+# Builds the APK (GitHub Release) and the AAB (Google Play), both signed with the owner's key.
+# Run it from the Actions tab ("Run workflow", enter a tag like v6.1) or by pushing a tag v*.
+# Needs the repository secrets KEYSTORE_BASE64 and KEYSTORE_PASSWORD; the key alias is "netops".
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, e.g. v6.0"
+        description: "Release tag, e.g. v6.1. Must match versionName"
         required: true
   push:
     tags: ["v*"]
@@ -19,6 +20,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+
+      - name: Check the tag and the signing secrets
+        id: prep
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          VERSION=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::The tag must be v$VERSION. For a new version, raise versionCode and versionName in app/build.gradle.kts first."
+            exit 1
+          fi
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Add the secrets KEYSTORE_BASE64 and KEYSTORE_PASSWORD (docs/PUBLISHING.md, step 1)."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -di > "$RUNNER_TEMP/release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass:env KEYSTORE_PASSWORD -alias netops
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v5
         with:
@@ -36,15 +57,27 @@ jobs:
       - name: Unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
 
-      - name: Build APK
-        run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Build signed APK and AAB
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: netops
+        # The configuration cache would write the passwords to disk.
+        run: ./gradlew --no-daemon --no-configuration-cache :app:assembleRelease :app:bundleRelease
 
-      - name: Prepare asset
-        id: prep
+      - name: Prepare files
+        env:
+          TAG: ${{ steps.prep.outputs.tag }}
         run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          cp app/build/outputs/apk/debug/app-debug.apk "NetOps-Arena-$TAG.apk"
+          cp app/build/outputs/apk/release/app-release.apk "NetOps-Arena-$TAG.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "NetOps-Arena-$TAG.aab"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "NetOps-Arena-$TAG.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetOps-Arena-google-play-aab
+          path: NetOps-Arena-*.aab
 
       - uses: softprops/action-gh-release@v2
         with:
