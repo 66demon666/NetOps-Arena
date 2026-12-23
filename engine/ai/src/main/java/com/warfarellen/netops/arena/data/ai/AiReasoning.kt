@@ -93,6 +93,9 @@ data class ReasoningSupport(
                 id == "gemini-pro-latest" || id == "gemini-flash-latest" -> ReasoningSupport(TO_HIGH)
                 id == "gemini-flash-lite-latest" ->
                     ReasoningSupport(TO_HIGH, canTurnOff = true, offIsMinimal = true)
+                // deepseek-flash, deepseek-v4-pro and newer; the older ones differ from server to server.
+                Regex("^deepseek-(flash|pro|v[4-9])").containsMatchIn(id) ->
+                    ReasoningSupport(listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX), canTurnOff = true)
                 else -> UNKNOWN
             }
         }
