@@ -4,10 +4,14 @@ import androidx.compose.runtime.Immutable
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiConfig
+import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.ai.ExplainAi
+import com.warfarellen.netops.arena.data.content.ExplainBank
 import com.warfarellen.netops.arena.model.EngineerLevel
+import com.warfarellen.netops.arena.model.ExplainCodec
 import com.warfarellen.netops.arena.model.ExplainPlan
 import com.warfarellen.netops.arena.model.ExplainResult
+import com.warfarellen.netops.arena.model.ExplainRun
 import com.warfarellen.netops.arena.model.TalkLine
 import com.warfarellen.netops.arena.ui.text.AiErrorText
 import com.warfarellen.netops.arena.ui.text.AppText
@@ -25,9 +29,16 @@ data class ExplainUiState(
     /** Topic to start with, set when the page is opened from a lesson; [lesson] is the text of that lesson. */
     val topic: String = "",
     val lesson: String = "",
+    /** Cases written by a model. */
+    val custom: List<ExplainPlan> = emptyList(),
+    /** The best result of each case. */
+    val best: Map<String, DuelBest> = emptyMap(),
+    /** The player asked to choose ready explanations although a model is available. */
+    val prefersChoices: Boolean = false,
     val isPreparing: Boolean = false,
     val plan: ExplainPlan? = null,
-    val level: EngineerLevel = EngineerLevel.JUNIOR,
+    /** The talk goes by ready explanations; null when the player writes. */
+    val run: ExplainRun? = null,
     val talk: List<TalkLine> = emptyList(),
     val isReplying: Boolean = false,
     val isExam: Boolean = false,
@@ -39,17 +50,19 @@ data class ExplainUiState(
 ) {
     val turns: Int get() = talk.count { it.isPlayer }
     val turnsLeft: Int get() = MAX_TURNS - turns
+    val cases: List<ExplainPlan> get() = custom + ExplainBank.cases
 
     companion object {
         const val MAX_TURNS = 8
     }
 }
 
-/** "Explain it to me": prepares the hidden problems, leads the talk and holds the exam. */
+/** "Explain it to me": a case, the talk and the exam. Built-in cases work without a model. */
 class ExplainController(
     private val scope: CoroutineScope,
     private val state: MutableStateFlow<ExplainUiState>,
     private val work: AiWork,
+    store: AiConfigStore,
     private val ai: ExplainAi,
     private val config: () -> AiConfig,
     private val stillHere: () -> (AiWork.Handle) -> Boolean,
@@ -59,50 +72,98 @@ class ExplainController(
     val ui: StateFlow<ExplainUiState> = state
     private var request: Job? = null
     private var startedAt = 0L
+    private fun aiConfig() = config().forActivity(AiActivity.EXPLAIN)
+
+    private val shelf = DuelShelf(
+        store, "explain", ExplainCodec::encodeAll, ExplainCodec::decodeAll, ExplainPlan::id,
+        read = { state.value.custom to state.value.best }, write = { custom, best -> state.update { it.copy(custom = custom, best = best) } }
+    )
+
+    fun load() { scope.launch { shelf.load() } }
 
     /** Offers a topic from a lesson. A talk that is still going on is not thrown away. */
     fun offer(topic: String, lesson: String) {
         val s = state.value
         if (s.isPreparing || (s.plan != null && s.result == null && s.turns > 0)) return
-        request?.cancel()
-        state.value = ExplainUiState(topic = topic, lesson = lesson)
+        close()
+        state.update { it.copy(topic = topic, lesson = lesson) }
     }
 
-    fun start(topic: String, level: EngineerLevel) {
+    /** With a blank topic the model invents the case. */
+    fun generate(topic: String, level: EngineerLevel) {
         val name = topic.trim().take(200)
-        val config = config().forActivity(AiActivity.EXPLAIN)
-        if (name.isEmpty() || state.value.isPreparing) return
+        val config = aiConfig()
+        if (state.value.isPreparing) return
         if (!config.isConfigured) {
             state.update { it.copy(error = AppText.get(R.string.ai_mode_no_model)) }
             return
         }
         // A changed topic has nothing to do with the lesson the page was opened from.
-        val lesson = state.value.lesson.takeIf { name == state.value.topic }.orEmpty()
-        state.value = ExplainUiState(topic = name, lesson = lesson, level = level, isPreparing = true)
+        val lesson = state.value.lesson.takeIf { name == state.value.topic && name.isNotEmpty() }.orEmpty()
+        val known = state.value.cases.map { "${it.title} (${it.topic})" }.take(30)
+        state.update { it.copy(topic = name, lesson = lesson, isPreparing = true, error = null) }
         val here = stillHere()
         val id = work.start(
-            AiTask.EXPLAIN, AppText.get(R.string.explain_work, name.take(60)), AppText.get(R.string.explain_step_tasks),
+            AiTask.EXPLAIN, AppText.get(R.string.explain_work, name.take(60).ifBlank { AppText.get(R.string.lie_any_topic) }), AppText.get(R.string.explain_step_tasks),
             onStopped = { state.update { it.copy(isPreparing = false) } }
         ) {
-            ai.prepare(config, name, level.titleRu, lesson) { s ->
+            ai.prepare(config, name, level.titleRu, lesson, known) { s ->
                 step(AppText.get(if (s == ExplainAi.Step.TASKS) R.string.explain_step_tasks else R.string.explain_step_check), s.ordinal, ExplainAi.Step.entries.size)
-            }.onSuccess { plan ->
-                startedAt = System.currentTimeMillis()
-                state.update { it.copy(isPreparing = false, plan = plan, talk = listOf(TalkLine(false, plan.opening)), error = null) }
-                if (!here(this)) ready(AppText.get(R.string.explain_ready, name.take(60)), "")
+            }.onSuccess { written ->
+                val plan = written.copy(id = "exp_ai_${System.currentTimeMillis()}", level = level.taskDifficulty)
+                shelf.add(plan)
+                state.update { it.copy(isPreparing = false) }
+                if (here(this) && state.value.plan == null) open(plan.id) else ready(AppText.get(R.string.explain_ready, plan.title), "")
             }.onFailure { e ->
                 val text = AiErrorText.of(e)
                 state.update { it.copy(isPreparing = false, error = text) }
                 failed(text)
             }
         }
-        onStarted(id) { start(name, level) }
+        onStarted(id) { generate(name, level) }
+    }
+
+    fun setChoices(on: Boolean) = state.update { it.copy(prefersChoices = on) }
+
+    fun open(id: String) {
+        val plan = state.value.cases.firstOrNull { it.id == id } ?: return
+        request?.cancel()
+        startedAt = System.currentTimeMillis()
+        val byChoice = plan.steps.isNotEmpty() && (state.value.prefersChoices || !aiConfig().isConfigured)
+        if (!byChoice && !aiConfig().isConfigured) {
+            state.update { it.copy(error = AppText.get(R.string.ai_mode_no_model)) }
+            return
+        }
+        state.update {
+            it.reset().copy(
+                plan = plan, run = if (byChoice) ExplainRun() else null,
+                talk = listOfNotNull(TalkLine(false, plan.opening), if (byChoice) TalkLine(false, plan.steps.first().question) else null)
+            )
+        }
+    }
+
+    fun delete(id: String) { scope.launch { shelf.remove(id) } }
+
+    /** A ready explanation. */
+    fun pick(index: Int) {
+        val s = state.value
+        val plan = s.plan ?: return
+        val run = s.run?.takeIf { !it.isOver(plan) && s.result == null } ?: return
+        val move = plan.steps[run.step].moves.getOrNull(index) ?: return
+        val next = run.pick(plan, index)
+        if (next == run) return
+        val gaveUp = next.step > run.step && next.taught.last() == null
+        val lines = listOfNotNull(
+            TalkLine(true, move.text), TalkLine(false, if (gaveUp) move.reaction + " " + AppText.get(R.string.explain_gave_up) else move.reaction),
+            plan.steps.getOrNull(next.step)?.takeIf { next.step > run.step }?.let { TalkLine(false, it.question) }
+        )
+        state.update { it.copy(run = next, talk = it.talk + lines) }
     }
 
     fun say(text: String) {
         val s = state.value
         val plan = s.plan ?: return
-        if (text.isBlank() || s.isReplying || s.isExam || s.result != null || s.turnsLeft <= 0) return
+        if (text.isBlank() || s.run != null || s.isReplying || s.isExam || s.result != null || s.turnsLeft <= 0) return
         val talk = s.talk + TalkLine(true, text.trim().take(2000))
         state.update { it.copy(talk = talk, isReplying = true, unsent = null, error = null) }
         // After the last turn there is nothing to answer any more: the novice goes to the problems.
@@ -112,7 +173,7 @@ class ExplainController(
             return
         }
         request = scope.launch {
-            ai.reply(config().forActivity(AiActivity.EXPLAIN), plan, talk)
+            ai.reply(aiConfig(), plan, talk)
                 .onSuccess { r -> state.update { it.copy(talk = talk + TalkLine(false, r), isReplying = false) } }
                 .onFailure { e -> state.update { it.copy(talk = s.talk, isReplying = false, unsent = text, error = AiErrorText.of(e)) } }
         }
@@ -122,21 +183,32 @@ class ExplainController(
         val s = state.value
         val plan = s.plan ?: return
         if (s.isReplying || s.isExam || s.result != null || s.turns == 0) return
+        if (s.run != null) {
+            if (s.run.isOver(plan)) scope.launch { finish(plan, s.run.result(plan), isOwnWords = false) }
+            return
+        }
         state.update { it.copy(isExam = true, error = null) }
         request = scope.launch {
-            ai.exam(config().forActivity(AiActivity.EXPLAIN), plan, s.talk)
-                .onSuccess { r ->
-                    val xp = r.xp(s.level.taskDifficulty)
-                    state.update { it.copy(isExam = false, result = r, xp = xp) }
-                    award(plan.topic, xp, r.score, r.solved.size, ((System.currentTimeMillis() - startedAt) / 1000).toInt())
-                }
+            ai.exam(aiConfig(), plan, s.talk)
+                .onSuccess { finish(plan, it, isOwnWords = true) }
                 .onFailure { e -> state.update { it.copy(isExam = false, error = AiErrorText.of(e)) } }
         }
     }
 
-    /** Back to the start page with the same topic: the next talk gets new problems. */
+    /** Own words are worth twice as much as choosing. A repeated case brings only what is better than before. */
+    private suspend fun finish(plan: ExplainPlan, r: ExplainResult, isOwnWords: Boolean) {
+        if (state.value.result != null) return
+        val worth = r.xp(plan.level) / if (isOwnWords) 1 else 2
+        val xp = (worth - (state.value.best[plan.id]?.xp ?: 0)).coerceAtLeast(0)
+        state.update { it.copy(isExam = false, result = r, xp = xp) }
+        award(plan.title, xp, r.score, r.solved.size, ((System.currentTimeMillis() - startedAt) / 1000).toInt())
+        shelf.score(plan.id, r.score * 100 / r.solved.size, worth)
+    }
+
     fun close() {
         request?.cancel()
-        state.update { ExplainUiState(topic = it.topic, lesson = it.lesson, level = it.level) }
+        state.update { it.reset() }
     }
+
+    private fun ExplainUiState.reset() = ExplainUiState(topic = topic, lesson = lesson, custom = custom, best = best, prefersChoices = prefersChoices, isPreparing = isPreparing)
 }

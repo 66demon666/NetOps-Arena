@@ -46,6 +46,18 @@ class ExplainAiTest {
     }
 
     @Test
+    fun `without a topic the model invents a case unlike the known ones`() = runTest {
+        val raw = JSONObject(plan()).put("topic", "MTU").put("title", "Почта застряла в туннеле").toString()
+        val plan = ai { n, p -> if (n == 0) raw else expert(p) }.prepare(config, "", "Junior", "", known = listOf("Old case")).getOrThrow()
+        assertEquals("MTU" to "Почта застряла в туннеле", plan.topic to plan.title)
+        assertTrue("Old case" in prompts[0].second)
+        prompts.clear()
+        repeat(8) { runCatching { ai { _, _ -> "{}" }.prepare(config, "", "Junior", "", known = listOf("Два ноутбука (NAT)")) } }
+        val areas = prompts.map { Regex("from this area: ([^.]+)").find(it.second)!!.groupValues[1] }
+        assertTrue("the direction changes and is not the last one: $areas", areas.distinct().size > 1 && areas.none { it.startsWith("NAT") })
+    }
+
+    @Test
     fun `problems with a doubtful key are written again`() = runTest {
         ai { n, p -> when (n) { 0, 2 -> plan(); 1 -> answers("NONE", "NONE", "NONE"); else -> expert(p) } }.prepare(config, "ARP", "Junior", "").getOrThrow()
         assertEquals(4, prompts.size)

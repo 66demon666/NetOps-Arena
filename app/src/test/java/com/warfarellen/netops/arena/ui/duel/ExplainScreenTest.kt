@@ -9,14 +9,21 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.warfarellen.netops.arena.data.ai.AiConfig
+import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.ai.AiModel
 import com.warfarellen.netops.arena.data.ai.AiModels
 import com.warfarellen.netops.arena.data.ai.ExplainAi
+import com.warfarellen.netops.arena.data.content.BuiltInContent
+import com.warfarellen.netops.arena.data.content.ExplainBank
 import com.warfarellen.netops.arena.model.EngineerLevel
+import com.warfarellen.netops.arena.model.ExplainCodec
+import com.warfarellen.netops.arena.model.ExplainGuard
+import com.warfarellen.netops.arena.model.ExplainMove
 import com.warfarellen.netops.arena.model.ExplainPlan
 import com.warfarellen.netops.arena.model.ExplainProblem
 import com.warfarellen.netops.arena.model.TalkLine
@@ -26,7 +33,9 @@ import com.warfarellen.netops.arena.work.AiWork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,17 +63,23 @@ class ExplainScreenTest {
     private val awards = mutableListOf<Pair<Int, Int>>()
     private var reply: Result<String> = Result.success("")
 
-    private fun show() {
-        AppText.init(ApplicationProvider.getApplicationContext())
-        val config = AiModel("m", apiKey = "k").let { AiConfig().with(it).copy(models = AiModels().save(it)) }
+    private lateinit var controller: ExplainController
+
+    private fun show(withAi: Boolean = true) {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        AppText.init(ctx)
+        val store = AiConfigStore(ctx)
+        // Results of other tests stay in the same store.
+        runBlocking { store.writeCache("explain_best", ""); store.writeCache("explain_cases", "") }
+        val config = if (withAi) AiModel("m", apiKey = "k").let { AiConfig().with(it).copy(models = AiModels().save(it)) } else AiConfig()
         val scope = CoroutineScope(Dispatchers.Main.immediate)
-        val controller = ExplainController(
-            scope, state, AiWork(scope), ExplainAi { _, _, _, _ -> reply }, { config },
+        controller = ExplainController(
+            scope, state, AiWork(scope), store, ExplainAi { _, _, _, _ -> reply }, { config },
             stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, xp, score, _, _ -> awards += xp to score }
         )
-        state.value = ExplainUiState(topic = "ARP", plan = plan, talk = listOf(TalkLine(false, plan.opening)))
+        if (withAi) state.value = ExplainUiState(plan = plan, talk = listOf(TalkLine(false, plan.opening)))
         rule.setContent {
-            NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { ExplainScreen(controller, EngineerLevel.JUNIOR, onExit = {}) } }
+            NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { ExplainScreen(controller, EngineerLevel.JUNIOR, withAi, onExit = {}, onOpenTopic = {}) } }
         }
         rule.waitForIdle()
     }
@@ -96,6 +111,56 @@ class ExplainScreenTest {
         shot("explain_result")
         rule.onNodeWithTag("explain_result").performScrollToNode(hasTestTag("explain_problem_2"))
         shot("explain_result_2")
+    }
+
+    private fun play(kinds: List<ExplainMove.Kind>) {
+        kinds.forEach { kind ->
+            val s = state.value
+            rule.onNodeWithTag("explain_move_${s.plan!!.steps[s.run!!.step].moves.indexOfFirst { it.kind == kind }}").performScrollTo().performClick()
+            rule.waitForIdle()
+        }
+        rule.onNodeWithTag("explain_exam").performClick()
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun `without AI a case is played by choosing and what was taught decides`() {
+        show(withAi = false)
+        shot("explain_cases")
+        rule.onNodeWithTag("explain_continue").performClick()
+        rule.waitForIdle()
+        shot("explain_choices")
+        play(listOf(ExplainMove.Kind.UNCLEAR, ExplainMove.Kind.CLEAR, ExplainMove.Kind.WRONG, ExplainMove.Kind.UNCLEAR))
+        rule.waitUntil(5000) { state.value.best.isNotEmpty() }
+        assertEquals(listOf(true, false, false), state.value.result!!.solved)
+        assertEquals("a lost explanation is not a wrong one", null, state.value.result!!.answers[2].choice)
+        shot("explain_choice_result")
+        // The second time brings only the difference.
+        val first = awards.single().first
+        rule.runOnIdle { controller.open(state.value.plan!!.id) }
+        rule.waitForIdle()
+        play(List(3) { ExplainMove.Kind.CLEAR })
+        rule.waitUntil(5000) { state.value.best.values.single().percent == 100 }
+        assertEquals(30, awards.sumOf { it.first })
+        assertEquals(7, first)
+    }
+
+    @Test
+    fun `every built-in case is complete`() {
+        val topics = BuiltInContent.topics.map { it.topic.id }
+        ExplainBank.cases.forEach { c ->
+            assertEquals(c.id, emptyList<String>(), ExplainGuard.problems(c))
+            assertTrue(c.id, c.lessonId in topics && c.level in 1..3 && c.novice.isNotBlank())
+            assertEquals(c.id, c.problems.size, c.steps.size)
+            c.steps.forEachIndexed { i, s ->
+                assertEquals(c.id, ExplainMove.Kind.entries.toSet(), s.moves.map { it.kind }.toSet())
+                val p = c.problems[i]
+                assertTrue(c.id, s.moves.first { it.kind == ExplainMove.Kind.CLEAR }.choice == p.answer)
+                assertTrue(c.id, s.moves.first { it.kind == ExplainMove.Kind.WRONG }.choice.let { it in p.options.indices && it != p.answer })
+            }
+            assertEquals(c.copy(steps = emptyList(), lessonId = null), ExplainCodec.decodeAll(ExplainCodec.encodeAll(listOf(c))).single())
+        }
+        assertEquals(ExplainBank.cases.size, ExplainBank.cases.map { it.id }.distinct().size)
     }
 
     @Test
