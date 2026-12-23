@@ -91,7 +91,7 @@ internal fun JobsPage(state: CareerState, game: CareerGame, wall: Long, onOpen: 
             }
         }
         listOf(true, false).forEach { taken ->
-            val jobs = state.jobs.filter { it.isTaken == taken }.sortedBy { it.until }
+            val jobs = state.jobs.filter { it.isTaken == taken && it.worker == null }.sortedBy { it.until }
             if (jobs.isNotEmpty()) item(key = "title_$taken") { SectionTitle(stringResource(if (taken) R.string.career_jobs_taken else R.string.career_jobs_offered)) }
             items(jobs, key = { it.id }) { job ->
                 PlainCard(onClick = { onOpen(job.id) }, modifier = Modifier.testTag("career_job_${job.id}")) {
@@ -100,6 +100,15 @@ internal fun JobsPage(state: CareerState, game: CareerGame, wall: Long, onOpen: 
                     Text(jobFacts(job), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                     Text(termText(state, game, job, wall), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+        }
+        val given = state.jobs.filter { it.worker != null }.sortedBy { it.until }
+        if (given.isNotEmpty()) item(key = "title_given") { SectionTitle(stringResource(R.string.career_jobs_given)) }
+        items(given, key = { it.id }) { job ->
+            PlainCard(Modifier.testTag("career_given_${job.id}")) {
+                Text(job.client, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(job.title, style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.career_given_to, state[job.worker]?.name.orEmpty(), momentText(state, game, job.until, wall)), style = MaterialTheme.typography.bodyMedium)
             }
         }
         if (state.jobs.isEmpty()) item(key = "empty") { InfoNote(stringResource(R.string.career_jobs_empty)) }
@@ -141,6 +150,7 @@ internal fun ColumnScope.JobPage(state: CareerState, game: CareerGame, wall: Lon
             LazyColumn(Modifier.weight(1f).gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { head() }
                 if (job.of.kind == JobPlan.Kind.MAP) item { PlainCard { Text(stringResource(R.string.career_goals), style = MaterialTheme.typography.titleSmall); job.of.goals.forEach { Text("• " + it.text, style = MaterialTheme.typography.bodyMedium) } } }
+                item { DelegateCard(state, game, job, onGone) }
                 if (!game.engine.canTake(state, job)) item { InfoNote(stringResource(R.string.career_job_too_many)) }
             }
             StickyActionBar(applyNavigationBarInsets = false) {
@@ -149,13 +159,15 @@ internal fun ColumnScope.JobPage(state: CareerState, game: CareerGame, wall: Lon
                 ) { Text(stringResource(R.string.career_take)) }
             }
         }
-        job.of.kind == JobPlan.Kind.MAP -> SitePage(state, game, job, head, leave, { isSending = it }, onDone)
+        job.of.kind == JobPlan.Kind.MAP -> SitePage(state, game, job, head, leave, { isSending = it }, onDone, onGone)
         else -> AdvicePage(game, job, quiz, head, leave, { isSending = it }, onDone)
     }
 }
 
 @Composable
-private fun ColumnScope.SitePage(state: CareerState, game: CareerGame, job: Job, head: @Composable () -> Unit, leave: @Composable () -> Unit, onSending: (Boolean) -> Unit, onDone: (LogEntry) -> Unit) {
+private fun ColumnScope.SitePage(
+    state: CareerState, game: CareerGame, job: Job, head: @Composable () -> Unit, leave: @Composable () -> Unit, onSending: (Boolean) -> Unit, onDone: (LogEntry) -> Unit, onGone: () -> Unit
+) {
     val world = remember(job.plan) { state.at(job) }
     var net by rememberSaveable(job.id, stateSaver = netSaver) { mutableStateOf(world.net) }
     var tried by remember(job.id) { mutableStateOf<List<Pair<Goal, Boolean>>?>(null) }
@@ -166,6 +178,7 @@ private fun ColumnScope.SitePage(state: CareerState, game: CareerGame, job: Job,
         item { GoalsCard(tried ?: job.of.goals.map { it to false }, isTried = tried != null) }
         if (job.tries > 0) item { InfoNote(stringResource(R.string.career_hint, job.of.hint), icon = Icons.Rounded.Lightbulb) }
         item(key = "editor") { NetEditor(world, net) { net = it; tried = null } }
+        if (job.tries == 0) item { DelegateCard(state, game, job, onGone) }
         item { leave() }
         item { Spacer(Modifier.height(16.dp)) }
     }

@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Handyman
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Hub
@@ -68,6 +70,7 @@ import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.CareerStatus
 import com.warfarellen.netops.arena.engine.career.EntityKind
+import com.warfarellen.netops.arena.engine.career.Firm
 import com.warfarellen.netops.arena.engine.career.Incident
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.OpenEvent
@@ -102,6 +105,9 @@ private const val ASK = "ask:"
 private const val REBUILD = "rebuild"
 private const val JOBS = "jobs"
 private const val JOB = "job:"
+private const val BASE = "base"
+private const val BASE_WIRE = "base_wire"
+private const val TEAM = "team"
 
 /** The career game: a new game, the main page of a running one, its events and lists, and the end. */
 @Composable
@@ -147,6 +153,8 @@ fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, on
                 PEOPLE -> stringResource(R.string.career_people)
                 NETWORK -> stringResource(R.string.career_network)
                 REBUILD -> stringResource(R.string.career_rebuild)
+                BASE, BASE_WIRE -> stringResource(R.string.career_base)
+                TEAM -> stringResource(R.string.career_team_page)
                 JOBS -> stringResource(R.string.career_jobs)
                 "$JOB${page.substringAfter(JOB)}" -> stringResource(R.string.career_job)
                 DEBTS -> stringResource(R.string.career_debts)
@@ -182,6 +190,9 @@ fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, on
                 state, game, wall, page.removePrefix(JOB).toIntOrNull() ?: 0,
                 onDone = { entry -> path = (path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}").trim() }, onGone = back
             )
+            page == BASE -> BasePage(state, game) { open(BASE_WIRE) }
+            page == BASE_WIRE -> BaseWirePage(state, game, back)
+            page == TEAM -> TeamPage(state, game) { open(BASE) }
             page == REBUILD -> RebuildPage(state, game) { path = NETWORK }
             page.startsWith(ENTRY) -> state.entry(page.removePrefix(ENTRY).toIntOrNull())?.let { e ->
                 EntryPage(state, e, if (newChapter) stringResource(R.string.career_new_chapter, chapterName(state.chapter)) else null, { open("$ENTRY$it") }, back)
@@ -316,7 +327,7 @@ private fun MainPage(state: CareerState, game: CareerGame, wall: Long, onOpen: (
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(stringResource(R.string.career_jobs))
                 ListGroup {
-                    state.jobs.filter { it.isTaken }.sortedBy { it.until }.forEach { j ->
+                    state.jobs.filter { it.isTaken && it.worker == null }.sortedBy { it.until }.forEach { j ->
                         ListRow(
                             j.title, subtitle = j.client + " · " + momentText(state, game, j.until, wall), icon = Icons.Rounded.Handyman,
                             accent = MaterialTheme.colorScheme.tertiary, tag = "career_taken_${j.id}", onClick = { onOpen("$JOB${j.id}") }
@@ -335,6 +346,20 @@ private fun MainPage(state: CareerState, game: CareerGame, wall: Long, onOpen: (
                 SectionTitle(stringResource(R.string.career_world))
                 ListGroup {
                     ListRow(stringResource(R.string.career_people), subtitle = stringResource(R.string.career_people_sub), icon = Icons.Rounded.Groups, tag = "career_people", onClick = { onOpen(PEOPLE) })
+                    ListDivider()
+                    val firm = remember(state) { Firm(state) }
+                    val owned = Firm.shop.filter { state.has(it.node.id) }
+                    val idle = owned.count { !firm.works(it.node.id) }
+                    ListRow(
+                        stringResource(R.string.career_base), icon = Icons.Rounded.Dns, tag = "career_base_row",
+                        subtitle = if (owned.isEmpty()) stringResource(R.string.career_base_sub_none) else stringResource(R.string.career_base_sub, owned.size - idle, owned.size),
+                        accent = if (idle > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary, onClick = { onOpen(BASE) }
+                    )
+                    ListDivider()
+                    ListRow(
+                        stringResource(R.string.career_team_page), icon = Icons.Rounded.Badge, tag = "career_team_row",
+                        subtitle = if (state.candidates.isNotEmpty()) stringResource(R.string.career_team_sub_wait, state.candidates.size) else stringResource(R.string.career_team_sub, state.of(EntityKind.STAFF).size), onClick = { onOpen(TEAM) }
+                    )
                     ListDivider()
                     if (state.hasContract) {
                     val down = state.entities.count { !it.isUp } + state.infected.size
@@ -382,13 +407,14 @@ private fun StatusCard(state: CareerState) = PlainCard {
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val income = state["company"]?.get(Stat.INCOME) ?: 0
+        val income = remember(state) { Firm(state).day.sumOf { it.second } }
         MetricCell(
             "${state.money}", stringResource(R.string.career_money) + "\n" + stringResource(R.string.career_income, income), Modifier.weight(1f),
             if (state.money < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
         )
         MetricCell("${state["me"]?.get(Stat.HOURS) ?: 0}", stringResource(R.string.career_hours_left), Modifier.weight(1f))
     }
+    DayMoneyLines(state)
     Meter(stringResource(R.string.career_energy), state["me"]?.get(Stat.ENERGY) ?: 0)
     Meter(stringResource(R.string.career_reputation), state["city"]?.get(Stat.TRUST) ?: 0)
     state["boss"]?.let { Meter(stringResource(R.string.career_boss), it[Stat.TRUST]) }
@@ -478,7 +504,7 @@ private fun EndPage(state: CareerState, game: CareerGame, onOpenEntry: (Int) -> 
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.status == CareerStatus.WON) Button(onClick = { game.launch { freePlay() } }, modifier = Modifier.fillMaxWidth().testTag("career_free")) { Text(stringResource(R.string.career_free_play)) }
+                if (state.isWon) Button(onClick = { game.launch { freePlay() } }, modifier = Modifier.fillMaxWidth().testTag("career_free")) { Text(stringResource(R.string.career_free_play)) }
                 OutlinedButton(onClick = { game.launch { leave() } }, modifier = Modifier.fillMaxWidth().testTag("career_again")) { Text(stringResource(R.string.career_new_game)) }
                 Spacer(Modifier.height(24.dp))
             }
@@ -492,6 +518,7 @@ internal fun endingTitle(status: CareerStatus): Int = when (status) {
     CareerStatus.BANKRUPT -> R.string.career_end_bankrupt
     CareerStatus.BURNOUT -> R.string.career_end_burnout
     CareerStatus.ALONE -> R.string.career_end_alone
+    CareerStatus.FREE -> R.string.career_end_free
     CareerStatus.WON, CareerStatus.PLAYING -> R.string.career_end_won
 }
 
@@ -501,6 +528,7 @@ private fun endingText(status: CareerStatus): Int = when (status) {
     CareerStatus.BANKRUPT -> R.string.career_end_bankrupt_text
     CareerStatus.BURNOUT -> R.string.career_end_burnout_text
     CareerStatus.ALONE -> R.string.career_end_alone_text
+    CareerStatus.FREE -> R.string.career_end_free_text
     CareerStatus.WON, CareerStatus.PLAYING -> R.string.career_end_won_text
 }
 

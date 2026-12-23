@@ -151,6 +151,11 @@ internal fun Toggle(label: String, isOn: Boolean, tag: String, onChange: (Boolea
 @Composable
 internal fun GoalsCard(goals: List<Pair<Goal, Boolean>>, isTried: Boolean) = PlainCard {
     Text(stringResource(R.string.career_goals), style = MaterialTheme.typography.titleSmall)
+    GoalLines(goals, isTried)
+}
+
+@Composable
+internal fun GoalLines(goals: List<Pair<Goal, Boolean>>, isTried: Boolean) {
     goals.forEach { (goal, isMet) ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             val icon = if (!isTried) Icons.Rounded.RadioButtonUnchecked else if (isMet) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel

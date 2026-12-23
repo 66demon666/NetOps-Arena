@@ -37,6 +37,7 @@ class CareerNotifications(private val context: Context) {
         // Work comes often: one line for all of it, and silently.
         happenings.filter { it.kind == Happening.Kind.OFFER }.lastOrNull()?.let { post("$TAG:offer", context.getString(R.string.career_note_offer_title), it.title, isSilent = true) }
         happenings.filter { it.kind == Happening.Kind.JOB_LOST }.forEach { post("$TAG${it.uid}", context.getString(R.string.career_job_lost), it.title) }
+        happenings.filter { it.kind == Happening.Kind.JOB_DONE }.lastOrNull()?.let { post("$TAG:offer", context.getString(R.string.career_note_job_done, it.text), it.title, isSilent = true) }
         when {
             happenings.any { it.kind == Happening.Kind.OVER } -> post(TAG, context.getString(R.string.career_note_over), context.getString(R.string.career_note_over_text))
             happenings.any { it.kind == Happening.Kind.CHAPTER } -> post(TAG, context.getString(R.string.career_note_chapter), context.getString(R.string.career_note_chapter_text))

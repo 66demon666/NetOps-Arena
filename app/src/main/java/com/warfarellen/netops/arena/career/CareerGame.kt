@@ -11,6 +11,17 @@ import com.warfarellen.netops.arena.engine.career.CareerCodec
 import com.warfarellen.netops.arena.engine.career.CareerEngine
 import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.CareerStatus
+import com.warfarellen.netops.arena.engine.career.Dept
+import com.warfarellen.netops.arena.engine.career.assign
+import com.warfarellen.netops.arena.engine.career.buy
+import com.warfarellen.netops.arena.engine.career.delegate
+import com.warfarellen.netops.arena.engine.career.dismiss
+import com.warfarellen.netops.arena.engine.career.hire
+import com.warfarellen.netops.arena.engine.career.promote
+import com.warfarellen.netops.arena.engine.career.rebuildBase
+import com.warfarellen.netops.arena.engine.career.recruit
+import com.warfarellen.netops.arena.engine.career.refuse
+import com.warfarellen.netops.arena.engine.career.renew
 import com.warfarellen.netops.arena.engine.career.Director
 import com.warfarellen.netops.arena.engine.career.Fault
 import com.warfarellen.netops.arena.engine.career.FaultKind
@@ -214,6 +225,18 @@ class CareerGame(
     /** The entry with the pay for an advice. */
     suspend fun settle(job: Int): LogEntry? = closing(job) { engine.settle(it, job) }
 
+    // The player as an owner, see FirmRules.kt.
+    suspend fun buy(id: String, title: String) = play { engine.buy(it, id, title) }
+    suspend fun renew(id: String, title: String) = play { engine.renew(it, id, title) }
+    suspend fun rebuildBase(net: Net, title: String) = play { engine.rebuildBase(it, net, title) }
+    suspend fun recruit(title: String) = play { engine.recruit(it, title) }
+    suspend fun hire(id: String, dept: Dept, title: String) = play { engine.hire(it, id, dept, title) }
+    suspend fun refuse(id: String) = play { engine.refuse(it, id) }
+    suspend fun dismiss(id: String, title: String) = play { engine.dismiss(it, id, title) }
+    suspend fun assign(id: String, dept: Dept?, title: String) = play { engine.assign(it, id, dept, title) }
+    suspend fun promote(id: String, title: String) = play { engine.promote(it, id, title) }
+    suspend fun delegate(job: Int, worker: String) = play { engine.delegate(it, job, worker) }
+
     private suspend fun closing(id: Int, op: (CareerState) -> Tick): LogEntry? {
         var entry: Int? = null
         var job: Job? = null
@@ -284,7 +307,7 @@ class CareerGame(
             )
         )
         plan(s)
-        if (before != null && (s.chapter > before.chapter || s.status == CareerStatus.WON && before.status != CareerStatus.WON)) {
+        if (before != null && (s.chapter > before.chapter || s.isWon && !before.isWon)) {
             val entries = s.log.filter { it.kind == LogEntry.Kind.DECISION || it.kind == LogEntry.Kind.IGNORED }.takeLast(before.handled + 1)
             val solved = entries.count { it.kind == LogEntry.Kind.DECISION }
             award(before.chapter, solved, entries.size)

@@ -88,10 +88,11 @@ class CareerAi(private val complete: suspend (AiConfig, system: String, prompt: 
         fun subject(s: CareerState, random: Random): String {
             val spots = mutableListOf<Pair<Int, String>>()
             val isNight = CareerEngine().isNight(s.time)
-            s.entities.filter { !isNight || it.kind == EntityKind.DEVICE || it.kind == EntityKind.LINK }.forEach { e ->
+            s.entities.filter { !isNight || it.kind == EntityKind.DEVICE || it.kind == EntityKind.LINK || it.kind == EntityKind.OWN }.forEach { e ->
                 fun bad(stat: Stat, isBadHigh: Boolean = false) = if (e.kind !in stat.kinds) 0 else (if (isBadHigh) e[stat] else 100 - e[stat]) / 10
                 val name = "${e.id} (${e.name}, ${e.role})"
                 when (e.kind) {
+                    EntityKind.OWN -> spots += 2 + bad(Stat.CONDITION) to "$name: this thing in the player's own network, its age, its use or a client who depends on it"
                     EntityKind.DEVICE, EntityKind.LINK -> spots += 1 + maxOf(bad(Stat.CONDITION), bad(Stat.QUALITY), bad(Stat.LOAD, true)) to "$name: its numbers and age"
                     EntityKind.STAFF -> spots += 4 + maxOf(bad(Stat.TRUST), bad(Stat.STRESS, true)) to "$name: work, tiredness, relations or plans of this person"
                     EntityKind.CLIENT -> spots += 4 + bad(Stat.TRUST) to "$name: what this client wants or is unhappy with"

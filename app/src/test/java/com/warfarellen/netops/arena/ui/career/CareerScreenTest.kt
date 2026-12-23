@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -368,6 +369,42 @@ class CareerScreenTest {
         rule.onNodeWithTag("career_job_leave").performClick()
         wait("career_jobs")
         assertTrue(saved().jobs.isEmpty())
+    }
+
+    @Test
+    fun anOwnNetworkIsBoughtWiredAndPeopleGetWork() {
+        val e = engine
+        var s = e.start(5, clock).copy(open = emptyList(), nextEventAt = CareerState.DAY * 50)
+        s = s.copy(entities = s.entities.map { if (it.id == "company") it.with(Stat.MONEY, 300) else it })
+        s = e.apply(e.apply(s, Effect.Candidate("emp_lev"), 0).first, Effect.Offer("hostel"), 0).first
+        put(s)
+        show()
+        fun tap(list: String, tag: String) { wait(list).performScrollToNode(hasTestTag(tag)); rule.onNodeWithTag(tag).performClick(); rule.waitForIdle() }
+        tap("career_main", "career_base_row"); shot("firm_empty")
+        tap("career_base", "career_buy_my_router")
+        rule.waitUntil(5000) { saved().has("my_router") }
+        tap("career_base", "career_buy_my_lab")
+        rule.waitUntil(5000) { saved().has("my_lab") }
+        rule.waitForIdle(); rule.onNodeWithTag("career_base").performScrollToIndex(0); shot("firm_base")
+        rule.onNodeWithTag("career_base").performScrollToNode(hasTestTag("career_own_my_lab")); shot("firm_nodes")
+        tap("career_base", "career_base_wire"); wait("career_base_editor"); shot("firm_wire")
+        rule.onNodeWithTag("career_back").performClick()
+        rule.onNodeWithTag("career_back").performClick()
+        tap("career_main", "career_team_row"); shot("firm_team")
+        tap("career_team", "career_hire_emp_lev"); wait("career_hire_install").performClick()
+        rule.waitUntil(5000) { saved().roles.isNotEmpty() }
+        rule.waitForIdle()
+        rule.onNodeWithTag("career_team").performScrollToNode(hasTestTag("career_dept_install")); shot("firm_dept")
+        rule.onNodeWithTag("career_team").performScrollToNode(hasTestTag("career_staff_emp_lev")); shot("firm_staff")
+        rule.onNodeWithTag("career_back").performClick()
+        tap("career_main", "career_board")
+        wait("career_job_${s.jobs.single().id}").performClick()
+        wait("career_delegate_emp_lev"); shot("firm_delegate")
+        rule.onNodeWithTag("career_delegate_emp_lev").performClick()
+        rule.waitUntil(5000) { saved().jobs.single().worker == "emp_lev" }
+        wait("career_given_${s.jobs.single().id}"); shot("firm_given")
+        rule.onNodeWithTag("career_back").performClick()
+        wait("career_main").performScrollToIndex(1); shot("firm_main")
     }
 
     /** Every topic a client may ask about has enough tasks to ask. */
