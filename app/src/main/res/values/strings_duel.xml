@@ -21,7 +21,20 @@
     <string name="lie_level_2">Middle</string>
     <string name="lie_level_3">Senior</string>
     <string name="lie_delete">Удалить</string>
-    <string name="lie_pick">Нажмите на утверждение, которое кажется ложным.</string>
+    <string name="lie_pick">Кружком отмечайте то, в чём уверены. Нажмите на текст, который кажется ложным.</string>
+    <string name="lie_total">Поймано %1$d из %2$d</string>
+    <string name="lie_begin">Начать</string>
+    <string name="lie_continue">Продолжить</string>
+    <string name="lie_suspects">Под подозрением %1$d из %2$d</string>
+    <string name="lie_clear">Отметить верным</string>
+    <string name="lie_unclear">Вернуть под подозрение</string>
+    <string name="lie_cleared">Вы считаете это верным</string>
+    <plurals name="lie_tries">
+        <item quantity="one">Осталась %1$d попытка</item>
+        <item quantity="few">Осталось %1$d попытки</item>
+        <item quantity="many">Осталось %1$d попыток</item>
+        <item quantity="other">Осталось %1$d попытки</item>
+    </plurals>
     <string name="lie_correction">Как на самом деле?</string>
     <string name="lie_correction_hint">Можно оставить пустым, но объяснение приносит больше XP</string>
     <string name="lie_accuse">Это ложь</string>

@@ -141,6 +141,12 @@ class LieController(
         }
     }
 
+    fun toggleCleared(index: Int) = state.update { s ->
+        val task = s.task
+        val run = s.run
+        if (task == null || run == null || s.isDisputing) s else s.copy(run = run.toggleCleared(task, index))
+    }
+
     fun giveUp() {
         val task = state.value.task ?: return
         val run = state.value.run?.takeIf { !it.isOver } ?: return

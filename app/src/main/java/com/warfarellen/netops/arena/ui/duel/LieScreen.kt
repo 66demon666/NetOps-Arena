@@ -9,14 +9,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -32,7 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +86,7 @@ fun LieScreen(controller: LieController, level: EngineerLevel, aiConfigured: Boo
         val run = state.run
         if (task == null || run == null) LieList(state, level, controller)
         else key(task.id) {
+            LieProgress(task, run, state)
             LieRound(
                 task, run, state, aiConfigured, controller,
                 onNext = state.tasks.let { all -> all.firstOrNull { it.id !in state.won && it.id != task.id } ?: all.first { it.id != task.id } }
@@ -97,6 +108,18 @@ private fun LieList(state: LieUiState, level: EngineerLevel, controller: LieCont
     var picked by rememberSaveable { mutableStateOf(level) }
     LazyColumn(Modifier.fillMaxSize().gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { InfoNote(stringResource(R.string.lie_intro), icon = Icons.Rounded.Gavel) }
+        item {
+            val all = state.tasks
+            val won = all.count { it.id in state.won }
+            PlainCard(Modifier.testTag("lie_total")) {
+                Text(stringResource(R.string.lie_total, won, all.size), style = MaterialTheme.typography.titleSmall)
+                LinearProgressIndicator(progress = { won.toFloat() / all.size }, modifier = Modifier.fillMaxWidth(), color = successColor(), drawStopIndicator = {})
+                val next = all.firstOrNull { it.id !in state.won }
+                if (next != null) Button(onClick = { controller.open(next.id) }, modifier = Modifier.fillMaxWidth().testTag("lie_continue")) {
+                    Text(stringResource(if (won == 0) R.string.lie_begin else R.string.lie_continue))
+                }
+            }
+        }
         item {
             PlainCard {
                 Text(stringResource(R.string.lie_new_title), style = MaterialTheme.typography.titleSmall)
@@ -159,6 +182,39 @@ private fun TaskRow(task: LieTask, isWon: Boolean, onOpen: () -> Unit) {
     )
 }
 
+/** Stays above the statements, so that the state of the attempt is always in sight. */
+@Composable
+private fun LieProgress(task: LieTask, run: LieRun, state: LieUiState) {
+    val total = task.statements.size
+    val left = if (run.isOver) 0 else run.suspects(task).size
+    Column(Modifier.gutter().padding(vertical = 8.dp).testTag("lie_progress"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (run.isOver) stringResource(R.string.lie_total, state.tasks.count { it.id in state.won }, state.tasks.size) else stringResource(R.string.lie_suspects, left, total),
+                style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).testTag("lie_suspects")
+            )
+            if (!run.isOver) {
+                val tries = pluralStringResource(R.plurals.lie_tries, run.triesLeft, run.triesLeft)
+                Row(Modifier.semantics(mergeDescendants = true) { contentDescription = tries }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    repeat(LieRun.MAX_MISSES) { i ->
+                        val isLeft = i < run.triesLeft
+                        Icon(
+                            if (isLeft) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, contentDescription = null, modifier = Modifier.size(18.dp),
+                            tint = if (isLeft) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+                        )
+                    }
+                }
+                if (task.id !in state.won) Text(
+                    stringResource(R.string.lie_xp, run.copy(isCaught = true).xp(task.level, isExplained = false)),
+                    style = MaterialTheme.typography.titleSmall, color = successColor()
+                )
+            }
+        }
+        val share = if (run.isOver) state.tasks.count { it.id in state.won }.toFloat() / state.tasks.size else (total - left).toFloat() / (total - 1)
+        LinearProgressIndicator(progress = { share.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), drawStopIndicator = {})
+    }
+}
+
 @Composable
 private fun LieRound(
     task: LieTask, run: LieRun, state: LieUiState, aiConfigured: Boolean, controller: LieController,
@@ -184,7 +240,7 @@ private fun LieRound(
             }
         }
         itemsIndexed(task.statements, key = { i, _ -> i }) { i, text ->
-            Statement(i, text, task, run, state, isPicked = picked == i, aiConfigured, onPick = { picked = if (picked == i) null else i }, onDispute = { controller.dispute(i) }) {
+            Statement(i, text, task, run, state, isPicked = picked == i, aiConfigured, onPick = { picked = if (picked == i) null else i }, onDispute = { controller.dispute(i) }, onClear = { controller.toggleCleared(i); if (picked == i) picked = null }) {
                 OutlinedTextField(
                     value = correction,
                     onValueChange = { correction = it },
@@ -209,7 +265,7 @@ private fun LieRound(
 @Composable
 private fun Statement(
     index: Int, text: String, task: LieTask, run: LieRun, state: LieUiState, isPicked: Boolean, aiConfigured: Boolean,
-    onPick: () -> Unit, onDispute: () -> Unit, answer: @Composable () -> Unit
+    onPick: () -> Unit, onDispute: () -> Unit, onClear: () -> Unit, answer: @Composable () -> Unit
 ) {
     val dispute = state.dispute?.takeIf { it.first == index }?.second
     val isMissed = index in run.missed
@@ -220,7 +276,21 @@ private fun Statement(
         accent = mark,
         onClick = if (run.isOver || isMissed) null else onPick
     ) {
-        Text(text, style = MaterialTheme.typography.bodyLarge)
+        val isCleared = index in run.cleared && !run.isOver
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                color = if (isCleared) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+            )
+            if (!run.isOver && !isMissed) {
+                val label = stringResource(if (isCleared) R.string.lie_unclear else R.string.lie_clear)
+                IconToggleButton(
+                    checked = isCleared, onCheckedChange = { onClear() }, enabled = !state.isDisputing && (isCleared || run.suspects(task).size > 1),
+                    modifier = Modifier.testTag("lie_clear_$index")
+                ) { Icon(if (isCleared) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, contentDescription = label) }
+            }
+        }
+        if (isCleared) Text(stringResource(R.string.lie_cleared), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (isFalse || isMissed) {
             Text(
                 stringResource(if (isFalse) R.string.lie_is_false else if (run.isOver) R.string.lie_is_true else R.string.lie_missed),

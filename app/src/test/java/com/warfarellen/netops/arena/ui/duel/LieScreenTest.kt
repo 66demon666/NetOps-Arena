@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Surface
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,6 +29,7 @@ import com.warfarellen.netops.arena.work.AiWork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -53,13 +55,15 @@ class LieScreenTest {
     private fun show(withAi: Boolean = false) {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         AppText.init(ctx)
+        val store = AiConfigStore(ctx)
+        // Results of other tests stay in the same store.
+        runBlocking { store.writeCache("lie_won", "") }
         val config = if (withAi) AiConfig().let { c -> AiModel("m", apiKey = "k").let { c.with(it).copy(models = AiModels().save(it)) } } else AiConfig()
         val scope = CoroutineScope(Dispatchers.Main.immediate)
         val controller = LieController(
-            scope, state, AiWork(scope), AiConfigStore(ctx), LieAi { _, _, _, _ -> Result.success(reply) }, { config },
+            scope, state, AiWork(scope), store, LieAi { _, _, _, _ -> Result.success(reply) }, { config },
             stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, xp, won, _ -> awards += xp to won }
         )
-        // Results of other tests stay in the same store.
         state.value = LieUiState()
         rule.setContent {
             NetOpsArenaTheme(darkTheme = true, dynamicColor = false) {
@@ -67,7 +71,6 @@ class LieScreenTest {
             }
         }
         rule.waitForIdle()
-        state.value = state.value.copy(won = emptySet())
         rule.runOnIdle { controller.open(task.id) }
         rule.waitForIdle()
     }
@@ -113,6 +116,25 @@ class LieScreenTest {
         shot("lie_verdict")
         rule.waitUntil(5000) { awards.isNotEmpty() }
         assertEquals(listOf(15 to true), awards)
+    }
+
+    @Test
+    fun `the bar follows the checked statements and the last suspect stays`() {
+        show()
+        val n = task.statements.size
+        rule.onNodeWithTag("lie_suspects").assertTextContains("$n из $n", substring = true)
+        repeat(n) { i ->
+            rule.onNodeWithTag("lie_round").performScrollToNode(hasTestTag("lie_statement_$i"))
+            rule.onNodeWithTag("lie_clear_$i", useUnmergedTree = true).performClick()
+            if (i == 1) shot("lie_progress")
+        }
+        assertEquals(listOf(n - 1), state.value.run!!.suspects(task))
+        accuse(0)
+        assertEquals(1, state.value.run!!.triesLeft)
+        rule.onNodeWithTag("lie_suspects").assertTextContains("1 из $n", substring = true)
+        rule.runOnIdle { state.value = state.value.copy(run = null) }
+        rule.waitForIdle()
+        shot("lie_list")
     }
 
     @Test
