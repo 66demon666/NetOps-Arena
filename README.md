@@ -48,10 +48,11 @@
 Нужен Android 7.0 или новее.
 
 Если Android пишет «Приложение не установлено», на телефоне уже стоит версия с другой подписью (например,
-собранная в AI Studio). Удалите её и установите заново.
+отладочная). Сохраните данные («Профиль → Настройки → Копия данных»), удалите её, установите новую и загрузите копию.
 
 ИИ-функции необязательны: без ключа работают курсы, встроенные задачи, лаборатории и визуализации. Ключ
-вводится в «Лаборатория → Настройки ИИ» и хранится на устройстве в зашифрованном виде (Android Keystore).
+вводится в «Профиль → Настройки → Модели ИИ» и хранится на устройстве в зашифрованном виде (Android Keystore). Подробнее в
+[политике конфиденциальности](app/src/main/res/raw/privacy.md).
 
 ## Сборка
 
@@ -69,7 +70,7 @@ export ANDROID_HOME=/path/to/android-sdk
 Release-сборка подписывается вашим ключом, путь и пароли берутся из переменных окружения:
 
 ```bash
-KEYSTORE_PATH=/path/to/upload.jks STORE_PASSWORD=... KEY_PASSWORD=... ./gradlew :app:assembleRelease
+KEYSTORE_PATH=/path/to/release.jks KEY_ALIAS=netops STORE_PASSWORD=... KEY_PASSWORD=... ./gradlew :app:assembleRelease
 ```
 
 R8 в release удаляет неиспользуемый код, но не обфусцирует имена классов (`-dontobfuscate`).
@@ -81,7 +82,8 @@ R8 в release удаляет неиспользуемый код, но не об
 ```
 
 GitHub Actions: `CI` собирает и тестирует каждый PR (APK — в артефактах прогона), `Release APK`
-публикует релиз с APK — запуск из вкладки Actions («Run workflow», тег вида `v6.0`) или пушем тега `v*`.
+публикует релиз с APK, подписанным ключом автора, — запуск из вкладки Actions («Run workflow», тег вида `v6.1`)
+или пушем тега `v*`. Порядок публикации описан в [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
 
 Скриншоты экранов можно получить тем же тестовым прогоном:
 `NETOPS_SCREENSHOT_DIR=/tmp/shots ./gradlew :app:testDebugUnitTest --tests '*ScreenTourTest'`.

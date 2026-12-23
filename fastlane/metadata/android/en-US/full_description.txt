@@ -1,0 +1,15 @@
+NetOps Arena is a practice app for network engineers. The interface and all lessons are in Russian.
+
+No ads, accounts or analytics. Courses, tasks and labs work offline.
+
+• Step-by-step courses: switching, routing, addressing, overlay and cloud, security, application protocols
+• Incidents: read command output and find the cause
+• Topologies: build and repair a network diagram
+• CIDR tasks
+• Packet builder: put headers in order and fill in the fields
+• The path of a packet inside a switch and a router
+• Protocol exchanges, one message at a time
+
+AI is optional. You can add your own key for Google Gemini, OpenAI, DeepSeek or any compatible service, including your own server, to get explanations, courses and new tasks. Everything else works without a key. AI can be wrong, so check important facts in the documentation.
+
+Your progress stays on your device and can be saved to a file.
