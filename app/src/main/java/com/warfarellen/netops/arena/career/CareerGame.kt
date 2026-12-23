@@ -11,10 +11,12 @@ import com.warfarellen.netops.arena.engine.career.CareerCodec
 import com.warfarellen.netops.arena.engine.career.CareerEngine
 import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.CareerStatus
+import com.warfarellen.netops.arena.engine.career.Director
 import com.warfarellen.netops.arena.engine.career.Happening
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.Net
 import com.warfarellen.netops.arena.engine.career.Pace
+import com.warfarellen.netops.arena.engine.career.Talk
 import com.warfarellen.netops.arena.engine.career.Tick
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,10 +75,10 @@ class CareerGame(
     fun wallOf(state: CareerState, time: Long): Long = engine.wallOf(state, time, zone(state.lastWall))
     fun clock(): Long = now()
 
-    suspend fun start(pace: Pace, fromHour: Int, toHour: Int): Unit = guarded {
+    suspend fun start(pace: Pace, fromHour: Int, toHour: Int, isDirected: Boolean = false): Unit = guarded {
         val before = read(dao.getCareer())
         val wall = now()
-        save(engine.tick(engine.start(wall, wall, pace, fromHour, toHour), wall, zone(wall)), before.copy(bestChapter = maxOf(1, before.bestChapter), gamesStarted = before.gamesStarted + 1))
+        save(engine.tick(engine.start(wall, wall, pace, fromHour, toHour).copy(isDirected = isDirected), wall, zone(wall)), before.copy(bestChapter = maxOf(1, before.bestChapter), gamesStarted = before.gamesStarted + 1))
     }
 
     /** Forgets the game, keeps the record. */
@@ -118,6 +120,18 @@ class CareerGame(
 
     /** Planned works on the map without any event. */
     suspend fun rebuild(net: Net, title: String) = play { engine.rebuild(engine.seen(it), net, title) }
+
+    /** Lets a model act for the world, or stops it. */
+    suspend fun setDirected(isOn: Boolean) = change { engine.direct(it, isOn) }
+
+    suspend fun direct(turn: Director.Turn, title: String) = play { if (it.isDirected && it.isRunning) engine.direct(it, turn, title) else Tick(it, emptyList()) }
+
+    /** The entry of the journal with what the talk has changed, or null when it cannot count any more. */
+    suspend fun finishTalk(who: String, talk: Talk, title: String): LogEntry? {
+        var id: Int? = null
+        val state = play { s -> id = s.nextId.takeIf { engine.canTalk(s, who) }; engine.finishTalk(engine.seen(s), who, talk, title) }
+        return state?.entry(id)
+    }
 
     fun launch(block: suspend CareerGame.() -> Unit) { scope.launch { block() } }
 

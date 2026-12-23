@@ -1112,6 +1112,8 @@ private fun NetOpsMainShell(
                             val context = LocalContext.current
                             com.warfarellen.netops.arena.ui.career.CareerScreen(
                                 game = remember { CareerGame.shared(context) },
+                                ai = viewModel.careerAi,
+                                hasModel = uiState.aiConfig.forActivity(com.warfarellen.netops.arena.data.ai.AiActivity.CAREER).isConfigured,
                                 onExit = { navController.popBackStack() }
                             )
                         }

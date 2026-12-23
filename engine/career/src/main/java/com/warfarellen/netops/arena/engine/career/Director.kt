@@ -1,0 +1,183 @@
+package com.warfarellen.netops.arena.engine.career
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * What a model may do in the game. It can act for every entity, but only with the actions listed by [actions], and
+ * every action goes through [problem] and then through [CareerEngine.apply], as the built-in events do.
+ */
+object Director {
+    const val PREFIX = "ai_"
+    const val MAX_ACTS = 4
+    const val MAX_EVENTS = 2
+
+    data class Act(val effect: Effect, val why: String)
+    /** Events with the number of hours until they come. */
+    data class Turn(val acts: List<Act>, val events: List<Pair<CareerEvent, Double>>)
+
+    /** One step of the model is smaller than what the rules allow to the player's own decisions. */
+    private val step = mapOf(
+        Stat.MONEY to 15, Stat.INCOME to 2, Stat.ENERGY to 8, Stat.HOURS to 2, Stat.TECH to 2, Stat.SOFT to 2, Stat.TRUST to 7, Stat.STRESS to 10,
+        Stat.SKILL to 5, Stat.PRICE to 15, Stat.CONDITION to 25, Stat.QUALITY to 20, Stat.LOAD to 25
+    )
+
+    private fun addable(s: CareerState): List<String> = buildList {
+        add("ups1")
+        if (s.chapter >= 2) { add("isp2"); add("client1"); add("switch2") }
+        if (s.chapter >= 3) add("svetlana")
+    }.filter { !s.has(it) }
+
+    /** The closed list of actions of every entity, for the prompt. Built from the same tables the check uses. */
+    fun actions(s: CareerState, bank: EventBank): String = buildString {
+        s.entities.forEach { e ->
+            val own = Stat.entries.filter { e.kind in it.kinds }.map { "${it.key}±${step.getValue(it)}" }.toMutableList()
+            if (e.kind == EntityKind.DEVICE || e.kind == EntityKind.LINK) own += if (e.isUp) "down:${e.id}" else "up:${e.id}"
+            if (e.kind == EntityKind.STAFF && canLeave(e)) own += "drop:${e.id}"
+            if (e.kind == EntityKind.CLIENT && canLeave(e)) own += "drop:${e.id}"
+            appendLine("- ${e.id} (${e.kind.name.lowercase()}, ${e.name}, ${e.role}): ${e.stats.entries.joinToString { "${it.key.key} ${it.value}" }}${if (e.isUp) "" else ", DOWN"}. Actions: ${own.joinToString()}")
+        }
+        addable(s).mapNotNull { bank.entity(it) }.forEach { appendLine("- not in the company yet: add:${it.id} (${it.name}, ${it.role})") }
+        val v = NetView.of(s, s.net)
+        appendLine("- network map: nodes ${v.nodes.joinToString { n -> n.id + if (n.hasVlan) "@${s.net.vlan(n.id)}" else "" }}; cables ${s.net.cables.joinToString { "${it.first}-${it.second}" }}; closed VLAN pairs ${s.net.closed.joinToString { "${it.first}-${it.second}" }.ifEmpty { "none" }}; STP on ${s.net.stp.joinToString().ifEmpty { "none" }}. Actions: wire:a-b, unwire:a-b, vlan:node@20, open:1-30, close:1-30, stp:switch, nostp:switch")
+        append("- debts (postponed problems) now: ${s.debts.joinToString { it.id }.ifEmpty { "none" }}. Actions: debt:id, pay:id with an id from: ${bank.debts.entries.joinToString("; ") { "${it.key} = ${it.value}" }}")
+    }
+
+    private fun canLeave(e: Entity) = e[Stat.TRUST] < 35 || e[Stat.STRESS] > 80
+
+    /** Why the model may not do this; null when it may. [scale] widens the step for outcomes of decisions. */
+    fun problem(s: CareerState, effect: Effect, scale: Int = 1, isOutcome: Boolean = false): String? {
+        fun missing(id: String) = if (s.has(id)) null else "there is no entity $id"
+        return when (effect) {
+            is Effect.Change -> missing(effect.target) ?: run {
+                val e = s[effect.target]!!
+                val max = step.getValue(effect.stat) * scale
+                when {
+                    e.kind !in effect.stat.kinds -> "${e.id} has no ${effect.stat.key}"
+                    kotlin.math.abs(effect.delta) > max -> "${effect.text()}: at most $max at once"
+                    // The world may press, but only the player's own decisions end the game.
+                    !isOutcome && effect.delta < 0 && isLethal(s, e, effect) -> "${effect.text()} would end the game"
+                    else -> null
+                }
+            }
+            is Effect.Power -> missing(effect.target) ?: run {
+                val kind = s[effect.target]!!.kind
+                when {
+                    kind != EntityKind.DEVICE && kind != EntityKind.LINK -> "${effect.target} cannot be switched"
+                    !effect.isUp && s.entities.any { !it.isUp } -> "one thing is down already"
+                    !effect.isUp && isOutcome -> "${effect.text()}: an outcome cannot switch things off"
+                    else -> null
+                }
+            }
+            is Effect.Add -> if (effect.entity in addable(s)) null else "${effect.entity} cannot join now"
+            is Effect.Remove -> missing(effect.target) ?: s[effect.target]!!.let { e ->
+                if ((e.kind == EntityKind.STAFF || e.kind == EntityKind.CLIENT) && canLeave(e)) null else "${e.id} has no reason to leave"
+            }
+            is Effect.Reveal -> missing(effect.target) ?: if (isOutcome) null else "a secret is learned only through a decision"
+            is Effect.AddDebt -> if (effect.id in EventBank.builtIn.debts) null else "unknown debt ${effect.id}"
+            is Effect.PayDebt -> if (s.debts.any { it.id == effect.id }) null else "there is no debt ${effect.id}"
+            is Effect.Rewire -> when (val c = effect.change) {
+                is NetChange.Wire -> listOf(c.a, c.b).firstOrNull { id -> id != "gw" && Net.nodes(s).none { it.id == id } }?.let { "no node $it on the map" }
+                is NetChange.Vlan -> if (Net.nodes(s).any { it.id == c.node && it.hasVlan } && c.vlan in Net.VLANS) null else "${c.text()}: wrong node or VLAN"
+                is NetChange.Stp -> if (Net.nodes(s).any { it.id == c.node && it.kind == NodeKind.SWITCH } && Net.isManaged(s, c.node)) null else "${c.node} has no STP"
+                is NetChange.Pass -> null
+            }
+            Effect.BreakLoops -> null
+            is Effect.SetTo, is Effect.AddFact, is Effect.Schedule, Effect.Promote -> "${effect.text()} is not available"
+        }
+    }
+
+    private fun isLethal(s: CareerState, e: Entity, c: Effect.Change): Boolean {
+        val left = e[c.stat] + c.delta
+        return when {
+            c.stat == Stat.MONEY -> left < -CareerEngine.MAX_LOSS[s.chapter - 1] / 2
+            (e.kind == EntityKind.BOSS || e.kind == EntityKind.USERS) && c.stat == Stat.TRUST -> left < 10
+            c.stat == Stat.ENERGY -> left < 10
+            else -> false
+        }
+    }
+
+    /** Reads a model's answer. Wrong parts are left out and named in [problems]; the rest is usable. */
+    fun read(raw: JSONObject, s: CareerState, problems: MutableList<String>): Turn {
+        val acts = raw.optJSONArray("acts").objects().take(MAX_ACTS).mapNotNull { o ->
+            val text = o.optString("do")
+            val effect = Effect.parse(text) ?: run { problems += "act \"$text\" is not in the list"; return@mapNotNull null }
+            problem(s, effect)?.let { problems += it; return@mapNotNull null }
+            Act(effect, o.optString("why").trim().take(200))
+        }.distinctBy { it.effect }
+        val events = raw.optJSONArray("events").objects().take(MAX_EVENTS).mapNotNull { o ->
+            val event = runCatching { paidOnce(EventJson.decode(o)) }.getOrElse { problems += "event \"${o.optString("title")}\": ${it.message}"; return@mapNotNull null }
+            val wrong = problemsOf(s, event)
+            if (wrong.isNotEmpty()) { problems += wrong.map { "event \"${event.title}\": $it" }; return@mapNotNull null }
+            event to o.optDouble("in_hours", 3.0).let { if (it.isNaN()) 3.0 else it }.coerceIn(0.5, 12.0)
+        }
+        return Turn(acts, events)
+    }
+
+    /** A model tends to name the price twice: as the cost of the choice and again among its effects. */
+    private fun paidOnce(e: CareerEvent): CareerEvent = e.copy(choices = e.choices.map { c ->
+        fun Outcome.free() = copy(effects = effects.filterNot { it is Effect.Change && it.delta < 0 && (it.stat == Stat.MONEY && c.money > 0 || it.stat == Stat.HOURS && c.hours > 0) })
+        c.copy(success = c.success.free(), failure = c.failure?.free())
+    })
+
+    fun problemsOf(s: CareerState, e: CareerEvent): List<String> = buildList {
+        if (e.title.length !in 3..70) add("title needs 3-70 characters")
+        if (e.text.length !in 20..500) add("text needs 20-500 characters")
+        if (e.from != "monitor" && e.from != "self" && !s.has(e.from)) add("from: there is no entity ${e.from}")
+        if (e.choices.size !in 2..4) add("needs 2-4 choices")
+        if (e.choices.none { it.needs == null && it.money <= 0 }) add("needs a choice without money and skill")
+        val outcomes = e.choices.flatMap { listOfNotNull(it.success, it.failure) } + e.ignored
+        if (outcomes.any { it.text.length !in 5..400 }) add("every result needs 5-400 characters")
+        outcomes.flatMap { it.effects }.distinct().mapNotNull { problem(s, it, scale = 2, isOutcome = true) }.forEach { add(it) }
+        if (e.choices.any { it.success.effects.isEmpty() && it.failure == null && it.hours == 0 && it.money == 0 }) add("every choice needs a consequence")
+        // Silence must never be the best answer.
+        fun trust(o: Outcome) = o.effects.sumOf { if (it is Effect.Change && it.stat == Stat.TRUST) it.delta else 0 }
+        if (trust(e.ignored) >= 0) add("ignoring must cost trust")
+    }
+
+    private fun JSONArray?.objects(): List<JSONObject> = (0 until (this?.length() ?: 0)).mapNotNull { this!!.optJSONObject(it) }
+}
+
+/** An event as JSON: how it is saved and how a model writes it. */
+object EventJson {
+    fun encode(e: CareerEvent): JSONObject = JSONObject().apply {
+        put("id", e.id); put("title", e.title); put("text", e.text); put("from", e.from); put("urgent", e.isUrgent); put("hours", e.hours); putOpt("with", e.with?.name)
+        put("choices", JSONArray(e.choices.map { c ->
+            JSONObject().apply {
+                put("text", c.text); put("hours", c.hours); put("money", c.money)
+                c.needs?.let { put("need", "${it.first.key} ${it.second}") }
+                c.chance?.let { put("chance", it.stat?.key ?: it.percent) }
+                put("effects", effects(c.success)); put("result", c.success.text)
+                c.failure?.let { put("fail_effects", effects(it)); put("fail_result", it.text) }
+            }
+        }))
+        put("ignored", JSONObject().put("effects", effects(e.ignored)).put("result", e.ignored.text))
+    }
+
+    private fun effects(o: Outcome) = JSONArray(o.effects.map { it.text() })
+
+    fun decode(o: JSONObject): CareerEvent {
+        fun outcome(from: JSONObject, effects: String, text: String): Outcome {
+            val list = from.optJSONArray(effects)
+            return Outcome((0 until (list?.length() ?: 0)).map { i -> list!!.optString(i).let { requireNotNull(Effect.parse(it)) { "effect \"$it\" is not in the list" } } }, from.optString(text).trim())
+        }
+        val urgent = o.optBoolean("urgent")
+        val choices = requireNotNull(o.optJSONArray("choices")) { "no choices" }
+        return CareerEvent(
+            id = o.optString("id", "ai"), chapters = 1..CareerState.LAST_CHAPTER, from = o.optString("from").trim(), title = o.optString("title").trim(), text = o.optString("text").trim(),
+            isUrgent = urgent, hours = o.optDouble("hours", if (urgent) 0.75 else 6.0).let { if (it.isNaN()) 6.0 else it }.coerceIn(0.75, 12.0), isOnce = false, isChained = true,
+            with = EntityKind.entries.firstOrNull { it.name == o.optString("with") }, needs = emptyList(),
+            choices = (0 until choices.length()).map { i ->
+                val c = requireNotNull(choices.optJSONObject(i)) { "choice ${i + 1} is not an object" }
+                val failure = if (c.optString("fail_result").isNotBlank()) outcome(c, "fail_effects", "fail_result") else null
+                val chance = c.opt("chance")?.toString()?.let { raw -> raw.toDoubleOrNull()?.let { Chance(it.toInt().coerceIn(5, 95)) } ?: Stat.of(raw)?.let { Chance(stat = it) } }
+                val need = c.optString("need").trim().split(' ').takeIf { it.size == 2 }?.let { (stat, min) -> Stat.of(stat)?.takeIf { it == Stat.TECH || it == Stat.SOFT }?.let { st -> min.toIntOrNull()?.let { st to it.coerceIn(1, 60) } } }
+                Choice(
+                    c.optString("text").trim().also { require(it.length in 2..160) { "choice ${i + 1} needs a text up to 160 characters" } }, c.optInt("hours").coerceIn(0, 8), c.optInt("money").coerceIn(0, 100),
+                    need, chance.takeIf { failure != null }, outcome(c, "effects", "result"), failure.takeIf { chance != null }
+                )
+            },
+            ignored = outcome(requireNotNull(o.optJSONObject("ignored")) { "no ignored" }, "effects", "result")
+        )
+    }
+}

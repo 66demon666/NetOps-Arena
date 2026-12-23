@@ -135,7 +135,7 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
     }
 
     private fun arrive(state: CareerState, id: String, who: String?, cause: Int?, out: MutableList<Happening>): CareerState {
-        val event = bank[id] ?: return state
+        val event = find(state, id) ?: return state
         if (state.open.any { it.eventId == id && it.who == who } || !event.needs.all { it.holds(state) }) return state
         val (s, random) = roll(state)
         val person = who?.takeIf { s.has(it) } ?: event.with?.let { k -> s.of(k).takeIf { it.isNotEmpty() }?.random(random)?.id ?: return s }
@@ -149,9 +149,11 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
     fun text(s: CareerState, raw: String, who: String?): String = if (who == null) raw else raw.replace("{who}", s[who]?.name ?: "…")
 
     /** Id of the entity the event comes from; null for monitoring and own thoughts. */
-    fun sender(s: CareerState, open: OpenEvent): Entity? = bank[open.eventId]?.from?.let { if (it == "\$who") s[open.who] else s[it] }
+    fun sender(s: CareerState, open: OpenEvent): Entity? = find(s, open.eventId)?.from?.let { if (it == "\$who") s[open.who] else s[it] }
 
-    fun event(open: OpenEvent): CareerEvent? = bank[open.eventId]
+    fun event(s: CareerState, open: OpenEvent): CareerEvent? = find(s, open.eventId)
+
+    private fun find(s: CareerState, id: String): CareerEvent? = bank[id] ?: s.custom.firstOrNull { it.id == id }
 
     enum class Block { MONEY, SKILL }
 
@@ -174,7 +176,7 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
     fun attempt(state: CareerState, uid: Int, index: Int, net: Net): Tick {
         val none = Tick(state, emptyList())
         val open = state.open.firstOrNull { it.uid == uid } ?: return none
-        val choice = bank[open.eventId]?.choices?.getOrNull(index)?.takeIf { block(state, it) == null } ?: return none
+        val choice = find(state, open.eventId)?.choices?.getOrNull(index)?.takeIf { block(state, it) == null } ?: return none
         val work = work(choice) ?: return none
         val plan = net.within(state)
         if (check(state, work, plan).all { it.second }) return decide(state.copy(net = plan), uid, index, isDone = true).let { it.copy(state = settled(it.state)) }
@@ -221,7 +223,7 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
 
     private fun decide(state: CareerState, uid: Int, index: Int, isDone: Boolean): Tick {
         val open = state.open.firstOrNull { it.uid == uid } ?: return Tick(state, emptyList())
-        val event = bank[open.eventId] ?: return Tick(state, emptyList())
+        val event = find(state, open.eventId) ?: return Tick(state, emptyList())
         val choice = event.choices.getOrNull(index)?.takeIf { block(state, it) == null && (it.work == null || isDone) } ?: return Tick(state, emptyList())
         val out = mutableListOf<Happening>()
         val (s0, random) = roll(state)
@@ -236,7 +238,7 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
     }
 
     private fun expire(s: CareerState, open: OpenEvent, out: MutableList<Happening>): CareerState {
-        val event = bank[open.eventId] ?: return s.copy(open = s.open - open)
+        val event = find(s, open.eventId) ?: return s.copy(open = s.open - open)
         out += Happening(Happening.Kind.EXPIRED, text(s, event.title, open.who), text(s, event.ignored.text, open.who), open.uid)
         return close(s, open, event, "", emptyList(), event.ignored, LogEntry.Kind.IGNORED, out)
     }
@@ -254,6 +256,8 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
         }
         s = s.copy(
             handled = s.handled + if (event.isChained) 0 else 1,
+            custom = s.custom.filter { c -> c.id != event.id || s.planned.any { it.eventId == c.id } },
+            promises = s.promises.filter { p -> p.eventId != event.id || s.planned.any { it.eventId == p.eventId } },
             log = (s.log + LogEntry(logId, s.time, s.day, kind, title, text(s, choice, open.who), result, shown, open.cause)).takeLast(MAX_LOG)
         )
         // Two empty places at once would leave a long silence after a busy hour.
@@ -272,6 +276,73 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
         }
         out += Happening(Happening.Kind.CHAPTER, "", "")
         return s.copy(nextEventAt = s.time + s.pace.gapMinutes * 30_000L)
+    }
+
+    // ---------- a model as the director ----------
+
+    /** It is time to ask the model what the entities do: twice or so a game day, while its last ideas are used up. */
+    fun isDirectorDue(s: CareerState): Boolean =
+        s.isDirected && s.isRunning && s.time - s.directedAt >= s.dayLength / 3 && s.custom.count { it.id.startsWith(Director.PREFIX) } < 2 && !waitsForPromotion(s)
+
+    fun direct(state: CareerState, isOn: Boolean): CareerState = state.copy(isDirected = isOn)
+
+    /** Applies a checked turn of the model. Everything it did stays in the journal. */
+    fun direct(state: CareerState, turn: Director.Turn, title: String): Tick {
+        val logId = state.nextId
+        var s = state.copy(directedAt = state.time, nextId = logId + 1)
+        val shown = mutableListOf<Shown>()
+        val told = mutableListOf<String>()
+        turn.acts.forEach { act ->
+            // The game went on while the model was thinking, so each act is checked again.
+            if (Director.problem(s, act.effect) != null) return@forEach
+            runCatching { apply(s, act.effect, logId) }.onSuccess { (next, what) ->
+                s = next; shown += what
+                if (act.why.isNotBlank()) told += act.why
+                (act.effect as? Effect.Power)?.takeIf { !it.isUp }?.let { p -> s = s.copy(planned = s.planned + Planned(if (s[p.target]?.kind == EntityKind.LINK) "repair_link" else "repair", s.time + 60_000, p.target, logId)) }
+            }
+        }
+        turn.events.forEach { (event, hours) ->
+            val own = event.copy(id = "${Director.PREFIX}${s.nextId}")
+            s = s.copy(nextId = s.nextId + 1, custom = s.custom + own, planned = s.planned + Planned(own.id, s.time + (hours * HOUR).toLong(), cause = logId.takeIf { shown.isNotEmpty() }))
+        }
+        s = settled(s, shown)
+        if (shown.isNotEmpty()) s = s.copy(log = (s.log + LogEntry(logId, s.time, s.day, LogEntry.Kind.INFO, title, result = told.joinToString(" "), shown = shown)).takeLast(MAX_LOG))
+        return Tick(s, emptyList())
+    }
+
+    // ---------- talks ----------
+
+    fun canTalk(s: CareerState, who: String): Boolean = s.isRunning && s[who]?.kind in Talk.KINDS && s.talks[who] != s.day
+
+    /** Consequences of a talk by the marks the player agreed with. A promise comes back as an event in a day or two. */
+    fun finishTalk(state: CareerState, who: String, talk: Talk, title: String): Tick {
+        val person = state[who] ?: return Tick(state, emptyList())
+        if (!canTalk(state, who)) return Tick(state, emptyList())
+        val logId = state.nextId
+        var s = state.copy(nextId = logId + 1, talks = state.talks + (who to state.day))
+        val shown = mutableListOf<Shown>()
+        fun change(e: Effect) { runCatching { apply(s, e, logId) }.onSuccess { (n, w) -> s = n; shown += w } }
+        change(if ((s["me"]?.get(Stat.HOURS) ?: 0) > 0) Effect.Change("me", Stat.HOURS, -1) else Effect.Change("me", Stat.ENERGY, -OVERTIME_ENERGY))
+        val marks = talk.marks.distinct()
+        change(Effect.Change(who, Stat.TRUST, marks.sumOf { it.trust }.coerceIn(-Talk.MAX_TRUST, Talk.MAX_TRUST)))
+        if (person.kind == EntityKind.STAFF) change(Effect.Change(who, Stat.STRESS, marks.sumOf { it.stress }))
+        change(Effect.Change("me", Stat.SOFT, marks.count { it.trust > 0 }.coerceAtMost(3)))
+        // People open up to those who listen, whatever the model has blurted out.
+        if (talk.isSecretTold && (Talk.Mark.LISTENED in marks || Talk.Mark.ASKED in marks)) change(Effect.Reveal(who))
+        val promise = talk.promise?.takeIf { Talk.Mark.PROMISED in marks }
+        if (promise != null) {
+            val base = checkNotNull(bank["promise_due"])
+            val id = "promise_${s.nextId}"
+            val keep = base.choices.first().copy(hours = promise.first.hours, money = promise.first.money)
+            // A delay brings back the same promise, not an empty one.
+            val delay = base.choices[1].let { c -> c.copy(success = c.success.copy(effects = c.success.effects.map { if (it is Effect.Schedule) it.copy(event = id) else it })) }
+            val event = base.copy(id = id, text = base.text.replace("{promise}", promise.second), choices = listOf(keep, delay))
+            val due = s.time + s.dayLength + 2 * HOUR
+            s = s.copy(nextId = s.nextId + 1, custom = s.custom + event, planned = s.planned + Planned(id, due, who, logId), promises = s.promises + Promise(who, promise.second, id, due))
+        }
+        s = s.copy(log = (s.log + LogEntry(logId, s.time, s.day, LogEntry.Kind.INFO, title, shown = shown)).takeLast(MAX_LOG))
+        val out = mutableListOf<Happening>()
+        return Tick(checkEnd(s, out), out)
     }
 
     // ---------- effects ----------
@@ -339,8 +410,10 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
             }
             is Effect.AddFact -> s.copy(facts = s.facts + effect.id) to emptyList()
             is Effect.Schedule -> {
-                if (bank[effect.event] == null) throw Refused("unknown event ${effect.event}")
-                s.copy(planned = s.planned + Planned(effect.event, s.time + effect.hours.coerceIn(1, 72) * HOUR, cause = cause)) to emptyList()
+                if (find(s, effect.event) == null) throw Refused("unknown event ${effect.event}")
+                // A promise belongs to a person, and so does its delay.
+                val who = s.promises.firstOrNull { it.eventId == effect.event }?.who
+                s.copy(planned = s.planned + Planned(effect.event, s.time + effect.hours.coerceIn(1, 72) * HOUR, who, cause)) to emptyList()
             }
             is Effect.Rewire -> {
                 val next = s.net.with(effect.change, s).within(s)

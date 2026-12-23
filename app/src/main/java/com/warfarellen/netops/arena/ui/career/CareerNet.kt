@@ -146,7 +146,7 @@ internal fun ColumnScope.WorkPage(
     state: CareerState, game: CareerGame, wall: Long, uid: Int, choice: Int, onDone: (LogEntry) -> Unit, onGone: () -> Unit
 ) {
     val open = state.open.firstOrNull { it.uid == uid }
-    val work = open?.let { o -> game.engine.event(o)?.choices?.getOrNull(choice)?.let { game.engine.work(it) } }
+    val work = open?.let { o -> game.engine.event(state, o)?.choices?.getOrNull(choice)?.let { game.engine.work(it) } }
     var net by rememberSaveable(uid, stateSaver = netSaver) { mutableStateOf(state.net) }
     // The answer of the last attempt; it goes out of date with the next change.
     var tried by remember(uid) { mutableStateOf<List<Pair<Goal, Boolean>>?>(null) }
