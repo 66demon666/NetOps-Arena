@@ -1,0 +1,106 @@
+# Works done by hand on the player's own map. Format: docs/career-events.md
+=== break_loop
+title: Найти кольцо
+brief: Кадры бегают по кругу и забивают сеть. Уберите кабель, который замыкает кольцо, но никого не отключите.
+hint: Кольцо собрано из коммутаторов и точки Wi-Fi. Любой кабель внутри него лишний, а вот кабели к отделам нужны.
+goal: noloop | В сети нет колец
+goal: reach meeting internet | У переговорной есть интернет
+goal: reach guests internet | У гостей есть интернет
+goal: reach accounting internet | У бухгалтерии есть интернет
+goal: reach sales server1 | Продажи видят файловый сервер
+solution: unwire:mini1-wifi1
+
+=== split_guests
+title: Отделить гостей
+brief: Гостям нужен только интернет. До сервера и бухгалтерии они доходить не должны.
+hint: Отдельного VLAN мало: маршрутизатор соединяет все VLAN между собой. Переведите гостей в свой VLAN и закройте на маршрутизаторе проход между ним и рабочим.
+solves: flat_network
+goal: reach guests internet | У гостей есть интернет
+goal: apart guests server1 | Гости не видят файловый сервер
+goal: apart guests accounting | Гости не видят бухгалтерию
+goal: reach accounting server1 | Бухгалтерия видит файловый сервер
+goal: reach sales server1 | Продажи видят файловый сервер
+solution: vlan:guests@30, close:1-30
+
+=== split_office
+title: Разделить офис на сети
+brief: Зараза не должна переходить из отдела в отдел. Сервер нужен обоим отделам, друг другу они не нужны.
+hint: Серверу нужен свой VLAN, каждому отделу свой. Закройте проход между отделами и оставьте каждому дорогу к серверу.
+solves: flat_network
+goal: apart accounting sales | Бухгалтерия и продажи не видят друг друга
+goal: reach accounting server1 | Бухгалтерия видит файловый сервер
+goal: reach sales server1 | Продажи видят файловый сервер
+goal: apart guests server1 | Гости не видят файловый сервер
+goal: reach accounting internet | У бухгалтерии есть интернет
+goal: reach sales internet | У продаж есть интернет
+goal: reach guests internet | У гостей есть интернет
+solution: vlan:sales@20, vlan:server1@40, vlan:guests@30, close:1-20, close:1-30, close:20-30, close:30-40
+
+=== branch_access
+title: Пустить филиал к серверу
+brief: Филиал сидит в VLAN 50, проход в рабочую сеть закрыт. Ему нужны папки на сервере и интернет, а с вашими гостями ему встречаться незачем.
+hint: Откройте проход между VLAN филиала и VLAN сервера. Если гости сидят в том же VLAN, что и сервер, филиал увидит и их: сначала отделите гостей.
+goal: reach branch_office server1 | Филиал видит файловый сервер
+goal: reach branch_office internet | У филиала есть интернет
+goal: apart branch_office guests | Филиал и гости не видят друг друга
+goal: reach accounting server1 | Бухгалтерия видит файловый сервер
+solution: vlan:guests@30, close:1-30, close:30-50, open:1-50
+
+=== connect_floor
+title: Подключить второй этаж
+brief: Коммутатор на втором этаже стоит, но ни к чему не подключён. Людям нужны интернет и общие папки.
+hint: Достаточно одного кабеля вверх. Второй кабель без STP сделает кольцо.
+goal: reach floor2 internet | У второго этажа есть интернет
+goal: reach floor2 server1 | Второй этаж видит файловый сервер
+goal: noloop | В сети нет колец
+solution: wire:switch2-switch1
+
+=== client_apart
+title: Отделить кассы аптек
+brief: Кассы воткнули в ваш общий коммутатор. Клиенту нужен интернет, но не ваши файлы, и вам не нужны его кассы.
+hint: Дайте кассам свой VLAN и закройте на маршрутизаторе проход между ним и каждым вашим VLAN. Интернет при этом останется.
+solves: open_client
+goal: reach pharmacy internet | У касс есть интернет
+goal: apart pharmacy server1 | Кассы не видят файловый сервер
+goal: apart pharmacy accounting | Кассы не видят бухгалтерию
+goal: apart pharmacy guests | Кассы не видят гостей
+goal: apart pharmacy branch_office | Кассы не видят филиал
+goal: reach accounting server1 | Бухгалтерия видит файловый сервер
+solution: vlan:pharmacy@60, close:1-60, close:20-60, close:30-60, close:40-60, close:50-60
+
+=== core_pair
+title: Включить второе ядро
+brief: Второй узел уже в стойке. Подключите его так, чтобы сеть пережила смерть первого узла и не встала от кольца.
+hint: Каждый коммутатор должен доставать до маршрутизатора двумя дорогами: через первый узел и через второй. Лишние дороги безопасны, если на узлах ядра включён STP.
+solves: single_core
+goal: node sales internet core1 | Продажи останутся на связи без первого узла ядра
+goal: node floor2 internet core1 | Второй этаж останется на связи без первого узла ядра
+goal: noloop | В сети нет колец без STP
+goal: reach accounting server1 | Бухгалтерия видит файловый сервер
+solution: wire:gw-core2, wire:core2-switch1, wire:core2-switch2, wire:core1-core2, stp:core1, stp:core2
+
+=== bypass_core
+title: Обойти мёртвое ядро
+brief: Первый узел ядра не включается. Соберите дорогу в обход из того, что работает.
+hint: Коммутаторы этажей можно соединить напрямую с маршрутизатором и друг с другом. Ядро в схеме сейчас не участвует.
+goal: reach accounting internet | У бухгалтерии есть интернет
+goal: reach sales server1 | Продажи видят файловый сервер
+goal: reach floor2 internet | У второго этажа есть интернет
+goal: reach pharmacy internet | У касс есть интернет
+goal: noloop | В сети нет колец
+solution: wire:gw-switch1, wire:switch1-switch2
+
+=== audit_zones
+title: Показать границы сети
+brief: Аудитор проверит, кто до чего дотягивается. Если вы разделяли сеть раньше, править почти нечего.
+hint: Пройдите по каждому требованию: у чужих должен быть свой VLAN и закрытый проход к вашим серверам.
+solves: flat_network, open_client
+goal: apart guests server1 | Гости не видят файловый сервер
+goal: apart guests backup_srv | Гости не видят сервер копий
+goal: apart pharmacy server1 | Кассы клиента не видят файловый сервер
+goal: apart pharmacy backup_srv | Кассы клиента не видят сервер копий
+goal: apart guests branch_office | Гости не видят филиал
+goal: reach guests internet | У гостей есть интернет
+goal: reach accounting server1 | Бухгалтерия видит файловый сервер
+goal: noloop | В сети нет колец без STP
+solution: vlan:guests@30, vlan:pharmacy@60, close:1-30, close:1-60, close:30-60, close:30-40, close:40-60, close:30-50, close:50-60, close:20-30, close:20-60

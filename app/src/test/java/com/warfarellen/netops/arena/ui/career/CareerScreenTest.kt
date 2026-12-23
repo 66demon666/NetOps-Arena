@@ -11,7 +11,9 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.warfarellen.netops.arena.career.CareerGame
@@ -142,6 +144,53 @@ class CareerScreenTest {
         show()
         wait("career_event").assertIsDisplayed()
         assertTrue(game.eventToOpen.value == null)
+    }
+
+    @Test
+    fun aWorkOnTheMapFailsThenSucceeds() {
+        put(engine.start(5, clock, Pace.NORMAL).copy(open = listOf(OpenEvent(900, "office_party_speaker", 0, CareerState.HOUR * 6)), nextId = 901, nextEventAt = CareerState.HOUR * 50))
+        show()
+        wait("career_event_0").performClick()
+        wait("career_choice_0").performClick()
+        rule.onNodeWithTag("career_decide").performClick()
+        wait("career_apply").performClick()
+        rule.waitUntil(10_000) { saved().open.single().tries == 1 }
+        rule.waitForIdle(); shot("career_work_failed")
+        rule.onNodeWithTag("career_work").performScrollToNode(hasTestTag("career_map"))
+        shot("career_work_map")
+        tapNode(0.10f, 0.89f)
+        rule.onNodeWithTag("career_work").performScrollToNode(hasTestTag("career_vlan"))
+        rule.onNodeWithTag("career_vlan").performClick()
+        wait("career_vlan_30").performClick()
+        rule.onNodeWithTag("career_work").performScrollToNode(hasTestTag("career_map"))
+        tapNode(0.50f, 0.24f)
+        rule.onNodeWithTag("career_work").performScrollToNode(hasTestTag("career_pass_1_30"))
+        shot("career_work_router")
+        rule.onNodeWithTag("career_pass_1_30").performScrollTo().performClick()
+        rule.onNodeWithTag("career_apply").performClick()
+        wait("career_entry"); shot("career_work_done")
+        assertEquals(30, saved().net.vlan("guests"))
+        assertTrue(saved().open.isEmpty())
+    }
+
+    @Test
+    fun aGrownNetworkIsReadableAndCanBeRebuilt() {
+        var s = engine.start(5, clock, Pace.NORMAL).copy(chapter = 4, open = emptyList(), nextEventAt = CareerState.HOUR * 50)
+        com.warfarellen.netops.arena.engine.career.EventBank.builtIn.entities.filter { !s.has(it.id) }.forEach { s = engine.apply(s, com.warfarellen.netops.arena.engine.career.Effect.Add(it.id), 0).first }
+        put(s)
+        show()
+        wait("career_main").performScrollToNode(hasTestTag("career_network"))
+        rule.onNodeWithTag("career_network").performClick()
+        wait("career_map"); shot("career_net_big")
+        rule.onNodeWithTag("career_rebuild").performScrollTo().performClick()
+        wait("career_apply").assertIsNotEnabled()
+        shot("career_net_rebuild")
+    }
+
+    private fun tapNode(x: Float, y: Float) {
+        val canvas = rule.onNodeWithTag("topo_surface")
+        canvas.performTouchInput { down(androidx.compose.ui.geometry.Offset(width * x, height * y)); up() }
+        rule.waitForIdle()
     }
 
     private fun shot(name: String) {

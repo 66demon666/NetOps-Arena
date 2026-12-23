@@ -8,6 +8,7 @@ data class Condition(val isNegative: Boolean, val verb: String, val arg: String,
         "has" -> s.has(arg)
         "kind" -> s.entities.any { it.kind.name.equals(arg, ignoreCase = true) }
         "<" -> s[arg]?.let { it[stat!!] < limit } ?: false
+        "net" -> Goal.parse(arg)!!.holds(NetView.of(s, s.net))
         ">" -> s[arg]?.let { it[stat!!] > limit } ?: false
         else -> false
     }
@@ -18,7 +19,8 @@ data class Condition(val isNegative: Boolean, val verb: String, val arg: String,
             val s = raw.trim().removePrefix("!")
             val negative = raw.trim().startsWith("!")
             compare.matchEntire(s)?.let { m -> return Condition(negative, m.groupValues[3], m.groupValues[1], Stat.of(m.groupValues[2]) ?: return null, m.groupValues[4].toInt()) }
-            val parts = s.split(':', limit = 2).takeIf { it.size == 2 && it[0] in setOf("debt", "fact", "has", "kind") } ?: return null
+            val parts = s.split(':', limit = 2).takeIf { it.size == 2 && it[0] in setOf("debt", "fact", "has", "kind", "net") } ?: return null
+            if (parts[0] == "net" && Goal.parse(parts[1]) == null) return null
             return Condition(negative, parts[0], parts[1])
         }
     }
@@ -31,25 +33,30 @@ data class Chance(val percent: Int = 100, val stat: Stat? = null)
 
 data class Choice(
     val text: String, val hours: Int, val money: Int, val needs: Pair<Stat, Int>?, val chance: Chance?,
-    val success: Outcome, val failure: Outcome?
+    val success: Outcome, val failure: Outcome?,
+    /** Work the player does by hand on the map, see [Work]. */
+    val work: String? = null
 )
 
 data class CareerEvent(
     val id: String, val chapters: IntRange, val from: String, val title: String, val text: String,
     val isUrgent: Boolean, val hours: Double, val isOnce: Boolean, val isChained: Boolean, val with: EntityKind?,
-    val needs: List<Condition>, val choices: List<Choice>, val ignored: Outcome
+    val needs: List<Condition>, val choices: List<Choice>, val ignored: Outcome,
+    /** What happens to the world at the moment the event comes. */
+    val onArrival: List<Effect> = emptyList()
 )
 
 /** The offline base: events, entities that can appear, and names of debts. */
-class EventBank(val events: List<CareerEvent>, val entities: List<Entity>, val debts: Map<String, String>) {
+class EventBank(val events: List<CareerEvent>, val entities: List<Entity>, val debts: Map<String, String>, val works: List<Work> = emptyList()) {
     private val byId = events.associateBy { it.id }
     operator fun get(id: String): CareerEvent? = byId[id]
+    fun work(id: String?): Work? = works.firstOrNull { it.id == id }
     fun entity(id: String): Entity? = entities.firstOrNull { it.id == id }
 
     companion object {
         val builtIn: EventBank by lazy {
             fun read(name: String) = checkNotNull(EventBank::class.java.getResourceAsStream("/career/$name")) { name }.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            EventBank(parseEvents(read("events.txt")), parseEntities(read("entities.txt")), parseDebts(read("debts.txt")))
+            EventBank(parseEvents(read("events.txt")), parseEntities(read("entities.txt")), parseDebts(read("debts.txt")), Work.parseAll(read("works.txt")))
         }
 
         fun parseDebts(raw: String): Map<String, String> =
@@ -110,15 +117,16 @@ class EventBank(val events: List<CareerEvent>, val entities: List<Entity>, val d
                 choices = drafts.filter { it.head != null }.map { d ->
                     val parts = d.head!!.split('|').map { it.trim() }
                     fun part(name: String) = parts.drop(1).firstOrNull { it.startsWith("$name ") }?.substringAfter(' ')
-                    parts.drop(1).forEach { p -> if (p.substringBefore(' ') !in setOf("hours", "money", "need", "chance")) bad("part $p") }
+                    parts.drop(1).forEach { p -> if (p.substringBefore(' ') !in setOf("hours", "money", "need", "chance", "work")) bad("part $p") }
                     Choice(
                         parts[0], part("hours")?.toInt() ?: 0, part("money")?.toInt() ?: 0,
                         part("need")?.split(' ')?.let { (Stat.of(it[0]) ?: bad("need $it")) to it[1].toInt() },
                         part("chance")?.let { c -> c.toIntOrNull()?.let { Chance(it) } ?: Chance(stat = Stat.of(c) ?: bad("chance $c")) },
-                        d.success(), d.failure()
+                        d.success(), d.failure(), part("work")
                     ).also { if ((it.chance != null) != (it.failure != null)) bad("chance without a failure: ${parts[0]}") }
                 },
-                ignored = drafts.singleOrNull { it.head == null }?.success() ?: bad("no ignored outcome")
+                ignored = drafts.singleOrNull { it.head == null }?.success() ?: bad("no ignored outcome"),
+                onArrival = effects(field("on"))
             )
         }
     }

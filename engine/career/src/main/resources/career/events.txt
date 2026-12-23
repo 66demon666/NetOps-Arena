@@ -54,19 +54,20 @@ chapter: 1-2
 urgent: yes
 from: monitor
 needs: !has:router2
+on: add:mini1, wire:switch1-mini1, wire:mini1-wifi1
 title: Сеть встала целиком
 text: Не открывается ничего и ни у кого. Все лампочки на коммутаторе моргают разом. Десять минут назад в переговорной «наводили порядок с проводами».
-* Найти и вынуть кабель, включённый обоими концами в одну сеть | hours 1
+* Найти кольцо на схеме и вынуть лишний кабель | hours 1 | work break_loop
   = users.trust+6, boss.trust+3, me.tech+4
   > Это была петля: кадры бегали по кругу. Все удивлены, что виноват один провод.
 * Перезагрузить коммутатор | hours 1
-  = users.trust-6, boss.trust-4
+  = users.trust-6, boss.trust-4, unloop
   > Через минуту всё повторилось: петля на месте. Кабель нашли через час.
 * Купить управляемый коммутатор с защитой от петель | hours 3 | money 25 | need tech 14
-  = users.trust+3, boss.trust+2, switch1.condition=100, me.tech+5
+  = users.trust+3, boss.trust+2, switch1.condition=100, me.tech+5, unloop, fact:managed, stp:switch1
   > Кабель вынули, а новый коммутатор с STP не даст петле положить сеть снова.
 -
-  = users.trust-14, boss.trust-12
+  = users.trust-14, boss.trust-12, unloop
   > Офис простоял два часа. Кабель нашла уборщица.
 
 === loop_blind
@@ -308,7 +309,7 @@ chapter: 1-2
 from: users
 title: Колонка в сети
 text: Кто-то принёс умную колонку и включил в рабочий Wi-Fi. К ней подключаются с улицы.
-* Сделать отдельную гостевую сеть | hours 2
+* Сделать отдельную гостевую сеть | hours 2 | work split_guests
   = users.trust+4, me.tech+4
   > Гости и колонки живут отдельно, до сервера им не дойти.
 * Запретить и отобрать
@@ -328,7 +329,7 @@ text: Один заражённый ноутбук видит всех: серв
 * Отключить заражённый участок и лечить по одному | hours 5
   = users.trust-5, me.energy-8, me.tech+3
   > Остановили на семи компьютерах.
-* После лечения разделить сеть на VLAN | hours 8 | need tech 20
+* После лечения разделить сеть на VLAN | hours 8 | need tech 20 | work split_office
   = users.trust-6, me.energy-10, me.tech+6, pay:flat_network
   > Долго, зато следующая зараза останется в своей комнате.
 -
@@ -359,15 +360,15 @@ chained: yes
 from: boss
 hours: 12
 title: Компания открывает филиал
-text: Виктор Павлович: «Вы у нас теперь инженер по сетям. Через месяц открываем второй офис, люди там должны работать как здесь. Бюджет дам, но спрошу».
+text: Виктор Павлович: «Вы у нас теперь инженер по сетям. Коммутатор под столом меняем на управляемый. Через месяц открываем второй офис, люди там должны работать как здесь. Бюджет дам, но спрошу».
 * Согласиться и сразу попросить список требований
-  = promote, company.money+90, company.income+8, add:branch_router, add:branch_vpn, boss.trust+4, me.soft+3
+  = promote, company.money+90, company.income+8, add:branch_router, add:branch_vpn, fact:managed, switch1.condition+30, boss.trust+4, me.soft+3
   > Вы получили должность, бюджет и лист вопросов, на которые директор сам не знал ответа.
 * Согласиться и попросить больше денег
-  = promote, company.money+120, company.income+8, add:branch_router, add:branch_vpn, boss.trust-4
+  = promote, company.money+120, company.income+8, add:branch_router, add:branch_vpn, fact:managed, switch1.condition+30, boss.trust-4
   > Денег дали. Запомнили, что просили.
 -
-  = promote, company.money+60, company.income+6, add:branch_router, add:branch_vpn, boss.trust-10
+  = promote, company.money+60, company.income+6, add:branch_router, add:branch_vpn, fact:managed, switch1.condition+30, boss.trust-10
   > Филиал открыли без вас, а отвечать всё равно вам.
 
 === branch_mtu
@@ -560,10 +561,10 @@ from: boss
 title: Аптекам нужен интернет для касс
 text: Соседняя сеть аптек готова платить за канал через вас. Деньги хорошие. Кассам нужна связь круглые сутки.
 * Взять с договором: время ответа, что входит, что нет | hours 3
-  = add:client1, company.income+3, boss.trust+5, me.soft+4
+  = add:client1, later:client_wiring@3, company.income+3, boss.trust+5, me.soft+4
   > Обе стороны знают, чего ждать.
 * Взять под честное слово
-  = add:client1, company.income+3, boss.trust+6, debt:no_sla
+  = add:client1, later:client_wiring@3, company.income+3, boss.trust+6, debt:no_sla
   > Деньги пошли сразу. Что считать аварией, никто не обсудил.
 * Отказаться: резерва нет, подведём
   = boss.trust-3, me.soft+2
@@ -648,15 +649,15 @@ chained: yes
 from: boss
 hours: 12
 title: «Один вы не справитесь»
-text: Компания выросла до ста человек. Директор даёт ставку младшего инженера и делает вас старшим. На собеседовании лучшим показался Павел: знает мало, учится быстро.
+text: Компания выросла до ста человек, в серверной появился коммутатор ядра. Директор даёт ставку младшего инженера и делает вас старшим. На собеседовании лучшим показался Павел: знает мало, учится быстро.
 * Взять Павла и выделить время на обучение | hours 2
-  = promote, add:pavel, pavel.trust+10, company.money+120, company.income+10, me.soft+4
+  = promote, add:pavel, add:core1, pavel.trust+10, company.money+120, company.income+10, me.soft+4
   > Первую неделю он тормозит вас. Потом начинает закрывать заявки сам.
 * Взять Павла и сразу отдать ему все заявки
-  = promote, add:pavel, pavel.stress+30, company.money+120, company.income+10, debt:untrained
+  = promote, add:pavel, add:core1, pavel.stress+30, company.money+120, company.income+10, debt:untrained
   > Свобода! Павел тонет, но молчит об этом.
 -
-  = promote, add:pavel, pavel.trust-15, company.money+90, company.income+8, boss.trust-6
+  = promote, add:pavel, add:core1, pavel.trust-15, company.money+90, company.income+8, boss.trust-6
   > Павла наняли без вас. Он до сих пор не знает, кто его руководитель.
 
 === junior_silent
@@ -796,18 +797,19 @@ chapter: 3-4
 chained: yes
 from: supplier1
 needs: !has:core2
+on: add:core2
 title: Коммутатор ядра приедет через неделю
 text: Осталось решить, как включить второй узел в работающую сеть.
-* Ночью, по плану, с проверкой каждого шага | hours 5 | money 90
-  = add:core2, core1.load-25, pay:single_core, me.tech+4, me.energy-6
+* Ночью, по плану, с проверкой каждого шага | hours 5 | money 90 | work core_pair
+  = up:core1, core1.load-25, pay:single_core, me.tech+4, me.energy-6
   > В 02:40 вы выключили первый узел. Никто ничего не заметил.
 * Днём, быстро | hours 2 | money 90 | chance 50
-  = add:core2, core1.load-25, pay:single_core, me.tech+3
+  = wire:gw-core2, wire:core2-switch1, wire:core2-switch2, wire:core1-core2, stp:core1, stp:core2, up:core1, core1.load-25, pay:single_core, me.tech+3
   > Пронесло. Больше так не надо.
-  != add:core2, core1.load-25, pay:single_core, users.trust-10, boss.trust-8
+  != wire:gw-core2, wire:core2-switch1, wire:core2-switch2, wire:core1-core2, stp:core1, stp:core2, up:core1, core1.load-25, pay:single_core, users.trust-10, boss.trust-8
   !> Второй узел стал корнем STP, и сеть перестраивалась у всех на глазах.
 -
-  = supplier1.trust-10, boss.trust-6, debt:single_core
+  = drop:core2, stp:core1, up:core1, supplier1.trust-10, boss.trust-6, debt:single_core
   > Деньги вернулись в общий бюджет.
 
 === core_dead
@@ -815,16 +817,17 @@ chapter: 3-4
 urgent: yes
 from: monitor
 needs: debt:single_core, !has:core2
+on: down:core1
 title: Ядро мертво
 text: Сто человек без сети, телефоны тоже молчат. Второго узла нет.
-* Собрать временное ядро из того, что есть в шкафу | hours 6 | need tech 30
+* Собрать временное ядро из того, что есть в шкафу | hours 6 | need tech 30 | work bypass_core
   = users.trust-10, boss.trust-4, me.energy-12, me.tech+5, core1.condition=50, later:buy_core@8, company.money+90
   > Через пять часов поехало. Деньги на второй узел нашлись в тот же вечер.
 * Купить с доставкой сегодня за любые деньги | hours 4 | money 160
-  = add:core2, core1.condition=70, pay:single_core, users.trust-8, boss.trust-8
+  = add:core2, wire:gw-core2, wire:core2-switch1, wire:core2-switch2, wire:core1-core2, stp:core1, stp:core2, up:core1, core1.condition=70, pay:single_core, users.trust-8, boss.trust-8
   > Привезли к вечеру за двойную цену.
 -
-  = users.trust-28, boss.trust-25
+  = up:core1, users.trust-28, boss.trust-25
   > Компания не работала два дня.
 
 === boss_eta
@@ -1123,7 +1126,7 @@ once: yes
 from: boss
 title: Через неделю проверка
 text: Аудитор попросит схему сети, список доступов и журнал изменений.
-* Подготовить честно, с планом исправления дыр | hours 5
+* Подготовить честно и закрыть дыры на схеме | hours 5 | work audit_zones
   = boss.trust+7, me.tech+2, me.soft+4
   > Аудитор нашёл то, что вы уже показали сами. Это другой разговор.
 * Нарисовать красивую картину | hours 3 | chance 35
@@ -1365,3 +1368,92 @@ text: Наклейка «НЕ ВЫКЛЮЧАТЬ» была на монитор�
 -
   = users.trust-10
   > Папок не было до вечера.
+
+=== own_loop
+chapter: 1-4
+chained: yes
+urgent: yes
+from: monitor
+title: Кольцо, которое собрали вы
+text: Сеть встала. На схеме видно кольцо из коммутаторов, и ни на одном из них нет STP. Этот кабель включали не в переговорной.
+* Убрать кольцо на схеме | hours 1 | work break_loop
+  = users.trust-3, me.tech+4
+  > Сеть ожила. Теперь вы сначала смотрите на схему, а потом берёте кабель.
+* Выдёргивать кабели, пока не заработает | hours 2
+  = unloop, users.trust-8, me.energy-5
+  > Заработало с третьего кабеля. Какого именно, выяснится позже.
+-
+  = unloop, users.trust-14, boss.trust-12
+  > Кабель выдернул директор. Лично.
+
+=== second_floor
+chapter: 2-3
+once: yes
+from: boss
+title: В понедельник въезжает второй этаж
+text: Двадцать новых сотрудников. Столы собрали, коммутатор повесили, до остальной сети кабель никто не дотянул.
+on: add:switch2
+hours: 8
+* Спланировать и подключить самому | hours 3 | work connect_floor
+  = users.trust+7, boss.trust+4, me.tech+4
+  > В понедельник люди сели и начали работать. Никто не сказал спасибо, и это лучшая оценка.
+* Позвать подрядчика | money 18
+  = wire:switch2-switch1, users.trust+5
+  > Подключили за час. Как именно, осталось в голове у подрядчика.
+-
+  = wire:switch2-switch1, users.trust-12, boss.trust-8
+  > Этаж день раздавал интернет с телефонов. Потом кто-то кинул кабель по полу.
+
+=== branch_open
+chapter: 2
+once: yes
+from: users
+needs: has:branch_router
+title: Филиал открыт, папок не видно
+text: В новом офисе есть интернет, а общие папки не открываются. Сеть филиала отделена от рабочей, и правильно ли это, решать вам.
+* Открыть ровно то, что нужно | hours 2 | work branch_access
+  = users.trust+7, me.tech+5
+  > Филиал работает с папками. Гости в главном офисе о филиале не знают.
+* Открыть всё всем, лишь бы работало | hours 1
+  = open:1-50, users.trust+4, debt:flat_network
+  > Заработало сразу и у всех. Вообще у всех.
+* Пусть пересылают файлы почтой
+  = users.trust-7
+  > К вечеру в почте лежало девять версий одного договора.
+-
+  = open:1-50, users.trust-10, boss.trust-5, debt:flat_network
+  > Знакомый бухгалтера «всё починил». Что он открыл, никто не записал.
+
+=== client_wiring
+chapter: 2-4
+chained: yes
+from: self
+needs: has:client1
+title: Кассы аптек в вашем коммутаторе
+text: Монтажник воткнул кассы в первый свободный порт. Теперь они в одной сети с вашей бухгалтерией.
+* Отделить клиента | hours 2 | work client_apart
+  = client1.trust+6, me.tech+4
+  > Чужие кассы живут отдельно. Спать спокойнее обеим сторонам.
+* Потом, сейчас и так работает
+  = debt:open_client
+  > Работает. Кассы видят вашу бухгалтерию, бухгалтерия видит кассы.
+-
+  = debt:open_client
+  > Порт подписали карандашом: «аптеки?».
+
+=== client_breach
+chapter: 2-4
+urgent: yes
+from: client1
+needs: debt:open_client, has:client1
+title: На кассах аптек ваши документы
+text: Кассир открыл сетевое окружение и нашёл папку «Зарплата». Аптеки спрашивают, что из их данных видно у вас.
+* Признать и отделить сеть клиента | hours 3 | work client_apart
+  = client1.trust-4, boss.trust-3, pay:open_client, me.tech+4, me.soft+3
+  > Неприятный разговор и правильная схема. Клиент остался.
+* Закрыть папку паролем и сделать вид, что всё в порядке | hours 1
+  = client1.trust-12, boss.trust-4
+  > Папку закрыли. Сеть осталась общей.
+-
+  = client1.trust-25, boss.trust-12
+  > Аптеки рассказали об этом другим вашим клиентам.

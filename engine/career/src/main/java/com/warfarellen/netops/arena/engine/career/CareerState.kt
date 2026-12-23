@@ -13,7 +13,7 @@ enum class PauseReason { PLAYER, AWAY }
 data class Debt(val id: String, val since: Long, val cause: Int)
 
 /** An event waiting for a decision. Times are game time, see [CareerState.time]. */
-data class OpenEvent(val uid: Int, val eventId: String, val arrivedAt: Long, val deadline: Long, val who: String? = null, val cause: Int? = null)
+data class OpenEvent(val uid: Int, val eventId: String, val arrivedAt: Long, val deadline: Long, val who: String? = null, val cause: Int? = null, /** Failed attempts to do the work of the event. */ val tries: Int = 0)
 
 data class Planned(val eventId: String, val at: Long, val who: String? = null, val cause: Int? = null)
 
@@ -60,7 +60,8 @@ data class CareerState(
     val nextEventAt: Long = 0,
     val usedEvents: List<String> = emptyList(),
     val log: List<LogEntry> = emptyList(),
-    val nextId: Int = 1
+    val nextId: Int = 1,
+    val net: Net = Net()
 ) {
     val dayLength: Long get() = (toHour - fromHour).coerceAtLeast(1) * HOUR
     val day: Int get() = (time / dayLength).toInt() + 1
@@ -90,8 +91,9 @@ object CareerCodec {
             put("id", e.id); put("kind", e.kind.name); put("name", e.name); put("role", e.role); put("secret", e.secret); put("known", e.isSecretKnown); put("up", e.isUp)
             put("ends", JSONArray(e.ends)); put("stats", JSONObject().apply { e.stats.forEach { (k, v) -> put(k.name, v) } })
         })
+        put("net", s.net.toJson())
         put("debts", s.debts.array { put("id", it.id); put("since", it.since); put("cause", it.cause) })
-        put("open", s.open.array { put("uid", it.uid); put("event", it.eventId); put("at", it.arrivedAt); put("deadline", it.deadline); putOpt("who", it.who); putOpt("cause", it.cause) })
+        put("open", s.open.array { put("uid", it.uid); put("event", it.eventId); put("at", it.arrivedAt); put("deadline", it.deadline); putOpt("who", it.who); putOpt("cause", it.cause); put("tries", it.tries) })
         put("planned", s.planned.array { put("event", it.eventId); put("at", it.at); putOpt("who", it.who); putOpt("cause", it.cause) })
         put("log", s.log.array { l ->
             put("id", l.id); put("time", l.time); put("day", l.day); put("kind", l.kind.name); put("title", l.title); put("choice", l.choice); put("result", l.result); putOpt("cause", l.cause)
@@ -102,7 +104,7 @@ object CareerCodec {
     /** Null when the text is not a saved game. Unknown entries of a newer version are skipped, not fatal. */
     fun decode(raw: String): CareerState? = runCatching {
         val o = JSONObject(raw)
-        CareerState(
+        val read = CareerState(
             seed = o.getLong("seed"), time = o.getLong("time"), lastWall = o.getLong("lastWall"), fromHour = o.getInt("from"), toHour = o.getInt("to"),
             pace = enum<Pace>(o.optString("pace")) ?: Pace.NORMAL, paused = enum<PauseReason>(o.optString("paused")), seenAt = o.optLong("seenAt"),
             status = enum<CareerStatus>(o.optString("status")) ?: CareerStatus.PLAYING, isFreePlay = o.optBoolean("free"),
@@ -117,7 +119,7 @@ object CareerCodec {
                 )
             },
             debts = o.optJSONArray("debts").objects().map { Debt(it.getString("id"), it.optLong("since"), it.optInt("cause")) },
-            open = o.optJSONArray("open").objects().map { OpenEvent(it.getInt("uid"), it.getString("event"), it.optLong("at"), it.optLong("deadline"), it.text("who"), it.int("cause")) },
+            open = o.optJSONArray("open").objects().map { OpenEvent(it.getInt("uid"), it.getString("event"), it.optLong("at"), it.optLong("deadline"), it.text("who"), it.int("cause"), it.optInt("tries")) },
             planned = o.optJSONArray("planned").objects().map { Planned(it.getString("event"), it.getLong("at"), it.text("who"), it.int("cause")) },
             log = o.optJSONArray("log").objects().mapNotNull { l ->
                 LogEntry(
@@ -126,6 +128,8 @@ object CareerCodec {
                 )
             }
         )
+        // A game saved before the map existed gets the usual wiring of its devices.
+        read.copy(net = o.optJSONObject("net")?.let { Net.fromJson(it) } ?: Net.default(read))
     }.getOrNull()
 
     private inline fun <reified T : Enum<T>> enum(name: String): T? = enumValues<T>().firstOrNull { it.name == name }

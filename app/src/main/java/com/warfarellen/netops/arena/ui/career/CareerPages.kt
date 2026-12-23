@@ -46,6 +46,7 @@ import com.warfarellen.netops.arena.engine.career.Entity
 import com.warfarellen.netops.arena.engine.career.EntityKind
 import com.warfarellen.netops.arena.engine.career.EventBank
 import com.warfarellen.netops.arena.engine.career.LogEntry
+import com.warfarellen.netops.arena.engine.career.NetView
 import com.warfarellen.netops.arena.engine.career.Shown
 import com.warfarellen.netops.arena.engine.career.Stat
 import com.warfarellen.netops.arena.ui.components.InfoNote
@@ -58,7 +59,7 @@ import com.warfarellen.netops.arena.ui.components.successColor
 @Composable
 internal fun ColumnScope.EventPage(
     state: CareerState, game: CareerGame, wall: Long, uid: Int,
-    onDecided: (LogEntry, isNewChapter: Boolean) -> Unit, onOpenEntry: (Int) -> Unit, onGone: () -> Unit
+    onDecided: (LogEntry, isNewChapter: Boolean) -> Unit, onOpenEntry: (Int) -> Unit, onGone: () -> Unit, onWork: (String) -> Unit
 ) {
     val open = state.open.firstOrNull { it.uid == uid }
     val event = open?.let { game.engine.event(it) }
@@ -93,6 +94,7 @@ internal fun ColumnScope.EventPage(
         Button(
             onClick = {
                 val choice = picked ?: return@Button
+                if (event.choices[choice].work != null) { onWork("$uid.$choice"); return@Button }
                 isSending = true
                 val chapter = state.chapter
                 val wasPlaying = state.status == CareerStatus.PLAYING
@@ -104,7 +106,7 @@ internal fun ColumnScope.EventPage(
             },
             enabled = !isSending && picked?.let { event.choices.getOrNull(it) }?.let { game.engine.block(state, it) == null } == true,
             modifier = Modifier.weight(1f).testTag("career_decide")
-        ) { Text(stringResource(R.string.career_decide)) }
+        ) { Text(stringResource(if (picked?.let { event.choices.getOrNull(it)?.work } != null) R.string.career_to_map else R.string.career_decide)) }
     }
 }
 
@@ -116,7 +118,7 @@ private fun ChoiceCard(state: CareerState, game: CareerGame, choice: Choice, tex
         choice.hours.takeIf { it > 0 }?.let { stringResource(R.string.career_cost_hours, it) },
         choice.money.takeIf { it > 0 }?.let { stringResource(R.string.career_cost_money, it) },
         overtime.takeIf { it > 0 }?.let { stringResource(R.string.career_cost_overtime, it * CareerEngine.OVERTIME_ENERGY) }
-    ).ifEmpty { listOf(stringResource(R.string.career_cost_free)) } + listOfNotNull(choice.chance?.let { stringResource(R.string.career_risky) })
+    ).ifEmpty { listOf(stringResource(R.string.career_cost_free)) } + listOfNotNull(choice.chance?.let { stringResource(R.string.career_risky) }, choice.work?.let { stringResource(R.string.career_by_hand) })
     Surface(
         onClick = onPick, enabled = block == null,
         modifier = Modifier.fillMaxWidth().testTag(tag).semantics { selected = isPicked; role = Role.RadioButton },
@@ -168,11 +170,11 @@ internal fun ColumnScope.EntryPage(state: CareerState, entry: LogEntry, headline
                 Text(entryTitle(entry), style = MaterialTheme.typography.titleLarge)
                 if (entry.kind == LogEntry.Kind.DAY) Text(stringResource(R.string.career_day_stats, entry.choice, entry.result), style = MaterialTheme.typography.bodyLarge)
                 else {
-                    Text(
+                    if (entry.kind != LogEntry.Kind.INFO) Text(
                         if (entry.choice.isBlank()) stringResource(R.string.career_ignored) else stringResource(R.string.career_chosen) + ": " + entry.choice,
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(entry.result, style = MaterialTheme.typography.bodyLarge)
+                    if (entry.result.isNotBlank()) Text(entry.result, style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }
@@ -237,6 +239,9 @@ private fun ShownRow(s: Shown) {
                     Shown.Note.DOWN -> R.string.career_note_down
                     Shown.Note.DEBT -> R.string.career_note_debt
                     Shown.Note.DEBT_PAID -> R.string.career_note_debt_paid
+                    Shown.Note.WIRED -> R.string.career_note_wired
+                    Shown.Note.UNWIRED -> R.string.career_note_unwired
+                    Shown.Note.SETUP -> R.string.career_note_setup
                     Shown.Note.SECRET, null -> R.string.career_note_secret
                 }
             ),
@@ -253,6 +258,7 @@ internal fun EntryCard(e: LogEntry, onOpen: () -> Unit) = PlainCard(onClick = on
     Text(
         when {
             e.kind == LogEntry.Kind.DAY -> stringResource(R.string.career_day_stats, e.choice, e.result)
+            e.kind == LogEntry.Kind.INFO -> stringResource(R.string.career_changes_count, e.shown.size)
             e.choice.isBlank() -> stringResource(R.string.career_ignored)
             else -> e.choice
         },
@@ -290,10 +296,18 @@ internal fun PeoplePage(state: CareerState) = EntityList(
 )
 
 @Composable
-internal fun NetworkPage(state: CareerState) = EntityList(state.of(EntityKind.DEVICE) + state.of(EntityKind.LINK))
+internal fun NetworkPage(state: CareerState, onRebuild: () -> Unit) = EntityList(state.of(EntityKind.DEVICE) + state.of(EntityKind.LINK)) {
+    NetMap(state, state.net)
+    val view = remember(state) { NetView.of(state, state.net) }
+    val cut = view.cutOff()
+    if (cut.isNotEmpty()) InfoNote(stringResource(R.string.career_cut_off, cut.joinToString(", ") { view.name(it) }), accent = MaterialTheme.colorScheme.error)
+    if (view.hasLoop()) InfoNote(stringResource(R.string.career_loop), accent = MaterialTheme.colorScheme.error)
+    if (state.isRunning) Button(onClick = onRebuild, modifier = Modifier.fillMaxWidth().testTag("career_rebuild")) { Text(stringResource(R.string.career_rebuild)) }
+}
 
 @Composable
-private fun EntityList(list: List<Entity>) = LazyColumn(Modifier.fillMaxSize().gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun EntityList(list: List<Entity>, header: (@Composable ColumnScope.() -> Unit)? = null) = LazyColumn(Modifier.fillMaxSize().gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (header != null) item(key = "header") { Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = header) }
     items(list, key = { it.id }) { e ->
         PlainCard(accent = if (e.isUp) null else MaterialTheme.colorScheme.error) {
             Text(e.name, style = MaterialTheme.typography.titleSmall)

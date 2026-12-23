@@ -89,6 +89,8 @@ private const val DEBTS = "debts"
 private const val JOURNAL = "journal"
 private const val EVENT = "event:"
 private const val ENTRY = "entry:"
+private const val WORK = "work:"
+private const val REBUILD = "rebuild"
 
 /** The career game: a new game, the main page of a running one, its events and lists, and the end. */
 @Composable
@@ -132,6 +134,7 @@ fun CareerScreen(game: CareerGame, onExit: () -> Unit) {
             title = when (page) {
                 PEOPLE -> stringResource(R.string.career_people)
                 NETWORK -> stringResource(R.string.career_network)
+                REBUILD -> stringResource(R.string.career_rebuild)
                 DEBTS -> stringResource(R.string.career_debts)
                 JOURNAL -> stringResource(R.string.career_journal)
                 else -> stringResource(R.string.career_title)
@@ -148,13 +151,17 @@ fun CareerScreen(game: CareerGame, onExit: () -> Unit) {
             page.startsWith(EVENT) -> EventPage(
                 state, game, wall, uid = page.removePrefix(EVENT).toIntOrNull() ?: 0,
                 onDecided = { entry, isNewChapter -> newChapter = isNewChapter; path = (path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}").trim() },
-                onOpenEntry = { open("$ENTRY$it") }, onGone = { path = "" }
+                onOpenEntry = { open("$ENTRY$it") }, onGone = { path = "" }, onWork = { open("$WORK$it") }
             )
+            page.startsWith(WORK) -> page.removePrefix(WORK).split('.').mapNotNull { it.toIntOrNull() }.let { (uid, choice) ->
+                WorkPage(state, game, wall, uid, choice, onDone = { entry -> path = "$ENTRY${entry.id}" }, onGone = { path = "" })
+            }
+            page == REBUILD -> RebuildPage(state, game) { path = NETWORK }
             page.startsWith(ENTRY) -> state.entry(page.removePrefix(ENTRY).toIntOrNull())?.let { e ->
                 EntryPage(state, e, if (newChapter) stringResource(R.string.career_new_chapter, chapterName(state.chapter)) else null, { open("$ENTRY$it") }, back)
             }
             page == PEOPLE -> PeoplePage(state)
-            page == NETWORK -> NetworkPage(state)
+            page == NETWORK -> NetworkPage(state) { open(REBUILD) }
             page == DEBTS -> DebtsPage(state) { open("$ENTRY$it") }
             page == JOURNAL -> JournalPage(state) { open("$ENTRY$it") }
             state.status != CareerStatus.PLAYING && !state.isFreePlay -> EndPage(state, game) { open("$ENTRY$it") }

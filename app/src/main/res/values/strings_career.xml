@@ -96,6 +96,36 @@
     <string name="career_day_title">Итоги дня %1$d</string>
     <string name="career_day_stats">Решено: %1$s, без ответа: %2$s</string>
 
+    <string name="career_by_hand">своими руками на схеме</string>
+    <string name="career_to_map">К схеме</string>
+    <string name="career_rebuild">Перестроить сеть</string>
+    <string name="career_rebuild_note">Это ваша схема, и всё, что вы здесь соедините, останется в игре. Час работы за каждые две правки. Ошибки тоже настоящие.</string>
+    <string name="career_rebuild_apply">Применить, %1$d ч</string>
+    <string name="career_rebuild_title">Плановые работы</string>
+    <string name="career_no_edits">Правок нет</string>
+    <string name="career_reset">Сбросить правки</string>
+    <string name="career_cut_off">Без интернета: %1$s</string>
+    <string name="career_loop">В сети кольцо без STP. Скоро она встанет.</string>
+    <string name="career_goals">Что должно получиться</string>
+    <string name="career_apply_work">Применить</string>
+    <string name="career_work_failed">Не получилось: люди это заметили, час потерян. Что не так, отмечено ниже.</string>
+    <string name="career_hint">Подсказка: %1$s</string>
+    <string name="career_map_title">Ваша сеть</string>
+    <string name="career_map_tip">Кабель: инструмент «Соединить» и два узла. Нажмите на узел, чтобы открыть его настройки.</string>
+    <string name="career_vlan">VLAN</string>
+    <string name="career_stp">STP, защита от колец</string>
+    <string name="career_unmanaged">Простой коммутатор, настроек у него нет.</string>
+    <string name="career_no_settings">Настроек у этого узла нет.</string>
+    <string name="career_passes">Проходы между VLAN</string>
+    <string name="career_pass">VLAN %1$d и VLAN %2$d</string>
+    <string name="career_pass_internet">VLAN %1$d и интернет</string>
+    <string name="career_one_vlan">Все в одном VLAN. Проходы появятся, когда вы разделите сеть.</string>
+    <string name="career_changes_count">Изменений: %1$d</string>
+    <string name="career_node_down">не работает</string>
+    <string name="career_note_wired">кабель подключён</string>
+    <string name="career_note_unwired">кабель убран</string>
+    <string name="career_note_setup">настроено</string>
+
     <string name="career_stat_money">деньги</string>
     <string name="career_stat_income">доход в день</string>
     <string name="career_stat_energy">силы</string>
