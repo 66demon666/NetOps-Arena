@@ -131,7 +131,9 @@ object Director {
             Act(effect, o.optString("why").trim().take(200))
         }.distinctBy { it.effect }
         val o = raw.optJSONObject("event") ?: run { problems += "needs an event"; return null }
-        val event = runCatching { paidOnce(EventJson.decode(o)) }.getOrElse { problems += "event \"${o.optString("title")}\": ${it.message}"; return null }
+        val written = runCatching { paidOnce(EventJson.decode(o)) }.getOrElse { problems += "event \"${o.optString("title")}\": ${it.message}"; return null }
+        // A neighbour or a passer-by has no entity of their own: such people are the town.
+        val event = if (written.from == "self" || written.from == "monitor" || s.has(written.from) || !s.has("city")) written else written.copy(from = "city")
         val wrong = problemsOf(s, event)
         if (wrong.isNotEmpty()) { problems += wrong.map { "event \"${event.title}\": $it" }; return null }
         return Turn(acts, event, o.optInt("because", 0).takeIf { it > 0 && s.entry(it) != null }, Job.read(raw.optJSONObject("offer"), s, problems))
