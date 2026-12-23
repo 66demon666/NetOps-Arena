@@ -869,6 +869,7 @@ private fun NetOpsMainShell(
                 currentRoute == "lab/builder" -> AppText.get(R.string.assistant_screen_builder)
                 currentRoute == "lab/lie" -> AppText.get(R.string.lie_title)
                 currentRoute == "lab/explain" -> AppText.get(R.string.explain_title)
+                currentRoute == "lab/interview" -> AppText.get(R.string.interview_title)
                 currentRoute == "lab/cidr" -> AppText.get(R.string.main_activity_laboratoriya_cidr_kalkulyator)
                 else -> currentTab.label
             }
@@ -1027,6 +1028,7 @@ private fun NetOpsMainShell(
                                 onOpenAnatomy = { viewModel.openDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) },
                                 onOpenLie = { navController.navigate("lab/lie") },
                                 onOpenExplain = { navController.navigate("lab/explain") },
+                                onOpenInterview = { navController.navigate("lab/interview") },
                                 onOpenCidr = { navController.navigate("lab/cidr") },
                                 onOpenQuestionBank = viewModel::openQuizManager,
                                 onOpenAiCache = { showAiCache = true },
@@ -1102,6 +1104,9 @@ private fun NetOpsMainShell(
                         }
                         composable("lab/explain") {
                             com.warfarellen.netops.arena.ui.duel.ExplainScreen(viewModel.explain, coach.skillLevel, onExit = { navController.popBackStack() })
+                        }
+                        composable("lab/interview") {
+                            com.warfarellen.netops.arena.ui.duel.InterviewScreen(viewModel.interview, coach.skillLevel, onExit = { navController.popBackStack() })
                         }
                         composable("lab/cidr") {
                             Column(Modifier.fillMaxSize()) {

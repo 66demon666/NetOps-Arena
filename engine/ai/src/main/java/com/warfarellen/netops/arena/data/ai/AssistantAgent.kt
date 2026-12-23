@@ -41,7 +41,7 @@ object AssistantTools {
         start_live_incident {"focus": string, "level": level} - a live network incident with a CLI.
         start_topology_mission {"requirements": string, "level": level, "from_scratch": boolean} - a task to build/extend a topology from a specification.
         start_level_exam {"level": level} - an exam to certify the level.
-        open_lab {"lab": "STUDIO"|"WIRE_LAB"|"ANATOMY"|"LIVE"|"CIDR"|"QUESTION_BANK"|"HORIZON"|"LIE"|"EXPLAIN"} - open a lab tool.
+        open_lab {"lab": "STUDIO"|"WIRE_LAB"|"ANATOMY"|"LIVE"|"CIDR"|"QUESTION_BANK"|"HORIZON"|"LIE"|"EXPLAIN"|"INTERVIEW"} - open a lab tool.
         create_lesson {"topic_id": string, "title": string, "summary": string (introduction), "sections": [{"title": string, "body": string (markdown: ### subheadings, lists, ```code```, callouts "> [!KEY] ...", visualisations ```sequence / ```flow / ```packet / ```stack / ```bars - see the visualisation rules)}] (5-8 sections, 200+ words each), "key_points": [string], "cli": string (commands labelled with the platform), "sources": [string] (real ones only)} - add a FULL lesson to the topic reference. For a very large topic prefer suggesting the topic button "Lesson + tasks": there the lesson is written section by section.
         create_question {"topic_id": string, "type": "EXACT_INPUT"|"ORDERED_SEQUENCE"|"MATCH_PAIRS", "difficulty": 1|2|3, "title": string, "scenario": string, "cli_output"?: string, "expected_answers"?: [string], "input_hint"?: string, "options"?: [string] (steps in the CORRECT order for ORDERED_SEQUENCE), "pairs"?: [[left, right]], "post_mortem": string, "standard_ref": string} - add a task to the bank.
         create_topic {"category_id": string, "title": string, "short_label": string, "tier": 1|2|3, "description": string} - add a topic to the curriculum.
@@ -62,7 +62,7 @@ object AssistantTools {
         edit_lesson_section {"topic_id": string, "section_title": string, "body": string (markdown)} - rewrite one section of the topic's lesson, or add it when the title is new.
         delete_question {"question_id": string} - delete (or hide a built-in) question from the bank.
         bookmark_question {"question_id": string} - add or remove a question bookmark.
-        set_ai_depth {"activity": "LESSON"|"QUIZ"|"TOPOLOGY"|"INCIDENT"|"ASSISTANT"|"DESIGN_REVIEW"|"CURRICULUM"|"LIE"|"EXPLAIN", "depth": "FAST"|"STANDARD"|"DEEP"} - AI depth for one kind of activity.
+        set_ai_depth {"activity": "LESSON"|"QUIZ"|"TOPOLOGY"|"INCIDENT"|"ASSISTANT"|"DESIGN_REVIEW"|"CURRICULUM"|"LIE"|"EXPLAIN"|"INTERVIEW", "depth": "FAST"|"STANDARD"|"DEEP"} - AI depth for one kind of activity.
         set_cache_mode {"mode": "ALL_GENERATED"|"ONLY_SOLVED"|"MANUAL_ONLY"} - how AI-made tasks are cached.
         set_callsign {"callsign": string} - the player's callsign.
         start_due_review {} - start a review session of the questions that are due or answered wrongly (weak spots first).

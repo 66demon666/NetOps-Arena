@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /** What the AI is making; decides what "Open" does with the result. */
-enum class AiTask { COURSE, TOPIC, QUIZ, TOPOLOGY, PACKET, PROTOCOL_TRACE, PROTOCOL, ANATOMY, ARTICLE, QUESTION, ARTICLE_SCHEME, STUDIO, LIE, EXPLAIN }
+enum class AiTask { COURSE, TOPIC, QUIZ, TOPOLOGY, PACKET, PROTOCOL_TRACE, PROTOCOL, ANATOMY, ARTICLE, QUESTION, ARTICLE_SCHEME, STUDIO, LIE, EXPLAIN, INTERVIEW }
 
 enum class AiWorkState {
     RUNNING,
