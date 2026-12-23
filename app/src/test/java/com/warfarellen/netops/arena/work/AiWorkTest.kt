@@ -185,4 +185,16 @@ class AiWorkTest {
         work.stop("a")
         assertEquals(listOf("again" to AiWorkState.RUNNING), work.items.value.map { it.message to it.state })
     }
+
+    @Test
+    fun `work continued right after its failure is shown is not dropped by the failed run`() {
+        val work = work()
+        work.start(AiTask.COURSE, "Course", "…", id = "a") {
+            failed("no money", "plan", canResume = true)
+            work.start(AiTask.COURSE, "Course", "again", id = "a") { awaitCancellation() }
+        }
+        assertEquals(listOf("again" to AiWorkState.RUNNING), work.items.value.map { it.message to it.state })
+        work.stop("a")
+        assertTrue(work.items.value.isEmpty())
+    }
 }
