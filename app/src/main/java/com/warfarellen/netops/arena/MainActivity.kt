@@ -93,6 +93,7 @@ import com.warfarellen.netops.arena.ui.screens.LiveNetworkSessionOverlay
 import com.warfarellen.netops.arena.ui.screens.WorkshopScreen
 import com.warfarellen.netops.arena.ui.screens.LiveSimLobbyScreen
 import com.warfarellen.netops.arena.ui.screens.ManualScreen
+import com.warfarellen.netops.arena.ui.screens.PROFILE_SETTINGS_SECTION
 import com.warfarellen.netops.arena.ui.screens.PacketLabScreen
 import com.warfarellen.netops.arena.ui.screens.ProfileScreen
 import com.warfarellen.netops.arena.ui.screens.QuizManagerScreen
@@ -262,7 +263,11 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                     onClearAiCache = viewModel::clearAiCachedQuestions,
                     onOpenQuestionBank = { viewModel.closeProfile(); viewModel.openQuizManager() },
-                    onOpenAiSettings = viewModel::openAiConnectionSettings,
+                    onOpenAiSettings = {
+                        // The model page replaces the profile on screen; coming back must land on the same tab.
+                        viewModel.openProfile(PROFILE_SETTINGS_SECTION)
+                        viewModel.openAiConnectionSettings()
+                    },
                     achievements = achievements,
                     aboutMe = aboutMe,
                     onSaveAboutMe = viewModel::setAboutMe,
@@ -441,7 +446,6 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onOpenQuestionBank = viewModel::openQuizManager,
                     onOpenCurriculum = viewModel::openCurriculumManager,
                     onOpenStudio = viewModel::openTopologyStudio,
-                    onOpenAiSettings = viewModel::openAiConnectionSettings,
                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                     onClearAiCache = viewModel::clearAiCachedQuestions
                 )
@@ -770,7 +774,7 @@ private fun AiConnectionScreen(uiState: NetOpsUiState, viewModel: NetOpsViewMode
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
             ScreenTopBar(
-                title = stringResource(R.string.workshop_ai_open),
+                title = stringResource(R.string.ai_settings_title),
                 onBack = viewModel::closeAiConnectionSettings,
                 backTag = "ai_connection_back",
                 applyStatusBarInsets = false

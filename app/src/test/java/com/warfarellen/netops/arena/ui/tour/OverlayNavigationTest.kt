@@ -91,13 +91,21 @@ class OverlayNavigationTest {
     }
 
     @Test
-    fun aiConnectionOpensFromWorkshopAndGoesBack() {
-        openWorkshopFromPractice()
-        click("workshop_ai")
+    fun aiModelsOpenFromProfileSettingsAndGoBackThere() {
+        rule.runOnIdle { vm.openProfile() }
+        settle()
+        click("profile_section_2")
+        click("profile_ai_models")
         assertShown("ai_connection_screen")
         assertShown("ai_api_key_input")
         click("ai_connection_back")
-        assertShown("workshop_screen")
+        assertShown("profile_ai_models")
+    }
+
+    @Test
+    fun workshopHasNoAiModelsAndGoesBack() {
+        openWorkshopFromPractice()
+        rule.onNodeWithTag("workshop_ai").assertDoesNotExist()
         click("workshop_back")
         assertShown("lab_screen")
     }

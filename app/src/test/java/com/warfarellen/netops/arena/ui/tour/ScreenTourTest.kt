@@ -263,6 +263,7 @@ class ScreenTourTest {
     @Test
     fun overlays() {
         rule.runOnIdle { vm.openProfile() }; shot("10_profile")
+        rule.runOnIdle { vm.openProfile(com.warfarellen.netops.arena.ui.screens.PROFILE_SETTINGS_SECTION) }; shot("10b_profile_settings")
         rule.runOnIdle { vm.closeProfile(); vm.openQuizManager() }; shot("11_quiz_manager")
         rule.runOnIdle { vm.closeQuizManager(); vm.openTopologyStudio() }; shot("12_topology_studio")
         rule.runOnIdle { vm.closeTopologyStudio() }

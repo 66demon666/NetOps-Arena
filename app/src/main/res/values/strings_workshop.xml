@@ -9,6 +9,4 @@
     <string name="workshop_lessons_sub">Статей: %1$d. Темы, треки, импорт из JSON с шаблоном</string>
     <string name="workshop_topologies_title">Студия топологий</string>
     <string name="workshop_topologies_sub">Редактор схем, генерация по описанию, сохранённые схемы</string>
-    <string name="workshop_ai_title">Искусственный интеллект</string>
-    <string name="workshop_ai_not_set">Не подключён</string>
 </resources>
