@@ -86,7 +86,7 @@ internal fun AiPromptEditor(prompt: AiPrompt, edits: AiPromptEdits, onSave: (Str
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (draft.text != prompt.defaultText || prompt in edits.changed) {
                         OutlinedButton(onClick = { askReset = true }, modifier = Modifier.weight(1f).testTag("ai_prompt_reset")) {
-                            Text(stringResource(R.string.ai_prompt_reset), maxLines = 1)
+                            Text(stringResource(R.string.ai_prompt_reset_short))
                         }
                     }
                     Button(onClick = { onSave(draft.text); onBack() }, enabled = isChanged && canSave, modifier = Modifier.weight(1f).testTag("ai_prompt_save")) {

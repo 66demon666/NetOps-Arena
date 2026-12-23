@@ -23,6 +23,7 @@
     <string name="ai_prompt_insert_condition">Условие</string>
     <string name="ai_prompt_preview_sent">Со значениями последнего запроса</string>
     <string name="ai_prompt_preview_empty">Этот промпт ещё не отправлялся, вместо значений стоят их описания</string>
+    <string name="ai_prompt_reset_short">Сбросить</string>
     <string name="ai_prompt_reset">Вернуть стандартный</string>
     <string name="ai_prompt_reset_title">Вернуть стандартный текст?</string>
     <string name="ai_prompt_reset_text">Ваш текст этого промпта будет удалён.</string>
