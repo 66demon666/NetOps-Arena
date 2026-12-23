@@ -36,6 +36,12 @@ enum class NetworkDomain(
         titleRu = "Стек и Сервисы",
         shortCode = "QUIC/DNS",
         subtitleRu = "HTTP/3 QUIC, TLS 1.3, DNSSEC/DoH, gNMI, SNMPv3"
+    ),
+    /** Lessons about real outages, told from public reports. */
+    INCIDENTS(
+        titleRu = "Крупные аварии",
+        shortCode = "Аварии",
+        subtitleRu = "YouTube 2008, Verizon 2019, Cloudflare 2020, Facebook 2021"
     )
 }
 

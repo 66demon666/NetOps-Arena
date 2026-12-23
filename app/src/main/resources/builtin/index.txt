@@ -33,3 +33,8 @@ top_dns
 top_quic_tls
 top_load_balancing
 top_telemetry_srv6
+# Big outages
+top_inc_youtube
+top_inc_verizon
+top_inc_cloudflare
+top_inc_facebook
