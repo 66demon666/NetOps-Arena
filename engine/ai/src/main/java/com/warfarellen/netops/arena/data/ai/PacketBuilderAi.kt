@@ -1,6 +1,5 @@
 package com.warfarellen.netops.arena.data.ai
 
-import com.warfarellen.netops.arena.model.AiLanguage
 import com.warfarellen.netops.arena.model.OrderCheck
 import com.warfarellen.netops.arena.model.PacketBuilder
 import com.warfarellen.netops.arena.model.PacketScenario
@@ -26,7 +25,7 @@ class PacketBuilderAi(private val client: LiveNetworkSimulatorClient) {
         var failure: Throwable? = null
         repeat(2) {
             val prompt = generationPrompt(request, levelTitle, problems) + (if (problems.isEmpty()) AiErrors.retryNote(failure) else "")
-            val raw = client.completeJson(config, GENERATION_SYSTEM, listOf(SimTurnMessage("user", prompt)), temperature = 0.8)
+            val raw = client.completeJson(config, AiPrompt.PACKET_TASK_SYSTEM.text(), listOf(SimTurnMessage("user", prompt)), temperature = 0.8)
             val scenario = raw.parsing { parseScenario(it) }
             scenario.onFailure { if (!AiErrors.of(it).kind.canRetry) return Result.failure(it) else failure = it }
             val s = scenario.getOrNull() ?: return@repeat
@@ -41,35 +40,18 @@ class PacketBuilderAi(private val client: LiveNetworkSimulatorClient) {
     suspend fun coach(config: AiConfig, scenario: PacketScenario, progress: PacketBuilderProgress, hint: Boolean): Result<String> {
         val prompt = coachPrompt(scenario, progress, hint)
         return AiStages.retrying(attempts = 2) {
-            client.completeJson(config, COACH_SYSTEM, listOf(SimTurnMessage("user", prompt)), temperature = 0.4)
+            client.completeJson(config, AiPrompt.PACKET_COACH_SYSTEM.text(), listOf(SimTurnMessage("user", prompt)), temperature = 0.4)
                 .parsing { raw -> JSONObject(raw).optString("text").trim().ifBlank { throw AiErrors.empty() } }
         }
     }
 
     companion object {
-        const val GENERATION_SYSTEM =
-            "You are a network trainer. You design 'build the packet' tasks: the learner orders protocol headers and sets key header fields. Reply with JSON only."
-
-        const val COACH_SYSTEM =
-            "You are a patient network-engineering coach inside a packet-building exercise. Reply with JSON {\"text\": \"...\"} only."
-
         /** Layer ids the app knows facts about; the model must use these ids so code can verify the facts. */
-        const val KNOWN_IDS = "eth, ip4, ip6, arp, icmp, icmp6, tcp, udp, http, tls, dns, dhcp, ntp, ssh"
+        const val KNOWN_IDS = "eth, vlan, mpls, ip4, ip6, arp, icmp, icmp6, tcp, udp, http, tls, dns, dhcp, ntp, ssh, rtp, vxlan"
 
-        fun generationPrompt(request: String, levelTitle: String, problems: List<String>): String = buildString {
-            appendLine("Design ONE packet-building task. Request: \"${request.ifBlank { "any interesting everyday exchange" }}\". Learner level: $levelTitle.")
-            appendLine("The packet must carry the protocol named in the request. If the request covers several messages of a protocol (for example all of DHCP), pick one of them and say in the task which one.")
-            appendLine("Rules:")
-            appendLine("- layers: 3-6 headers of the finished frame, outermost (closest to the wire) first; each has id, name, role.")
-            appendLine("- Use these ids for known protocols (code verifies their facts): $KNOWN_IDS. Another protocol gets a short lowercase id of its own.")
-            appendLine("- fields: 1-2 key fields on layers that matter (ethertype on eth, protocol on ip4, dport on tcp/udp, flags, ...), each with 3 options (distinct), exactly one correct, and a 'why' that explains the right and wrong options.")
-            appendLine("- Field ids: ethertype, protocol, dport, flags, ...; values are written as in real life (0x0800, 6, 443, \"SYN, ACK\").")
-            appendLine("- distractors: 1-2 headers that do NOT belong to this packet, no fields, with 'whyNot'. Their ids must differ from the ids of real layers.")
-            appendLine("- The task text names the exchange (who sends what to whom); it must not name the layers or answers.")
-            if (problems.isNotEmpty()) appendLine("Your previous attempt was rejected: ${problems.joinToString("; ")}. Fix this.")
-            appendLine("""Reply JSON: {"id":"build_xxx","title":"...","task":"...","layers":[{"id":"eth","name":"Ethernet II","role":"...","fields":[{"id":"ethertype","name":"EtherType","options":["0x0800","0x0806","0x86DD"],"correct":"0x0800","why":"..."}]}],"distractors":[{"id":"arp","name":"ARP","whyNot":"..."}]}""")
-            append(AiLanguage.directive())
-        }
+        fun generationPrompt(request: String, levelTitle: String, problems: List<String>): String = AiPrompt.PACKET_TASK.text(
+            "request" to request, "level" to levelTitle, "known_ids" to KNOWN_IDS, "problems" to problems.joinToString("; ")
+        )
 
         /** The requested protocol must be in the packet itself: a distractor or a passing mention does not count. */
         fun requestProblem(request: String, s: PacketScenario): String? =
@@ -84,13 +66,19 @@ class PacketBuilderAi(private val client: LiveNetworkSimulatorClient) {
         }
 
         /** What the model is told about the attempt: the task, the player's packet and the code's verdicts. */
-        fun coachPrompt(s: PacketScenario, p: PacketBuilderProgress, hint: Boolean): String = buildString {
+        fun coachPrompt(s: PacketScenario, p: PacketBuilderProgress, hint: Boolean): String {
+            val task = "${s.titleRu}. ${s.taskRu}"
+            val spec = s.spec.joinToString("\n") { "- $it" }.ifEmpty { "-" }
+            return if (hint) AiPrompt.PACKET_HINT.text("task" to task, "spec" to spec, "attempt" to attempt(s, p))
+            else AiPrompt.PACKET_REVIEW.text("task" to task, "spec" to spec, "attempt" to attempt(s, p), "solution" to solution(s))
+        }
+
+        private fun attempt(s: PacketScenario, p: PacketBuilderProgress): String = buildList {
             val names = (s.layers + s.distractors).associate { it.id to it.name }
-            appendLine("Exercise: ${s.titleRu}. ${s.taskRu}")
             val chosen = p.chosenLayerIds.map { names[it] ?: it }
-            appendLine("The learner's packet (outermost first): ${if (chosen.isEmpty()) "empty" else chosen.joinToString(" -> ")}")
+            add("The learner's packet (outermost first): ${if (chosen.isEmpty()) "empty" else chosen.joinToString(" -> ")}")
             val check: OrderCheck = PacketBuilder.checkOrder(s, p.chosenLayerIds)
-            appendLine("Order verdict (computed by the app, trust it): " + when {
+            add("Order verdict (computed by the app, trust it): " + when {
                 check.complete -> "correct."
                 else -> buildList {
                     if (check.misplaced.isNotEmpty()) add("wrong place at positions ${check.misplaced.map { it + 1 }.sorted().joinToString()}")
@@ -99,25 +87,24 @@ class PacketBuilderAi(private val client: LiveNetworkSimulatorClient) {
                 }.joinToString("; ") + "."
             })
             if (p.orderLocked) {
-                appendLine("Field verdicts (computed by the app):")
-                s.layers.forEach { l ->
-                    l.fields.forEach { f ->
-                        val given = p.answers[PacketBuilder.fieldKey(l.id, f.id)]
-                        val state = when { given == null -> "not set"; given == f.correct -> "correct"; else -> "wrong (chose $given)" }
-                        appendLine("- ${l.name}.${f.nameRu}: $state")
+                add("Field verdicts (computed by the app):")
+                PacketBuilder.cells(s).forEach { c ->
+                    val given = PacketBuilder.value(c, p.answers)
+                    val verdict = PacketBuilder.verdict(c, p.answers)
+                    val name = "- ${c.layer.name}.${c.cell.name}"
+                    when {
+                        c.cell.field == null -> if (verdict == false) add("$name: changed to $given for no reason, the brief does not ask for it")
+                        given == null -> add("$name: not set")
+                        verdict == true -> add("$name: correct")
+                        c.key !in p.answers -> add("$name: wrong (left at the usual value $given)")
+                        else -> add("$name: wrong (chose $given)")
                     }
                 }
             }
-            if (hint) {
-                appendLine("Give a HINT in 2-4 sentences: say what to reconsider and ask one leading question.")
-                appendLine("Never state the correct order of layers or the correct field values, and never list the layers that belong to the packet.")
-            } else {
-                appendLine("Explain the mistakes in 4-8 sentences: for each wrong item why the right choice is right, using the reference below, then one rule of thumb to remember.")
-                appendLine("Reference solution (layers outermost first): ${s.layers.joinToString(" -> ") { it.name }}")
-                s.layers.forEach { l -> l.fields.forEach { f -> appendLine("- ${l.name}.${f.nameRu} = ${f.correct}. ${f.whyRu}") } }
-            }
-            appendLine("""Reply JSON: {"text": "..."}""")
-            append(AiLanguage.directive())
-        }
+        }.joinToString("\n")
+
+        private fun solution(s: PacketScenario): String =
+            (listOf("Reference solution (layers outermost first): ${s.layers.joinToString(" -> ") { it.name }}") +
+                s.layers.flatMap { l -> l.fields.map { f -> "- ${l.name}.${f.nameRu} = ${f.correct}. ${f.whyRu}" } }).joinToString("\n")
     }
 }

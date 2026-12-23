@@ -14,7 +14,7 @@
     <string name="builder_move_out">Переместить наружу</string>
     <string name="builder_move_in">Переместить внутрь</string>
     <string name="builder_pick_value">Перетащите значение в пакет или нажмите на него</string>
-    <string name="builder_pick_cell">Нажмите на ячейку с пунктиром, чтобы выбрать значение</string>
+    <string name="builder_pick_cell">Нажмите на любую ячейку, чтобы изменить её значение</string>
     <string name="builder_cell_empty">не задано</string>
     <string name="builder_cell_right">верно</string>
     <string name="builder_cell_wrong">неверно</string>
@@ -22,4 +22,19 @@
     <string name="builder_wire">Кадр на проводе: %1$s</string>
     <string name="builder_wire_empty">Кадр пока пуст</string>
     <string name="builder_next">Следующая задача</string>
+    <string name="builder_builtin_group">Встроенные задачи</string>
+    <string name="builder_delete_title">Удалить задачу?</string>
+    <string name="builder_delete_cancel">Отмена</string>
+    <string name="builder_delete_task">Удалить задачу «%1$s»</string>
+    <string name="builder_spec_title">Техническое задание</string>
+    <string name="builder_spec_rest">Поля, о которых в задании ничего нет, оставьте как есть.</string>
+    <string name="builder_spec_show">Показать ТЗ</string>
+    <string name="builder_spec_hide">Скрыть ТЗ</string>
+    <string name="builder_type_value">Своё значение</string>
+    <string name="builder_pick_flags">Включите нужные флаги</string>
+    <string name="builder_fields_left">Осталось заполнить: %1$d</string>
+    <string name="builder_not_in_spec">В задании нет причин менять это поле. Обычное значение: %1$s.</string>
+    <string name="builder_format_number">Поле занимает бит: %1$d. Нужно число от 0 до %2$d.</string>
+    <string name="builder_format_any_number">Нужно число, можно в виде 0x…</string>
+    <string name="builder_format_like">Проверьте запись. Пример: %1$s</string>
 </resources>

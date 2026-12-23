@@ -9,20 +9,28 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Construction
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -40,6 +48,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
@@ -48,17 +57,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.PacketBuilderProgress
 import com.warfarellen.netops.arena.data.content.PacketBuilderBank
+import com.warfarellen.netops.arena.model.FieldFormat
+import com.warfarellen.netops.arena.model.FieldKind
+import com.warfarellen.netops.arena.model.HeaderCell
 import com.warfarellen.netops.arena.model.OrderCheck
 import com.warfarellen.netops.arena.model.PacketBuilder
+import com.warfarellen.netops.arena.model.PacketCell
 import com.warfarellen.netops.arena.model.PacketScenario
 import com.warfarellen.netops.arena.ui.coach.PacketAiUiState
 import com.warfarellen.netops.arena.ui.components.BusyButtonIcon
@@ -80,10 +96,12 @@ import com.warfarellen.netops.arena.ui.components.dragBlock
 import com.warfarellen.netops.arena.ui.components.gutter
 import com.warfarellen.netops.arena.ui.components.packetLayerColors
 import com.warfarellen.netops.arena.ui.components.successColor
+import com.warfarellen.netops.arena.ui.theme.JetBrainsMonoFontFamily
 
 /**
  * Packet builder: the learner nests protocol blocks into each other on a drawing of the frame (extra blocks are
- * mixed in), then fills the marked cells of the drawn headers. Both steps are checked. Every drag has a tap instead.
+ * mixed in), then sets the cells of the drawn headers according to the brief. Any cell can be edited, also the ones the
+ * brief doesn't touch. Both steps are checked. Every drag has a tap instead.
  */
 @Composable
 fun PacketBuilderScreen(
@@ -135,6 +153,20 @@ private fun ScenarioList(
     onOpen: (PacketScenario) -> Unit
 ) {
     var request by rememberSaveable { mutableStateOf("") }
+    var deleting by remember { mutableStateOf<PacketScenario?>(null) }
+    deleting?.let { s ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(stringResource(R.string.builder_delete_title)) },
+            text = { Text(s.titleRu) },
+            confirmButton = {
+                TextButton(onClick = { deleting = null; onDeleteCustom(s.id) }, modifier = Modifier.testTag("builder_delete_confirm")) {
+                    Text(stringResource(R.string.builder_ai_delete))
+                }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.builder_delete_cancel)) } }
+        )
+    }
     LazyColumn(Modifier.fillMaxSize().gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { InfoNote(stringResource(R.string.builder_intro), icon = Icons.Rounded.Construction) }
         item {
@@ -146,7 +178,7 @@ private fun ScenarioList(
                     placeholder = { Text(stringResource(R.string.builder_ai_request_hint)) },
                     modifier = Modifier.fillMaxWidth().testTag("builder_ai_request")
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(
                         onClick = { onGenerate(request) },
                         enabled = !ai.isGenerating,
@@ -166,34 +198,23 @@ private fun ScenarioList(
             item {
                 Text(stringResource(R.string.builder_ai_custom_group), style = MaterialTheme.typography.titleSmall)
             }
-            items(ai.custom, key = { it.id }) { s ->
-                PlainCard {
-                    ListRow(
-                        s.titleRu,
-                        // Not the layer names: they are the answer.
-                        subtitle = stringResource(R.string.builder_list_size, s.layers.size, PacketBuilder.totalFields(s)),
-                        trailing = { NestGlyph(s.layers.size) },
-                        icon = Icons.Rounded.Construction,
-                        tag = "builder_open_${s.id}",
-                        onClick = { onOpen(s) }
-                    )
-                    TextButton(onClick = { onDeleteCustom(s.id) }) { Text(stringResource(R.string.builder_ai_delete)) }
+            item {
+                ListGroup {
+                    ai.custom.forEachIndexed { i, s ->
+                        if (i > 0) ListDivider()
+                        ScenarioRow(s, onOpen, onDelete = { deleting = s })
+                    }
                 }
+            }
+            item {
+                Text(stringResource(R.string.builder_builtin_group), style = MaterialTheme.typography.titleSmall)
             }
         }
         item {
             ListGroup {
                 scenarios.forEachIndexed { i, s ->
                     if (i > 0) ListDivider()
-                    ListRow(
-                        s.titleRu,
-                        // Not the layer names: they are the answer.
-                        subtitle = stringResource(R.string.builder_list_size, s.layers.size, PacketBuilder.totalFields(s)),
-                        trailing = { NestGlyph(s.layers.size) },
-                        icon = Icons.Rounded.Construction,
-                        tag = "builder_open_${s.id}",
-                        onClick = { onOpen(s) }
-                    )
+                    ScenarioRow(s, onOpen)
                 }
             }
         }
@@ -201,8 +222,38 @@ private fun ScenarioList(
     }
 }
 
-/** Position of the cable in the list: right after the task text. */
-private const val WIRE_ITEM = 1
+@Composable
+private fun ScenarioRow(s: PacketScenario, onOpen: (PacketScenario) -> Unit, onDelete: (() -> Unit)? = null) {
+    ListRow(
+        s.titleRu,
+        // Not the layer names: they are the answer.
+        subtitle = stringResource(R.string.builder_list_size, s.layers.size, PacketBuilder.totalFields(s)),
+        icon = Icons.Rounded.Construction,
+        tag = "builder_open_${s.id}",
+        showChevron = onDelete == null,
+        trailing = {
+            NestGlyph(s.layers.size)
+            if (onDelete != null) {
+                IconButton(onClick = onDelete, modifier = Modifier.testTag("builder_delete_${s.id}")) {
+                    Icon(
+                        Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.builder_delete_task, s.titleRu),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        onClick = { onOpen(s) }
+    )
+}
+
+/** The brief: what the header fields must hold. */
+@Composable
+private fun SpecLines(lines: List<String>, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        lines.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+        Text(stringResource(R.string.builder_spec_rest), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
 
 /** Below this height the tray goes beside the packet instead of under it (a phone on its side). */
 private val SIDE_TRAY_MAX_HEIGHT = 480.dp
@@ -220,10 +271,11 @@ private fun BuilderRun(
     var chosen by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var orderChecked by rememberSaveable { mutableStateOf(false) }
     var orderLocked by rememberSaveable { mutableStateOf(false) }
-    // key = "layerId.fieldId"
+    // Only the cells the learner has set. key = "layerId.cellId"
     var answers by rememberSaveable { mutableStateOf<Map<String, String>>(emptyMap()) }
     // The answers as they were at the last check: a value changed since then has no verdict.
     var checkedAnswers by rememberSaveable { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var fieldsChecked by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     // Which of the two AI buttons is waiting for the answer.
     var hintAsked by rememberSaveable { mutableStateOf(true) }
@@ -231,11 +283,12 @@ private fun BuilderRun(
     val byId = remember(scenario) { (scenario.layers + scenario.distractors).associateBy { it.id } }
     val colors = packetLayerColors(scenario)
     val orderCheck = if (orderChecked) PacketBuilder.checkOrder(scenario, chosen) else null
-    val total = PacketBuilder.totalFields(scenario)
-    val done = orderLocked && PacketBuilder.correctFields(scenario, checkedAnswers) == total && answers == checkedAnswers
-    val verdicts = scenario.layers.flatMap { l -> l.fields.map { PacketBuilder.fieldKey(l.id, it.id) to it.correct } }
-        .filter { (k, _) -> k in checkedAnswers && checkedAnswers[k] == answers[k] }
-        .associate { (k, right) -> k to (answers[k] == right) }
+    val showSpec = orderLocked && scenario.spec.isNotEmpty()
+    val cells = remember(scenario) { PacketBuilder.cells(scenario) }
+    val done = orderLocked && fieldsChecked && answers == checkedAnswers && PacketBuilder.solved(scenario, answers)
+    val verdicts = if (!fieldsChecked) emptyMap() else cells
+        .filter { checkedAnswers[it.key] == answers[it.key] }
+        .mapNotNull { c -> PacketBuilder.verdict(c, answers)?.let { c.key to it } }.toMap()
 
     val drag = remember { PacketDragState() }
     val haptic = LocalHapticFeedback.current
@@ -243,11 +296,13 @@ private fun BuilderRun(
     val listState = rememberLazyListState()
 
     fun edit(next: List<String>) { chosen = next; orderChecked = false }
-    fun setValue(value: String) {
+    /** An empty value gives the cell back its usual one. */
+    fun write(value: String) {
         val key = selected ?: return
-        answers = answers + (key to value)
-        PacketBuilder.nextEmptyField(scenario, answers, key)?.let { selected = it }
+        answers = if (value.isBlank()) answers - key else answers + (key to value)
     }
+    fun next() { PacketBuilder.nextEmptyField(scenario, answers, selected)?.let { selected = it } }
+    fun setValue(value: String) { write(value); next() }
     fun drop() {
         val block = drag.block
         val slot = drag.slot
@@ -285,7 +340,7 @@ private fun BuilderRun(
     }
 
     // Bring the cable into view, so the finished frame is seen leaving.
-    LaunchedEffect(done) { if (done) listState.animateScrollToItem(WIRE_ITEM) }
+    LaunchedEffect(done) { if (done) listState.animateScrollToItem(if (showSpec) 2 else 1) }
 
     val packet: @Composable (Modifier) -> Unit = { modifier ->
         LazyColumn(
@@ -294,6 +349,13 @@ private fun BuilderRun(
             state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item { InfoNote(scenario.taskRu, icon = Icons.Rounded.Construction) }
+            // While the layers are being nested, the brief would only push the packet off the screen.
+            if (showSpec) item {
+                PlainCard(modifier = Modifier.testTag("builder_spec")) {
+                    Text(stringResource(R.string.builder_spec_title), style = MaterialTheme.typography.titleSmall)
+                    SpecLines(scenario.spec)
+                }
+            }
             item { PacketWire(chosen.map { byId.getValue(it).name to (colors[it] ?: Color.Gray) }, sent = done) }
             item {
                 PacketCanvas(
@@ -327,7 +389,7 @@ private fun BuilderRun(
                         TextButton(
                             onClick = {
                                 chosen = emptyList(); orderChecked = false; orderLocked = false
-                                answers = emptyMap(); checkedAnswers = emptyMap(); selected = null
+                                answers = emptyMap(); checkedAnswers = emptyMap(); fieldsChecked = false; selected = null
                             },
                             modifier = Modifier.testTag("builder_reset")
                         ) { Text(stringResource(R.string.builder_reset)) }
@@ -358,19 +420,20 @@ private fun BuilderRun(
                             orderChecked = true
                             if (PacketBuilder.checkOrder(scenario, chosen).complete) {
                                 orderLocked = true
-                                selected = PacketBuilder.fieldKeys(scenario).firstOrNull()
+                                selected = PacketBuilder.nextEmptyField(scenario, answers, null) ?: cells.firstOrNull()?.key
                             }
                         }
                     )
                 } else {
                     ValueTray(
-                        scenario, selected, colors, answers, verdicts, done, drag, ::drop,
+                        scenario, cells.firstOrNull { it.key == selected }, colors, answers, verdicts, done, drag, ::drop,
                         onPick = ::setValue,
+                        onWrite = ::write,
+                        onDone = ::next,
                         onCheck = {
                             checkedAnswers = answers
-                            PacketBuilder.fieldKeys(scenario).firstOrNull { k ->
-                                scenario.layers.any { l -> l.fields.any { PacketBuilder.fieldKey(l.id, it.id) == k && it.correct != answers[k] } }
-                            }?.let { selected = it }
+                            fieldsChecked = true
+                            cells.firstOrNull { PacketBuilder.verdict(it, answers) == false }?.let { selected = it.key }
                         },
                         onNext = onNext
                     )
@@ -379,14 +442,18 @@ private fun BuilderRun(
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
-        if (maxHeight < SIDE_TRAY_MAX_HEIGHT && maxWidth > maxHeight) {
+    // Not from the constraints: the keyboard makes them low too, and the field being typed in must not move away.
+    val window = LocalConfiguration.current
+    val sideTray = window.screenHeightDp.dp < SIDE_TRAY_MAX_HEIGHT && window.screenWidthDp > window.screenHeightDp
+    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    BoxWithConstraints(Modifier.fillMaxSize().imePadding().onGloballyPositioned { origin = it.positionInRoot() }) {
+        if (sideTray) {
             Row(Modifier.fillMaxSize()) {
                 packet(Modifier.weight(1.3f).fillMaxHeight())
                 tray(Modifier.weight(1f).fillMaxHeight())
             }
         } else {
-            val trayMax = maxHeight * 0.5f
+            val trayMax = maxHeight * (if (typing) 0.65f else 0.5f)
             Column(Modifier.fillMaxSize()) {
                 packet(Modifier.weight(1f).fillMaxWidth())
                 tray(Modifier.fillMaxWidth().heightIn(max = trayMax))
@@ -458,12 +525,12 @@ private fun LayerTray(
     }
 }
 
-/** Step 2: values for the selected cell of the packet. */
+/** Step 2: the value of the selected cell. Ready values can be dragged or tapped, any other one is typed. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ValueTray(
     scenario: PacketScenario,
-    selected: String?,
+    selected: PacketCell?,
     colors: Map<String, Color>,
     answers: Map<String, String>,
     verdicts: Map<String, Boolean>,
@@ -471,56 +538,140 @@ private fun ValueTray(
     drag: PacketDragState,
     onDrop: () -> Unit,
     onPick: (String) -> Unit,
+    onWrite: (String) -> Unit,
+    onDone: () -> Unit,
     onCheck: () -> Unit,
     onNext: (() -> Unit)?
 ) {
-    val layer = scenario.layers.firstOrNull { l -> l.fields.any { PacketBuilder.fieldKey(l.id, it.id) == selected } }
-    val field = layer?.fields?.firstOrNull { PacketBuilder.fieldKey(layer.id, it.id) == selected }
     val scheme = MaterialTheme.colorScheme
+    var specOpen by rememberSaveable { mutableStateOf(false) }
     if (done) Text(stringResource(R.string.builder_fields_done), style = MaterialTheme.typography.titleSmall, color = successColor(), modifier = Modifier.testTag("builder_done"))
-    else if (answers.isEmpty()) Text(stringResource(R.string.builder_order_ok), style = MaterialTheme.typography.bodySmall, color = successColor())
-    if (layer == null || field == null) {
+    else if (answers.isEmpty() && verdicts.isEmpty()) Text(stringResource(R.string.builder_order_ok), style = MaterialTheme.typography.bodySmall, color = successColor())
+    if (selected == null) {
         if (!done) Text(stringResource(R.string.builder_pick_cell), style = MaterialTheme.typography.bodySmall)
     } else {
-        val color = colors[layer.id] ?: scheme.primary
-        Text("${layer.name} · ${field.nameRu}", style = MaterialTheme.typography.titleSmall)
-        if (!done) {
-            Text(stringResource(R.string.builder_pick_value), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PacketBuilder.options(scenario, layer, field).forEach { opt ->
-                    key(selected, opt) {
-                        PacketBlock(
-                            opt, color,
-                            Modifier
-                                .dragBlock(
-                                    opt,
-                                    onStart = { drag.start(DraggedBlock(opt, opt, color, isLayer = false), it, emptyList()) },
-                                    onMove = { drag.moveTo(it, emptyList()) }, onDrop = onDrop, onCancel = { drag.end() }
-                                )
-                                .testTag("builder_opt_${layer.id}_${field.id}_$opt"),
-                            selected = answers[selected] == opt,
-                            onClick = { onPick(opt) }
-                        )
-                    }
+        val color = colors[selected.layer.id] ?: scheme.primary
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${selected.layer.name} · ${selected.cell.name}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (!done && scenario.spec.isNotEmpty()) {
+                TextButton(onClick = { specOpen = !specOpen }, modifier = Modifier.testTag("builder_spec_toggle")) {
+                    Text(stringResource(if (specOpen) R.string.builder_spec_hide else R.string.builder_spec_show))
                 }
             }
         }
-        verdicts[selected]?.let { right ->
+        if (!done) {
+            if (specOpen) SpecLines(scenario.spec, Modifier.testTag("builder_spec_tray"))
+            CellEditor(scenario, selected, color, answers[selected.key], drag, onDrop, onPick, onWrite, onDone)
+        }
+        verdicts[selected.key]?.let { right ->
             Text(
-                (if (right) "✓ " else "✗ ") + field.whyRu, style = MaterialTheme.typography.bodyMedium,
+                (if (right) "✓ " else "✗ ") + (selected.cell.field?.whyRu ?: stringResource(R.string.builder_not_in_spec, selected.cell.default)),
+                style = MaterialTheme.typography.bodyMedium,
                 color = if (right) scheme.onSurface else scheme.error, modifier = Modifier.testTag("builder_why")
             )
         }
     }
-    val total = PacketBuilder.totalFields(scenario)
     if (!done && verdicts.isNotEmpty()) {
-        Text(stringResource(R.string.builder_fields_score, verdicts.count { it.value }, total), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        Text(
+            stringResource(R.string.builder_fields_score, verdicts.count { it.value }, PacketBuilder.totalFields(scenario)),
+            style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant
+        )
     }
     if (done) {
         if (onNext != null) Button(onClick = onNext, modifier = Modifier.fillMaxWidth().testTag("builder_next")) { Text(stringResource(R.string.builder_next)) }
     } else {
-        Button(onClick = onCheck, enabled = answers.size == total, modifier = Modifier.fillMaxWidth().testTag("builder_check_fields")) {
-            Text(stringResource(R.string.builder_check_fields))
+        val left = PacketBuilder.emptyCells(scenario, answers).size
+        Button(onClick = onCheck, enabled = left == 0, modifier = Modifier.fillMaxWidth().testTag("builder_check_fields")) {
+            Text(if (left == 0) stringResource(R.string.builder_check_fields) else stringResource(R.string.builder_fields_left, left))
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CellEditor(
+    scenario: PacketScenario,
+    selected: PacketCell,
+    color: Color,
+    value: String?,
+    drag: PacketDragState,
+    onDrop: () -> Unit,
+    onPick: (String) -> Unit,
+    onWrite: (String) -> Unit,
+    onDone: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val cell = selected.cell
+    val tag = "${selected.layer.id}_${cell.id}"
+    val options = cell.field?.options.orEmpty()
+    if (options.isEmpty() && cell.kind == FieldKind.FLAGS) {
+        val on = FieldFormat.flags(value ?: cell.default, cell.flags).orEmpty()
+        Text(stringResource(R.string.builder_pick_flags), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            cell.flags.forEach { flag ->
+                PacketBlock(
+                    flag, color, Modifier.testTag("builder_flag_${tag}_$flag"), selected = flag in on,
+                    onClick = { onWrite(FieldFormat.toggle(value ?: cell.default, flag, cell.flags)) }
+                )
+            }
+        }
+        return
+    }
+    val ready = remember(scenario, selected) { PacketBuilder.suggestions(scenario, selected) }
+    if (ready.isNotEmpty()) {
+        Text(stringResource(R.string.builder_pick_value), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ready.forEach { opt ->
+                key(selected.key, opt) {
+                    PacketBlock(
+                        opt, color,
+                        Modifier
+                            .dragBlock(
+                                opt,
+                                onStart = { drag.start(DraggedBlock(opt, opt, color, isLayer = false), it, emptyList()) },
+                                onMove = { drag.moveTo(it, emptyList()) }, onDrop = onDrop, onCancel = { drag.end() }
+                            )
+                            .testTag("builder_opt_${tag}_$opt"),
+                        selected = value == opt,
+                        onClick = { onPick(opt) }
+                    )
+                }
+            }
+        }
+    }
+    if (options.isNotEmpty()) return
+    val bad = value != null && !FieldFormat.fits(cell, value)
+    OutlinedTextField(
+        value = value.orEmpty(),
+        onValueChange = onWrite,
+        label = { Text(stringResource(R.string.builder_type_value)) },
+        placeholder = { Text(cell.default.ifEmpty { example(cell.kind) }) },
+        supportingText = if (bad) ({ Text(formatHint(cell)) }) else null,
+        isError = bad,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = JetBrainsMonoFontFamily),
+        keyboardOptions = KeyboardOptions(
+            autoCorrectEnabled = false,
+            keyboardType = if (cell.kind == FieldKind.NUMBER) KeyboardType.Number else KeyboardType.Ascii,
+            imeAction = ImeAction.Next
+        ),
+        keyboardActions = KeyboardActions(onNext = { onDone() }),
+        modifier = Modifier.fillMaxWidth().testTag("builder_input")
+    )
+}
+
+private fun example(kind: FieldKind): String = when (kind) {
+    FieldKind.MAC -> "00:11:22:33:44:55"
+    FieldKind.IP4 -> "0.0.0.0"
+    FieldKind.IP6 -> "2001:db8::1"
+    FieldKind.HEX -> "0x0000"
+    else -> ""
+}
+
+@Composable
+private fun formatHint(cell: HeaderCell): String = when (cell.kind) {
+    FieldKind.NUMBER, FieldKind.HEX ->
+        if (cell.bits in 1..62) stringResource(R.string.builder_format_number, cell.bits, (1L shl cell.bits) - 1)
+        else stringResource(R.string.builder_format_any_number)
+    else -> stringResource(R.string.builder_format_like, example(cell.kind))
 }

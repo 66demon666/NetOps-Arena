@@ -27,6 +27,12 @@ enum class AiPrompt(val activity: AiActivity?) {
     LIE_CORRECTION(AiActivity.LIE),
     LIE_DISPUTE(AiActivity.LIE),
 
+    PACKET_TASK_SYSTEM(AiActivity.QUIZ),
+    PACKET_TASK(AiActivity.QUIZ),
+    PACKET_COACH_SYSTEM(AiActivity.ASSISTANT),
+    PACKET_HINT(AiActivity.ASSISTANT),
+    PACKET_REVIEW(AiActivity.ASSISTANT),
+
     OUTPUT_LANGUAGE(null),
     ;
 

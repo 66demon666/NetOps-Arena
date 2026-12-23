@@ -8,7 +8,9 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.room.Room
@@ -322,6 +324,11 @@ class ScreenTourTest {
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
         shot("70_builder_list")
+        rule.runOnIdle { background.packetAi.value = background.packetAi.value.copy(custom = listOf(
+            com.warfarellen.netops.arena.data.content.PacketBuilderBank.byId("build_syn_ack")!!.copy(id = "ai_1", titleRu = "Сборка первого сегмента TCP (SYN)"),
+            com.warfarellen.netops.arena.data.content.PacketBuilderBank.byId("build_ping")!!.copy(id = "ai_2", titleRu = "Пинг через VXLAN")
+        )) }
+        shot("70b_builder_own_tasks")
         rule.mainClock.autoAdvance = true
         rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
             .performScrollToNode(androidx.compose.ui.test.hasTestTag("builder_open_build_http_get"))
@@ -350,11 +357,27 @@ class ScreenTourTest {
         shot("74_builder_nested")
         tap("builder_check_order")
         shot("75_builder_fields")
-        listOf("eth_ethertype_0x0800", "ip4_protocol_17", "tcp_dport_80", "tcp_flags_PSH, ACK").forEach { tap("builder_opt_$it") }
-        tap("builder_check_fields")
+        fun trayTap(tag: String) {
+            rule.mainClock.autoAdvance = true
+            rule.onNodeWithTag(tag).performScrollTo()
+            tap(tag)
+        }
+        listOf(
+            "eth_dst_00:1B:17:00:01:01", "eth_src_3C:52:82:4A:10:0A", "eth_ethertype_0x0800",
+            "ip4_protocol_17", "ip4_src_192.168.1.10", "ip4_dst_203.0.113.80"
+        ).forEach { trayTap("builder_opt_$it") }
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithTag("builder_input").performScrollTo().performTextReplacement("51514")
+        rule.onNodeWithTag("builder_input").performImeAction()
+        shot("75b_builder_typed")
+        trayTap("builder_opt_tcp_dport_80")
+        trayTap("builder_flag_tcp_flags_PSH")
+        trayTap("builder_flag_tcp_flags_ACK")
+        shot("75c_builder_flags")
+        trayTap("builder_check_fields")
         shot("76_builder_field_errors")
-        tap("builder_opt_ip4_protocol_6")
-        tap("builder_check_fields")
+        trayTap("builder_opt_ip4_protocol_6")
+        trayTap("builder_check_fields")
         rule.onNodeWithTag("builder_done").assertExists()
         shot("77_builder_done")
         rule.runOnIdle { vm.toggleTheme() }
