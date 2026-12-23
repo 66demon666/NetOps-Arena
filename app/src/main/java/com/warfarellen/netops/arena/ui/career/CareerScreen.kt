@@ -71,6 +71,7 @@ import com.warfarellen.netops.arena.engine.career.OpenEvent
 import com.warfarellen.netops.arena.engine.career.Pressure
 import com.warfarellen.netops.arena.engine.career.Stat
 import com.warfarellen.netops.arena.ui.components.AiModeButton
+import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.ui.components.InfoNote
 import com.warfarellen.netops.arena.ui.components.ListDivider
 import com.warfarellen.netops.arena.ui.components.ListGroup
@@ -98,7 +99,7 @@ private const val REBUILD = "rebuild"
 
 /** The career game: a new game, the main page of a running one, its events and lists, and the end. */
 @Composable
-fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, onExit: () -> Unit) {
+fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, onOpenMode: (Evidence.Mode) -> Unit = {}, onExit: () -> Unit) {
     val context = LocalContext.current
     val save by game.saved.collectAsStateWithLifecycle(initialValue = null)
     // Pages from the main one to the current one, separated by spaces.
@@ -173,7 +174,7 @@ fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, on
                 EntryPage(state, e, if (newChapter) stringResource(R.string.career_new_chapter, chapterName(state.chapter)) else null, { open("$ENTRY$it") }, back)
             }
             page.startsWith(TALK) -> TalkPage(state, game, ai, page.removePrefix(TALK), onDone = { entry -> path = path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}"; path = path.trim() }, onLeave = back)
-            page == PEOPLE -> PeoplePage(state, game, hasModel, onAsk = { open("$ASK$it") }) { open("$TALK$it") }
+            page == PEOPLE -> PeoplePage(state, game, hasModel, onAsk = { open("$ASK$it") }, onMode = { mode, who -> game.student = who; onOpenMode(mode) }) { open("$TALK$it") }
             page.startsWith(ASK) -> AskPage(state, game, page.removePrefix(ASK), onDone = { entry -> path = (path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}").trim() })
             page == NETWORK -> NetworkPage(state, game, networkTab, { networkTab = it }, onRebuild = { open(REBUILD) }, onOpenEvent = { open("$EVENT$it") }, onOpenEntry = { open("$ENTRY$it") })
             page == DEBTS -> DebtsPage(state) { open("$ENTRY$it") }

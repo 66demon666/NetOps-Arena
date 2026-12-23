@@ -3627,6 +3627,9 @@ class NetOpsViewModel(
 
     // ---------------- Packet builder + AI ----------------
 
+    /** The company of the career game, when there is one. Set by the activity: tests of the view model have no game. */
+    var gainInCareer: suspend (com.warfarellen.netops.arena.model.Evidence) -> com.warfarellen.netops.arena.engine.career.LogEntry? = { null }
+
     val evidence: kotlinx.coroutines.flow.Flow<List<com.warfarellen.netops.arena.model.Evidence>> = repository.evidence
 
     val lie = com.warfarellen.netops.arena.ui.duel.LieController(
@@ -3640,6 +3643,7 @@ class NetOpsViewModel(
                 modeTitle = AppText.get(R.string.lie_title), topicLabel = task.title, xpEarned = 0,
                 correctCount = if (won) 1 else 0, totalCount = 1, durationSec = seconds
             )
+            proof?.let { gainInCareer(it) }
         }
     )
 
@@ -3654,6 +3658,7 @@ class NetOpsViewModel(
                 modeTitle = AppText.get(R.string.explain_title), topicLabel = topic, xpEarned = 0,
                 correctCount = score, totalCount = total, durationSec = seconds
             )
+            proof?.let { gainInCareer(it) }
         }
     )
 
@@ -3680,6 +3685,7 @@ class NetOpsViewModel(
                 modeTitle = AppText.get(R.string.interview_title), topicLabel = position, xpEarned = 0,
                 correctCount = passed, totalCount = total, durationSec = seconds
             )
+            proof?.let { gainInCareer(it) }
         }
     )
 

@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.content.InterviewBank
+import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.model.EngineerLevel
 import com.warfarellen.netops.arena.model.InterviewFeedback
@@ -87,7 +88,7 @@ fun InterviewScreen(controller: InterviewController, level: EngineerLevel, aiCon
         when {
             run == null -> Plans(state, level, aiConfigured, controller)
             feedback != null -> Feedback(
-                run.plan, feedback, state.proof, isByModel = state.choices == null, onAgain = { controller.open(run.plan.id) },
+                run.plan, feedback, state.proof, state.company, isByModel = state.choices == null, onAgain = { controller.open(run.plan.id) },
                 onNext = { nextCase(state.plans.map { it.id }, state.best, run.plan.id)?.let(controller::open) ?: controller.close() }
             )
             state.choices != null -> {
@@ -180,7 +181,7 @@ private fun PlanRow(p: InterviewPlan, state: InterviewUiState, controller: Inter
     CaseRow(p.id, p.position.ifBlank { stringResource(p.track.titleRes()) }, p.company + " · " + levelText(p.level), state.best[p.id], Icons.Rounded.Badge) { controller.open(p.id) }
 
 @Composable
-private fun Feedback(plan: InterviewPlan, feedback: InterviewFeedback, proof: Evidence?, isByModel: Boolean, onAgain: () -> Unit, onNext: () -> Unit) {
+private fun Feedback(plan: InterviewPlan, feedback: InterviewFeedback, proof: Evidence?, company: LogEntry?, isByModel: Boolean, onAgain: () -> Unit, onNext: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize().gutter().testTag("interview_feedback"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             PlainCard {
@@ -190,7 +191,7 @@ private fun Feedback(plan: InterviewPlan, feedback: InterviewFeedback, proof: Ev
                     stringResource(if (percent >= 80) R.string.interview_hired else if (percent >= DuelBest.PASS) R.string.interview_maybe else R.string.interview_refused, plan.interviewer.ifBlank { stringResource(R.string.interview_interviewer) }),
                     style = MaterialTheme.typography.titleMedium, color = if (percent >= DuelBest.PASS) successColor() else MaterialTheme.colorScheme.error
                 )
-                proof?.let { Proof(it) }
+                proof?.let { Proof(it, company) }
                 if (feedback.summary.isNotBlank()) Text(feedback.summary, style = MaterialTheme.typography.bodyLarge)
                 if (isByModel) Text(stringResource(R.string.interview_disclaimer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

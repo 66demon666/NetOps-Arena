@@ -10,6 +10,7 @@ import com.warfarellen.netops.arena.data.ai.CorrectionReview
 import com.warfarellen.netops.arena.data.ai.DisputeReview
 import com.warfarellen.netops.arena.data.ai.LieAi
 import com.warfarellen.netops.arena.data.content.LieBank
+import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.model.EngineerLevel
 import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.model.LieRun
@@ -43,7 +44,9 @@ data class LieUiState(
     val dispute: Pair<Int, DisputeReview>? = null,
     val isDisputing: Boolean = false,
     val runError: String? = null,
-    val proof: Evidence? = null
+    val proof: Evidence? = null,
+    /** What the result has changed in the company of the career game. */
+    val company: LogEntry? = null
 ) {
     val tasks: List<LieTask> get() = custom + LieBank.tasks
     val task: LieTask? get() = run?.let { r -> tasks.firstOrNull { it.id == r.taskId } }
@@ -60,7 +63,7 @@ class LieController(
     /** The player is still on the page the request was made from. */
     private val stillHere: () -> (AiWork.Handle) -> Boolean,
     private val onStarted: (id: String, retry: () -> Unit) -> Unit,
-    private val award: suspend (task: LieTask, proof: Evidence?, won: Boolean, seconds: Int) -> Unit
+    private val award: suspend (task: LieTask, proof: Evidence?, won: Boolean, seconds: Int) -> LogEntry?
 ) {
     val ui: StateFlow<LieUiState> = state
     private var isLoaded = false
@@ -122,7 +125,7 @@ class LieController(
     fun open(id: String) {
         request?.cancel()
         startedAt = System.currentTimeMillis()
-        state.update { it.copy(run = LieRun(id), isReviewing = false, review = null, dispute = null, isDisputing = false, runError = null, proof = null, error = null) }
+        state.update { it.copy(run = LieRun(id), isReviewing = false, review = null, dispute = null, isDisputing = false, runError = null, proof = null, company = null, error = null) }
     }
 
     fun close() {
@@ -207,7 +210,10 @@ class LieController(
         state.update { if (it.run == run) it.copy(proof = proof) else it }
         val seconds = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
         scope.launch {
-            if (countAttempt || proof != null) award(task, proof, run.isWon, seconds)
+            if (countAttempt || proof != null) {
+                val company = award(task, proof, run.isWon, seconds)
+                state.update { if (it.run == run) it.copy(company = company) else it }
+            }
             if (isFirstWin) save { it.copy(won = it.won + task.id) }
         }
     }

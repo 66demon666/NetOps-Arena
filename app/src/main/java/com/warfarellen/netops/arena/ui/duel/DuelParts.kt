@@ -24,8 +24,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.model.EngineerLevel
 import com.warfarellen.netops.arena.model.Evidence
+import com.warfarellen.netops.arena.ui.career.ShownRow
 import com.warfarellen.netops.arena.ui.components.BusyButtonIcon
 import com.warfarellen.netops.arena.ui.components.FilterDropdown
 import com.warfarellen.netops.arena.ui.components.ListRow
@@ -103,7 +105,12 @@ internal fun ReadyAnswers(options: List<String>, used: Set<Int>, tag: String, on
 
 /** What the result has proven, instead of points. */
 @Composable
-internal fun Proof(e: Evidence) = Column(Modifier.testTag("duel_proof"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+internal fun Proof(e: Evidence, company: LogEntry? = null) = Column(Modifier.testTag("duel_proof"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
     Text(stringResource(R.string.proof_title, e.skills.joinToString(", ") { it.title }), style = MaterialTheme.typography.titleSmall, color = successColor())
     Text(e.fact, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (company != null) Column(Modifier.padding(top = 10.dp).testTag("duel_company"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.career_gain_title), style = MaterialTheme.typography.titleSmall)
+        company.shown.forEach { ShownRow(it) }
+        if (e.mode == Evidence.Mode.INTERVIEW) Text(stringResource(R.string.career_gain_offer), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

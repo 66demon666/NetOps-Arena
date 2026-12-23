@@ -203,6 +203,27 @@ class CareerEngineTest {
     }
 
     @Test
+    fun `other modes change the company, each kind once a day and each case once a game`() {
+        val s = start()
+        val taught = engine.gain(s, CareerEngine.Gain.TAUGHT, "explain:arp", 3, "ARP").state
+        assertEquals("nobody to teach, so the users are the ones who understand", s["users"]!![Stat.TRUST] + 4, taught["users"]!![Stat.TRUST])
+        assertEquals(taught, engine.gain(taught, CareerEngine.Gain.TAUGHT, "explain:nat", 4, "NAT").state)
+        val tomorrow = taught.copy(time = taught.time + DAY)
+        assertEquals("the same case again", tomorrow, engine.gain(tomorrow, CareerEngine.Gain.TAUGHT, "explain:arp", 4, "ARP").state)
+        assertTrue(engine.canGain(tomorrow, CareerEngine.Gain.TAUGHT, "explain:nat"))
+
+        val caught = engine.gain(taught, CareerEngine.Gain.CAUGHT, "lie:1", 2, "x").state
+        assertTrue(caught["supplier1"]!![Stat.PRICE] < s["supplier1"]!![Stat.PRICE])
+        val offered = engine.gain(caught, CareerEngine.Gain.HIRED, "interview:1", 4, "x").state
+        assertTrue("the offer comes later, not at once", offered.open.none { it.eventId == "job_offer" })
+        assertEquals(3, offered.log.size - s.log.size)
+        assertEquals(offered, CareerCodec.decode(CareerCodec.encode(offered)))
+        val came = generateSequence(offered) { next(it) }.take(8).any { x -> x.open.any { it.eventId == "job_offer" } }
+        assertTrue(came)
+        assertEquals("a finished game is left alone", s.copy(status = CareerStatus.FIRED), engine.gain(s.copy(status = CareerStatus.FIRED), CareerEngine.Gain.CAUGHT, "lie:2", 2, "x").state)
+    }
+
+    @Test
     fun `wrong effects are refused and big ones are cut`() {
         val s = start()
         fun refused(e: Effect) = runCatching { engine.apply(s, e, 1) }.exceptionOrNull() is Refused

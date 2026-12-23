@@ -734,6 +734,35 @@ class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
     /** What the boss adds to the budget each day or takes from it. */
     fun bossBudget(s: CareerState): Int = ((s["boss"]?.get(Stat.TRUST) ?: 50) - 50) / 12
 
+    // ---------- what the player proves outside the game ----------
+
+    /** A result of another mode of the app that means something in the company. */
+    enum class Gain { TAUGHT, CAUGHT, HIRED }
+
+    /** Each kind counts once a day and each case once a game, so that repeating an easy one brings nothing. */
+    fun canGain(s: CareerState, what: Gain, ref: String? = null): Boolean = s.isRunning && s.talks["gain:$what"] != s.day && (ref == null || "gain:$ref" !in s.facts)
+
+    /** [points] say how convincing the result was, 1..4. [who] is the person the player taught; without one it is whoever needs it most. */
+    fun gain(state: CareerState, what: Gain, ref: String, points: Int, title: String, who: String? = null): Tick {
+        if (!canGain(state, what, ref)) return Tick(state, emptyList())
+        val p = points.coerceIn(1, 4)
+        val logId = state.nextId
+        var s = state.copy(nextId = logId + 1, facts = state.facts + "gain:$ref", talks = state.talks + ("gain:$what" to state.day))
+        val effects = when (what) {
+            Gain.TAUGHT -> {
+                val student = s[who]?.takeIf { it.kind == EntityKind.STAFF } ?: s.of(EntityKind.STAFF).minByOrNull { it[Stat.SKILL] }
+                if (student == null) listOf(Effect.Change("users", Stat.TRUST, 1 + p), Effect.Change("me", Stat.SOFT, p))
+                else listOf(Effect.Change(student.id, Stat.SKILL, 3 + 2 * p), Effect.Change(student.id, Stat.TRUST, 2 + p))
+            }
+            Gain.CAUGHT -> listOf(Effect.Change("supplier1", Stat.PRICE, -(2 + 2 * p)), Effect.Change("me", Stat.TECH, p))
+            Gain.HIRED -> listOf(Effect.Change("me", Stat.SOFT, 1 + p), Effect.Schedule("job_offer", 2))
+        }
+        val shown = mutableListOf<Shown>()
+        effects.forEach { e -> runCatching { apply(s, e, logId) }.onSuccess { (n, w) -> s = n; shown += w } }
+        s = s.copy(log = (s.log + LogEntry(logId, s.time, s.day, LogEntry.Kind.INFO, title, shown = shown)).takeLast(MAX_LOG))
+        return Tick(s, emptyList())
+    }
+
     // ---------- day ----------
 
     private fun newDay(state: CareerState, out: MutableList<Happening>): CareerState {

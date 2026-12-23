@@ -159,6 +159,23 @@ class CareerGame(
         FaultKind.MTU, FaultKind.NO_ROUTE -> Skill.ROUTING
     }
 
+    /** The person the player has gone to teach. */
+    @Volatile var student: String? = null
+
+    /** A proof from another mode counts in the company too. The entry of the journal, or null when it does not count now. */
+    suspend fun gain(e: Evidence): LogEntry? {
+        val (what, title) = when (e.mode) {
+            Evidence.Mode.EXPLAIN -> CareerEngine.Gain.TAUGHT to R.string.career_gain_taught
+            Evidence.Mode.LIE -> CareerEngine.Gain.CAUGHT to R.string.career_gain_caught
+            Evidence.Mode.INTERVIEW -> CareerEngine.Gain.HIRED to R.string.career_gain_hired
+            Evidence.Mode.CAREER -> return null
+        }
+        var id: Int? = null
+        val state = play { s -> id = s.nextId.takeIf { engine.canGain(s, what, e.id) }; engine.gain(s, what, e.id, e.points, AppText.get(title, e.title), student) }
+        if (what == CareerEngine.Gain.TAUGHT) student = null
+        return state?.entry(id)
+    }
+
     /** One setting of the map at once: a second cable, a tariff, a limit. */
     suspend fun tune(change: NetChange, title: String) = play { engine.tune(it, change, title) }
 

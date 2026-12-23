@@ -78,10 +78,11 @@ class CareerScreenTest {
         }, { config })
     }
 
+    private val opened = mutableListOf<com.warfarellen.netops.arena.model.Evidence.Mode>()
     private fun show(hasModel: Boolean = false) {
         AppText.init(context)
         shadowOf(rule.activity.application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
-        rule.setContent { NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { CareerScreen(game, ai, hasModel, onExit = {}) } } }
+        rule.setContent { NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { CareerScreen(game, ai, hasModel, onOpenMode = { opened += it }, onExit = {}) } } }
     }
 
     private fun wait(tag: String): SemanticsNodeInteraction {
@@ -297,6 +298,27 @@ class CareerScreenTest {
         rule.onNodeWithTag("career_back").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("career_ask_boss").assertDoesNotExist()
+    }
+
+    @Test
+    fun aTaughtColleagueKnowsMore() {
+        var s = engine.start(5, clock).copy(open = emptyList(), nextEventAt = CareerState.DAY * 50)
+        s = engine.apply(s, com.warfarellen.netops.arena.engine.career.Effect.Add("oleg"), 1).first
+        s = engine.apply(s, com.warfarellen.netops.arena.engine.career.Effect.Add("irina"), 1).first
+        put(s)
+        show()
+        wait("career_main").performScrollToNode(hasTestTag("career_people"))
+        rule.onNodeWithTag("career_people").performClick()
+        wait("career_mode_irina").performScrollTo(); shot("career_people_modes")
+        rule.onNodeWithTag("career_mode_irina").performClick()
+        val mode = com.warfarellen.netops.arena.model.Evidence.Mode.EXPLAIN
+        assertEquals(listOf(mode), opened)
+        val entry = runBlocking { game.gain(com.warfarellen.netops.arena.model.Evidence("explain:arp", mode, emptySet(), "ARP", "3 из 3", 3, clock)) }
+        val skill = com.warfarellen.netops.arena.engine.career.Stat.SKILL
+        assertEquals(s["irina"]!![skill] + 9, saved()["irina"]!![skill])
+        assertTrue(entry!!.shown.isNotEmpty())
+        rule.waitForIdle()
+        rule.onNodeWithTag("career_mode_irina").assertDoesNotExist()
     }
 
     @Test

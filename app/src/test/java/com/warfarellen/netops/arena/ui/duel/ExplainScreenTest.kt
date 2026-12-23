@@ -60,6 +60,7 @@ class ExplainScreenTest {
         )
     )
     private val state = MutableStateFlow(ExplainUiState())
+    private val company = com.warfarellen.netops.arena.engine.career.LogEntry(1, 0, 1, com.warfarellen.netops.arena.engine.career.LogEntry.Kind.INFO, "", shown = listOf(com.warfarellen.netops.arena.engine.career.Shown("Павел", com.warfarellen.netops.arena.engine.career.Stat.TRUST, 5)))
     private val jobs = kotlinx.coroutines.SupervisorJob()
 
     /** A write that outlives its test would block the shared store for the next one. */
@@ -84,7 +85,7 @@ class ExplainScreenTest {
         val scope = CoroutineScope(jobs + Dispatchers.Main.immediate)
         controller = ExplainController(
             scope, state, AiWork(scope), store, ExplainAi { _, _, _, _ -> reply }, { config },
-            stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, proof, score, _, _ -> awards += (proof?.points ?: 0) to score }
+            stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, proof, score, _, _ -> awards += (proof?.points ?: 0) to score ; company }
         )
         if (withAi) state.value = ExplainUiState(plan = plan, talk = listOf(TalkLine(false, plan.opening)))
         rule.setContent {

@@ -310,7 +310,7 @@ private fun Verdict(task: LieTask, run: LieRun, state: LieUiState, onNext: () ->
                 style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f)
             )
         }
-        state.proof?.let { Proof(it) }
+        state.proof?.let { Proof(it, state.company) }
         Part(R.string.lie_truth, task.truth)
         if (run.isCaught && run.correction.isNotBlank()) Part(R.string.lie_yours, run.correction)
         if (state.isReviewing) {

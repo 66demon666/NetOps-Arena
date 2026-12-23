@@ -7,6 +7,7 @@ import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.ai.InterviewAi
 import com.warfarellen.netops.arena.data.content.InterviewBank
+import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.model.EngineerLevel
 import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.model.InterviewChoices
@@ -43,6 +44,8 @@ data class InterviewUiState(
     val isAssessing: Boolean = false,
     val feedback: InterviewFeedback? = null,
     val proof: Evidence? = null,
+    /** What the result has changed in the company of the career game. */
+    val company: LogEntry? = null,
     val unsent: String? = null,
     val error: String? = null
 ) {
@@ -59,7 +62,7 @@ class InterviewController(
     private val config: () -> AiConfig,
     private val stillHere: () -> (AiWork.Handle) -> Boolean,
     private val onStarted: (id: String, retry: () -> Unit) -> Unit,
-    private val award: suspend (position: String, proof: Evidence?, passed: Int, total: Int, seconds: Int) -> Unit
+    private val award: suspend (position: String, proof: Evidence?, passed: Int, total: Int, seconds: Int) -> LogEntry?
 ) {
     val ui: StateFlow<InterviewUiState> = state
     private var request: Job? = null
@@ -196,7 +199,8 @@ class InterviewController(
             AppText.get(if (isOwnWords) R.string.proof_interview else R.string.proof_interview_choice, percent, good.joinToString { it.title }), Evidence.points(plan.level, isOwnWords), System.currentTimeMillis()
         )
         state.update { it.copy(isAssessing = false, feedback = f, proof = proof) }
-        award(plan.position, proof, good.size, plan.topics.size, ((System.currentTimeMillis() - startedAt) / 1000).toInt())
+        val company = award(plan.position, proof, good.size, plan.topics.size, ((System.currentTimeMillis() - startedAt) / 1000).toInt())
+        state.update { if (it.feedback === f) it.copy(company = company) else it }
         shelf.score(plan.id, percent)
     }
 

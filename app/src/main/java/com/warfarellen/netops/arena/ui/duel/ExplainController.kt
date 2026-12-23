@@ -7,6 +7,7 @@ import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.ai.ExplainAi
 import com.warfarellen.netops.arena.data.content.ExplainBank
+import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.model.EngineerLevel
 import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.model.ExplainCodec
@@ -48,6 +49,8 @@ data class ExplainUiState(
     val isExam: Boolean = false,
     val result: ExplainResult? = null,
     val proof: Evidence? = null,
+    /** What the result has changed in the company of the career game. */
+    val company: LogEntry? = null,
     /** A line that was not delivered: it goes back to the input field. */
     val unsent: String? = null,
     val error: String? = null
@@ -71,7 +74,7 @@ class ExplainController(
     private val config: () -> AiConfig,
     private val stillHere: () -> (AiWork.Handle) -> Boolean,
     private val onStarted: (id: String, retry: () -> Unit) -> Unit,
-    private val award: suspend (topic: String, proof: Evidence?, score: Int, total: Int, seconds: Int) -> Unit
+    private val award: suspend (topic: String, proof: Evidence?, score: Int, total: Int, seconds: Int) -> LogEntry?
 ) {
     val ui: StateFlow<ExplainUiState> = state
     private var request: Job? = null
@@ -209,7 +212,8 @@ class ExplainController(
             Evidence.points(plan.level, isOwnWords), System.currentTimeMillis()
         )
         state.update { it.copy(isExam = false, result = r, proof = proof) }
-        award(plan.title, proof, r.score, r.solved.size, ((System.currentTimeMillis() - startedAt) / 1000).toInt())
+        val company = award(plan.title, proof, r.score, r.solved.size, ((System.currentTimeMillis() - startedAt) / 1000).toInt())
+        state.update { if (it.result === r) it.copy(company = company) else it }
         shelf.score(plan.id, percent)
     }
 

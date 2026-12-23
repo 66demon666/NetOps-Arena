@@ -53,6 +53,7 @@ class InterviewScreenTest {
         listOf("VLAN", "OSPF", "DHCP", "Поиск сбоя", "Работа с людьми").map { InterviewTopic(it, "Расскажите, как вы работали с темой $it?", listOf("Первое", "Второе")) }
     )
     private val state = MutableStateFlow(InterviewUiState())
+    private val company = com.warfarellen.netops.arena.engine.career.LogEntry(1, 0, 1, com.warfarellen.netops.arena.engine.career.LogEntry.Kind.INFO, "", shown = listOf(com.warfarellen.netops.arena.engine.career.Shown("Павел", com.warfarellen.netops.arena.engine.career.Stat.TRUST, 5)))
     private val jobs = kotlinx.coroutines.SupervisorJob()
 
     /** A write that outlives its test would block the shared store for the next one. */
@@ -77,7 +78,7 @@ class InterviewScreenTest {
         val scope = CoroutineScope(jobs + Dispatchers.Main.immediate)
         controller = InterviewController(
             scope, state, AiWork(scope), store, InterviewAi { _, _, _, _ -> reply }, { config },
-            stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, proof, passed, _, _ -> awards += (proof?.points ?: 0) to passed }
+            stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, proof, passed, _, _ -> awards += (proof?.points ?: 0) to passed ; company }
         )
         if (withAi) state.value = InterviewUiState(run = InterviewRun.start(plan))
         rule.setContent {
@@ -115,6 +116,7 @@ class InterviewScreenTest {
         assertEquals(listOf(3, 4, 4, 1, 4), state.value.feedback!!.marks.map { it.score })
         assertEquals(DuelBest(80), state.value.best.values.single())
         assertEquals(listOf(1 to 4), awards)
+        rule.onNodeWithTag("interview_feedback").performScrollToNode(hasTestTag("duel_company"))
         shot("interview_choice_feedback")
     }
 

@@ -52,6 +52,7 @@ import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.Shown
 import com.warfarellen.netops.arena.engine.career.Stat
 import com.warfarellen.netops.arena.engine.career.Talk
+import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.ui.components.InfoNote
 import com.warfarellen.netops.arena.ui.components.PlainCard
 import com.warfarellen.netops.arena.ui.components.SectionTitle
@@ -230,7 +231,7 @@ internal fun statName(stat: Stat): String = stringResource(
 )
 
 @Composable
-private fun ShownRow(s: Shown) {
+internal fun ShownRow(s: Shown) {
     val stat = s.stat
     val isGood = when {
         stat != null -> (s.delta > 0) != (stat in goodWhenLow)
@@ -373,7 +374,7 @@ internal fun DebtsPage(state: CareerState, onOpenEntry: (Int) -> Unit) =
     }
 
 @Composable
-internal fun PeoplePage(state: CareerState, game: CareerGame, hasModel: Boolean, onAsk: (String) -> Unit, onTalk: (String) -> Unit) = EntityList(
+internal fun PeoplePage(state: CareerState, game: CareerGame, hasModel: Boolean, onAsk: (String) -> Unit, onMode: (Evidence.Mode, String) -> Unit, onTalk: (String) -> Unit) = EntityList(
     listOf(EntityKind.STAFF, EntityKind.BOSS, EntityKind.USERS, EntityKind.CLIENT, EntityKind.SUPPLIER).flatMap { state.of(it) },
     header = if (hasModel) null else { { InfoNote(stringResource(R.string.career_talk_needs_ai)) } }
 ) { e ->
@@ -389,6 +390,18 @@ internal fun PeoplePage(state: CareerState, game: CareerGame, hasModel: Boolean,
     state.promises.filter { it.who == e.id }.forEach { Text(stringResource(R.string.career_promise, it.text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary) }
     if (engine.canAsk(state, e.id)) Button(onClick = { onAsk(e.id) }, modifier = Modifier.testTag("career_ask_${e.id}")) { Text(stringResource(R.string.career_ask)) }
     else if (state.isRunning && engine.asks(state, e.id) != null) Text(stringResource(R.string.career_ask_tomorrow), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // Results of the other modes change the company, each kind once a day.
+    when (e.kind) {
+        EntityKind.STAFF -> Triple(CareerEngine.Gain.TAUGHT, Evidence.Mode.EXPLAIN, R.string.career_teach)
+        EntityKind.SUPPLIER -> Triple(CareerEngine.Gain.CAUGHT, Evidence.Mode.LIE, R.string.career_check_supplier)
+        EntityKind.BOSS -> Triple(CareerEngine.Gain.HIRED, Evidence.Mode.INTERVIEW, R.string.career_go_interview)
+        else -> null
+    }?.let { (gain, mode, label) ->
+        if (engine.canGain(state, gain)) Column {
+            OutlinedButton(onClick = { onMode(mode, e.id) }, modifier = Modifier.testTag("career_mode_${e.id}")) { Text(stringResource(label)) }
+            Text(stringResource(when (gain) { CareerEngine.Gain.TAUGHT -> R.string.career_teach_note; CareerEngine.Gain.CAUGHT -> R.string.career_check_note; else -> R.string.career_interview_note }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
     if (hasModel && e.kind in Talk.KINDS) {
         if (engine.canTalk(state, e.id)) OutlinedButton(onClick = { onTalk(e.id) }, modifier = Modifier.testTag("career_talk_${e.id}")) { Text(stringResource(R.string.career_talk)) }
         else if (state.isRunning) Text(stringResource(R.string.career_talk_tomorrow), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

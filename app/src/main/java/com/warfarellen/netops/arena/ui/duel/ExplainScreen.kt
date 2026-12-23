@@ -41,6 +41,7 @@ import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.content.ExplainBank
 import com.warfarellen.netops.arena.model.EngineerLevel
+import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.model.ExplainPlan
 import com.warfarellen.netops.arena.model.ExplainResult
@@ -82,7 +83,7 @@ fun ExplainScreen(controller: ExplainController, level: EngineerLevel, aiConfigu
         when {
             plan == null -> Cases(state, level, aiConfigured, controller)
             result != null -> Result(
-                plan, result, state.proof, onAgain = { controller.open(plan.id) }, onOpenTopic = plan.lessonId?.let { id -> { onOpenTopic(id) } },
+                plan, result, state.proof, state.company, onAgain = { controller.open(plan.id) }, onOpenTopic = plan.lessonId?.let { id -> { onOpenTopic(id) } },
                 onNext = { nextCase(state.cases.map { it.id }, state.best, plan.id)?.let(controller::open) ?: controller.close() }
             )
             state.run != null -> ChoiceTalk(plan, state.run!!, state, controller)
@@ -196,13 +197,13 @@ private fun ColumnScope.ChoiceTalk(plan: ExplainPlan, run: ExplainRun, state: Ex
 }
 
 @Composable
-private fun Result(plan: ExplainPlan, result: ExplainResult, proof: Evidence?, onAgain: () -> Unit, onNext: () -> Unit, onOpenTopic: (() -> Unit)?) {
+private fun Result(plan: ExplainPlan, result: ExplainResult, proof: Evidence?, company: LogEntry?, onAgain: () -> Unit, onNext: () -> Unit, onOpenTopic: (() -> Unit)?) {
     val name = plan.novice.ifBlank { stringResource(R.string.explain_novice) }
     LazyColumn(Modifier.fillMaxSize().gutter().testTag("explain_result"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             PlainCard(accent = if (result.score == result.solved.size) successColor() else null) {
                 Text(stringResource(R.string.explain_score, name, result.score, result.solved.size), style = MaterialTheme.typography.titleLarge)
-                proof?.let { Proof(it) }
+                proof?.let { Proof(it, company) }
                 Text(
                     stringResource(if (result.score == result.solved.size) R.string.explain_all else R.string.explain_not_all),
                     style = MaterialTheme.typography.bodyMedium

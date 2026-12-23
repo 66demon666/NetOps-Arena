@@ -47,6 +47,7 @@ class LieScreenTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
+    private val company = com.warfarellen.netops.arena.engine.career.LogEntry(1, 0, 1, com.warfarellen.netops.arena.engine.career.LogEntry.Kind.INFO, "", shown = listOf(com.warfarellen.netops.arena.engine.career.Shown("Павел", com.warfarellen.netops.arena.engine.career.Stat.TRUST, 5)))
     private val jobs = kotlinx.coroutines.SupervisorJob()
 
     /** A write that outlives its test would block the shared store for the next one. */
@@ -71,7 +72,7 @@ class LieScreenTest {
         val scope = CoroutineScope(jobs + Dispatchers.Main.immediate)
         val controller = LieController(
             scope, state, AiWork(scope), store, LieAi { _, _, _, _ -> Result.success(reply) }, { config },
-            stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, proof, won, _ -> awards += (proof?.points ?: 0) to won }
+            stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, proof, won, _ -> awards += (proof?.points ?: 0) to won ; company }
         )
         state.value = LieUiState()
         rule.setContent {

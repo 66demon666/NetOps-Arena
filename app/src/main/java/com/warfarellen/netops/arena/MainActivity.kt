@@ -196,6 +196,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             )
+            remember(viewModel) { viewModel.gainInCareer = { CareerGame.shared(context).gain(it) }; viewModel }
             AskForNotifications(viewModel)
             NetOpsApp(viewModel)
         }
@@ -1116,6 +1117,7 @@ private fun NetOpsMainShell(
                                 game = remember { CareerGame.shared(context) },
                                 ai = viewModel.careerAi,
                                 hasModel = uiState.aiConfig.forActivity(com.warfarellen.netops.arena.data.ai.AiActivity.CAREER).isConfigured,
+                                onOpenMode = { mode -> navController.navigate("lab/" + mode.name.lowercase()) },
                                 onExit = { navController.popBackStack() }
                             )
                         }
