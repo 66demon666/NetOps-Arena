@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -75,7 +76,12 @@ import com.warfarellen.netops.arena.ui.NetOpsUiState
 import com.warfarellen.netops.arena.ui.components.AiCacheSettingsCard
 import com.warfarellen.netops.arena.ui.components.BlueprintCollapsibleCard
 import com.warfarellen.netops.arena.ui.components.BlueprintScreenHeader
+import com.warfarellen.netops.arena.ui.components.ListGroup
+import com.warfarellen.netops.arena.ui.components.ListRow
 import com.warfarellen.netops.arena.ui.components.SkillRadarChart
+
+/** Index of the "Settings" tab, for opening the profile right on it. */
+const val PROFILE_SETTINGS_SECTION = 2
 
 @Composable
 fun ProfileScreen(
@@ -250,7 +256,22 @@ fun ProfileScreen(
                     }
                 }
 
-                if (section == 2) {
+                if (section == PROFILE_SETTINGS_SECTION) {
+                item(key = "profile_ai_models", contentType = "ai_models") {
+                    ListGroup {
+                        ListRow(
+                            stringResource(R.string.ai_settings_title),
+                            subtitle = if (uiState.aiConfig.isConfigured) uiState.aiConfig.displayModelLabel else stringResource(R.string.ai_settings_not_set),
+                            icon = Icons.Rounded.AutoAwesome,
+                            accent = MaterialTheme.colorScheme.secondary,
+                            tag = "profile_ai_models",
+                            onClick = onOpenAiSettings
+                        )
+                    }
+                }
+                }
+
+                if (section == PROFILE_SETTINGS_SECTION) {
                 item(key = "profile_about_me", contentType = "about") {
                     var draft by remember(aboutMe) { mutableStateOf(aboutMe) }
                     BlueprintCollapsibleCard(
@@ -287,7 +308,7 @@ fun ProfileScreen(
                 }
                 }
 
-                if (section == 2) {
+                if (section == PROFILE_SETTINGS_SECTION) {
                 item(key = "profile_specialization", contentType = "specialization") {
                     val current = com.warfarellen.netops.arena.model.Specialization.fromName(profile.specialization)
                     val guess = specializationGuess
@@ -568,7 +589,7 @@ fun ProfileScreen(
                 }
 
                 // Appearance & Material You 3
-                if (section == 2) {
+                if (section == PROFILE_SETTINGS_SECTION) {
                 item(key = "profile_appearance", contentType = "appearance") {
                     BlueprintCollapsibleCard(
                         title = stringResource(R.string.profile_oformlenie_material_you_3),
@@ -606,11 +627,11 @@ fun ProfileScreen(
                 }
                 }
 
-                if (section == 2 && backupCard != null) {
+                if (section == PROFILE_SETTINGS_SECTION && backupCard != null) {
                     item(key = "profile_backup", contentType = "backup") { backupCard() }
                 }
 
-                if (section == 2) {
+                if (section == PROFILE_SETTINGS_SECTION) {
                 item(key = "profile_reset", contentType = "reset") {
                     OutlinedButton(
                         onClick = { showResetDialog = true },

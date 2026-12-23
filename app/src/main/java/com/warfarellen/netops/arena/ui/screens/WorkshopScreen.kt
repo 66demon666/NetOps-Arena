@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Schema
@@ -30,7 +29,8 @@ import com.warfarellen.netops.arena.ui.components.gutter
 
 /**
  * Workshop: a standalone section for managing learning materials. Everything that creates or edits
- * content (tasks, lessons and reference, topologies, AI cache and connection) is reachable from here.
+ * content (tasks, lessons and reference, topologies, AI task cache) is reachable from here.
+ * AI models are set up in the profile settings.
  */
 @Composable
 fun WorkshopScreen(
@@ -39,14 +39,12 @@ fun WorkshopScreen(
     onOpenQuestionBank: () -> Unit,
     onOpenCurriculum: () -> Unit,
     onOpenStudio: () -> Unit,
-    onOpenAiSettings: () -> Unit,
     onSaveAiCachePrefs: (com.warfarellen.netops.arena.data.ai.AiCachePrefs) -> Unit,
     onClearAiCache: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onClose() }
     val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
     Surface(modifier.testTag("workshop_screen"), color = MaterialTheme.colorScheme.background) {
         androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
             ScreenTopBar(
@@ -82,19 +80,6 @@ fun WorkshopScreen(
                                 subtitle = stringResource(R.string.workshop_topologies_sub),
                                 icon = Icons.Rounded.Schema, accent = primary,
                                 tag = "workshop_topologies", onClick = onOpenStudio
-                            )
-                        }
-                    }
-                }
-                item(key = "ai") {
-                    androidx.compose.foundation.layout.Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionTitle(stringResource(R.string.workshop_ai_title))
-                        ListGroup {
-                            ListRow(
-                                stringResource(R.string.workshop_ai_open),
-                                subtitle = if (uiState.aiConfig.isConfigured) uiState.aiConfig.displayModelLabel else stringResource(R.string.workshop_ai_not_set),
-                                icon = Icons.Rounded.AutoAwesome, accent = secondary,
-                                tag = "workshop_ai", onClick = onOpenAiSettings
                             )
                         }
                     }

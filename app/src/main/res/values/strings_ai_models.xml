@@ -21,4 +21,6 @@
     <string name="ai_activity_model">Модель</string>
     <string name="ai_activity_model_default">основная</string>
     <string name="ai_activity_model_no_key">У выбранной модели нет ключа, пока работает основная</string>
+    <string name="ai_settings_title">Модели ИИ</string>
+    <string name="ai_settings_not_set">Не подключены</string>
 </resources>

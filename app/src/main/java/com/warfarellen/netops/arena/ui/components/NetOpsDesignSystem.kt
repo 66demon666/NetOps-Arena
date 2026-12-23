@@ -679,7 +679,8 @@ fun BlueprintCollapsibleCard(
     headerTrailing: @Composable (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    var localExpanded by remember { mutableStateOf(initiallyExpanded) }
+    // Saveable: a lazy list drops a card scrolled out of view, and an opened card must come back open.
+    var localExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initiallyExpanded) }
     val expanded = expandedOverride ?: localExpanded
     val toggle = {
         val next = !expanded
