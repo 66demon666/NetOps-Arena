@@ -1,5 +1,7 @@
 package com.warfarellen.netops.arena.engine.ai
 
+import com.warfarellen.netops.arena.data.ai.LessonWriter
+import com.warfarellen.netops.arena.data.ai.LiveLesson
 import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.CategoryReviewResult
 import com.warfarellen.netops.arena.data.ai.CategoryReviewStep
@@ -74,7 +76,10 @@ interface AiEngineContract {
         createNewCategory: Boolean,
         tier: Int,
         /** What the other lessons of the same course already cover; empty for a lesson on its own. */
-        courseContext: String = ""
+        courseContext: String = "",
+        onProgress: (LessonWriter.Progress) -> Unit = {},
+        /** The lesson text while it is being written; called on a background thread. */
+        onDraft: (LiveLesson) -> Unit = {}
     ): Result<ImportedCurriculumPackDto>
 
     /** Checks a generated category as a whole (repeats, contradictions, order) and fixes what it finds. */
@@ -221,7 +226,9 @@ class ModularAiEngine(
         targetCategoryTitle: String,
         createNewCategory: Boolean,
         tier: Int,
-        courseContext: String
+        courseContext: String,
+        onProgress: (LessonWriter.Progress) -> Unit,
+        onDraft: (LiveLesson) -> Unit
     ): Result<ImportedCurriculumPackDto> = client.generateCurriculumPack(
         config = config,
         topicPrompt = topicPrompt,
@@ -229,7 +236,9 @@ class ModularAiEngine(
         targetCategoryTitle = targetCategoryTitle,
         createNewCategory = createNewCategory,
         tier = tier,
-        courseContext = courseContext
+        courseContext = courseContext,
+        onProgress = onProgress,
+        onDraft = onDraft
     )
 
     override suspend fun reviewCategory(

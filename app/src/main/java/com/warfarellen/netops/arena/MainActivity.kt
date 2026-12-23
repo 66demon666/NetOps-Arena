@@ -21,6 +21,7 @@ import com.warfarellen.netops.arena.ui.AiBackground
 import com.warfarellen.netops.arena.ui.components.BackgroundWorkActions
 import com.warfarellen.netops.arena.ui.components.BackgroundWorkBar
 import com.warfarellen.netops.arena.ui.components.BackgroundWorkSheet
+import com.warfarellen.netops.arena.ui.components.LiveLessonSheet
 import com.warfarellen.netops.arena.work.AiWorkNotifications
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -93,6 +94,7 @@ import com.warfarellen.netops.arena.ui.screens.LiveNetworkSessionOverlay
 import com.warfarellen.netops.arena.ui.screens.WorkshopScreen
 import com.warfarellen.netops.arena.ui.screens.LiveSimLobbyScreen
 import com.warfarellen.netops.arena.ui.screens.ManualScreen
+import com.warfarellen.netops.arena.ui.screens.PROFILE_SETTINGS_SECTION
 import com.warfarellen.netops.arena.ui.screens.PacketLabScreen
 import com.warfarellen.netops.arena.ui.screens.ProfileScreen
 import com.warfarellen.netops.arena.ui.screens.QuizManagerScreen
@@ -232,7 +234,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         val work by viewModel.backgroundWork.collectAsStateWithLifecycle()
         val canOpenWork = activeSession?.isFinished != false && activeLiveSim == null
         val workActions = remember(viewModel) {
-            BackgroundWorkActions(viewModel::openWork, viewModel::resumeWork, viewModel::stopWork, viewModel::dismissWork)
+            BackgroundWorkActions(viewModel::openWork, viewModel::resumeWork, viewModel::stopWork, viewModel::dismissWork, viewModel::readWork)
         }
         var showWork by remember { mutableStateOf(false) }
         // While the player types, the strip would only take space from the keyboard's neighbour.
@@ -262,7 +264,11 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                     onClearAiCache = viewModel::clearAiCachedQuestions,
                     onOpenQuestionBank = { viewModel.closeProfile(); viewModel.openQuizManager() },
-                    onOpenAiSettings = viewModel::openAiConnectionSettings,
+                    onOpenAiSettings = {
+                        // The model page replaces the profile on screen; coming back must land on the same tab.
+                        viewModel.openProfile(PROFILE_SETTINGS_SECTION)
+                        viewModel.openAiConnectionSettings()
+                    },
                     achievements = achievements,
                     aboutMe = aboutMe,
                     onSaveAboutMe = viewModel::setAboutMe,
@@ -441,7 +447,6 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onOpenQuestionBank = viewModel::openQuizManager,
                     onOpenCurriculum = viewModel::openCurriculumManager,
                     onOpenStudio = viewModel::openTopologyStudio,
-                    onOpenAiSettings = viewModel::openAiConnectionSettings,
                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                     onClearAiCache = viewModel::clearAiCachedQuestions
                 )
@@ -507,10 +512,25 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 actions = remember(viewModel) {
                     BackgroundWorkActions(
                         onOpen = { showWork = false; viewModel.openWork(it) },
-                        onResume = viewModel::resumeWork, onStop = viewModel::stopWork, onDismiss = viewModel::dismissWork
+                        onResume = viewModel::resumeWork, onStop = viewModel::stopWork, onDismiss = viewModel::dismissWork,
+                        onRead = { showWork = false; viewModel.readWork(it) }
                     )
                 },
                 onDismiss = { showWork = false }
+            )
+        }
+        val readingWork by viewModel.readingWork.collectAsStateWithLifecycle()
+        val reading = work.firstOrNull { it.id == readingWork }
+        if (reading != null) {
+            LiveLessonSheet(
+                item = reading, drafts = viewModel.liveDrafts, canOpen = canOpenWork,
+                actions = remember(viewModel) {
+                    BackgroundWorkActions(
+                        onOpen = { viewModel.closeWorkReader(); viewModel.openWork(it) },
+                        onResume = viewModel::resumeWork, onStop = viewModel::stopWork, onDismiss = viewModel::dismissWork
+                    )
+                },
+                onDismiss = viewModel::closeWorkReader
             )
         }
         // When the last item is gone, the sheet must not come back with the next one.
@@ -770,7 +790,7 @@ private fun AiConnectionScreen(uiState: NetOpsUiState, viewModel: NetOpsViewMode
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
             ScreenTopBar(
-                title = stringResource(R.string.workshop_ai_open),
+                title = stringResource(R.string.ai_settings_title),
                 onBack = viewModel::closeAiConnectionSettings,
                 backTag = "ai_connection_back",
                 applyStatusBarInsets = false

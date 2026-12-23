@@ -1033,7 +1033,7 @@ class NetOpsRepository(
                 CurriculumArticleDto(
                     id = a.id, categoryId = a.categoryId, topicId = a.topicId, sectionName = a.sectionName, title = a.title,
                     summary = a.summary, cliSnippet = a.cliSnippet, keyPointsJson = a.keyPointsJson, sourcesJson = a.sourcesJson,
-                    anatomyEmbedJson = a.anatomyJson, sourceLabel = a.sourceLabel
+                    anatomyEmbedJson = a.anatomyJson, sourceLabel = a.sourceLabel, sectionsJson = a.sectionsJson
                 )
             }
         )
@@ -1099,7 +1099,8 @@ class NetOpsRepository(
 
             val article = pack.article
             val stored = article?.let { articles[it.id] }
-            if (article != null && article != was.article && stored != null && !stored.isDeleted && stored.summary == was.article?.summary) {
+            val untouched = stored != null && !stored.isDeleted && stored.summary == was.article?.summary && stored.sectionsJson == was.article?.sectionsJson
+            if (article != null && article != was.article && untouched) {
                 snapshotBefore(ContentKind.ARTICLE, article.id, "Проверка курса")
                 dao.upsertCustomArticle(packArticleToEntity(article, article.id))
             }
@@ -1141,7 +1142,8 @@ class NetOpsRepository(
             sourcesJson = art.sourcesJson,
             sourceLabel = art.sourceLabel,
             anatomyJson = art.anatomyEmbedJson,
-            isDeleted = false
+            isDeleted = false,
+            sectionsJson = art.sectionsJson
         )
 
     private fun taskKey(title: String, scenario: String): String = normalizeTitleKey(title) + "|" + normalizeTitleKey(scenario)

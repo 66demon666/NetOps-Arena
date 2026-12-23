@@ -13,6 +13,9 @@ import com.warfarellen.netops.arena.work.AiWorkState
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.warfarellen.netops.arena.data.NetOpsRepository
+import com.warfarellen.netops.arena.data.ai.LessonWriter
+import com.warfarellen.netops.arena.data.ai.LiveLesson
+import com.warfarellen.netops.arena.data.ai.LiveSection
 import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.SyllabusLesson
 import com.warfarellen.netops.arena.data.ai.ImportedCurriculumPackDto
@@ -102,9 +105,12 @@ class NetOpsViewModelAiTest {
         /** Every lesson comes back with the same ids and the same task, as small models do. */
         override suspend fun generateCurriculumPack(
             config: AiConfig, topicPrompt: String, targetCategoryId: String, targetCategoryTitle: String,
-            createNewCategory: Boolean, tier: Int, courseContext: String
+            createNewCategory: Boolean, tier: Int, courseContext: String,
+            onProgress: (LessonWriter.Progress) -> Unit, onDraft: (LiveLesson) -> Unit
         ): Result<ImportedCurriculumPackDto> {
             packCalls++
+            onDraft(LiveLesson("Lesson $packCalls", "intro", listOf(LiveSection("S", "text of lesson $packCalls"))))
+            onProgress(LessonWriter.Progress(1, 2, LessonWriter.Stage.SECTION, 1, 1, "S"))
             models += "lesson:${config.modelName}"
             if (packCalls > lessonsBeforeHang) return kotlinx.coroutines.awaitCancellation()
             return CurriculumTransfer.parseCurriculumPackJson(
@@ -281,7 +287,7 @@ class NetOpsViewModelAiTest {
         ai.lessonsBeforeHang = 1
         vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
         val dao = db.netOpsDao()
-        awaitWork { it.singleOrNull()?.let { item -> item.done == 1 && item.total == 3 } == true }
+        awaitWork { it.singleOrNull()?.let { item -> item.done == 150 && item.total == 300 } == true }
         val firstLesson = runBlocking { dao.getCustomTopicsOnce().single() }
         assertEquals("One", firstLesson.titleRu)
 
@@ -305,10 +311,28 @@ class NetOpsViewModelAiTest {
     }
 
     @Test
+    fun `lessons of a course can be read while they are written`() {
+        ai.lessonsBeforeHang = 1
+        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        awaitWork { it.singleOrNull()?.done == 150 }
+        val id = background.work.items.value.single().id
+        assertEquals("the text opens by itself", id, vm.readingWork.value)
+        assertTrue(background.work.items.value.single().hasText)
+        assertEquals(listOf("Lesson 1", "Lesson 2"), vm.liveDrafts.value.getValue(id).map { it.title })
+        assertEquals("text of lesson 2", vm.liveDrafts.value.getValue(id)[1].sections.single().body)
+
+        vm.closeWorkReader()
+        assertTrue("closing the text does not stop the work", background.work.items.value.single().isRunning)
+        vm.stopWork(id)
+        background.work.dismiss(id)
+        assertTrue(vm.liveDrafts.value.isEmpty())
+    }
+
+    @Test
     fun `a course stops when its category is deleted`() {
         ai.lessonsBeforeHang = 1
         vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
-        awaitWork { it.singleOrNull()?.done == 1 }
+        awaitWork { it.singleOrNull()?.done == 150 }
         val id = background.work.items.value.single().id
         vm.stopWork(id)
         awaitState { !it.isGeneratingCurriculum }
@@ -384,7 +408,7 @@ class NetOpsViewModelAiTest {
         ai.models.clear()
         ai.lessonsBeforeHang = 1
         vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
-        val id = awaitWork { list -> list.any { it.done == 1 } }.first { it.task == AiTask.COURSE }.id
+        val id = awaitWork { list -> list.any { it.done == 150 } }.first { it.task == AiTask.COURSE }.id
         vm.stopWork(id)
         awaitState { !it.isGeneratingCurriculum }
         ai.lessonsBeforeHang = Int.MAX_VALUE

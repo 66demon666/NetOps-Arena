@@ -43,4 +43,9 @@
     <string name="work_scheme_ready">Схема добавлена в статью.</string>
     <string name="work_studio">Схема сети</string>
     <string name="work_generating">ИИ генерирует…</string>
+    <string name="work_read">Читать</string>
+    <string name="work_wait_limit">Модель перегружена или исчерпан лимит запросов в минуту, продолжим через %1$d с</string>
+    <string name="live_waiting">Модель думает. Текст появится здесь, как только она начнёт писать.</string>
+    <string name="live_section_pending">Этот раздел ещё не начат</string>
+    <string name="live_hint">Урок можно читать, пока он пишется. Если закрыть окно, генерация продолжится.</string>
 </resources>

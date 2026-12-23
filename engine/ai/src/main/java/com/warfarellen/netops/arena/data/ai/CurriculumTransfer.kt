@@ -4,6 +4,7 @@ import com.warfarellen.netops.arena.engine.anatomy.AnatomyJsonCodec
 import com.warfarellen.netops.arena.engine.anatomy.DeviceArchitectureType
 import com.warfarellen.netops.arena.model.AiLanguage
 import com.warfarellen.netops.arena.model.ChallengeType
+import com.warfarellen.netops.arena.model.LessonSectionsCodec
 import com.warfarellen.netops.arena.model.ManualSection
 import org.json.JSONArray
 import org.json.JSONObject
@@ -61,7 +62,9 @@ data class CurriculumArticleDto(
     val keyPointsJson: String = "[]",
     val sourcesJson: String = "[]",
     val anatomyEmbedJson: String = "",
-    val sourceLabel: String = "AI"
+    val sourceLabel: String = "AI",
+    /** Long-form lesson text (LessonSectionsCodec); empty for a short reference card. */
+    val sectionsJson: String = ""
 )
 
 data class ImportedCurriculumPackDto(
@@ -81,7 +84,51 @@ data class CategorySyllabus(
 
 object CurriculumTransfer {
 
-    fun buildExternalAiPromptTemplate(topicQuery: String, categoryIdHint: String): String = """
+    private val DIAGRAM_TEMPLATE = """
+  "anatomyEmbed": {
+    "architectureType": "SWITCH_L2",
+    "scenario": {
+      "titleRu": "Internal packet path in a switch for the topic",
+      "subtitleRu": "ASIC Data Plane vs Control Plane CPU",
+      "outcome": "FAST_PATH",
+      "steps": [
+        {"componentId": "sw_phy_in", "actionTitleRu": "Frame reception", "detailRu": "Explanation of the PHY stage", "packetBadge": "RX", "l2HeaderSummary": "Src -> Dst", "l3HeaderSummary": "Proto info", "pathKind": "FAST_PATH", "stepLatencyNs": 40},
+        {"componentId": "sw_parser", "actionTitleRu": "Parsing and ACL", "detailRu": "Header parsing", "packetBadge": "PARSE", "l2HeaderSummary": "Tag / EtherType", "l3HeaderSummary": "Policy OK", "pathKind": "FAST_PATH", "stepLatencyNs": 90},
+        {"componentId": "sw_cam", "actionTitleRu": "Table lookup", "detailRu": "CAM / TCAM lookup", "packetBadge": "HIT", "l2HeaderSummary": "Out Port", "l3HeaderSummary": "Table Match", "pathKind": "FAST_PATH", "stepLatencyNs": 120}
+      ],
+      "hardwareTables": [
+        {"tableTitleRu": "ASIC hardware table", "columns": ["Key", "Target", "Action"], "rows": [{"cells": ["Entry-1", "Port 24", "Forward"], "isHighlighted": true}]}
+      ],
+      "checkQuestionRu": "Which block performs the key lookup?",
+      "checkTargetComponentId": "sw_cam",
+      "checkExplanationRu": "Explanation of the block's role."
+    }
+  },
+    """.trim('\n', ' ')
+
+    private val ARTICLE_TEMPLATE = """
+  "article": {
+    "section": "THEORY_NETWORK",
+    "title": "Reference and architecture: %TOPIC%",
+    "summary": "Introduction of 4-6 sentences: what it is, why it is needed, what the reader will learn",
+    "sections": [
+      {"title": "Section title", "body": "300-700 words of light markdown: ### subheadings, short paragraphs, lists, **bold**, ```bash code```, tables. Write 5-8 sections: mechanism step by step, formats and timers, comparisons, typical mistakes, diagnostics"}
+    ],
+    "cliSnippet": "# Key CLI commands, packet structure or tcpdump filters",
+    "keyPoints": [
+      "Key engineering fact #1 about how the protocol works",
+      "Typical production failure cause and how to check it",
+      "Security or performance recommendation"
+    ],
+    "sources": [
+      "RFC XXXX — Official Protocol Specification (ietf.org)",
+      "IEEE / Vendor Reference — Architecture & Troubleshooting Guide"
+    ]
+  },
+    """.trim('\n', ' ')
+
+    /** [withArticle] is off when the lesson text is written separately and only the topic, its tasks and the diagram are needed. */
+    fun buildExternalAiPromptTemplate(topicQuery: String, categoryIdHint: String, withArticle: Boolean = true): String = """
 Generate a learning module for a Mid/Senior network engineer on the topic: "$topicQuery".
 IMPORTANT: No multiple-choice questions! Use only interactive types: EXACT_INPUT, MATCH_PAIRS, ORDERED_SEQUENCE and TOPOLOGY_BUILD.
 Questions must NOT contain the answer or numeric hints to it in the scenario wording or in inputHint.
@@ -102,40 +149,7 @@ Return a STRICTLY valid JSON object with no text before or after it (all human-r
     "shortLabel": "${topicQuery.take(12)}",
     "descriptionRu": "Detailed engineering description of the protocol, headers and typical failures"
   },
-  "article": {
-    "section": "THEORY_NETWORK",
-    "title": "Reference and architecture: $topicQuery",
-    "summary": "Detailed theoretical explanation of how the protocol works, header structure, timers and diagnostic mechanisms.",
-    "cliSnippet": "# Key CLI commands, packet structure or tcpdump filters",
-    "keyPoints": [
-      "Key engineering fact #1 about how the protocol works",
-      "Typical production failure cause and how to check it",
-      "Security or performance recommendation"
-    ],
-    "sources": [
-      "RFC XXXX — Official Protocol Specification (ietf.org)",
-      "IEEE / Vendor Reference — Architecture & Troubleshooting Guide"
-    ],
-    "anatomyEmbed": {
-      "architectureType": "SWITCH_L2",
-      "scenario": {
-        "titleRu": "Internal packet path in a switch for the topic",
-        "subtitleRu": "ASIC Data Plane vs Control Plane CPU",
-        "outcome": "FAST_PATH",
-        "steps": [
-          {"componentId": "sw_phy_in", "actionTitleRu": "Frame reception", "detailRu": "Explanation of the PHY stage", "packetBadge": "RX", "l2HeaderSummary": "Src -> Dst", "l3HeaderSummary": "Proto info", "pathKind": "FAST_PATH", "stepLatencyNs": 40},
-          {"componentId": "sw_parser", "actionTitleRu": "Parsing and ACL", "detailRu": "Header parsing", "packetBadge": "PARSE", "l2HeaderSummary": "Tag / EtherType", "l3HeaderSummary": "Policy OK", "pathKind": "FAST_PATH", "stepLatencyNs": 90},
-          {"componentId": "sw_cam", "actionTitleRu": "Table lookup", "detailRu": "CAM / TCAM lookup", "packetBadge": "HIT", "l2HeaderSummary": "Out Port", "l3HeaderSummary": "Table Match", "pathKind": "FAST_PATH", "stepLatencyNs": 120}
-        ],
-        "hardwareTables": [
-          {"tableTitleRu": "ASIC hardware table", "columns": ["Key", "Target", "Action"], "rows": [{"cells": ["Entry-1", "Port 24", "Forward"], "isHighlighted": true}]}
-        ],
-        "checkQuestionRu": "Which block performs the key lookup?",
-        "checkTargetComponentId": "sw_cam",
-        "checkExplanationRu": "Explanation of the block's role."
-      }
-    }
-  },
+${if (withArticle) ARTICLE_TEMPLATE.replace("%TOPIC%", topicQuery) + "\n" + DIAGRAM_TEMPLATE else DIAGRAM_TEMPLATE}
   "questions": [
     {
       "id": "q_1",
@@ -406,7 +420,8 @@ Return a STRICTLY valid JSON object with no text before or after it (all human-r
             keyPointsJson = JSONArray(keyPoints).toString(),
             sourcesJson = JSONArray(sources).toString(),
             anatomyEmbedJson = validatedAnatomyJson,
-            sourceLabel = sourceLabel
+            sourceLabel = sourceLabel,
+            sectionsJson = LessonSectionsCodec.encode(LessonSectionsCodec.decode(articleObj?.optJSONArray("sections")?.toString()))
         )
     }
 
