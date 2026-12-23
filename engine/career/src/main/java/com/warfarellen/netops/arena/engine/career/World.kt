@@ -63,6 +63,8 @@ sealed interface Effect {
         is Outbreak -> "outbreak:$node"
         Clean -> "clean"
         is Orders -> if (isLate) "delay:orders" else "rush:orders"
+        is Break -> if (kind == null) "fault:any" else "fault:${kind.name.lowercase()}@$at"
+        is Mend -> if (at.isEmpty()) "mend" else "mend:$at"
     }
 
     data class Change(val target: String, val stat: Stat, val delta: Int) : Effect
@@ -84,9 +86,14 @@ sealed interface Effect {
     data object Clean : Effect
     /** Ordered equipment comes a day later or a day earlier. */
     data class Orders(val isLate: Boolean) : Effect
+    /** A hidden breakdown; without a kind it is the oldest one nobody has looked at, or a random new one. */
+    data class Break(val kind: FaultKind?, val at: String) : Effect
+    /** Without a point it is the breakdown of the event being closed. */
+    data class Mend(val at: String) : Effect
 
     companion object {
         private val change = Regex("([$\\w]+)\\.(\\w+)\\s*([+\\-=])\\s*(-?\\d+)")
+        private val fault = Regex("fault:(\\w+)@(\\w+(?:-\\w+)?)")
         private val later = Regex("later:(\\w+)@(\\d+)")
 
         /** Reads "boss.trust+5", "sw1.condition=100", "down:isp1", "add:pavel", "debt:no_backup", "later:event@8", "promote". */
@@ -95,6 +102,9 @@ sealed interface Effect {
             if (s == "promote") return Promote
             if (s == "unloop") return BreakLoops
             if (s == "clean") return Clean
+            if (s == "mend") return Mend("")
+            if (s == "fault:any") return Break(null, "")
+            fault.matchEntire(s)?.destructured?.let { (k, at) -> return FaultKind.entries.firstOrNull { it.name.equals(k, ignoreCase = true) }?.let { Break(it, at) } }
             NetChange.parse(s)?.let { return Rewire(it) }
             later.matchEntire(s)?.let { return Schedule(it.groupValues[1], it.groupValues[2].toInt()) }
             change.matchEntire(s)?.let { m ->
@@ -108,6 +118,7 @@ sealed interface Effect {
                 "up" -> Power(arg, true)
                 "down" -> Power(arg, false)
                 "outbreak" -> Outbreak(arg)
+                "mend" -> Mend(arg)
                 "delay" -> Orders(true).takeIf { arg == "orders" }
                 "rush" -> Orders(false).takeIf { arg == "orders" }
                 "add" -> Add(arg)
@@ -124,5 +135,5 @@ sealed interface Effect {
 
 /** What an applied effect did, for the player: "Директор, доверие, +5". */
 data class Shown(val name: String, val stat: Stat?, val delta: Int, val note: Note? = null) {
-    enum class Note { JOINED, LEFT, UP, DOWN, DEBT, DEBT_PAID, SECRET, WIRED, UNWIRED, SETUP, INFECTED, CLEANED, ORDERED, DELIVERED, LATE, SOONER }
+    enum class Note { JOINED, LEFT, UP, DOWN, DEBT, DEBT_PAID, SECRET, WIRED, UNWIRED, SETUP, INFECTED, CLEANED, ORDERED, DELIVERED, LATE, SOONER, TROUBLE, MENDED }
 }

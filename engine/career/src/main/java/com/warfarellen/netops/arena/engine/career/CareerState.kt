@@ -22,7 +22,7 @@ data class Incident(
 data class Order(val target: String, val at: Long)
 
 /** What makes trouble more frequent now, with its weight. */
-enum class Pressure { DOWN, INFECTED, WORN, OVERLOAD, DEBTS, BOSS, USERS, TEAM, MONEY, TIRED, SILENCE }
+enum class Pressure { DOWN, TROUBLE, INFECTED, WORN, OVERLOAD, DEBTS, BOSS, USERS, TEAM, MONEY, TIRED, SILENCE }
 
 /** An unwanted leftover of a decision. The older it is, the likelier it comes back as an event. */
 data class Debt(val id: String, val since: Long, val cause: Int)
@@ -87,6 +87,8 @@ data class CareerState(
     val orders: List<Order> = emptyList(),
     /** Places and servers with a virus. */
     val infected: Set<String> = emptySet(),
+    /** Breakdowns the player has not found yet. */
+    val faults: List<Fault> = emptyList(),
     /** False for a game saved by an older version, until its time is set by the clock. */
     val isOnClock: Boolean = true
 ) {
@@ -105,7 +107,7 @@ data class CareerState(
     internal fun moved(f: (Long) -> Long): CareerState = copy(
         time = f(time), nextEventAt = f(nextEventAt), aiWantedAt = aiWantedAt?.let(f), open = open.map { it.copy(arrivedAt = f(it.arrivedAt), deadline = f(it.deadline)) },
         planned = planned.map { it.copy(at = f(it.at)) }, debts = debts.map { it.copy(since = f(it.since)) }, promises = promises.map { it.copy(due = f(it.due)) }, log = log.map { it.copy(time = f(it.time)) },
-        orders = orders.map { it.copy(at = f(it.at)) }
+        orders = orders.map { it.copy(at = f(it.at)) }, faults = faults.map { it.copy(since = f(it.since)) }
     )
 
     companion object {
@@ -135,6 +137,10 @@ object CareerCodec {
             put("acts", i.acts.array(::fillShown)); put("refused", i.refused); put("instead", i.isInstead); put("error", i.error)
         })
         put("orders", s.orders.array { put("target", it.target); put("at", it.at) }); put("infected", JSONArray(s.infected.toList()))
+        put("faults", s.faults.array { f ->
+            put("kind", f.kind.name); put("at", f.at); put("who", f.who); put("since", f.since); putOpt("ticket", f.ticket); put("returns", f.returns); put("checks", f.checks)
+            put("readings", f.readings.array { put("title", it.title); put("lines", JSONArray(it.lines)) })
+        })
         put("log", s.log.array { l ->
             put("id", l.id); put("time", l.time); put("day", l.day); put("kind", l.kind.name); put("title", l.title); put("choice", l.choice); put("result", l.result); putOpt("cause", l.cause); putOpt("event", l.event)
             put("shown", l.shown.array(::fillShown))
@@ -169,6 +175,12 @@ object CareerCodec {
             aiShare = o.optInt("aiShare", 50), aiWantedAt = if (o.has("aiWantedAt")) o.getLong("aiWantedAt") else null, isOnClock = o.optBoolean("onClock"),
             orders = o.optJSONArray("orders").objects().map { Order(it.getString("target"), it.getLong("at")) },
             infected = o.optJSONArray("infected").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) } }.toSet(),
+            faults = o.optJSONArray("faults").objects().mapNotNull { f ->
+                Fault(
+                    enum<FaultKind>(f.optString("kind")) ?: return@mapNotNull null, f.optString("at"), f.optString("who"), f.optLong("since"), f.int("ticket"), f.optInt("returns"),
+                    f.optJSONArray("readings").objects().map { Reading(it.optString("title"), it.optJSONArray("lines").strings()) }, f.optInt("checks")
+                )
+            },
             incidents = o.optJSONArray("incidents").objects().map { i ->
                 Incident(
                     i.getInt("uid"), i.optLong("wall"), i.optString("title"), enum<Incident.Source>(i.optString("source")) ?: Incident.Source.BASE, i.optString("model"), i.optInt("seconds"),

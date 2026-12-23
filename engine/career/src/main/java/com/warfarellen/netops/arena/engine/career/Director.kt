@@ -39,6 +39,8 @@ object Director {
         addable(s).mapNotNull { bank.entity(it) }.forEach { appendLine("- not in the company yet: add:${it.id} (${it.name}, ${it.role})") }
         val v = NetView.of(s, s.net)
         appendLine("- network map: nodes ${v.nodes.joinToString { n -> n.id + if (n.hasVlan) "@${s.net.vlan(n.id)}" else "" }}; cables ${s.net.cables.joinToString { "${it.first}-${it.second}" }}; closed VLAN pairs ${s.net.closed.joinToString { "${it.first}-${it.second}" }.ifEmpty { "none" }}; STP on ${s.net.stp.joinToString().ifEmpty { "none" }}. Actions: wire:a-b, unwire:a-b, vlan:node@20, open:1-30, close:1-30, stp:switch, nostp:switch, outbreak:node (a virus at a place or a server; it spreads by itself wherever the map lets it; rarely)")
+        appendLine("- capacity of the map. Second cable or faster tariff: ${s.net.wide.joinToString().ifEmpty { "none" }}; places with limited internet: ${s.net.limited.joinToString().ifEmpty { "none" }}; both providers at once: ${s.net.isSplit}. Busiest: ${Lab(s).flows.entries.sortedByDescending { it.value.percent }.take(4).joinToString { "${it.key} ${it.value.percent}%" }}. Actions: wide:a-b or wide:isp1, narrow:..., limit:place, nolimit:place, split:on, split:off")
+        appendLine("- hidden breakdowns now: ${s.faults.joinToString { "${it.kind.name.lowercase()}@${it.at} (${it.who} complains)" }.ifEmpty { "none" }}. Actions: mend:point, and fault:kind@point, where the player has to find the cause with instruments and a complaint comes by itself, so do not name the cause anywhere: ${Lab(s).candidates().groupBy({ it.first }, { it.second }).entries.joinToString("; ") { (k, at) -> "${k.name.lowercase()}@{${at.joinToString("|")}}" }}")
         if (s.infected.isNotEmpty()) appendLine("- infected now: ${s.infected.joinToString()}. Actions: clean")
         if (s.orders.isNotEmpty()) appendLine("- equipment on its way for: ${s.orders.joinToString { it.target }}. Actions: delay:orders, rush:orders")
         append("- debts (postponed problems) now: ${s.debts.joinToString { it.id }.ifEmpty { "none" }}. Actions: debt:id, pay:id with an id from: ${bank.debts.entries.joinToString("; ") { "${it.key} = ${it.value}" }}")
@@ -82,10 +84,13 @@ object Director {
                 is NetChange.Vlan -> if (Net.nodes(s).any { it.id == c.node && it.hasVlan } && c.vlan in Net.VLANS) null else "${c.text()}: wrong node or VLAN"
                 is NetChange.Stp -> if (Net.nodes(s).any { it.id == c.node && it.kind == NodeKind.SWITCH } && Net.isManaged(s, c.node)) null else "${c.node} has no STP"
                 is NetChange.Pass -> null
+                is NetChange.Wide, is NetChange.Limit, is NetChange.Split -> if (s.net.with(c, s).within(s) == s.net) "${c.text()} changes nothing or is not possible" else null
             }
             Effect.BreakLoops, Effect.Clean -> null
             is Effect.Outbreak -> if (isOutcome) "a virus starts only in acts" else if (Net.nodes(s).any { it.id == effect.node && it.hasVlan }) null else "no place or server ${effect.node}"
             is Effect.Orders -> if (s.orders.isEmpty()) "nothing is ordered" else null
+            is Effect.Break -> if (isOutcome || effect.kind == null) "a breakdown starts only in acts and needs a kind" else if (s.faults.size >= CareerEngine.MAX_FAULTS || (effect.kind to effect.at) !in Lab(s).candidates()) "${effect.text()}: nothing can break there" else null
+            is Effect.Mend -> if (s.faults.any { it.at == effect.at }) null else "nothing is broken at ${effect.at.ifEmpty { "an unnamed point" }}"
             is Effect.SetTo, is Effect.AddFact, is Effect.Schedule, Effect.Promote -> "${effect.text()} is not available"
         }
     }

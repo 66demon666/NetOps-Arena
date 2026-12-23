@@ -39,7 +39,8 @@ class CareerEngineTest {
             check(e.from in ids + setOf("self", "monitor"), e.from)
             check(e.choices.isNotEmpty() && e.ignored.text.isNotBlank(), "choices")
             if (e.from == "\$who") check(e.with != null, "with")
-            e.needs.forEach { n ->
+            (e.needs + e.likelier).filter { n -> (n.verb == "<" || n.verb == ">") && EntityKind.entries.any { it.name.lowercase() == n.arg } }.forEach { n -> check(EntityKind.valueOf(n.arg.uppercase()) in n.stat!!.kinds, n) }
+            (e.needs + e.likelier).filter { n -> EntityKind.entries.none { it.name.lowercase() == n.arg } || n.arg in ids }.forEach { n ->
                 when (n.verb) {
                     "debt" -> { check(n.arg in bank.debts, n); if (!n.isNegative) check(Effect.AddDebt(n.arg) in added, "nobody makes the debt ${n.arg}") }
                     "fact" -> check(Effect.AddFact(n.arg) in added, "nobody makes the fact ${n.arg}")
@@ -65,10 +66,11 @@ class CareerEngineTest {
                             is NetChange.Wire -> check(listOf(c.a, c.b).all { it == "gw" || it in places }, c)
                             is NetChange.Vlan -> check(c.node in places && c.vlan in Net.VLANS, c)
                             is NetChange.Stp -> check(c.node in places, c)
-                            is NetChange.Pass -> Unit
+                            is NetChange.Limit -> check(c.node in places, c)
+                            is NetChange.Pass, is NetChange.Wide, is NetChange.Split -> Unit
                         }
                         is Effect.Outbreak -> check(f.node in places, f)
-                        is Effect.AddFact, is Effect.Orders, Effect.Promote, Effect.BreakLoops, Effect.Clean -> Unit
+                        is Effect.AddFact, is Effect.Orders, Effect.Promote, Effect.BreakLoops, Effect.Clean, is Effect.Break, is Effect.Mend -> Unit
                     }
                 }
             }
@@ -144,8 +146,8 @@ class CareerEngineTest {
 
     @Test
     fun `a day away costs trust, weeks away cost the job`() {
-        val days = (1L..30L).map { engine.tick(start(it), day0 + 33 * HOUR, 0).state }
-        assertTrue("${days.count { it.isLost }}", days.count { it.isLost } <= 2)
+        val days = (1L..100L).map { engine.tick(start(it), day0 + 33 * HOUR, 0).state }
+        assertTrue("${days.count { it.isLost }}", days.count { it.isLost } <= 5)
         assertTrue((1L..30L).all { engine.tick(start(it), day0 + 30 * DAY, 0).state.isLost })
     }
 
@@ -236,6 +238,11 @@ class CareerEngineTest {
     /** Takes a choice; a work is done the way the base suggests. */
     private fun act(s: CareerState, uid: Int, index: Int): CareerState {
         val work = engine.work(engine.event(s, s.open.first { it.uid == uid })!!.choices[index]) ?: return engine.decide(s, uid, index).state
+        engine.fault(s, uid)?.let { f ->
+            // A usual search: a handful of looks, then the right repair.
+            val looked = (1..5).fold(s) { n, _ -> engine.look(n, uid, Tool.PING, Lab(n).sources(Tool.PING).first(), "internet").state }
+            return if (looked.isRunning) engine.repair(looked, uid, index, f.kind, f.at).state else looked
+        }
         val net = work.solution.fold(s.net) { n, c -> n.with(c, s) }
         val after = engine.attempt(s, uid, index, net).state
         assertTrue("${work.id}: ${engine.check(s, work, net.within(s)).filter { !it.second }.map { it.first }} in ${s.net}", after.open.none { it.uid == uid })
@@ -537,5 +544,21 @@ class CareerEngineTest {
         assertTrue("careless $careless", careless in 5..70)
         assertTrue("worst $worst", worst <= 5)
         assertEquals(0, silent)
+    }
+
+    @Test
+    fun `trouble comes from where the company is weak`() {
+        fun firsts(change: (Entity) -> Entity) = (1L..400L).map { seed ->
+            val s = start(seed)
+            next(s.copy(entities = s.entities.map(change), usedEvents = listOf("promo_0"), chapter = 1)).usedEvents[1]
+        }
+        fun share(id: String, change: (Entity) -> Entity) = firsts(change).count { it == id }
+        val calm: (Entity) -> Entity = { it }
+        val angryBoss: (Entity) -> Entity = { if (it.id == "boss") it.with(Stat.TRUST, 25) else it }
+        val tired: (Entity) -> Entity = { if (it.id == "me") it.with(Stat.ENERGY, 15) else it }
+        assertEquals(0, share("boss_cuts", calm) + share("tired_mistake", calm))
+        assertTrue(share("boss_cuts", angryBoss) > 20)
+        assertTrue(share("tired_mistake", tired) > 20)
+        assertTrue(share("wifi_slow") { if (it.id == "wifi1") it.with(Stat.LOAD, 95) else it } > 1.5 * share("wifi_slow", calm))
     }
 }

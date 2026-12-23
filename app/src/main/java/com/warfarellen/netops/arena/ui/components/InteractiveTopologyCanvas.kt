@@ -708,6 +708,7 @@ private fun DrawScope.drawLinkPorts(
 }
 
 private fun DrawScope.drawLinkChip(g: LinkGeom, measurer: TextMeasurer, nodeScale: Float) {
+    if (chipText(g).isBlank()) return
     val accent = linkAccent(g.link.status)
     val style = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,

@@ -104,3 +104,8 @@ goal: reach guests internet | У гостей есть интернет
 goal: reach accounting server1 | Бухгалтерия видит файловый сервер
 goal: noloop | В сети нет колец без STP
 solution: vlan:guests@30, vlan:pharmacy@60, close:1-30, close:1-60, close:30-60, close:30-40, close:40-60, close:30-50, close:50-60, close:20-30, close:20-60
+
+=== find_fault
+title: Найти причину
+brief: Проверьте сеть приборами, найдите место и причину, потом почините.
+hint: Сравните пострадавшее место с соседним. Если жалуются оба, причина ближе к середине сети.

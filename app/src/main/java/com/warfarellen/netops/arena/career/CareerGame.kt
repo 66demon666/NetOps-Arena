@@ -12,11 +12,14 @@ import com.warfarellen.netops.arena.engine.career.CareerEngine
 import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.CareerStatus
 import com.warfarellen.netops.arena.engine.career.Director
+import com.warfarellen.netops.arena.engine.career.FaultKind
 import com.warfarellen.netops.arena.engine.career.Happening
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.Net
+import com.warfarellen.netops.arena.engine.career.NetChange
 import com.warfarellen.netops.arena.engine.career.Talk
 import com.warfarellen.netops.arena.engine.career.Tick
+import com.warfarellen.netops.arena.engine.career.Tool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -119,6 +122,19 @@ class CareerGame(
         }
         return state?.takeIf { s -> s.open.none { it.uid == uid } }?.log?.lastOrNull { it.id >= (id ?: 0) && it.kind == LogEntry.Kind.DECISION }
     }
+
+    /** One look through an instrument at the breakdown of the event [uid]. */
+    suspend fun look(uid: Int, tool: Tool, from: String, to: String?) = play { engine.look(it, uid, tool, from, to) }
+
+    /** Repairs what the player thinks is broken. The entry of the journal, or null when it was something else. */
+    suspend fun repair(uid: Int, choice: Int, kind: FaultKind, at: String): LogEntry? {
+        var id: Int? = null
+        val state = play { s -> id = s.nextId; engine.repair(s, uid, choice, kind, at) }
+        return state?.takeIf { s -> s.open.none { it.uid == uid } }?.log?.lastOrNull { it.id >= (id ?: 0) && it.kind == LogEntry.Kind.DECISION }
+    }
+
+    /** One setting of the map at once: a second cable, a tariff, a limit. */
+    suspend fun tune(change: NetChange, title: String) = play { engine.tune(it, change, title) }
 
     /** Planned works on the map without any event. */
     suspend fun rebuild(net: Net, title: String) = play { engine.rebuild(it, net, title) }

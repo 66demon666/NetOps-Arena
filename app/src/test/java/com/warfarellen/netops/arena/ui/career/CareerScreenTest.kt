@@ -25,6 +25,8 @@ import com.warfarellen.netops.arena.engine.career.CareerCodec
 import com.warfarellen.netops.arena.engine.career.CareerEngine
 import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.CareerStatus
+import com.warfarellen.netops.arena.engine.career.Fault
+import com.warfarellen.netops.arena.engine.career.FaultKind
 import com.warfarellen.netops.arena.engine.career.OpenEvent
 import com.warfarellen.netops.arena.ui.text.AppText
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
@@ -198,6 +200,15 @@ class CareerScreenTest {
         wait("career_main").performScrollToNode(hasTestTag("career_network"))
         rule.onNodeWithTag("career_network").performClick()
         wait("career_map"); shot("career_net_big")
+        rule.onNodeWithTag("career_net_tab_1").performClick()
+        wait("career_traffic"); shot("career_net_traffic")
+        rule.onNodeWithTag("career_traffic").performScrollToNode(hasTestTag("career_wide_isp1"))
+        rule.onNodeWithTag("career_wide_isp1").performClick()
+        rule.waitUntil(10_000) { "isp1" in saved().net.wide }
+        rule.onNodeWithTag("career_traffic").performScrollToNode(hasTestTag("career_limit_guests"))
+        rule.onNodeWithTag("career_limit_guests").performClick()
+        rule.waitUntil(10_000) { "guests" in saved().net.limited }
+        rule.onNodeWithTag("career_net_tab_0").performClick()
         rule.onNodeWithTag("career_rebuild").performScrollTo().performClick()
         wait("career_apply").assertIsNotEnabled()
         shot("career_net_rebuild")
@@ -268,12 +279,13 @@ class CareerScreenTest {
         wait("career_entry"); shot("career_cured")
         assertTrue(saved().infected.isEmpty())
         rule.onNodeWithTag("career_back").performClick()
-        wait("career_net").performScrollToNode(hasTestTag("career_order_router1")); shot("career_net_devices")
+        wait("career_net_tab_2").performClick()
+        wait("career_devices").performScrollToNode(hasTestTag("career_order_router1")); shot("career_net_devices")
         rule.onNodeWithTag("career_order_router1").performClick()
         wait("career_entry")
         assertEquals("router1", saved().orders.single().target)
         rule.onNodeWithTag("career_back").performClick()
-        wait("career_net").performScrollToNode(hasTestTag("career_care_router1")); shot("career_net_ordered")
+        wait("career_devices").performScrollToNode(hasTestTag("career_care_router1")); shot("career_net_ordered")
         rule.onNodeWithTag("career_back").performClick()
         wait("career_main").performScrollToNode(hasTestTag("career_people"))
         rule.onNodeWithTag("career_people").performClick()
@@ -285,6 +297,38 @@ class CareerScreenTest {
         rule.onNodeWithTag("career_back").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("career_ask_boss").assertDoesNotExist()
+    }
+
+    @Test
+    fun aHiddenBreakdownIsFoundWithInstruments() {
+        val s = engine.start(5, clock).copy(open = emptyList(), nextEventAt = CareerState.DAY * 50)
+        val broken = s.copy(faults = listOf(Fault(FaultKind.BAD_CABLE, "accounting-switch1", "accounting", s.time)), planned = listOf(com.warfarellen.netops.arena.engine.career.Planned("net_fault", s.time)))
+        put(engine.tick(broken, clock + 1, 0).state)
+        show()
+        wait("career_event_0").performClick()
+        wait("career_choice_0"); shot("career_fault_event")
+        rule.onNodeWithTag("career_choice_0").performClick()
+        rule.onNodeWithTag("career_decide").performClick()
+        wait("career_fault"); shot("career_fault_map")
+        fun choose(menu: String, option: String) {
+            rule.onNodeWithTag("career_fault").performScrollToNode(hasTestTag(menu))
+            rule.onNodeWithTag(menu).performClick()
+            wait(option).performClick()
+        }
+        listOf("accounting" to "internet", "sales" to "internet").forEachIndexed { i, (from, to) ->
+            choose("career_from", "career_from_$from"); choose("career_to", "career_to_$to")
+            rule.onNodeWithTag("career_look").performScrollTo().performClick()
+            rule.waitUntil(10_000) { saved().faults.single().readings.size == i + 1 }
+        }
+        rule.waitForIdle(); shot("career_fault_readings")
+        choose("career_action", "career_action_BAD_CABLE"); choose("career_where", "career_where_sales-switch1")
+        rule.onNodeWithTag("career_repair").performClick()
+        rule.waitUntil(10_000) { saved().open.single().tries == 1 }
+        rule.waitForIdle(); shot("career_fault_wrong")
+        choose("career_action", "career_action_BAD_CABLE"); choose("career_where", "career_where_accounting-switch1"); shot("career_fault_fix")
+        rule.onNodeWithTag("career_repair").performClick()
+        wait("career_entry"); shot("career_fault_done")
+        assertTrue(saved().faults.isEmpty())
     }
 
     private fun tapNode(x: Float, y: Float) {

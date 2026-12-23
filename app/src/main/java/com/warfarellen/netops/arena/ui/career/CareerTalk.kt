@@ -164,7 +164,7 @@ internal fun ColumnScope.TalkPage(state: CareerState, game: CareerGame, ai: Care
         return
     }
     // The event the person has come with is what the talk is about.
-    val about = state.open.filter { game.engine.sender(state, it)?.id == who }.mapNotNull { o -> game.engine.event(state, o)?.let { game.engine.text(state, "${it.title}. ${it.text}", o.who) } }.joinToString("\n")
+    val about = state.open.filter { game.engine.sender(state, it)?.id == who }.mapNotNull { o -> game.engine.event(state, o)?.let { game.engine.text(state, "${it.title}. ${it.text}", o.who, o.uid) } }.joinToString("\n")
     LaunchedEffect(who) { ai.open(state, person, about) }
     val review = u.review
     if (review == null) {

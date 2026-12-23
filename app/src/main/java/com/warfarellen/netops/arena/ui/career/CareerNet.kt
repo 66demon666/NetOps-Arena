@@ -37,7 +37,9 @@ import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.career.CareerGame
 import com.warfarellen.netops.arena.engine.career.CareerState
+import com.warfarellen.netops.arena.engine.career.Flow
 import com.warfarellen.netops.arena.engine.career.Goal
+import com.warfarellen.netops.arena.engine.career.Lab
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.Net
 import com.warfarellen.netops.arena.engine.career.NetChange
@@ -59,8 +61,11 @@ import com.warfarellen.netops.arena.ui.components.gutter
 import com.warfarellen.netops.arena.ui.components.successColor
 import org.json.JSONObject
 
+/** Less loaded cables stay without a number, so that the map is readable. */
+private const val SHOWN_LOAD = 40
+
 /** The rules of the map live in [NetView]; this is only its picture for the shared canvas. */
-private fun NetView.graph(title: String, positions: Map<String, Pair<Float, Float>>): TopologyGraph = TopologyGraph(
+private fun NetView.graph(title: String, positions: Map<String, Pair<Float, Float>>, flows: Map<String, Flow>): TopologyGraph = TopologyGraph(
     id = "career", title = title, nodes = nodes.map { n ->
         val (x, y) = positions[n.id] ?: (n.x to n.y)
         TopologyNodeSpec(
@@ -74,7 +79,7 @@ private fun NetView.graph(title: String, positions: Map<String, Pair<Float, Floa
             )
         )
     },
-    links = links.map { TopologyLinkSpec(it.id, it.a, it.b, label = "", status = if (it.isUp && isUp(it.a) && isUp(it.b)) TopologyLinkStatus.UP else TopologyLinkStatus.DOWN) }
+    links = links.map { TopologyLinkSpec(it.id, it.a, it.b, label = flows[it.id]?.percent?.takeIf { p -> p >= SHOWN_LOAD }?.let { p -> "$p%" }.orEmpty(), status = if (it.isUp && isUp(it.a) && isUp(it.b)) TopologyLinkStatus.UP else TopologyLinkStatus.DOWN) }
 )
 
 @Composable
@@ -83,7 +88,8 @@ internal fun NetMap(state: CareerState, net: Net, selected: String? = null, onSe
     // Dragging is for reading the picture, so it is not a change of the network and is not saved.
     var positions by remember { mutableStateOf(emptyMap<String, Pair<Float, Float>>()) }
     val title = stringResource(R.string.career_map_title)
-    val graph = remember(view, positions) { view.graph(title, positions) }
+    val flows = remember(state.entities, state.day, net) { Lab(state.copy(net = net)).flows }
+    val graph = remember(view, positions, flows) { view.graph(title, positions, flows) }
     InteractiveTopologyCanvas(
         graph = graph, canvasHeight = if (graph.nodes.size > 11) 580.dp else 460.dp, editable = onChange != null, modifier = Modifier.testTag("career_map"),
         allowToggleLink = false, externalSelectedNodeId = selected, showLoopWarning = view.hasLoop(), animated = false, showPorts = false,
@@ -136,7 +142,7 @@ private fun Passes(view: NetView, onChange: (NetChange) -> Unit) {
 }
 
 @Composable
-private fun Toggle(label: String, isOn: Boolean, tag: String, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+internal fun Toggle(label: String, isOn: Boolean, tag: String, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
     Switch(checked = isOn, onCheckedChange = onChange, modifier = Modifier.testTag(tag).semantics { contentDescription = label })
 }

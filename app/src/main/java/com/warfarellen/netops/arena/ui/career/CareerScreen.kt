@@ -106,6 +106,7 @@ fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, on
     val page = path.substringAfterLast(' ')
     var wall by remember { mutableLongStateOf(game.clock()) }
     var isResumed by remember { mutableStateOf(false) }
+    var networkTab by rememberSaveable { mutableStateOf(0) }
     var newChapter by rememberSaveable { mutableStateOf(false) }
     val state = save?.state
     fun open(next: String) { path = "$path $next".trim() }
@@ -164,7 +165,8 @@ fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, on
                 onOpenEntry = { open("$ENTRY$it") }, onGone = { path = "" }, onWork = { open("$WORK$it") }, onTalk = if (hasModel) { { open("$TALK$it") } } else null
             )
             page.startsWith(WORK) -> page.removePrefix(WORK).split('.').mapNotNull { it.toIntOrNull() }.let { (uid, choice) ->
-                WorkPage(state, game, wall, uid, choice, onDone = { entry -> path = "$ENTRY${entry.id}" }, onGone = { path = "" })
+                val done = { entry: LogEntry -> path = "$ENTRY${entry.id}" }
+                if (game.engine.fault(state, uid) != null) FaultPage(state, game, wall, uid, choice, done) else WorkPage(state, game, wall, uid, choice, done, onGone = { path = "" })
             }
             page == REBUILD -> RebuildPage(state, game) { path = NETWORK }
             page.startsWith(ENTRY) -> state.entry(page.removePrefix(ENTRY).toIntOrNull())?.let { e ->
@@ -173,7 +175,7 @@ fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, on
             page.startsWith(TALK) -> TalkPage(state, game, ai, page.removePrefix(TALK), onDone = { entry -> path = path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}"; path = path.trim() }, onLeave = back)
             page == PEOPLE -> PeoplePage(state, game, hasModel, onAsk = { open("$ASK$it") }) { open("$TALK$it") }
             page.startsWith(ASK) -> AskPage(state, game, page.removePrefix(ASK), onDone = { entry -> path = (path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}").trim() })
-            page == NETWORK -> NetworkPage(state, game, wall, onRebuild = { open(REBUILD) }, onOpenEntry = { open("$ENTRY$it") })
+            page == NETWORK -> NetworkPage(state, game, networkTab, { networkTab = it }, onRebuild = { open(REBUILD) }, onOpenEvent = { open("$EVENT$it") }, onOpenEntry = { open("$ENTRY$it") })
             page == DEBTS -> DebtsPage(state) { open("$ENTRY$it") }
             page == INCIDENTS -> IncidentsPage(state, game, hasModel, onOpenEntry = { open("$ENTRY$it") }, onOpenEvent = { open("$EVENT$it") })
             page == JOURNAL -> JournalPage(state) { open("$ENTRY$it") }
@@ -280,7 +282,7 @@ private fun MainPage(state: CareerState, game: CareerGame, wall: Long, onOpen: (
                         val event = game.engine.event(state, e)
                         val isUrgent = event?.isUrgent == true
                         ListRow(
-                            game.engine.text(state, event?.title.orEmpty(), e.who),
+                            game.engine.text(state, event?.title.orEmpty(), e.who, e.uid),
                             subtitle = senderName(state, game, e) + " · " + deadlineText(state, game, e, wall),
                             icon = if (isUrgent) Icons.Rounded.PriorityHigh else Icons.Rounded.Schedule,
                             accent = if (isUrgent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
@@ -371,6 +373,7 @@ private fun PressureCard(pressure: Pair<Int, List<Pair<Pressure, Int>>>) = Plain
 
 private fun pressureText(p: Pressure): Int = when (p) {
     Pressure.DOWN -> R.string.career_pressure_down
+    Pressure.TROUBLE -> R.string.career_pressure_trouble
     Pressure.INFECTED -> R.string.career_pressure_infected
     Pressure.WORN -> R.string.career_pressure_worn
     Pressure.OVERLOAD -> R.string.career_pressure_overload
