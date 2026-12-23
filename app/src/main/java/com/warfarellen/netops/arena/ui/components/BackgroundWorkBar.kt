@@ -44,7 +44,9 @@ class BackgroundWorkActions(
     val onOpen: (String) -> Unit,
     val onResume: (String) -> Unit,
     val onStop: (String) -> Unit,
-    val onDismiss: (String) -> Unit
+    val onDismiss: (String) -> Unit,
+    /** Shows the text that is being written. */
+    val onRead: (String) -> Unit = {}
 )
 
 /**
@@ -100,6 +102,9 @@ fun BackgroundWorkBar(
                     )
                 }
                 when {
+                    item.isRunning && item.hasText -> TextButton(onClick = { actions.onRead(item.id) }, modifier = Modifier.testTag("work_bar_read")) {
+                        Text(stringResource(R.string.work_read))
+                    }
                     item.isRunning -> TextButton(onClick = onShowAll, modifier = Modifier.testTag("work_bar_details")) {
                         Text(stringResource(R.string.work_details))
                     }
@@ -172,6 +177,11 @@ private fun WorkRow(item: AiWorkItem, canOpen: Boolean, actions: BackgroundWorkA
         if (item.isRunning) WorkProgress(item, Modifier.fillMaxWidth().padding(vertical = 4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (item.isRunning) {
+                if (item.hasText) {
+                    TextButton(onClick = { actions.onRead(item.id) }, modifier = Modifier.testTag("work_read_${item.id}")) {
+                        Text(stringResource(R.string.work_read))
+                    }
+                }
                 TextButton(onClick = { actions.onStop(item.id) }, modifier = Modifier.testTag("work_stop_${item.id}")) {
                     Text(stringResource(R.string.work_stop), color = MaterialTheme.colorScheme.error)
                 }
@@ -193,13 +203,13 @@ private fun WorkRow(item: AiWorkItem, canOpen: Boolean, actions: BackgroundWorkA
 }
 
 @Composable
-private fun WorkProgress(item: AiWorkItem, modifier: Modifier) {
+internal fun WorkProgress(item: AiWorkItem, modifier: Modifier) {
     if (item.total > 0) LinearProgressIndicator(progress = { item.done.toFloat() / item.total }, modifier = modifier)
     else LinearProgressIndicator(modifier = modifier)
 }
 
 @Composable
-private fun WorkIcon(item: AiWorkItem) {
+internal fun WorkIcon(item: AiWorkItem) {
     val size = Modifier.size(20.dp)
     when (item.state) {
         AiWorkState.RUNNING -> BusySpinner(size = 20.dp)
@@ -211,8 +221,9 @@ private fun WorkIcon(item: AiWorkItem) {
 }
 
 @Composable
-private fun AiWorkItem.text(): String = when (state) {
-    AiWorkState.RUNNING, AiWorkState.READY -> message
+internal fun AiWorkItem.text(): String = when (state) {
+    AiWorkState.RUNNING -> if (waitSeconds > 0) stringResource(R.string.work_wait_limit, waitSeconds) else message
+    AiWorkState.READY -> message
     AiWorkState.FAILED -> message.ifBlank { stringResource(R.string.work_failed) }
     AiWorkState.STOPPED -> stringResource(R.string.work_stopped)
     AiWorkState.INTERRUPTED -> stringResource(R.string.work_interrupted)

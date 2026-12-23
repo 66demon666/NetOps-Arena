@@ -1,6 +1,7 @@
 package com.warfarellen.netops.arena.data.ai
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
@@ -34,16 +35,35 @@ internal class LlmHttp(
      * [patient]: the model was asked to think hard, so the first byte may take many minutes. Such a request
      * gets a longer read timeout and is not repeated after it, which would only double the wait and the bill.
      */
-    suspend fun execute(request: Request, patient: Boolean = false): Reply {
+    suspend fun execute(request: Request, patient: Boolean = false, stream: StreamSink? = null): Reply {
         val caller = if (patient) patientClient else client
+        val quota = currentCoroutineContext()[QuotaWait]
+        var quotaWaits = 0
         var attempt = 0
         var lastError: IOException? = null
         while (attempt < maxAttempts) {
             attempt++
             val isLast = attempt == maxAttempts
             try {
-                val (reply, retryAfterSec) = await(caller, request)
-                if (!isRetryable(reply.code) || isLast) return reply
+                stream?.start()
+                val (answer, retryAfterSec) = await(caller, request, stream)
+                // An overloaded provider can also give up in the middle of a stream that began well.
+                val reply = stream?.overload?.let { Reply(503, it) } ?: answer
+                if (!isRetryable(reply.code) || (reply.code == 429 && isUsedUp(reply.body))) return reply
+                if (reply.code in BUSY_CODES && quota != null && quotaWaits < MAX_QUOTA_WAITS) {
+                    // Waiting for a busy provider is part of a long job, not a failed attempt.
+                    quotaWaits++
+                    attempt--
+                    val seconds = (retryAfterSec ?: retryDelay(reply.body) ?: if (reply.code == 429) DEFAULT_QUOTA_WAIT_SEC else OVERLOAD_WAIT_SEC * quotaWaits).coerceIn(1, MAX_QUOTA_WAIT_SEC)
+                    quota.onWait(seconds.toInt())
+                    try {
+                        sleeper(TimeUnit.SECONDS.toMillis(seconds))
+                    } finally {
+                        quota.onWait(0)
+                    }
+                    continue
+                }
+                if (isLast) return reply
                 sleeper(backoff(attempt, retryAfterSec))
             } catch (e: CancellationException) {
                 throw e
@@ -68,7 +88,7 @@ internal class LlmHttp(
         client.newBuilder().readTimeout(PATIENT_READ_TIMEOUT_MIN, TimeUnit.MINUTES).build()
     }
 
-    private suspend fun await(caller: OkHttpClient, request: Request): Pair<Reply, Long?> =
+    private suspend fun await(caller: OkHttpClient, request: Request, stream: StreamSink?): Pair<Reply, Long?> =
         suspendCancellableCoroutine { cont ->
             val call = caller.newCall(request)
             cont.invokeOnCancellation { call.cancel() }
@@ -80,7 +100,7 @@ internal class LlmHttp(
                 override fun onResponse(call: Call, response: Response) {
                     response.use {
                         try {
-                            val body = it.body?.string().orEmpty()
+                            val body = if (stream != null && it.isSuccessful) readStream(it, stream) { cont.isActive } else it.body?.string().orEmpty()
                             val retryAfter = it.header("Retry-After")?.trim()?.toLongOrNull()
                             if (cont.isActive) cont.resume(Reply(it.code, body) to retryAfter)
                         } catch (e: IOException) {
@@ -91,7 +111,49 @@ internal class LlmHttp(
             })
         }
 
+    /** Passes server-sent events to [sink]. A server that ignored the wish to stream sends an ordinary body, which is returned. */
+    private fun readStream(response: Response, sink: StreamSink, isActive: () -> Boolean): String {
+        val source = response.body?.source() ?: return ""
+        val plain = StringBuilder()
+        val data = StringBuilder()
+        var isStream = false
+        fun flush() {
+            if (data.isNotEmpty() && isActive()) sink.event(data.toString())
+            data.clear()
+        }
+        while (true) {
+            val line = source.readUtf8Line() ?: break
+            if (!isStream && plain.isBlank()) isStream = STREAM_FIELDS.any { line.startsWith(it) }
+            when {
+                !isStream -> plain.appendLine(line)
+                line.startsWith("data:") -> {
+                    if (data.isNotEmpty()) data.append('\n')
+                    data.append(line.removePrefix("data:").trim())
+                }
+                line.isBlank() -> flush()
+            }
+        }
+        flush()
+        return plain.toString()
+    }
+
     companion object {
+        private val STREAM_FIELDS = listOf("data:", "event:", "id:", "retry:", ":")
+        private const val MAX_QUOTA_WAITS = 5
+        private const val MAX_QUOTA_WAIT_SEC = 65L
+        /** Too many requests, unavailable, and "overloaded" of Claude. */
+        private val BUSY_CODES = setOf(429, 503, 529)
+        /** Grows with every wait: 6, 12, 18 seconds and so on. */
+        private const val OVERLOAD_WAIT_SEC = 6L
+        private const val DEFAULT_QUOTA_WAIT_SEC = 20L
+        private val retryDelayField = Regex("\"retryDelay\"\\s*:\\s*\"(\\d+)")
+
+        /** Gemini names the wait in the body of the error instead of a header. */
+        private fun retryDelay(body: String): Long? = retryDelayField.find(body)?.groupValues?.get(1)?.toLongOrNull()?.plus(1)
+
+        /** A daily limit or an empty balance: waiting a minute does not help. */
+        private fun isUsedUp(body: String): Boolean = body.contains("PerDay") || body.contains("insufficient_quota")
+
         private const val MAX_RETRY_AFTER_SEC = 8L
         private const val PATIENT_READ_TIMEOUT_MIN = 10L
 

@@ -9,12 +9,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.warfarellen.netops.arena.data.NetOpsRepository
+import com.warfarellen.netops.arena.data.ai.LessonWriter
+import com.warfarellen.netops.arena.data.ai.LiveLesson
 import com.warfarellen.netops.arena.data.ai.AiCacheMode
 import com.warfarellen.netops.arena.data.ai.AiCachePrefs
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.AiDepth
-import com.warfarellen.netops.arena.data.ai.AiStages
 import com.warfarellen.netops.arena.data.ai.CategoryReviewResult
 import com.warfarellen.netops.arena.data.ai.CategoryReviewStep
 import com.warfarellen.netops.arena.data.ai.CategorySeries
@@ -1070,7 +1071,7 @@ class NetOpsViewModel(
         val started = AppText.get(R.string.net_ops_view_model_generiruem_temu_razdel_spravki)
         curriculumStatusFlow.value = true to started
 
-        background.work.start(
+        startReadable(
             AiTask.TOPIC, AppText.get(R.string.work_topic, cleanTopic), started,
             onStopped = { curriculumStatusFlow.value = false to null }
         ) {
@@ -1080,7 +1081,13 @@ class NetOpsViewModel(
                 targetCategoryId = categoryId,
                 targetCategoryTitle = categoryTitle,
                 createNewCategory = createNewCategory,
-                tier = tier
+                tier = tier,
+                onProgress = { p ->
+                    val text = lessonProgressLabel(p)
+                    curriculumStatusFlow.value = true to text
+                    step(text, p.step, p.total)
+                },
+                onDraft = { draft(it) }
             ).mapCatching { pack -> pack to repository.importCurriculumPack(pack) }
             res.fold(
                 onSuccess = { (pack, added) ->
@@ -1122,7 +1129,7 @@ class NetOpsViewModel(
 
     private fun startSeries(title: String, message: String, id: String = java.util.UUID.randomUUID().toString(), block: suspend AiWork.Handle.() -> Unit) {
         curriculumStatusFlow.value = true to message
-        background.work.start(AiTask.COURSE, title, message, id, onStopped = { curriculumStatusFlow.value = false to null }, block = block)
+        startReadable(AiTask.COURSE, title, message, id, onStopped = { curriculumStatusFlow.value = false to null }, block = block)
     }
 
     /** Writes the lessons of [plan] that are not in the database yet, then checks the course as a whole. */
@@ -1132,10 +1139,11 @@ class NetOpsViewModel(
         val lessons = syllabus.lessons
         val payload = JSONObject().put("categoryId", category.id).put("plan", plan.toJson()).toString()
         savePoint(payload)
-        fun progress(text: String, done: Int) {
-            curriculumStatusFlow.value = true to text
-            // The check of the whole course is the last step.
-            step(text, done, lessons.size + 1)
+        fun progress(text: String, done: Int, part: LessonWriter.Progress? = null) {
+            val full = if (part == null) text else text + "\n" + lessonProgressLabel(part)
+            curriculumStatusFlow.value = true to full
+            // In hundredths, so that the bar also moves within a lesson. The check of the whole course is the last step.
+            step(full, done * 100 + (part?.let { it.step * 100 / it.total } ?: 0), (lessons.size + 1) * 100)
         }
 
         val written = lessons.indices.map { repository.storedCurriculumPack(plan.topicId(it)) }.toTypedArray()
@@ -1149,19 +1157,18 @@ class NetOpsViewModel(
                 if (lesson.focus.isNotBlank()) append(". ").append(lesson.focus)
                 append(" (lesson ${index + 1} of ${lessons.size} in the course \"${category.titleRu}\")")
             }
-            // Small models now and then return broken JSON; one more try is cheaper than a hole in the course.
-            val generated = AiStages.retrying(attempts = 2) {
-                engines.ai.generateCurriculumPack(
-                    config = config,
-                    topicPrompt = prompt,
-                    targetCategoryId = category.id,
-                    targetCategoryTitle = category.titleRu,
-                    // The category is created with the first lesson that succeeds; later lessons reuse it.
-                    createNewCategory = false,
-                    tier = lesson.tier,
-                    courseContext = CategorySeries.courseContext(syllabus, index, written.filterNotNull())
-                )
-            }
+            val generated = engines.ai.generateCurriculumPack(
+                config = config,
+                topicPrompt = prompt,
+                targetCategoryId = category.id,
+                targetCategoryTitle = category.titleRu,
+                // The category is created with the first lesson that succeeds; later lessons reuse it.
+                createNewCategory = false,
+                tier = lesson.tier,
+                courseContext = CategorySeries.courseContext(syllabus, index, written.filterNotNull()),
+                onProgress = { progress(AppText.get(R.string.series_progress, index + 1, lessons.size, lesson.title), index, it) },
+                onDraft = { draft(it, index) }
+            )
             kotlin.coroutines.coroutineContext.ensureActive()
             val isFirst = written.all { it == null }
             // The player can delete the new category while the rest of the course is being written.
@@ -1211,6 +1218,23 @@ class NetOpsViewModel(
     // ==================== BACKGROUND GENERATION: RESULTS AND CONTROL ====================
 
     val backgroundWork: StateFlow<List<AiWorkItem>> = background.work.items
+    val liveDrafts: StateFlow<Map<String, List<LiveLesson>>> = background.work.drafts
+
+    private val readingWorkFlow = MutableStateFlow<String?>(null)
+    /** The work whose text the player reads while it is being written. */
+    val readingWork: StateFlow<String?> = readingWorkFlow
+
+    fun readWork(id: String) { readingWorkFlow.value = id }
+    fun closeWorkReader() { readingWorkFlow.value = null }
+
+    /** Starts work that writes lesson text and shows the text right away, unless the player is talking to the assistant. */
+    private fun startReadable(
+        task: AiTask, title: String, message: String, id: String = java.util.UUID.randomUUID().toString(),
+        onStopped: () -> Unit, block: suspend AiWork.Handle.() -> Unit
+    ) {
+        if (!coachState.value.assistant.sheetOpen) readingWorkFlow.value = id
+        background.work.start(task, title, message, id, onStopped, block)
+    }
 
     private var isCleared = false
 
@@ -1233,7 +1257,8 @@ class NetOpsViewModel(
     private fun stillHere(): (AiWork.Handle) -> Boolean {
         val from = place()
         return { work ->
-            !isCleared && background.isAppVisible && work.item?.let { it.isRunning && !it.hidden } == true && canOpenResult() && place() == from
+            // Text the player is reading must not be replaced by the result.
+            !isCleared && background.isAppVisible && readingWorkFlow.value != work.id && work.item?.let { it.isRunning && !it.hidden } == true && canOpenResult() && place() == from
         }
     }
 
@@ -2166,6 +2191,7 @@ class NetOpsViewModel(
         com.warfarellen.netops.arena.data.ai.LessonWriter.Stage.SECTION -> AppText.get(R.string.lesson_stage_section, p.index, p.count, p.detail)
         com.warfarellen.netops.arena.data.ai.LessonWriter.Stage.REVIEW -> AppText.get(R.string.lesson_stage_review, p.index, p.count, p.detail)
         com.warfarellen.netops.arena.data.ai.LessonWriter.Stage.SOURCES -> AppText.get(R.string.lesson_stage_sources)
+        com.warfarellen.netops.arena.data.ai.LessonWriter.Stage.TASKS -> AppText.get(R.string.lesson_stage_tasks)
     }
 
     private fun lessonLevel(level: com.warfarellen.netops.arena.model.EngineerLevel): String =
@@ -2435,12 +2461,10 @@ class NetOpsViewModel(
         if (articleEditorFlow.value.isAiGenerating) return
         articleEditorFlow.update { it.copy(isAiGenerating = true, aiError = null) }
         val editor = openArticleEditor
-        background.work.start(
-            AiTask.ARTICLE, AppText.get(R.string.work_article, instructionPrompt.trim().take(80)), AppText.get(R.string.work_article_running),
-            onStopped = { articleEditorFlow.update { it.copy(isAiGenerating = false) } }
-        ) {
+        val writesLesson = existingArticle == null && targetSection != ManualSection.GUIDE
+        val block: suspend AiWork.Handle.() -> Unit = {
             val coach = coachState.value
-            val res = if (existingArticle == null && targetSection != ManualSection.GUIDE) {
+            val res = if (writesLesson) {
                 // New theory lesson: multi-pass long-form writer instead of a one-paragraph summary.
                 lessonWriter.write(
                     config = config,
@@ -2451,7 +2475,8 @@ class NetOpsViewModel(
                     topicId = null,
                     levelTitle = lessonLevel(coach.skillLevel),
                     specializationTitle = coach.specialization.titleRu + aboutMeClause(),
-                    onProgress = { p -> step(lessonProgressLabel(p), p.step, p.total) }
+                    onProgress = { p -> step(lessonProgressLabel(p), p.step, p.total) },
+                    onDraft = { draft(it) }
                 ).map { it.copy(section = targetSection) }
             } else {
                 engines.ai.generateOrEditManualArticle(
@@ -2482,6 +2507,11 @@ class NetOpsViewModel(
                 }
             )
         }
+        val title = AppText.get(R.string.work_article, instructionPrompt.trim().take(80))
+        val started = AppText.get(R.string.work_article_running)
+        val onStopped = { articleEditorFlow.update { it.copy(isAiGenerating = false) } }
+        if (writesLesson) startReadable(AiTask.ARTICLE, title, started, onStopped = onStopped, block = block)
+        else background.work.start(AiTask.ARTICLE, title, started, onStopped = onStopped, block = block)
     }
 
     fun clearArticleEditorAiDraft() {
@@ -3825,10 +3855,7 @@ class NetOpsViewModel(
             ?: coachState.value.skills[topicId]?.level?.toQuizDifficulty()
             ?: QuizDifficulty.ADAPTIVE
         val here = stillHere()
-        background.work.start(
-            AiTask.TOPIC, AppText.get(R.string.work_topic, topic.titleRu), topicGenFlow.value.message.orEmpty(),
-            onStopped = { clearTopicGenStatus() }
-        ) {
+        val block: suspend AiWork.Handle.() -> Unit = block@{
             var savedLesson = lesson
             if (withLesson) {
                 val coach = coachState.value
@@ -3846,7 +3873,8 @@ class NetOpsViewModel(
                         topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(topicId, isRunning = true, message = text)
                         // The tasks written after the lesson are one more step.
                         step(text, p.step, p.total + 1)
-                    }
+                    },
+                    onDraft = { draft(it) }
                 ).onSuccess { art ->
                     repository.saveManualArticle(art)
                     savedLesson = art
@@ -3858,7 +3886,7 @@ class NetOpsViewModel(
                     val text = AppText.get(R.string.net_ops_view_model_urok_ne_sozdan, it.message)
                     topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(topicId, message = text, isError = true)
                     failed(text, topicId)
-                    return@start
+                    return@block
                 }
             }
             val focus = buildString {
@@ -3914,6 +3942,10 @@ class NetOpsViewModel(
                 failed(text, topicId)
             }
         }
+        val title = AppText.get(R.string.work_topic, topic.titleRu)
+        val started = topicGenFlow.value.message.orEmpty()
+        if (withLesson) startReadable(AiTask.TOPIC, title, started, onStopped = { clearTopicGenStatus() }, block = block)
+        else background.work.start(AiTask.TOPIC, title, started, onStopped = { clearTopicGenStatus() }, block = block)
     }
 
     fun clearTopicGenStatus() { topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState() }
@@ -4102,7 +4134,7 @@ class NetOpsViewModel(
         if (topicGenFlow.value.isRunning) return
         topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(key, isRunning = true, message = AppText.get(R.string.net_ops_view_model_uglublyayu_urok))
         val here = stillHere()
-        background.work.start(
+        startReadable(
             AiTask.TOPIC, AppText.get(R.string.work_article, article.title), topicGenFlow.value.message.orEmpty(),
             onStopped = { clearTopicGenStatus() }
         ) {
@@ -4115,7 +4147,8 @@ class NetOpsViewModel(
                 onProgress = { p ->
                     topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(key, isRunning = true, message = lessonProgressLabel(p))
                     step(lessonProgressLabel(p), p.step, p.total)
-                }
+                },
+                onDraft = { draft(it) }
             ).onSuccess { deeper ->
                 repository.saveManualArticle(deeper)
                 val text = AppText.get(R.string.net_ops_view_model_dobavleno_razdelov_prezhnyaya_versiya, deeper.sections.size - article.sections.size)

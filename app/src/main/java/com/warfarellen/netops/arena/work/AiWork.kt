@@ -1,5 +1,7 @@
 package com.warfarellen.netops.arena.work
 
+import com.warfarellen.netops.arena.data.ai.LiveLesson
+import com.warfarellen.netops.arena.data.ai.QuotaWait
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -12,6 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /** What the AI is making; decides what "Open" does with the result. */
 enum class AiTask { COURSE, TOPIC, QUIZ, TOPOLOGY, PACKET, PROTOCOL_TRACE, PROTOCOL, ANATOMY, ARTICLE, QUESTION, ARTICLE_SCHEME, STUDIO }
@@ -42,7 +45,11 @@ data class AiWorkItem(
     val payload: String = "",
     val canResume: Boolean = false,
     /** The player closed the window that waited for the result: it must not open by itself. */
-    val hidden: Boolean = false
+    val hidden: Boolean = false,
+    /** There is text to read while the work goes on, see [AiWork.drafts]. */
+    val hasText: Boolean = false,
+    /** Not 0 while the work waits for the request limit of the provider. */
+    val waitSeconds: Int = 0
 ) {
     val isRunning: Boolean get() = state == AiWorkState.RUNNING
 }
@@ -73,12 +80,29 @@ class AiWork(
     )
     val items: StateFlow<List<AiWorkItem>> = itemsFlow
 
+    private val draftsFlow = MutableStateFlow<Map<String, List<LiveLesson>>>(emptyMap())
+
+    /** Lessons as the model writes them, by work id. Kept in memory only, until the item leaves the list. */
+    val drafts: StateFlow<Map<String, List<LiveLesson>>> = draftsFlow
+
     /** Reports from inside a running job. A job that ends without [ready] or [failed] leaves no trace in the list. */
     inner class Handle internal constructor(val id: String) {
         val item: AiWorkItem? get() = itemsFlow.value.firstOrNull { it.id == id }
 
         fun step(message: String, done: Int = 0, total: Int = 0) =
             change(id) { if (it.isRunning) it.copy(message = message, done = done, total = total) else it }
+
+        /** Shows [lesson] number [index] of this work; may be called from any thread. */
+        fun draft(lesson: LiveLesson, index: Int = 0) {
+            if (item?.isRunning != true) return
+            draftsFlow.update { all ->
+                val lessons = all[id].orEmpty()
+                // A continued course starts with lessons that are already in the database.
+                val padded = if (lessons.size > index) lessons else lessons + List(index + 1 - lessons.size) { LiveLesson() }
+                all + (id to padded.mapIndexed { i, old -> if (i == index) lesson else old })
+            }
+            if (item?.hasText == false && lesson.title.isNotBlank()) change(id) { it.copy(hasText = true) }
+        }
 
         /** From now on a stopped job can be continued from [payload]. */
         fun savePoint(payload: String) {
@@ -111,7 +135,13 @@ class AiWork(
         val handle = Handle(id)
         itemsFlow.update { list -> list.filterNot { it.id == id } + AiWorkItem(id, task, title, message = message) }
         save()
-        val job = scope.launch {
+        draftsFlow.update { it - id }
+        val waiting = AtomicInteger()
+        val quotaWait = QuotaWait { seconds ->
+            val left = if (seconds > 0) waiting.incrementAndGet() else waiting.decrementAndGet()
+            if (seconds > 0 || left == 0) change(id) { it.copy(waitSeconds = seconds) }
+        }
+        val job = scope.launch(quotaWait) {
             var completed = false
             try {
                 handle.block()
@@ -138,6 +168,7 @@ class AiWork(
         // A stopped job was already moved out of RUNNING by stop(), so what is still running simply ended.
         itemsFlow.update { list -> list.filterNot { it.id == id && it.isRunning } }
         trim()
+        dropDrafts()
         save()
         itemsFlow.value.firstOrNull { it.id == id }
             ?.takeIf { it.state == AiWorkState.READY || it.state == AiWorkState.FAILED }
@@ -155,6 +186,7 @@ class AiWork(
                 }
             }
         }
+        dropDrafts()
         save()
         jobs.remove(id)?.cancel()
     }
@@ -167,7 +199,13 @@ class AiWork(
     /** Removes a finished item from the list. */
     fun dismiss(id: String) {
         itemsFlow.update { list -> list.filterNot { it.id == id && !it.isRunning } }
+        dropDrafts()
         save()
+    }
+
+    private fun dropDrafts() {
+        val ids = itemsFlow.value.mapTo(HashSet()) { it.id }
+        draftsFlow.update { all -> all.filterKeys { it in ids } }
     }
 
     private fun change(id: String, transform: (AiWorkItem) -> AiWorkItem) =
