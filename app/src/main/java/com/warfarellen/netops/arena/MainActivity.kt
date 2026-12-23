@@ -1130,7 +1130,7 @@ private fun NetOpsMainShell(
                             com.warfarellen.netops.arena.ui.duel.ExplainScreen(viewModel.explain, coach.skillLevel, uiState.aiConfig.isConfigured, onExit = { navController.popBackStack() }, onOpenTopic = viewModel::openTopicPage)
                         }
                         composable("lab/interview") {
-                            com.warfarellen.netops.arena.ui.duel.InterviewScreen(viewModel.interview, coach.skillLevel, onExit = { navController.popBackStack() })
+                            com.warfarellen.netops.arena.ui.duel.InterviewScreen(viewModel.interview, coach.skillLevel, uiState.aiConfig.isConfigured, onExit = { navController.popBackStack() })
                         }
                         composable("lab/cidr") {
                             Column(Modifier.fillMaxSize()) {

@@ -7,24 +7,32 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.warfarellen.netops.arena.data.ai.AiConfig
+import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.ai.AiModel
 import com.warfarellen.netops.arena.data.ai.AiModels
 import com.warfarellen.netops.arena.data.ai.InterviewAi
 import com.warfarellen.netops.arena.model.EngineerLevel
+import com.warfarellen.netops.arena.data.content.InterviewBank
+import com.warfarellen.netops.arena.model.InterviewCodec
+import com.warfarellen.netops.arena.model.InterviewGuard
 import com.warfarellen.netops.arena.model.InterviewPlan
 import com.warfarellen.netops.arena.model.InterviewRun
 import com.warfarellen.netops.arena.model.InterviewTopic
+import com.warfarellen.netops.arena.model.InterviewTrack
 import com.warfarellen.netops.arena.ui.text.AppText
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
 import com.warfarellen.netops.arena.work.AiWork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,17 +56,23 @@ class InterviewScreenTest {
     private val awards = mutableListOf<Pair<Int, Int>>()
     private var reply: Result<String> = Result.success("")
 
-    private fun show() {
-        AppText.init(ApplicationProvider.getApplicationContext())
-        val config = AiModel("m", apiKey = "k").let { AiConfig().with(it).copy(models = AiModels().save(it)) }
+    private lateinit var controller: InterviewController
+
+    private fun show(withAi: Boolean = true) {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        AppText.init(ctx)
+        val store = AiConfigStore(ctx)
+        // Results of other tests stay in the same store.
+        runBlocking { store.writeCache("interview_best", ""); store.writeCache("interview_cases", "") }
+        val config = if (withAi) AiModel("m", apiKey = "k").let { AiConfig().with(it).copy(models = AiModels().save(it)) } else AiConfig()
         val scope = CoroutineScope(Dispatchers.Main.immediate)
-        val controller = InterviewController(
-            scope, state, AiWork(scope), InterviewAi { _, _, _, _ -> reply }, { config },
+        controller = InterviewController(
+            scope, state, AiWork(scope), store, InterviewAi { _, _, _, _ -> reply }, { config },
             stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, xp, passed, _, _ -> awards += xp to passed }
         )
-        state.value = InterviewUiState(run = InterviewRun.start(plan))
+        if (withAi) state.value = InterviewUiState(run = InterviewRun.start(plan))
         rule.setContent {
-            NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { InterviewScreen(controller, EngineerLevel.JUNIOR, onExit = {}) } }
+            NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { InterviewScreen(controller, EngineerLevel.JUNIOR, withAi, onExit = {}) } }
         }
         rule.waitForIdle()
     }
@@ -70,6 +84,46 @@ class InterviewScreenTest {
         view.draw(android.graphics.Canvas(bmp))
         File(dir).mkdirs()
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun `without AI the chosen answers are scored by the base`() {
+        show(withAi = false)
+        shot("interview_plans")
+        rule.onNodeWithTag("interview_continue").performClick()
+        rule.waitForIdle()
+        shot("interview_choices")
+        fun pick(score: Int) {
+            val s = state.value
+            rule.onNodeWithTag("interview_answer_${s.choices!!.options(s.run!!).indexOfFirst { it.score == score }}").performScrollTo().performClick()
+            rule.waitForIdle()
+        }
+        pick(2)
+        assertEquals("a weak answer brings one more question", 0, state.value.run!!.topic)
+        shot("interview_follow_up")
+        listOf(3, 4, 4, 1, 4).forEach(::pick)
+        rule.waitUntil(5000) { state.value.best.isNotEmpty() }
+        assertEquals(listOf(3, 4, 4, 1, 4), state.value.feedback!!.marks.map { it.score })
+        assertEquals(DuelBest(80, 40), state.value.best.values.single())
+        assertEquals(listOf(40 to 4), awards)
+        shot("interview_choice_feedback")
+    }
+
+    @Test
+    fun `every built-in interview is complete`() {
+        assertEquals(InterviewTrack.entries.toSet(), InterviewBank.plans.map { it.track }.toSet())
+        InterviewBank.plans.forEach { p ->
+            assertEquals(p.id, emptyList<String>(), InterviewGuard.problems(p))
+            p.topics.forEach { t ->
+                assertEquals("${p.id} ${t.title}", listOf(4, 2, 1), t.answers.map { it.score }.sortedDescending())
+                t.answers.forEach { a ->
+                    assertEquals("${p.id} ${t.title}", a.score == 2, a.followUp.isNotBlank() && a.next.map { it.score }.toSet() == setOf(3, 1))
+                    assertTrue((a.next + a).all { it.comment.isNotBlank() && it.text.isNotBlank() })
+                }
+            }
+            val bare = p.copy(topics = p.topics.map { it.copy(answers = emptyList()) })
+            assertEquals(bare, InterviewCodec.decodeAll(InterviewCodec.encodeAll(listOf(p))).single())
+        }
     }
 
     @Test

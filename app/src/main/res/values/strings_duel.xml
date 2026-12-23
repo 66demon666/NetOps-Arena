@@ -114,8 +114,17 @@
     <string name="explain_leave_no">Остаться</string>
 
     <string name="interview_title">Собеседование</string>
-    <string name="interview_row">Шесть тем, уточняющие вопросы и честный разбор</string>
-    <string name="interview_intro">ИИ проведёт с вами собеседование: по одному вопросу на тему и до двух уточнений. Во время разговора он не скажет, верно ли вы ответили. Разбор с вашими словами будет в конце.</string>
+    <string name="interview_row">Вопросы, уточнения и честный разбор в конце</string>
+    <string name="interview_intro">Пять или шесть вопросов о технике, сбоях и людях. На слабый ответ зададут уточняющий вопрос. Верно ли вы ответили, станет ясно только в конце.</string>
+    <string name="interview_total">Пройдено %1$d из %2$d</string>
+    <string name="interview_way">Отвечать</string>
+    <string name="interview_no_ai">Без модели ИИ вы выбираете ответ из готовых. С ней можно отвечать своими словами.</string>
+    <string name="interview_new_title">Новое собеседование от ИИ</string>
+    <string name="interview_custom">Собеседования от ИИ</string>
+    <string name="interview_builtin">Готовые собеседования</string>
+    <string name="interview_hired">%1$s: «Когда сможете выйти?»</string>
+    <string name="interview_maybe">%1$s: «Мы вам перезвоним»</string>
+    <string name="interview_refused">%1$s: «Пока не подходите, приходите ещё»</string>
     <string name="interview_track">Направление</string>
     <string name="interview_track_general">Сетевой инженер</string>
     <string name="interview_track_enterprise">Корпоративные сети</string>
@@ -123,10 +132,7 @@
     <string name="interview_track_datacenter">Дата-центр</string>
     <string name="interview_track_security">Безопасность</string>
     <string name="interview_track_cloud">Облака и автоматизация</string>
-    <string name="interview_vacancy">Текст вакансии</string>
-    <string name="interview_vacancy_hint">Необязательно. Вопросы будут по её требованиям.</string>
-    <string name="interview_start">Начать собеседование</string>
-    <string name="interview_preparing">Готовлю вопросы…</string>
+    <string name="interview_vacancy">Текст вакансии, если есть</string>
     <string name="interview_work">Собеседование, %1$s</string>
     <string name="interview_step_plan">ИИ готовит план вопросов…</string>
     <string name="interview_ready">Вас ждут на собеседовании</string>
@@ -148,7 +154,6 @@
     <string name="interview_good">Что хорошо</string>
     <string name="interview_missing">Чего не хватило</string>
     <string name="interview_better">Как ответил бы сильный кандидат</string>
-    <string name="interview_new">Новое собеседование</string>
     <string name="interview_leave_title">Уйти с собеседования?</string>
     <string name="interview_leave_text">Разбора не будет. Чтобы получить его раньше, нажмите «Завершить».</string>
     <string name="interview_leave_yes">Уйти</string>

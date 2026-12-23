@@ -3664,7 +3664,7 @@ class NetOpsViewModel(
     )
 
     val interview = com.warfarellen.netops.arena.ui.duel.InterviewController(
-        scope = viewModelScope, state = background.interview, work = background.work,
+        scope = viewModelScope, state = background.interview, work = background.work, store = aiConfigStore,
         ai = com.warfarellen.netops.arena.data.ai.InterviewAi(engines.ai.llm), config = { uiState.value.aiConfig },
         stillHere = ::stillHere, onStarted = { id, retry -> id.orRetry(retry) },
         award = { position, xp, passed, total, seconds ->
