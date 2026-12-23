@@ -40,6 +40,8 @@ data class ExplainUiState(
     /** The talk goes by ready explanations; null when the player writes. */
     val run: ExplainRun? = null,
     val talk: List<TalkLine> = emptyList(),
+    /** Ideas the novice has got so far, by number of the problem. The exam decides, this only shows the way. */
+    val understood: Set<Int> = emptySet(),
     val isReplying: Boolean = false,
     val isExam: Boolean = false,
     val result: ExplainResult? = null,
@@ -174,7 +176,7 @@ class ExplainController(
         }
         request = scope.launch {
             ai.reply(aiConfig(), plan, talk)
-                .onSuccess { r -> state.update { it.copy(talk = talk + TalkLine(false, r), isReplying = false) } }
+                .onSuccess { r -> state.update { it.copy(talk = talk + TalkLine(false, r.text), understood = r.understood, isReplying = false) } }
                 .onFailure { e -> state.update { it.copy(talk = s.talk, isReplying = false, unsent = text, error = AiErrorText.of(e)) } }
         }
     }

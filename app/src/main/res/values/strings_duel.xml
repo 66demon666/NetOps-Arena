@@ -72,6 +72,8 @@
     <string name="explain_new_title">Новый случай от ИИ</string>
     <string name="explain_custom">Случаи от ИИ</string>
     <string name="explain_builtin">Готовые случаи</string>
+    <string name="explain_understood">%1$s: понято %2$d из %3$d</string>
+    <string name="explain_understood_all">%1$s: понято всё, пора к задачам</string>
     <string name="explain_step">Вопрос %1$d из %2$d</string>
     <string name="explain_patience">%1$s ещё переспросит</string>
     <string name="explain_no_patience">%1$s больше не переспросит</string>

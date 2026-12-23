@@ -106,11 +106,13 @@ class ExplainScreenTest {
     fun `talk, exam and result`() {
         show()
         rule.onNodeWithTag("explain_exam").assertIsNotEnabled()
-        reply = Result.success("""{"reply":"А кому компьютер задаёт этот вопрос?"}""")
+        reply = Result.success("""{"reply":"А кому компьютер задаёт этот вопрос?","understood":[{"idea":1,"quote":"запоминает его в таблице"},{"idea":2,"quote":"спрашивает всех сразу"}]}""")
         rule.onNodeWithTag("talk_input").performTextInput("ARP по IP-адресу узнаёт MAC-адрес соседа и запоминает его в таблице.")
         rule.onNodeWithTag("talk_send").performClick()
         rule.waitUntil(5000) { state.value.talk.size == 3 }
         rule.waitForIdle()
+        assertEquals("only what was really said counts", setOf(0), state.value.understood)
+        rule.onNodeWithTag("explain_understood").assertExists()
         shot("explain_talk")
         reply = Result.success("""{"answers":[{"number":1,"choice":"A","thinking":"Мне сказали, что адрес запоминается в таблице, значит, там остался старый."},{"number":2,"choice":"NOT_TOLD","thinking":"Мне не сказали, кто получает вопрос."},{"number":3,"choice":"A","thinking":"Раз ищут MAC соседа, наверное, ищут MAC сайта."}]}""")
         rule.onNodeWithTag("explain_exam").performClick()
