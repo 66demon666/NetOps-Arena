@@ -15,6 +15,11 @@ import com.warfarellen.netops.arena.data.ai.LiveLesson
 import com.warfarellen.netops.arena.data.ai.AiCacheMode
 import com.warfarellen.netops.arena.data.ai.AiCachePrefs
 import com.warfarellen.netops.arena.data.ai.AiActivity
+import com.warfarellen.netops.arena.model.LevelPolicy
+import com.warfarellen.netops.arena.data.ai.lessonRubric
+import com.warfarellen.netops.arena.data.ai.labRubric
+import com.warfarellen.netops.arena.data.ai.HintLadder
+import com.warfarellen.netops.arena.data.ai.AiPrompt
 import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.AiDepth
 import com.warfarellen.netops.arena.data.ai.AiErrors
@@ -754,7 +759,7 @@ class NetOpsViewModel(
             if (res.getOrNull()?.let(::isSolvable) == false) {
                 res = engines.ai.generateTopologyChallenge(
                     config = config,
-                    requirementsPrompt = cleanPrompt + "\nIMPORTANT: the initial diagram must NOT satisfy the requirements — the player has to fix it.",
+                    requirementsPrompt = cleanPrompt + "\n" + AiPrompt.TOPOLOGY_UNSOLVED.text(),
                     difficulty = concreteDifficulty(difficulty),
                     buildFromScratch = buildFromScratch
                 )
@@ -1172,11 +1177,9 @@ class NetOpsViewModel(
             if (written[index] != null || isBlocked) return@forEachIndexed
             kotlin.coroutines.coroutineContext.ensureActive()
             progress(AppText.get(R.string.series_progress, index + 1, lessons.size, lesson.title), index)
-            val prompt = buildString {
-                append(lesson.title)
-                if (lesson.focus.isNotBlank()) append(". ").append(lesson.focus)
-                append(" (lesson ${index + 1} of ${lessons.size} in the course \"${category.titleRu}\")")
-            }
+            val prompt = AiPrompt.COURSE_LESSON.text(
+                "title" to lesson.title, "focus" to lesson.focus, "number" to index + 1, "count" to lessons.size, "course" to category.titleRu
+            )
             val generated = engines.ai.generateCurriculumPack(
                 config = config,
                 topicPrompt = prompt,
@@ -2012,8 +2015,7 @@ class NetOpsViewModel(
             // The model only knows the scheme it drew: tell it what the engineer changed on the canvas.
             val edited = currentSim.topologyGraph
             val actionText = if (edited != null && edited.withoutLayout() != currentSim.aiTopologyGraph?.withoutLayout()) {
-                baseAction + "\n\n[Engineer edited the diagram on the bench, current state (JSON): " +
-                    engines.topology.exportJson(edited) + "]"
+                AiPrompt.INCIDENT_DIAGRAM.text("action" to baseAction, "diagram" to engines.topology.exportJson(edited))
             } else baseAction
             val res = engines.ai.stepSimulation(
                 config = config,
@@ -2293,62 +2295,49 @@ class NetOpsViewModel(
     }
 
     private fun lessonLevel(level: com.warfarellen.netops.arena.model.EngineerLevel): String =
-        level.titleRu + ". " + com.warfarellen.netops.arena.model.LevelPolicy.of(level).lessonRubric
+        level.titleRu + ". " + LevelPolicy.of(level).lessonRubric
 
     /** Level line for packet tasks and protocol traces. */
     private fun labLevel(): String =
-        coachState.value.skillLevel.let { it.titleRu + ". " + com.warfarellen.netops.arena.model.LevelPolicy.of(it).labRubric }
+        coachState.value.skillLevel.let { it.titleRu + ". " + LevelPolicy.of(it).labRubric }
 
+    /**
+     * What every AI author knows about the player: progress, measured level, per-topic rating/accuracy and the questions
+     * they currently get wrong (what they answered is not stored, so only the task and its correct idea are named).
+     */
     private fun buildPlayerProgressSummary(state: NetOpsUiState): String {
         val spec = com.warfarellen.netops.arena.model.Specialization.fromName(state.profile.specialization)
-        val base = buildPlayerProgressSummaryBase(state)
-        val withSpec = if (spec == com.warfarellen.netops.arena.model.Specialization.GENERALIST) base
-        else AppText.get(R.string.net_ops_view_model_specializaciya_po_umolchaniyu_derzhis, base, spec.titleRu, spec.descriptionRu)
-        return withSpec + aboutMeClause()
+        val isGeneralist = spec == com.warfarellen.netops.arena.model.Specialization.GENERALIST
+        val coach = coachState.value
+        val titles = state.topicMastery.associate { it.topic.id to it.topic.shortLabel }
+        val byId = state.allEditableQuestions.associateBy { it.id }
+        return AiPrompt.ABOUT_PLAYER.text(
+            "rank" to state.rank.titleRu,
+            "xp" to state.profile.xp,
+            "strong" to state.topicMastery.filter { it.health == TopicHealth.STRONG }.joinToString { it.topic.shortLabel },
+            "weak" to state.topicMastery.filter { it.health == TopicHealth.WEAK || it.health == TopicHealth.REVIEW_DUE }
+                .joinToString { "${it.topic.shortLabel}(${it.accuracyPercent}%)" },
+            "new" to state.topicMastery.filter { it.health == TopicHealth.UNEXPLORED }.take(4).joinToString { it.topic.shortLabel },
+            "level" to coach.skillLevel.titleRu,
+            "rating" to coach.globalRating.toInt(),
+            "certified" to coach.certifiedLevel.titleRu,
+            "weakest" to coach.skills.values.filter { it.answered >= 2 }.sortedBy { it.rating }.take(6)
+                .joinToString { "${titles[it.topicId] ?: it.topicId}: ${it.rating.toInt()} (${it.correct}/${it.answered})" },
+            "mistakes" to state.unresolvedMistakeIds.mapNotNull { byId[it] }.take(6)
+                .joinToString("; ") { "«${it.title.take(60)}»" + (it.standardRef.takeIf { r -> r.isNotBlank() }?.let { r -> " [$r]" } ?: "") },
+            "specialization" to if (isGeneralist) null else spec.titleRu,
+            "specialization_about" to if (isGeneralist) null else spec.descriptionRu,
+            "about_me" to aboutMePrompt()
+        )
     }
 
     /** «О себе» as a prompt fragment: background the model should take into account (not instructions). */
-    private fun aboutMeClause(): String {
-        val about = aboutMe.value.trim()
-        return if (about.isEmpty()) "" else "\nAbout the engineer (their own words; use as context: experience, equipment, goals): ${about.take(1500)}"
-    }
+    private fun aboutMePrompt(): String =
+        aboutMe.value.trim().let { if (it.isEmpty()) "" else AiPrompt.ABOUT_ME.text("text" to it.take(1500)) }
 
-    private fun buildPlayerProgressSummaryBase(state: NetOpsUiState): String {
-        val strong = state.topicMastery.filter { it.health == TopicHealth.STRONG }.joinToString { it.topic.shortLabel }
-        val weak = state.topicMastery.filter { it.health == TopicHealth.WEAK || it.health == TopicHealth.REVIEW_DUE }
-            .joinToString { "${it.topic.shortLabel}(${it.accuracyPercent}%)" }
-        val unexplored = state.topicMastery.filter { it.health == TopicHealth.UNEXPLORED }
-            .take(4)
-            .joinToString { it.topic.shortLabel }
-
-        return AppText.get(R.string.net_ops_view_model_rang_xp, state.rank.titleRu, state.profile.xp) +
-            "Strong topics: ${strong.ifBlank { "none yet" }}; " +
-            "Weak/review: ${weak.ifBlank { "none" }}; " +
-            "New: ${unexplored.ifBlank { "none" }}" +
-            richPlayerContext(state)
-    }
-
-    /**
-     * Extra signals for AI prompts: measured level, per-topic rating/accuracy and the questions the player
-     * currently gets wrong (what they answered is not stored, so only the task and its correct idea are named).
-     */
-    private fun richPlayerContext(state: NetOpsUiState): String {
-        val coach = coachState.value
-        val titles = state.topicMastery.associate { it.topic.id to it.topic.shortLabel }
-        val skills = coach.skills.values.filter { it.answered >= 2 }
-            .sortedBy { it.rating }
-            .take(6)
-            .joinToString { "${titles[it.topicId] ?: it.topicId}: ${it.rating.toInt()} (${it.correct}/${it.answered})" }
-        val byId = state.allEditableQuestions.associateBy { it.id }
-        val mistakes = state.unresolvedMistakeIds.mapNotNull { byId[it] }
-            .take(6)
-            .joinToString("; ") { "«${it.title.take(60)}»" + (it.standardRef.takeIf { r -> r.isNotBlank() }?.let { r -> " [$r]" } ?: "") }
-        return buildString {
-            append("\nSkill level: ${coach.skillLevel.titleRu} (rating ${coach.globalRating.toInt()}), certified: ${coach.certifiedLevel.titleRu}.")
-            if (skills.isNotBlank()) append("\nWeakest topics (rating, correct/total): $skills.")
-            if (mistakes.isNotBlank()) append("\nCurrently getting these wrong: $mistakes. Build tasks that close these gaps from a different angle without repeating wording.")
-        }
-    }
+    /** The specialization for the authors of lessons, with «О себе». */
+    private fun aboutSpecialization(): String =
+        listOf(coachState.value.specialization.titleRu, aboutMePrompt()).filter { it.isNotBlank() }.joinToString("\n")
 
     fun toggleBookmark(question: ChallengeQuestion) {
         viewModelScope.launch {
@@ -2572,7 +2561,7 @@ class NetOpsViewModel(
                     categoryId = categoryId,
                     topicId = null,
                     levelTitle = lessonLevel(coach.skillLevel),
-                    specializationTitle = coach.specialization.titleRu + aboutMeClause(),
+                    specializationTitle = aboutSpecialization(),
                     onProgress = { p -> step(lessonProgressLabel(p), p.step, p.total) },
                     onDraft = { draft(it) }
                 ).map { it.copy(section = targetSection) }
@@ -2902,26 +2891,33 @@ class NetOpsViewModel(
     @Volatile private var screenSnapshot: String? = null
     fun setScreenSnapshot(text: String?) { screenSnapshot = text }
 
-    private fun screenForAssistant(): String = buildString {
-        append(screenContextLabel)
-        screenSnapshot?.takeIf { it.isNotBlank() }?.let { append("\nScreen state: ").append(it.take(1800)) }
-        uiState.value.activeSession?.currentQuestion?.let {
-            append("\nThe player is solving a task now: \"${it.title.take(100)}\" (the answer is hidden from you). Hints given so far: ${hintLadder[it.id] ?: 0} of ${com.warfarellen.netops.arena.data.ai.HintLadder.MAX_LEVEL}.")
-        }
-        liveSimFlow.value?.takeIf { !it.isLoading || it.logEntries.isNotEmpty() }?.let { append("\n").append(liveIncidentText(it)) }
+    private fun screenForAssistant(): String {
+        val task = uiState.value.activeSession?.currentQuestion
+        return AiPrompt.ASSISTANT_SCREEN.text(
+            "screen" to screenContextLabel,
+            "state" to screenSnapshot?.take(1800),
+            "task" to task?.title?.take(100),
+            "hints" to task?.let { hintLadder[it.id] ?: 0 },
+            "max_hints" to HintLadder.MAX_LEVEL,
+            "incident" to liveSimFlow.value?.takeIf { !it.isLoading || it.logEntries.isNotEmpty() }?.let(::liveIncidentText)
+        )
     }
 
     private val hintLadder = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     /** What the player sees in the live incident; the hidden root cause lives only in the model's own history. */
-    private fun liveIncidentText(sim: LiveSimSessionState): String = buildString {
-        appendLine("Live incident: ${sim.incidentTitle}. Alert: ${sim.alertSummary.take(300)}")
-        if (sim.incidentResolved) appendLine("The player marked it resolved.")
-        sim.topologyGraph?.let { g -> appendLine("Diagram: " + g.nodes.joinToString("; ") { "${it.label} (${it.type.name}, ${it.status.name})" } + ". Links: " + g.links.joinToString("; ") { "${it.fromId}-${it.toId} ${it.status.name}" }) }
-        val log = sim.logEntries.takeLast(5)
-        if (log.isNotEmpty()) appendLine("Last commands:\n" + log.joinToString("\n") { "> ${it.command.orEmpty()}\n${it.output.take(300)}" })
-        append("Hints given so far: ${hintLadder["live:${sim.startedAtMillis}"] ?: 0} of ${com.warfarellen.netops.arena.data.ai.HintLadder.MAX_LEVEL}.")
-    }
+    private fun liveIncidentText(sim: LiveSimSessionState): String = AiPrompt.ASSISTANT_INCIDENT.text(
+        "title" to sim.incidentTitle,
+        "alert" to sim.alertSummary.take(300),
+        "resolved" to sim.incidentResolved,
+        "diagram" to sim.topologyGraph?.let { g ->
+            g.nodes.joinToString("; ") { "${it.label} (${it.type.name}, ${it.status.name})" } +
+                ". Links: " + g.links.joinToString("; ") { "${it.fromId}-${it.toId} ${it.status.name}" }
+        },
+        "commands" to sim.logEntries.takeLast(5).joinToString("\n") { "> ${it.command.orEmpty()}\n${it.output.take(300)}" },
+        "hints" to (hintLadder["live:${sim.startedAtMillis}"] ?: 0),
+        "max_hints" to HintLadder.MAX_LEVEL
+    )
 
     private val categoryPageFlow = MutableStateFlow<String?>(null)
     val categoryPageId: StateFlow<String?> = categoryPageFlow
@@ -3184,7 +3180,7 @@ class NetOpsViewModel(
                     else -> null
                 }
                 if (key == null) "nothing to hint: no unsolved task or incident is open"
-                else com.warfarellen.netops.arena.data.ai.HintLadder.instruction(com.warfarellen.netops.arena.data.ai.HintLadder.next(hintLadder, key))
+                else HintLadder.instruction(HintLadder.next(hintLadder, key))
             }
             "get_settings" -> {
                 val c = state.aiConfig
@@ -3563,11 +3559,10 @@ class NetOpsViewModel(
         ) {
             val parsed = engines.ai.llm.transformContentJson(
                 config = config,
-                kindDescriptionRu = AppText.get(R.string.net_ops_view_model_protokol_dlya_wire_lab),
+                kind = AiPrompt.LAB_KIND_PROTOCOL.text(),
                 templateJson = com.warfarellen.netops.arena.engine.anatomy.ProtocolLabCodec.toJson(template),
                 instruction = instruction,
-                editExisting = existing != null,
-                extraRules = AppText.get(R.string.net_ops_view_model_bytestart_byteend_dolzhny_popadat)
+                editExisting = existing != null
             ) { json ->
                 com.warfarellen.netops.arena.engine.anatomy.ProtocolLabCodec.parseJson(
                     json,
@@ -3618,12 +3613,13 @@ class NetOpsViewModel(
         ) {
             val parsed = engines.ai.llm.transformContentJson(
                 config = config,
-                kindDescriptionRu = AppText.get(R.string.net_ops_view_model_scenariy_prohozhdeniya_paketa_cherez, archType.name),
+                kind = AiPrompt.LAB_KIND_SCENARIO.text(
+                    "device" to archType.name,
+                    "blocks" to com.warfarellen.netops.arena.engine.anatomy.AnatomyJsonCodec.buildPromptComponentCatalog(engines.anatomy)
+                ),
                 templateJson = com.warfarellen.netops.arena.engine.anatomy.AnatomyJsonCodec.scenarioToJson(archType, template),
                 instruction = instruction,
-                editExisting = existing != null,
-                extraRules = AppText.get(R.string.net_ops_view_model_componentid_i_checktargetcomponentid_beri) +
-                    com.warfarellen.netops.arena.engine.anatomy.AnatomyJsonCodec.buildPromptComponentCatalog(engines.anatomy)
+                editExisting = existing != null
             ) { json ->
                 com.warfarellen.netops.arena.engine.anatomy.AnatomyJsonCodec.parseScenarioJson(
                     json, fallbackType = archType, engine = engines.anatomy, sourceLabel = "AI"
@@ -4042,7 +4038,7 @@ class NetOpsViewModel(
                     categoryId = topic.categoryId,
                     topicId = topic.id,
                     levelTitle = lessonLevel(coach.skills[topic.id]?.level ?: coach.skillLevel),
-                    specializationTitle = coach.specialization.titleRu + aboutMeClause(),
+                    specializationTitle = aboutSpecialization(),
                     onProgress = { p ->
                         val text = AppText.get(R.string.net_ops_view_model_urok, lessonProgressLabel(p))
                         topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(topicId, isRunning = true, message = text)
@@ -4065,15 +4061,15 @@ class NetOpsViewModel(
                     return@block
                 }
             }
-            val focus = buildString {
-                append(AppText.get(R.string.net_ops_view_model_tema, topic.titleRu, topic.categoryTitle, topic.descriptionRu))
-                append(AppText.get(R.string.net_ops_view_model_vse_zadachi_strogo_po))
-                savedLesson?.let { l ->
-                    append(AppText.get(R.string.net_ops_view_model_zadachi_dolzhny_proveryat_ponimanie, l.title, l.summary.take(500)))
-                    if (l.sections.isNotEmpty()) append("Lesson sections: ${l.sections.joinToString("; ") { it.title }}. ")
-                    if (l.keyPoints.isNotEmpty()) append("Key facts: ${l.keyPoints.joinToString("; ").take(900)}")
-                }
-            }
+            val focus = AiPrompt.TOPIC_FOCUS.text(
+                "topic" to topic.titleRu,
+                "category" to topic.categoryTitle,
+                "description" to topic.descriptionRu,
+                "lesson" to savedLesson?.title,
+                "lesson_summary" to savedLesson?.summary?.take(500),
+                "sections" to savedLesson?.sections?.joinToString("; ") { it.title },
+                "key_facts" to savedLesson?.keyPoints?.joinToString("; ")?.take(900)
+            )
             engines.ai.generateAiQuizSession(
                 config = config.forActivity(AiActivity.QUIZ),
                 difficulty = concreteDifficulty(difficulty, topic.id),
@@ -4366,23 +4362,17 @@ class NetOpsViewModel(
         viewModelScope.launch {
             val today = repository.currentEpochDay()
             val history = aiConfigStore.horizonCacheFlow.first().third
-            val system = """
-                You pick a "Daily horizon" for a network engineer: a short window into an adjacent field that broadens their worldview.
-                Choose something OUTSIDE their specialization, but make the link to networking explicit. Facts must be accurate, no filler.
-                Reply strictly as JSON: {"area": "field (2-3 words)", "title": "headline", "summary": "3-4 sentences of substance",
-                "whyItMatters": "1-2 sentences: why this matters for this particular engineer", "aiPrompt": "a question for a deeper discussion with the AI",
-                "relatedTopicId": "a topic id from the list or an empty string"}
-                ${com.warfarellen.netops.arena.data.ai.AiPrompt.OUTPUT_LANGUAGE.text("language" to com.warfarellen.netops.arena.model.AiLanguage.current())}
-            """.trimIndent()
-            val user = buildString {
-                appendLine(AppText.get(R.string.net_ops_view_model_specializaciya_2, coach.specialization.titleRu, coach.specialization.descriptionRu))
-                appendLine(AppText.get(R.string.net_ops_view_model_uroven_ohvat_oblastey_uchebnogo, coach.skillLevel.titleRu, coach.breadthPercent))
-                aboutMeClause().takeIf { it.isNotBlank() }?.let { appendLine(it.trim()) }
-                appendLine("Do not repeat recent cards: ${history.take(15).joinToString("; ").ifBlank { "—" }}.")
-                appendLine(AppText.get(R.string.net_ops_view_model_temy_uchebnogo_plana_id) + state.topicMastery.joinToString("; ") { "${it.topic.id} — ${it.topic.titleRu}" })
-            }
+            val user = AiPrompt.HORIZON.text(
+                "specialization" to coach.specialization.titleRu,
+                "specialization_about" to coach.specialization.descriptionRu,
+                "level" to coach.skillLevel.titleRu,
+                "breadth" to coach.breadthPercent,
+                "about_me" to aboutMePrompt(),
+                "recent" to history.take(15).joinToString("; "),
+                "topics" to state.topicMastery.joinToString("; ") { "${it.topic.id} — ${it.topic.titleRu}" }
+            )
             engines.ai.llm.completeJson(
-                state.aiConfig.forActivity(AiActivity.LESSON), system,
+                state.aiConfig.forActivity(AiActivity.LESSON), AiPrompt.HORIZON_SYSTEM.text(),
                 listOf(com.warfarellen.netops.arena.data.ai.SimTurnMessage("user", user)),
                 temperature = 0.9
             ).onSuccess { json ->

@@ -1,0 +1,5 @@
+title: Раздел «О себе»
+about: Подставляется везде, где ИИ учитывает рассказ игрока о себе.
+value text: что игрок написал о себе
+---
+About the engineer (their own words; use as context: experience, equipment, goals): {{text}}

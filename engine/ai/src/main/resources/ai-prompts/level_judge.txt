@@ -1,0 +1,16 @@
+title: Измерить уровень задач
+about: Модель описывает каждую задачу, а уровень по описанию считает приложение.
+value tasks: задачи с условием и ответом
+---
+Find out how much reasoning every task really needs. Long stories, vendor names, scary words (cascade, SLA, change window) and exotic surroundings add NO difficulty.
+For every task fill these fields in this order:
+- core: the bare question without the story, at most 15 words.
+- shortcut: the one memorised fact, definition, standard order or textbook association ("symptom X means cause Y") that gives the key to someone who skips the story, for example "EXSTART means MTU mismatch" or a plain subnet calculation. Empty string only if no single fact is enough.
+- basic: true only if the shortcut is a definition, a standard order, a common command, a plain calculation, or the key is read directly from one line of the data. false if the solver must recognise a cause from symptoms or compare pieces of data.
+- facts: the separate pieces of the given data that are ALL necessary to reach the key (short list; leave out decoration).
+- interacting: true only if two causes, layers or protocols influence each other so that looking at one of them alone gives a wrong key, or if a wrong order of the asked actions would break the network.
+- sameAs: the number of an earlier task here that has practically the same core or key, otherwise 0.
+
+{{tasks}}
+
+Reply JSON: {"tasks":[{"n":1,"core":"...","shortcut":"...","basic":true,"facts":["..."],"interacting":false,"sameAs":0}]} with one entry per task.

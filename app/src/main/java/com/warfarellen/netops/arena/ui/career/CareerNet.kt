@@ -57,6 +57,7 @@ import com.warfarellen.netops.arena.ui.components.InfoNote
 import com.warfarellen.netops.arena.ui.components.InteractiveTopologyCanvas
 import com.warfarellen.netops.arena.ui.components.PlainCard
 import com.warfarellen.netops.arena.ui.components.StickyActionBar
+import com.warfarellen.netops.arena.ui.components.rememberTopologyLayout
 import com.warfarellen.netops.arena.ui.components.gutter
 import com.warfarellen.netops.arena.ui.components.successColor
 import org.json.JSONObject
@@ -85,15 +86,19 @@ private fun NetView.graph(title: String, positions: Map<String, Pair<Float, Floa
 @Composable
 internal fun NetMap(state: CareerState, net: Net, selected: String? = null, onSelect: ((String) -> Unit)? = null, onChange: ((NetChange) -> Unit)? = null) {
     val view = remember(state.entities, net) { NetView.of(state, net) }
-    // Dragging is for reading the picture, so it is not a change of the network and is not saved.
-    var positions by remember { mutableStateOf(emptyMap<String, Pair<Float, Float>>()) }
+    // Dragging is for reading the picture: it changes no network, but the picture stays as it was left.
+    val layout = rememberTopologyLayout("career:" + when (val site = state.site) {
+        null -> "client"
+        else -> if (site.nodes.any { it.id == "my_internet" }) "own" else site.nodes.joinToString { "${it.name}${it.x}${it.y}" }.hashCode().toString()
+    })
+    val positions = layout.positions
     val title = stringResource(R.string.career_map_title)
     val flows = remember(state.entities, state.day, net) { Lab(state.copy(net = net)).flows }
     val graph = remember(view, positions, flows) { view.graph(title, positions, flows) }
     InteractiveTopologyCanvas(
         graph = graph, canvasHeight = if (graph.nodes.size > 11) 580.dp else 460.dp, editable = onChange != null, modifier = Modifier.testTag("career_map"),
         allowToggleLink = false, externalSelectedNodeId = selected, showLoopWarning = view.hasLoop(), animated = false, showPorts = false,
-        onMoveNode = { id, x, y -> positions = positions + (id to (x to y)) },
+        onMoveNode = layout::move, onArrange = layout::reset,
         onAddLink = { a, b -> onChange?.invoke(NetChange.Wire(a, b, true)) },
         onDeleteLink = { id -> view.links.firstOrNull { it.id == id && !it.isProvider }?.let { onChange?.invoke(NetChange.Wire(it.a, it.b, false)) } },
         onNodeSelected = { onSelect?.invoke(it.id) }

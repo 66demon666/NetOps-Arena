@@ -1,0 +1,46 @@
+title: Схема устройства для статьи
+value title: заголовок статьи
+value context: текст статьи
+value device: тип устройства, например SWITCH_L2
+value request: дополнительная просьба; может быть пустой
+---
+Make an interactive "anatomy of processes inside a switch/device" diagram for a reference article:
+Title: "{{title}}"
+Context: "{{context}}"
+Preferred architecture: {{device}} (or pick SWITCH_L2 / ROUTER_L3 / MULTILAYER_SWITCH to fit the topic).
+{{#if request}}
+Additional requirement: {{request}}.
+{{/if}}
+Make 4-6 sequential steps (steps), 1-2 hardware tables (hardwareTables) and 1 check question (checkTargetComponentId).
+Return strict JSON of this format:
+{
+  "architectureType": "{{device}}",
+  "customTitleRu": "Short diagram title for the article",
+  "scenario": {
+    "titleRu": "Process name",
+    "subtitleRu": "Short technical summary",
+    "outcome": "FAST_PATH|CPU_PUNT|FLOOD|DROP",
+    "steps": [
+      {
+        "componentId": "sw_phy_in",
+        "actionTitleRu": "Step title",
+        "detailRu": "Detailed technical action on the chip/CPU",
+        "packetBadge": "RX/HIT/DROP",
+        "l2HeaderSummary": "L2 state",
+        "l3HeaderSummary": "L3/Control state",
+        "pathKind": "FAST_PATH|CPU_PUNT|FLOOD|DROP",
+        "stepLatencyNs": 90
+      }
+    ],
+    "hardwareTables": [
+      {
+        "tableTitleRu": "Hardware table",
+        "columns": ["Col1", "Col2", "Col3"],
+        "rows": [{"cells": ["Val1", "Val2", "Val3"], "isHighlighted": true, "isAlert": false}]
+      }
+    ],
+    "checkQuestionRu": "Tap the diagram block that...",
+    "checkTargetComponentId": "sw_cam",
+    "checkExplanationRu": "Engineering explanation of the block's role"
+  }
+}

@@ -1,0 +1,45 @@
+title: Исправление урока раздела
+value category: название раздела
+value lesson: название урока
+value tier: номер ступени урока
+value description: описание урока
+value other_lessons: названия остальных уроков
+value theory: теория урока
+value theory_problem: что не так в теории; пусто, если всё верно
+value has_sections: заполнено, если теория разбита на разделы
+value bad_tasks: задачи на замену и причины; пусто, если их нет
+value bad_count: сколько задач написать
+value kept_tasks: задачи, которые остаются в курсе
+---
+Course "{{category}}". Correct lesson "{{lesson}}" (tier {{tier}}): {{description}}
+Other lessons, whose material must not be repeated here: {{other_lessons}}
+
+Theory of this lesson:
+{{theory}}
+{{#if theory_problem}}
+
+Problem in the theory: {{theory_problem}}
+{{#if has_sections}}
+Return in "article" only "sections": [{"title": "exact title of the section", "body": "its whole corrected text"}], only the sections that must change. Keep what is right, the level of detail and the markdown.
+{{else}}
+Return the whole corrected theory in "article": keep what is right, keep the level of detail and the formatting.
+{{/if}}
+{{/if}}
+{{#if bad_tasks}}
+
+Tasks to replace:
+{{bad_tasks}}
+Write exactly {{bad_count}} new tasks in "questions". Each tests something from this lesson that no task below tests, and is solvable from its statement and the theory. The answer must not appear in the title, the statement or the hint.
+Tasks that stay in the course (do not repeat them):
+{{kept_tasks}}
+{{/if}}
+
+JSON format (include only the blocks you were asked for):
+{
+  "article": {"summary": "full theory text", "cliSnippet": "commands", "keyPoints": ["..."], "sources": ["RFC ..."]},
+  "questions": [
+    {"challengeType": "EXACT_INPUT", "difficulty": 2, "title": "...", "scenario": "...", "cliOutput": "log or empty", "expectedAnswers": ["answer", "another spelling"], "inputHint": "answer format", "postMortem": "explanation", "standardRef": "RFC ..."},
+    {"challengeType": "MATCH_PAIRS", "difficulty": 2, "title": "...", "scenario": "...", "pairs": [{"left": "...", "right": "..."}], "postMortem": "...", "standardRef": "..."},
+    {"challengeType": "ORDERED_SEQUENCE", "difficulty": 2, "title": "...", "scenario": "...", "options": ["Step C", "Step A", "Step B"], "correctOrderIndices": [1, 2, 0], "postMortem": "...", "standardRef": "..."}
+  ]
+}

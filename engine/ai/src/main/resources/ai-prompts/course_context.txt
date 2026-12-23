@@ -1,0 +1,6 @@
+title: Место урока в курсе
+about: Добавляется к плану урока и к задачам урока, чтобы уроки не повторяли друг друга.
+value other_lessons: темы остальных уроков
+value tasks: задачи, которые в курсе уже есть; может быть пустым
+---
+The lesson is part of a course. The other lessons cover: {{other_lessons}}. Do not retell their material and do not test it.{{#if tasks}} Tasks that already exist in the course, do not repeat what they test: {{tasks}}.{{/if}}

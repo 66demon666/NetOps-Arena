@@ -1,0 +1,12 @@
+title: Все разделы сразу
+about: Вместо отдельных разделов при глубине «Быстро».
+value lesson: название урока
+value intro: вступление урока
+value level: уровень читателя с правилами уровня
+value outline: план: разделы и их цели
+---
+Lesson "{{lesson}}". Introduction: {{intro}}
+Reader level: {{level}}.
+Write ALL sections of the outline, each 150-350 words, light markdown (### subheadings, lists, **bold**, code blocks with the platform named in a first-line comment).
+{{outline}}
+Reply JSON: {"sections":[{"title":"exactly as in the outline","body":"section text"}]}

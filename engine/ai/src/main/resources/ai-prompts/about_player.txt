@@ -1,0 +1,28 @@
+title: Что ИИ знает об игроке
+about: Подставляется в задачи, инциденты и ответы ассистента.
+value rank: ранг
+value xp: опыт
+value strong: сильные темы; может быть пустым
+value weak: слабые темы и темы на повторение; может быть пустым
+value new: новые темы; может быть пустым
+value level: измеренный уровень
+value rating: рейтинг
+value certified: подтверждённый уровень
+value weakest: слабейшие темы с рейтингом; может быть пустым
+value mistakes: неисправленные ошибки; может быть пустым
+value specialization: специализация; пусто, если универсал
+value specialization_about: что входит в специализацию
+value about_me: раздел «О себе»; может быть пустым
+---
+Rank: {{rank}}, XP: {{xp}}; Strong topics: {{#if strong}}{{strong}}{{else}}none yet{{/if}}; Weak/review: {{#if weak}}{{weak}}{{else}}none{{/if}}; New: {{#if new}}{{new}}{{else}}none{{/if}}
+Skill level: {{level}} (rating {{rating}}), certified: {{certified}}.
+{{#if weakest}}
+Weakest topics (rating, correct/total): {{weakest}}.
+{{/if}}
+{{#if mistakes}}
+Currently getting these wrong: {{mistakes}}. Build tasks that close these gaps from a different angle without repeating wording.
+{{/if}}
+{{#if specialization}}
+Specialization: {{specialization}} ({{specialization_about}}), by default stay within its areas.
+{{/if}}
+{{about_me}}

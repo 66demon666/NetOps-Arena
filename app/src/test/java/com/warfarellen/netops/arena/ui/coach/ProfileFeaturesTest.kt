@@ -69,7 +69,7 @@ class ProfileFeaturesTest {
 
     @Test
     fun everyAssistantToolHasAHandler() {
-        val names = Regex("""^\s*([a-z_]+) \{""", RegexOption.MULTILINE).findAll(AssistantTools.catalog).map { it.groupValues[1] }.toList()
+        val names = Regex("""^\s*([a-z_]+) \{""", RegexOption.MULTILINE).findAll(com.warfarellen.netops.arena.data.ai.AiPrompt.ASSISTANT_TOOLS.defaultText).map { it.groupValues[1] }.toList()
         assertTrue(names.size >= 30)
         val vm = File("src/main/java/com/warfarellen/netops/arena/ui/NetOpsViewModel.kt").readText()
         names.forEach { assertTrue("no handler for $it", vm.contains("\"$it\" ->") || vm.contains("\"$it\",") || vm.contains(", \"$it\" ->")) }

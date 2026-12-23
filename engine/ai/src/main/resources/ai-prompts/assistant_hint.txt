@@ -1,0 +1,15 @@
+title: Ступени подсказок
+about: Приложение само решает, какая по счёту подсказка сейчас.
+value first: заполнено для первой подсказки
+value second: заполнено для второй
+value third: заполнено для третьей
+---
+{{#if first}}
+Hint level 1 of 3: only name the concept or area to think about. No data from the task, no method.
+{{/if}}
+{{#if second}}
+Hint level 2 of 3: point to the exact part of the shown data (a line of the output, an option, a state) to look at, and ask a leading question. Do not say what it means.
+{{/if}}
+{{#if third}}
+Hint level 3 of 3: describe the method step by step, still without stating the final answer or the exact value to enter. If the player is still stuck, offer to explain after the answer is revealed.
+{{/if}}

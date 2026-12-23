@@ -1,0 +1,17 @@
+title: Обмен сообщениями для отладчика
+value request: какой протокол или обмен; может быть пустым
+value level: уровень читателя с правилами уровня
+value problems: почему отклонена прошлая попытка; пусто в первый раз
+---
+Design ONE protocol trace. Request: "{{#if request}}{{request}}{{else}}a protocol exchange that engineers often get wrong{{/if}}". Reader level: {{level}}.
+Rules:
+- 2-4 actors (for example Client, Server, R1, R2); 'initial' gives each actor's starting state; 5-10 normal steps that follow the protocol from start to a finished state (set-up, exchange, refresh or teardown); only a protocol that is nothing but a request and a reply, such as RARP, may have 2-4; never pad with invented messages; every step has from, to, message (as on the wire), detail (what happens and why the states change), states (new state of the actors that change; {} when nobody changes).
+- A step is always a message between two DIFFERENT actors. A local action (applying an address, a timer) is not a step: put the state it leads to into the step of the message that caused it.
+- Every normal step has 2-4 'fields': real header fields of this message with a concrete example value and a note on what the value means or what to check. Use the field names of the specification, and keep the values consistent between steps (identifiers, sequence numbers, addresses).
+- 1-2 'faults': typical failures of the same protocol (same actors, own steps, 1-10; a message that is lost or dropped has "lost": true) with symptom (what the engineer notices), evidence (2-6 lines of a show command or a capture where it is visible, lines split by \n), explanation (the cause, how to tell it from similar failures, what to check first). If the failure starts from other states than the normal run, give them in the fault's own 'initial'.
+- State names are short protocol states as in the RFC (ESTABLISHED, Init, Full, ...). This is reference material: no questions to the reader.
+{{#if problems}}
+Your previous attempt was rejected: {{problems}}. Fix this.
+{{/if}}
+Reply JSON: {"id":"trace_xxx","title":"...","rfc":"RFC ...","summary":"...","actors":["A","B"],"initial":{"A":"CLOSED","B":"LISTEN"},"steps":[{"from":"A","to":"B","message":"SYN","detail":"...","states":{"A":"SYN-SENT"},"lost":false,"fields":[{"name":"Seq","value":"1000","note":"..."}]}],"faults":[{"id":"f1","title":"...","symptom":"...","initial":{},"steps":[],"evidence":"...","explanation":"..."}]}
+{{language_rule}}

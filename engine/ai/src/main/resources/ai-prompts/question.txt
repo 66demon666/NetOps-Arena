@@ -1,0 +1,24 @@
+title: Создать или исправить одну задачу
+value old_task: правимая задача; пусто для новой
+value request: просьба игрока
+value domain: область (код)
+value type: вид задачи (код)
+value difficulty: сложность числом от 1 до 3
+value level_rules: правила уровня
+---
+{{#if old_task}}
+CURRENT TASK TO REWORK:
+{{old_task}}
+{{else}}
+CREATE A NEW TASK FROM SCRATCH.
+{{/if}}
+
+Editor's request: "{{request}}"
+Parameters:
+- domain: {{domain}}
+- challengeType: {{type}}
+- difficulty: {{difficulty}}
+Level rules (mandatory):
+{{level_rules}}
+Return exactly 1 task as JSON {"questions": [ ... ]}.
+{{language_rule}}

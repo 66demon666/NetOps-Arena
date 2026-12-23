@@ -3,13 +3,10 @@ package com.warfarellen.netops.arena.data.ai
 /** Steps of the "new category" series that need no network. */
 object CategorySeries {
     /** Tells the author of lesson [index] what the rest of the course covers, so that lessons do not repeat each other. */
-    fun courseContext(syllabus: CategorySyllabus, index: Int, written: List<ImportedCurriculumPackDto>): String = buildString {
-        append("The lesson is part of a course. The other lessons cover: ")
-        append(syllabus.lessons.filterIndexed { i, _ -> i != index }.joinToString("; ") { it.title })
-        append(". Do not retell their material and do not test it.")
-        val tasks = written.flatMap { it.questions }.map { it.title }
-        if (tasks.isNotEmpty()) append(" Tasks that already exist in the course, do not repeat what they test: ${tasks.joinToString("; ")}.")
-    }
+    fun courseContext(syllabus: CategorySyllabus, index: Int, written: List<ImportedCurriculumPackDto>): String = AiPrompt.COURSE_CONTEXT.text(
+        "other_lessons" to syllabus.lessons.filterIndexed { i, _ -> i != index }.joinToString("; ") { it.title },
+        "tasks" to written.flatMap { it.questions }.joinToString("; ") { it.title }
+    )
 
     /** Binds a generated [pack] to its place in the course under the unique [topicId]. */
     fun attach(

@@ -1,6 +1,5 @@
 package com.warfarellen.netops.arena.data.ai
 
-import com.warfarellen.netops.arena.model.AiLanguage
 import com.warfarellen.netops.arena.model.LessonSection
 import com.warfarellen.netops.arena.model.ManualArticle
 import com.warfarellen.netops.arena.model.ManualSection
@@ -46,18 +45,6 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
         /** More at once does not fit the free limits of the providers (15 requests a minute). */
         const val PARALLEL_SECTIONS = 3
     }
-
-    /** Built per call so the output language follows the current app locale. */
-    private val authorRules: String
-        get() = """
-        You are a leading network engineer and author of training courses. You write technically precisely, for practitioners.
-        Accuracy rules:
-        - Only verifiable facts. If you are unsure of a detail (RFC number, timer value, command syntax) do not invent it: describe the mechanism in words.
-        - Always label CLI commands with their platform (Cisco IOS-XE, NX-OS, Junos, Arista EOS, Linux/iproute2, FRR) and give only commands that exist.
-        - Do not mix up concepts and OSI layers; explain "why", not only "what".
-        - Give English terms in parentheses at their first mention when the output language is not English.
-        ${AiLanguage.directive()}
-    """.trimIndent()
 
     internal class Plan(
         val title: String,
@@ -122,7 +109,7 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
     /** The first pass; title, introduction and section titles are reported as soon as the model writes them. */
     internal suspend fun plan(config: AiConfig, prompt: String, fallbackTitle: String, onDraft: (LiveLesson) -> Unit): Plan =
         AiStages.retrying { previous ->
-            client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt + AiErrors.retryNote(previous))), temperature = 0.5) { onDraft(draftOfPlan(it)) }
+            client.completeJson(config, AiPrompt.LESSON_SYSTEM.text(), listOf(SimTurnMessage("user", prompt + AiErrors.retryNote(previous))), temperature = 0.5) { onDraft(draftOfPlan(it)) }
                 .parsing { raw ->
                     val json = JSONObject(raw)
                     val outline = json.optJSONArray("sections").toObjects()
@@ -239,21 +226,16 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
     ): Result<ManualArticle> = catching {
         onProgress(Progress(0, 3, Stage.FIND_GAPS))
         val existingTitles = article.sections.map { it.title }
-        val gapPrompt = buildString {
-            appendLine("Lesson \"${article.title}\". Introduction: ${article.summary.take(1200)}")
-            if (article.keyPoints.isNotEmpty()) appendLine("Key facts: ${article.keyPoints.joinToString("; ").take(1200)}")
-            appendLine("Existing sections: ${existingTitles.ifEmpty { listOf("-") }.joinToString("; ")}")
-            appendLine("Reader level: $levelTitle.")
-            appendLine("Request: ${focus.ifBlank { "make the lesson exhaustive for a practising engineer" }}")
-            appendLine()
-            append(
-                """Name 3-6 MISSING sections (do not repeat existing ones): mechanisms, edge cases, comparisons,
-                |typical mistakes and diagnostics, design recommendations, practical examples. Reply JSON:
-                |{"sections":[{"title":"...","goal":"what the reader must understand"}], "keyPoints":["new key facts"], "sources":["..."]}""".trimMargin()
-            )
-        }
+        val gapPrompt = AiPrompt.LESSON_GAPS.text(
+            "lesson" to article.title,
+            "intro" to article.summary.take(1200),
+            "key_facts" to article.keyPoints.joinToString("; ").take(1200),
+            "existing" to existingTitles.ifEmpty { listOf("-") }.joinToString("; "),
+            "level" to levelTitle,
+            "request" to focus
+        )
         val (gaps, outline) = AiStages.retrying { previous ->
-            client.completeJson(config, authorRules, listOf(SimTurnMessage("user", gapPrompt + AiErrors.retryNote(previous)))).parsing { raw ->
+            client.completeJson(config, AiPrompt.LESSON_SYSTEM.text(), listOf(SimTurnMessage("user", gapPrompt + AiErrors.retryNote(previous)))).parsing { raw ->
                 val json = JSONObject(raw)
                 val found = json.optJSONArray("sections").toObjects()
                     .map { it.optString("title").trim() to it.optString("goal").trim() }
@@ -292,22 +274,14 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
         specializationTitle: String,
         extraInstruction: String,
         sectionCount: String = "6-9"
-    ) = """
-        Plan an EXHAUSTIVE lesson on the topic "$topicTitle". ${if (topicDescription.isBlank()) "" else "Topic description: $topicDescription."}
-        Reader: level ${levelTitle.replace('\n', ' ')}${if (specializationTitle.isBlank()) "" else ", specialization \"$specializationTitle\""}. $extraInstruction
-        The lesson must cover the whole topic: why it is needed and which problem it solves; how it works (the mechanism
-        step by step, formats/states/timers/algorithms); variants and comparisons; design and best practices; typical mistakes
-        and their symptoms; diagnostics and troubleshooting; links to neighbouring topics.
-        Reply JSON:
-        {
-          "title": "lesson title",
-          "intro": "introduction of 4-6 sentences: what it is, why, what the reader will learn",
-          "sections": [{"title": "section", "goal": "what exactly to explain in the section"}],   // $sectionCount sections in logical order
-          "keyPoints": ["8-12 key facts, each a complete thought with specifics"],
-          "diagnostics": "diagnostic commands labelled with the platform and a comment for each (#)",
-          "sources": ["exact names of standards, RFCs (number + title), vendor documentation"]
-        }
-    """.trimIndent()
+    ) = AiPrompt.LESSON_PLAN.text(
+        "topic" to topicTitle,
+        "description" to topicDescription,
+        "level" to levelTitle.replace('\n', ' '),
+        "specialization" to specializationTitle,
+        "extra" to extraInstruction,
+        "section_count" to sectionCount
+    )
 
     private suspend fun writeSection(
         config: AiConfig,
@@ -320,28 +294,19 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
         goal: String,
         onText: (String) -> Unit
     ): String {
-        val prompt = buildString {
-            appendLine("Lesson \"$lessonTitle\". Introduction: ${intro.take(800)}")
-            if (existing.isNotEmpty()) appendLine("The lesson already has these sections, do not repeat them: ${existing.joinToString("; ")}")
+        val prompt = AiPrompt.LESSON_SECTION.text(
+            "lesson" to lessonTitle,
+            "intro" to intro.take(800),
+            "existing" to existing.joinToString("; "),
             // The sections are written at the same time, so each author has to know what the others cover.
-            appendLine("Lesson outline. The other sections are written separately, do not explain their material here:")
-            outline.forEach { (t, g) -> appendLine("- \"$t\"${if (t == sectionTitle) " (YOUR SECTION)" else ""}: ${g.ifBlank { t }}") }
-            appendLine("Reader level: $levelTitle.")
-            appendLine()
-            appendLine("Write the section \"$sectionTitle\". Section goal: ${goal.ifBlank { sectionTitle }}.")
-            appendLine("Length 300-700 words. Format - light markdown:")
-            appendLine("- subheadings as lines \"### ...\"; paragraphs of 2-4 sentences - people read on a phone;")
-            appendLine("- lists \"- ...\" and numbered steps \"1. ...\"; important terms in **bold**;")
-            appendLine("- config/output examples in ```bash / ```cisco etc. blocks with a first-line comment naming the platform;")
-            appendLine("- comparisons as a table \"| A | B |\" (at most 4 columns);")
-            appendLine("- callouts: \"> [!KEY] key point\", \"> [!TIP] tip\", \"> [!WARN] typical mistake\" - 1-3 per section.")
-            appendLine("- no LaTeX: write formulas as plain text, for example N*(N-1)/2; do not repeat the section title at the start.")
-            appendLine(LessonVisualSpec.RULE)
-            appendLine("Be concrete: numbers, header fields, states, timers, real symptoms in command output.")
-            append("""Reply JSON: {"body": "section text"}""")
-        }
+            "outline" to outline.joinToString("\n") { (t, g) -> "- \"$t\"${if (t == sectionTitle) " (YOUR SECTION)" else ""}: ${g.ifBlank { t }}" },
+            "level" to levelTitle,
+            "section" to sectionTitle,
+            "goal" to goal.ifBlank { sectionTitle },
+            "visual_rules" to AiPrompt.LESSON_VISUALS.text()
+        )
         return AiStages.retrying { previous ->
-            client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt + AiErrors.retryNote(previous))), temperature = 0.6) { onText(withoutTitle(bodyOf(it)?.value.orEmpty(), sectionTitle)) }
+            client.completeJson(config, AiPrompt.LESSON_SYSTEM.text(), listOf(SimTurnMessage("user", prompt + AiErrors.retryNote(previous))), temperature = 0.6) { onText(withoutTitle(bodyOf(it)?.value.orEmpty(), sectionTitle)) }
                 .parsing { raw ->
                     // Long markdown inside JSON is where models break the syntax; a finished text is still good.
                     val body = runCatching { JSONObject(raw).optString("body") }.getOrNull() ?: bodyOf(raw)?.takeIf { it.closed }?.value
@@ -362,15 +327,14 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
     /** FAST: one call writes every section (shorter), for weak models and tight quotas. */
     private suspend fun writeAllSections(config: AiConfig, plan: Plan, levelTitle: String, draft: LiveDraft): List<LessonSection> {
         val outline = plan.outline
-        val prompt = buildString {
-            appendLine("Lesson \"${plan.title}\". Introduction: ${plan.intro.take(800)}")
-            appendLine("Reader level: $levelTitle.")
-            appendLine("Write ALL sections of the outline, each 150-350 words, light markdown (### subheadings, lists, **bold**, code blocks with the platform named in a first-line comment).")
-            outline.forEach { (t, g) -> appendLine("- \"$t\": ${g.ifBlank { t }}") }
-            append("""Reply JSON: {"sections":[{"title":"exactly as in the outline","body":"section text"}]}""")
-        }
+        val prompt = AiPrompt.LESSON_ALL_SECTIONS.text(
+            "lesson" to plan.title,
+            "intro" to plan.intro.take(800),
+            "level" to levelTitle,
+            "outline" to outline.joinToString("\n") { (t, g) -> "- \"$t\": ${g.ifBlank { t }}" }
+        )
         return AiStages.retrying { previous ->
-            client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt + AiErrors.retryNote(previous))), temperature = 0.6) { raw ->
+            client.completeJson(config, AiPrompt.LESSON_SYSTEM.text(), listOf(SimTurnMessage("user", prompt + AiErrors.retryNote(previous))), temperature = 0.6) { raw ->
                 var index = -1
                 PartialJson.strings(raw).forEach { field ->
                     if (field.key == "title") index = outline.indexOfFirst { it.first == field.value.trim() }
@@ -392,15 +356,8 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
      * fields). The corrected text replaces the original only if it is a plausible full rewrite; any failure keeps the original.
      */
     private suspend fun reviewSection(config: AiConfig, lessonTitle: String, section: LessonSection): LessonSection {
-        val prompt = """
-            Lesson "$lessonTitle", section "${section.title}". You are a strict technical reviewer.
-            Check the text below for factual errors: CLI syntax per platform, timer/default values, header fields, protocol states, RFC numbers, wrong claims.
-            Fix ONLY what is wrong or unverifiable (replace a doubtful detail by a description of the mechanism). Keep the structure, markdown, code blocks and visual blocks.
-            Reply JSON: {"body": "the full corrected section text", "changed": true|false}
-
-            ${section.body}
-        """.trimIndent()
-        val raw = client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt)), temperature = 0.1).getOrNull()
+        val prompt = AiPrompt.LESSON_REVIEW.text("lesson" to lessonTitle, "section" to section.title, "text" to section.body)
+        val raw = client.completeJson(config, AiPrompt.LESSON_SYSTEM.text(), listOf(SimTurnMessage("user", prompt)), temperature = 0.1).getOrNull()
             ?: return section
         val body = runCatching { JSONObject(raw).optString("body").trim() }.getOrDefault("")
         return if (isPlausibleRewrite(section.body, body)) section.copy(body = body) else section
@@ -408,13 +365,8 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
 
     private suspend fun checkSources(config: AiConfig, lessonTitle: String, candidates: List<String>): List<String> {
         if (candidates.isEmpty()) return emptyList()
-        val prompt = """
-            Lesson "$lessonTitle". Source candidates:
-            ${candidates.joinToString("\n") { "- $it" }}
-            Keep only those that really exist AND relate to the lesson topic. Fix inexact RFC titles.
-            Remove doubtful ones. Reply JSON: {"sources": ["..."]}
-        """.trimIndent()
-        return client.completeJson(config, authorRules, listOf(SimTurnMessage("user", prompt)), temperature = 0.1)
+        val prompt = AiPrompt.LESSON_SOURCES.text("lesson" to lessonTitle, "candidates" to candidates.joinToString("\n") { "- $it" })
+        return client.completeJson(config, AiPrompt.LESSON_SYSTEM.text(), listOf(SimTurnMessage("user", prompt)), temperature = 0.1)
             .mapCatching { JSONObject(it).optJSONArray("sources").toStrings() }
             .getOrDefault(candidates)
     }
@@ -435,17 +387,4 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
 
     private fun JSONArray?.toStrings(): List<String> =
         if (this == null) emptyList() else (0 until length()).mapNotNull { optString(it).trim().takeIf { s -> s.isNotBlank() } }
-}
-
-/** Visual blocks the app draws natively (keep in sync with LessonVisuals in the app). */
-object LessonVisualSpec {
-    val RULE: String = """
-        - AT LEAST ONE visualisation per section where it fits (the app draws them itself):
-          ```sequence - message exchange, lines "A -> B: message", reply "B --> A: reply", "note: remark" (up to 5 participants);
-          ```flow - algorithm/states, one step per line or "A -> B -> C", a decision is a line starting with "?";
-          ```packet - protocol header, lines "Field: bits" in wire order (packed in 32-bit words); a size in bytes needs its unit: "Payload: 46-1500 bytes";
-          ```stack - encapsulation from the outer to the inner header: "Ethernet | IP | UDP | VXLAN | Inner Ethernet";
-          ```bars - comparing numbers, lines "label: number unit".
-        Do not draw ASCII diagrams - use these blocks.
-    """.trimIndent()
 }
