@@ -22,4 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "NetOps Arena"
 
-include(":app", ":core:model", ":engine:quiz", ":engine:subnet", ":engine:topology", ":engine:anatomy", ":engine:ai", ":engine:visualization")
+include(":app", ":core:model", ":engine:quiz", ":engine:subnet", ":engine:topology", ":engine:career", ":engine:anatomy", ":engine:ai", ":engine:visualization")

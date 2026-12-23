@@ -104,6 +104,7 @@ fun ProfileScreen(
     onSetAutoSpecialization: (Boolean) -> Unit = {},
     onApplySpecializationGuess: () -> Unit = {},
     backupCard: (@Composable () -> Unit)? = null,
+    careerCard: (@Composable () -> Unit)? = null,
     onClose: (() -> Unit)? = null,
     initialSection: Int = 0,
     modifier: Modifier = Modifier
@@ -505,6 +506,8 @@ fun ProfileScreen(
                     }
                 }
                 }
+
+                if (section == 1) careerCard?.let { card -> item(key = "profile_career", contentType = "career") { card() } }
 
                 // Achievements (data-driven, with progress)
                 if (section == 1) {

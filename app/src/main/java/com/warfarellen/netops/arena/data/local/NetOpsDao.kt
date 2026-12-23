@@ -205,4 +205,17 @@ interface NetOpsDao {
 
     @Query("DELETE FROM lesson_progress")
     suspend fun clearLessonProgress()
+
+    // ==================== CAREER ====================
+    @Query("SELECT * FROM career_games WHERE id = 1")
+    fun observeCareer(): Flow<CareerGameEntity?>
+
+    @Query("SELECT * FROM career_games WHERE id = 1")
+    suspend fun getCareer(): CareerGameEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCareer(game: CareerGameEntity)
+
+    @Query("DELETE FROM career_games")
+    suspend fun clearCareer()
 }

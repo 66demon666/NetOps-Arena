@@ -1,0 +1,156 @@
+package com.warfarellen.netops.arena.ui.career
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.Surface
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.warfarellen.netops.arena.career.CareerGame
+import com.warfarellen.netops.arena.data.local.CareerGameEntity
+import com.warfarellen.netops.arena.data.local.NetOpsDatabase
+import com.warfarellen.netops.arena.engine.career.CareerCodec
+import com.warfarellen.netops.arena.engine.career.CareerEngine
+import com.warfarellen.netops.arena.engine.career.CareerState
+import com.warfarellen.netops.arena.engine.career.CareerStatus
+import com.warfarellen.netops.arena.engine.career.OpenEvent
+import com.warfarellen.netops.arena.engine.career.Pace
+import com.warfarellen.netops.arena.ui.text.AppText
+import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w392dp-h850dp-hdpi")
+class CareerScreenTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val db = Room.inMemoryDatabaseBuilder(context, NetOpsDatabase::class.java).build()
+    private val clock = 20_000 * 24 * CareerState.HOUR + 10 * CareerState.HOUR
+    private val engine = CareerEngine()
+    private val game = CareerGame(db.netOpsDao(), now = { clock }, zone = { 0 })
+
+    @After fun close() = db.close()
+
+    private fun put(state: CareerState) = runBlocking { db.netOpsDao().upsertCareer(CareerGameEntity(stateJson = CareerCodec.encode(state), bestChapter = state.chapter, gamesStarted = 1)) }
+
+    private fun show() {
+        AppText.init(context)
+        shadowOf(rule.activity.application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        rule.setContent { NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { CareerScreen(game, onExit = {}) } } }
+    }
+
+    private fun wait(tag: String): SemanticsNodeInteraction {
+        rule.waitUntil(10_000) { rule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+        return rule.onNodeWithTag(tag)
+    }
+
+    private fun saved() = runBlocking { game.saved.first().state!! }
+
+    @Test
+    fun startDecideAndReadTheOutcome() {
+        show()
+        wait("career_start"); shot("career_start")
+        rule.onNodeWithTag("career_start").performClick()
+        wait("career_event_0"); shot("career_main")
+        rule.onNodeWithTag("career_event_0").performClick()
+        wait("career_choice_0")
+        rule.onNodeWithTag("career_decide").assertIsNotEnabled()
+        rule.onNodeWithTag("career_choice_0").performClick()
+        shot("career_event")
+        rule.onNodeWithTag("career_decide").performClick()
+        wait("career_entry"); shot("career_outcome")
+        assertEquals(1, saved().log.size)
+        rule.onNodeWithTag("career_continue").performClick()
+        wait("career_main")
+        listOf("career_people", "career_network", "career_debts", "career_journal").forEach { tag ->
+            rule.onNodeWithTag("career_main").performScrollToNode(hasTestTag(tag))
+            rule.onNodeWithTag(tag).performClick()
+            rule.waitForIdle(); shot(tag)
+            rule.onNodeWithTag("career_back").performClick()
+            wait("career_main")
+        }
+        rule.onNodeWithTag("career_pause").performClick()
+        wait("career_resume").performClick()
+        rule.waitUntil(10_000) { saved().paused == null }
+    }
+
+    @Test
+    fun aRichChapterShowsPeopleAndTheCauseOfAnEvent() {
+        var s = engine.start(5, clock, Pace.NORMAL)
+        // Decisions that leave debts and pain, then a chapter with people.
+        s = s.copy(open = listOf(OpenEvent(900, "no_scheme", 0, CareerState.HOUR * 6)), nextId = 901)
+        s = engine.decide(s, 900, 1).state
+        val cause = s.log.last().id
+        val add = listOf("pavel", "oleg", "irina").mapNotNull { com.warfarellen.netops.arena.engine.career.EventBank.builtIn.entity(it) }
+        s = s.copy(chapter = 4, entities = s.entities + add.map { it.copy(isSecretKnown = it.id == "pavel") }, open = listOf(OpenEvent(902, "loop_blind", s.time, s.time + CareerState.HOUR / 2, cause = cause)), planned = emptyList())
+        put(s)
+        show()
+        wait("career_event_0"); shot("career_late")
+        rule.onNodeWithTag("career_event_0").performClick()
+        wait("career_cause"); shot("career_urgent")
+        rule.onNodeWithTag("career_cause").performClick()
+        wait("career_entry")
+        rule.onNodeWithTag("career_back").performClick()
+        wait("career_cause")
+        rule.onNodeWithTag("career_back").performClick()
+        wait("career_main").performScrollToNode(hasTestTag("career_people"))
+        rule.onNodeWithTag("career_people").performClick()
+        rule.waitForIdle(); shot("career_team")
+    }
+
+    @Test
+    fun endsShowWhatLedToThem() {
+        var s = engine.start(5, clock, Pace.NORMAL)
+        listOf("loop", "wifi_slow").forEachIndexed { i, id ->
+            s = s.copy(open = listOf(OpenEvent(900 + i, id, s.time, s.time + 6 * CareerState.HOUR)), nextId = 950 + i * 10)
+            s = engine.decide(s, 900 + i, if (i == 0) 1 else 2).state
+        }
+        put(s.copy(status = CareerStatus.FIRED, open = emptyList(), planned = emptyList()))
+        show()
+        wait("career_end"); shot("career_lost")
+        rule.onNodeWithTag("career_again").performClick()
+        wait("career_start").assertIsDisplayed()
+    }
+
+    @Test
+    fun aNotificationOpensItsEvent() {
+        put(engine.start(5, clock, Pace.NORMAL).copy(open = listOf(OpenEvent(900, "wifi_slow", 0, CareerState.HOUR)), nextId = 901))
+        game.eventToOpen.value = 900
+        show()
+        wait("career_event").assertIsDisplayed()
+        assertTrue(game.eventToOpen.value == null)
+    }
+
+    private fun shot(name: String) {
+        val dir = System.getenv("NETOPS_SCREENSHOT_DIR") ?: return
+        rule.waitForIdle()
+        val view = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(android.graphics.Canvas(bitmap)) }
+        File(dir).mkdirs()
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+}

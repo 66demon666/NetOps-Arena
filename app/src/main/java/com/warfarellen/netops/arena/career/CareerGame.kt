@@ -1,0 +1,180 @@
+package com.warfarellen.netops.arena.career
+
+import android.content.Context
+import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.data.NetOpsRepository
+import com.warfarellen.netops.arena.data.local.CareerGameEntity
+import com.warfarellen.netops.arena.data.local.NetOpsDao
+import com.warfarellen.netops.arena.data.local.NetOpsDatabase
+import com.warfarellen.netops.arena.engine.NetOpsEngines
+import com.warfarellen.netops.arena.engine.career.CareerCodec
+import com.warfarellen.netops.arena.engine.career.CareerEngine
+import com.warfarellen.netops.arena.engine.career.CareerState
+import com.warfarellen.netops.arena.engine.career.CareerStatus
+import com.warfarellen.netops.arena.engine.career.Happening
+import com.warfarellen.netops.arena.engine.career.LogEntry
+import com.warfarellen.netops.arena.engine.career.Pace
+import com.warfarellen.netops.arena.engine.career.Tick
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.TimeZone
+
+/** What the screens show: the game itself, if there is one, and what earlier games left. */
+data class CareerSave(
+    val state: CareerState? = null,
+    val bestChapter: Int = 0,
+    val endings: Set<CareerStatus> = emptySet(),
+    val gamesStarted: Int = 0
+)
+
+/**
+ * The career game of this app. The database holds the only copy of it: the screen, the alarm and a restored backup
+ * all go through [change], one at a time, so none of them can overwrite another.
+ */
+class CareerGame(
+    private val dao: NetOpsDao,
+    val engine: CareerEngine = CareerEngine(),
+    private val now: () -> Long = System::currentTimeMillis,
+    private val zone: (Long) -> Long = { TimeZone.getDefault().getOffset(it).toLong() },
+    /** Clock moment of the next thing that happens by itself, or null when nothing does. */
+    private val schedule: (Long?) -> Unit = {},
+    private val notify: (CareerState, List<Happening>) -> Unit = { _, _ -> },
+    private val award: suspend (chapter: Int, solved: Int, total: Int) -> Unit = { _, _, _ -> }
+) {
+    /** Decisions must be saved even when the player leaves the screen at once. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val lock = Mutex()
+
+    /** Notifications are for the time when the game is not in front of the player. */
+    @Volatile var isOnScreen = false
+
+    /** Event the player asked to open from a notification. */
+    val eventToOpen = MutableStateFlow<Int?>(null)
+
+    val saved: Flow<CareerSave> = dao.observeCareer().distinctUntilChanged().map(::read).flowOn(Dispatchers.Default)
+
+    private fun read(row: CareerGameEntity?): CareerSave = if (row == null) CareerSave() else CareerSave(
+        CareerCodec.decode(row.stateJson), row.bestChapter,
+        row.endingsCsv.split(',').mapNotNull { n -> CareerStatus.entries.firstOrNull { it.name == n } }.toSet(), row.gamesStarted
+    )
+
+    fun wallOf(state: CareerState, time: Long): Long = engine.wallOf(state, time, zone(state.lastWall))
+    fun clock(): Long = now()
+
+    suspend fun start(pace: Pace, fromHour: Int, toHour: Int): Unit = guarded {
+        val before = read(dao.getCareer())
+        val wall = now()
+        save(engine.tick(engine.start(wall, wall, pace, fromHour, toHour), wall, zone(wall)), before.copy(bestChapter = maxOf(1, before.bestChapter), gamesStarted = before.gamesStarted + 1))
+    }
+
+    /** Forgets the game, keeps the record. */
+    suspend fun leave(): Unit = guarded {
+        dao.getCareer()?.let { dao.upsertCareer(it.copy(stateJson = "", updatedAtMillis = now())) }
+        schedule(null)
+    }
+
+    /** Brings the game up to date; with [isSeen] the player is looking at it. */
+    suspend fun refresh(isSeen: Boolean = false) = change { if (isSeen) engine.seen(it) else it }
+
+    suspend fun setPaused(isPaused: Boolean) = change { engine.pause(it, isPaused) }
+
+    suspend fun setPace(pace: Pace) = change { it.copy(pace = pace) }
+
+    suspend fun skip() = play { engine.skip(it).let { t -> t.copy(state = engine.seen(t.state)) } }
+
+    suspend fun freePlay() = change { engine.freePlay(it) }
+
+    /** Entry of the journal with the outcome, or null when the event has gone in the meantime. */
+    suspend fun decide(uid: Int, choice: Int): LogEntry? {
+        var id: Int? = null
+        val state = play { s ->
+            id = s.nextId.takeIf { s.open.any { it.uid == uid } }
+            engine.decide(engine.seen(s), uid, choice)
+        }
+        return state?.entry(id)
+    }
+
+    fun launch(block: suspend CareerGame.() -> Unit) { scope.launch { block() } }
+
+    private suspend fun change(op: (CareerState) -> CareerState): CareerState? = play { Tick(op(it), emptyList()) }
+
+    private suspend fun play(op: (CareerState) -> Tick): CareerState? {
+        var result: CareerState? = null
+        guarded {
+            val record = read(dao.getCareer())
+            val before = record.state ?: return@guarded
+            val wall = now()
+            val ticked = engine.tick(before, wall, zone(wall))
+            val done = op(ticked.state)
+            result = done.state
+            // A passing minute alone is not worth a write: the next reading counts it again.
+            if (done.state.copy(time = before.time, lastWall = before.lastWall, seenAt = before.seenAt) == before && done.state.seenAt - before.seenAt < SEEN_STEP) {
+                plan(before)
+                return@guarded
+            }
+            save(Tick(done.state, ticked.happenings + done.happenings), record)
+        }
+        return result
+    }
+
+    private suspend fun save(t: Tick, record: CareerSave) {
+        val s = t.state
+        val before = record.state
+        dao.upsertCareer(
+            CareerGameEntity(
+                stateJson = CareerCodec.encode(s),
+                bestChapter = maxOf(record.bestChapter, s.chapter),
+                endingsCsv = (record.endings + s.status - CareerStatus.PLAYING).joinToString(",") { it.name },
+                gamesStarted = record.gamesStarted,
+                updatedAtMillis = now()
+            )
+        )
+        plan(s)
+        if (before != null && (s.chapter > before.chapter || s.status == CareerStatus.WON && before.status != CareerStatus.WON)) {
+            val entries = s.log.filter { it.kind == LogEntry.Kind.DECISION || it.kind == LogEntry.Kind.IGNORED }.takeLast(before.handled + 1)
+            award(before.chapter, entries.count { it.kind == LogEntry.Kind.DECISION }, entries.size)
+        }
+        if (!isOnScreen && t.happenings.isNotEmpty()) notify(s, t.happenings)
+    }
+
+    private fun plan(s: CareerState) = schedule(engine.nextMoment(s)?.let { maxOf(wallOf(s, it), now() + 1000) })
+
+    private suspend fun guarded(block: suspend () -> Unit) = withContext(NonCancellable + Dispatchers.Default) { lock.withLock { block() } }
+
+    companion object {
+        private const val SEEN_STEP = 5 * 60_000L
+        const val CHAPTER_XP = 120
+
+        @Volatile private var instance: CareerGame? = null
+
+        fun shared(context: Context): CareerGame = instance ?: synchronized(this) {
+            instance ?: create(context.applicationContext).also { instance = it }
+        }
+
+        private fun create(app: Context): CareerGame {
+            val dao = NetOpsDatabase.getInstance(app).netOpsDao()
+            val notifications = CareerNotifications(app)
+            return CareerGame(
+                dao,
+                schedule = { CareerReceiver.schedule(app, it) },
+                notify = notifications::show,
+                award = { chapter, solved, total ->
+                    NetOpsRepository(dao, NetOpsEngines()).awardLabXp(
+                        app.getString(R.string.career_title), app.getString(R.string.career_xp_label, chapter), CHAPTER_XP * chapter, solved, total, 0
+                    )
+                }
+            )
+        }
+    }
+}

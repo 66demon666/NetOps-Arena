@@ -94,7 +94,8 @@ fun LabScreen(
     onOpenAiSettings: () -> Unit = {},
     onOpenLie: () -> Unit = {},
     onOpenExplain: () -> Unit = {},
-    onOpenInterview: () -> Unit = {}
+    onOpenInterview: () -> Unit = {},
+    careerCard: (@Composable () -> Unit)? = null
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
@@ -115,6 +116,7 @@ fun LabScreen(
                 subtitle = stringResource(R.string.practice_subtitle)
             )
         }
+        careerCard?.let { card -> item(key = "practice_career") { card() } }
         item(key = "practice_quick") {
             Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(stringResource(R.string.practice_quick_title), caption = stringResource(R.string.practice_quick_caption))
