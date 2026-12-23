@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AssistChip
@@ -569,7 +570,8 @@ fun CourseStepScreen(
     onOpenStep: (com.warfarellen.netops.arena.ui.coach.CourseStep) -> Unit,
     onCheck: () -> Unit,
     onAsk: (String) -> Unit,
-    gen: com.warfarellen.netops.arena.ui.coach.TopicGenUiState? = null
+    gen: com.warfarellen.netops.arena.ui.coach.TopicGenUiState? = null,
+    onExplain: () -> Unit = {}
 ) {
     BackHandler { onBack() }
     // Without own tasks the check is written by AI first: the button waits, a failure is shown above it.
@@ -632,6 +634,20 @@ fun CourseStepScreen(
                             Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.topic_reader_explain_simpler))
+                        }
+                    }
+                }
+                if (!step.isIntro) {
+                    item {
+                        Spacer(Modifier.height(12.dp))
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onExplain,
+                            modifier = Modifier.fillMaxWidth().testTag("step_explain_to_novice"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Rounded.RecordVoiceOver, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.explain_from_lesson))
                         }
                     }
                 }

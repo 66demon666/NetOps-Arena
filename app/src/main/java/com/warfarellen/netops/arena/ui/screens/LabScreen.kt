@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Calculate
@@ -90,7 +91,8 @@ fun LabScreen(
     /** The launcher window was closed while its request goes on. */
     onHideWork: (com.warfarellen.netops.arena.work.AiTask) -> Unit = {},
     onOpenAiSettings: () -> Unit = {},
-    onOpenLie: () -> Unit = {}
+    onOpenLie: () -> Unit = {},
+    onOpenExplain: () -> Unit = {}
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
@@ -172,6 +174,11 @@ fun LabScreen(
                     ListRow(
                         stringResource(R.string.lie_title), subtitle = stringResource(R.string.lie_row),
                         icon = Icons.Rounded.Gavel, accent = tertiary, tag = "open_lie", onClick = onOpenLie
+                    )
+                    ListDivider()
+                    ListRow(
+                        stringResource(R.string.explain_title), subtitle = stringResource(R.string.explain_row),
+                        icon = Icons.Rounded.RecordVoiceOver, accent = tertiary, tag = "open_explain", onClick = onOpenExplain
                     )
                 }
             }

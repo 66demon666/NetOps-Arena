@@ -1373,6 +1373,7 @@ class NetOpsViewModel(
                 lie.open(item.payload)
                 navigateInShell("lab/lie")
             }
+            AiTask.EXPLAIN -> navigateInShell("lab/explain")
             AiTask.PROTOCOL_TRACE -> {
                 loadStepperTraces()
                 stepperAiFlow.update { it.copy(openTraceId = item.payload, openRun = -1) }
@@ -3229,6 +3230,7 @@ class NetOpsViewModel(
                         "HORIZON" -> openHorizon()
                         "CIDR" -> navigateInShell("lab/cidr")
                         "LIE" -> navigateInShell("lab/lie")
+                        "EXPLAIN" -> navigateInShell("lab/explain")
                         else -> navigateInShell("lab/live")
                     }; null
                 }
@@ -3626,6 +3628,24 @@ class NetOpsViewModel(
             )
         }
     )
+
+    val explain = com.warfarellen.netops.arena.ui.duel.ExplainController(
+        scope = viewModelScope, state = background.explain, work = background.work,
+        ai = com.warfarellen.netops.arena.data.ai.ExplainAi(engines.ai.llm), config = { uiState.value.aiConfig },
+        stillHere = ::stillHere, onStarted = { id, retry -> id.orRetry(retry) },
+        award = { topic, xp, score, total, seconds ->
+            repository.awardLabXp(
+                modeTitle = AppText.get(R.string.explain_title), topicLabel = topic, xpEarned = xp,
+                correctCount = score, totalCount = total, durationSec = seconds
+            )
+        }
+    )
+
+    /** Opens "explain it to me" with the topic of a lesson and the text the player has just read. */
+    fun explainLesson(topic: String, lesson: String) {
+        explain.offer(topic, lesson)
+        navigateInShell("lab/explain")
+    }
 
     private val packetAiFlow = background.packetAi
     val packetAi: StateFlow<com.warfarellen.netops.arena.ui.coach.PacketAiUiState> = packetAiFlow

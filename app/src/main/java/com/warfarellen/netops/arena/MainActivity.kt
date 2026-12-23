@@ -716,7 +716,14 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.
             onOpenStep = { viewModel.openCourseStep(topicId, it.key) },
             onCheck = { viewModel.startCourseCheck(topicId, openStep) },
             onAsk = { viewModel.askAssistant(it, openSheet = true) },
-            gen = coach.topicGen.takeIf { it.topicId == topicId }
+            gen = coach.topicGen.takeIf { it.topicId == topicId },
+            onExplain = {
+                val isWhole = openStep.isFinal
+                viewModel.explainLesson(
+                    topic = if (isWhole) topic.topic.titleRu else "${topic.topic.titleRu}: ${openStep.title}",
+                    lesson = if (isWhole) course.learningSteps.joinToString("\n\n") { it.title + "\n" + it.body } else openStep.body
+                )
+            }
         )
         return
     }
@@ -861,6 +868,7 @@ private fun NetOpsMainShell(
                 currentRoute == "lab/stepper" -> AppText.get(R.string.stepper_title)
                 currentRoute == "lab/builder" -> AppText.get(R.string.assistant_screen_builder)
                 currentRoute == "lab/lie" -> AppText.get(R.string.lie_title)
+                currentRoute == "lab/explain" -> AppText.get(R.string.explain_title)
                 currentRoute == "lab/cidr" -> AppText.get(R.string.main_activity_laboratoriya_cidr_kalkulyator)
                 else -> currentTab.label
             }
@@ -1018,6 +1026,7 @@ private fun NetOpsMainShell(
                                 onOpenPacketBuilder = { navController.navigate("lab/builder") },
                                 onOpenAnatomy = { viewModel.openDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) },
                                 onOpenLie = { navController.navigate("lab/lie") },
+                                onOpenExplain = { navController.navigate("lab/explain") },
                                 onOpenCidr = { navController.navigate("lab/cidr") },
                                 onOpenQuestionBank = viewModel::openQuizManager,
                                 onOpenAiCache = { showAiCache = true },
@@ -1090,6 +1099,9 @@ private fun NetOpsMainShell(
                                 onExit = { navController.popBackStack() },
                                 onOpenTopic = viewModel::openTopicPage
                             )
+                        }
+                        composable("lab/explain") {
+                            com.warfarellen.netops.arena.ui.duel.ExplainScreen(viewModel.explain, coach.skillLevel, onExit = { navController.popBackStack() })
                         }
                         composable("lab/cidr") {
                             Column(Modifier.fillMaxSize()) {
