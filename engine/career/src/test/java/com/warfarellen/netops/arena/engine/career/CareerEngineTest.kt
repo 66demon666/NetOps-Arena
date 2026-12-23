@@ -113,7 +113,7 @@ class CareerEngineTest {
         s = engine.decide(s, 50, 1).state
         val cause = s.log.single()
         assertEquals("open_admin", s.debts.single().id)
-        val back = generateSequence(s) { p -> engine.skip(p.open.fold(engine.seen(p)) { a, o -> act(a, o.uid, a.let { engine.event(o)!!.choices.indexOfFirst { c -> engine.block(a, c) == null } }) }).state }
+        val back = generateSequence(s) { p -> engine.skip(p.open.fold(engine.seen(p)) { a, o -> act(a, o.uid, a.let { engine.event(a, o)!!.choices.indexOfFirst { c -> engine.block(a, c) == null } }) }).state }
             .take(60).flatMap { it.open }.firstOrNull { it.eventId == "router_hacked" }
         assertNotNull(back)
         assertEquals(cause.id, back!!.cause)
@@ -154,7 +154,7 @@ class CareerEngineTest {
 
     /** Takes a choice; a work is done the way the base suggests. */
     private fun act(s: CareerState, uid: Int, index: Int): CareerState {
-        val work = engine.work(engine.event(s.open.first { it.uid == uid })!!.choices[index]) ?: return engine.decide(s, uid, index).state
+        val work = engine.work(engine.event(s, s.open.first { it.uid == uid })!!.choices[index]) ?: return engine.decide(s, uid, index).state
         val net = work.solution.fold(s.net) { n, c -> n.with(c, s) }
         val after = engine.attempt(s, uid, index, net).state
         assertTrue("${work.id}: ${engine.check(s, work, net.within(s)).filter { !it.second }.map { it.first }} in ${s.net}", after.open.none { it.uid == uid })
@@ -228,6 +228,101 @@ class CareerEngineTest {
         assertEquals(Net(setOf("switch1" to "wifi1"), mapOf("guests" to 30), setOf(1 to 30), setOf("wifi1")), net.within(s))
     }
 
+    @Test
+    fun `every effect is written and read back the same`() {
+        val all = bank.events.flatMap { e -> e.choices.flatMap { listOfNotNull(it.success, it.failure) } + e.ignored + Outcome(e.onArrival, "") }.flatMap { it.effects }.distinct()
+        all.forEach { assertEquals(it, Effect.parse(it.text())) }
+        bank.events.filter { e -> e.needs.isEmpty() && e.choices.none { it.work != null } && e.onArrival.isEmpty() }.forEach { e ->
+            val back = EventJson.decode(org.json.JSONObject(EventJson.encode(e).toString()))
+            assertEquals(e.choices, back.choices)
+            assertEquals(e.ignored, back.ignored)
+        }
+    }
+
+    private fun answer(vararg acts: String, events: String = "") = org.json.JSONObject("""{"acts":[${acts.joinToString { "{\"do\":\"$it\",\"why\":\"Причина.\"}" }}],"events":[$events]}""")
+    private val written = """{"title":"Кофе на сервере","text":"Стажёр пролил кофе на стойку, и пахнет горелым.","from":"users","in_hours":2,"choices":[{"text":"Протереть","hours":1,"effects":["users.trust+3"],"result":"Высохло."},{"text":"Ничего","effects":["users.trust-4"],"result":"Пахнет."}],"ignored":{"effects":["users.trust-8"],"result":"Задымилось."}}"""
+
+    @Test
+    fun `a model acts for any entity but only inside the list`() {
+        val s = start().copy(chapter = 3, entities = bank.entities)
+        // Every number of every entity can be moved.
+        s.entities.forEach { e -> Stat.entries.filter { e.kind in it.kinds }.forEach { st -> assertNull(Director.problem(s, Effect.Change(e.id, st, 1))) } }
+        s.entities.filter { it.kind == EntityKind.DEVICE || it.kind == EntityKind.LINK }.forEach { assertNull(Director.problem(s, Effect.Power(it.id, false))) }
+        s.entities.forEach { assertTrue(it.id, "- ${it.id} (" in Director.actions(s, bank)) }
+        listOf("boss.trust-50", "me.trust+1", "ghost.trust+1", "boss.trust=0", "promote", "fact:managed", "later:promo_3@1", "drop:boss", "drop:pavel", "reveal:oleg", "vlan:router1@20", "wire:switch1-mars").forEach {
+            assertNotNull(it, Director.problem(s, Effect.parse(it)!!))
+        }
+        val weak = s.copy(entities = s.entities.map { if (it.id == "boss") it.with(Stat.TRUST, 12) else it })
+        assertNotNull("the model must not end the game", Director.problem(weak, Effect.parse("boss.trust-5")!!))
+    }
+
+    @Test
+    fun `a turn of the model is applied, saved and leads to its event`() {
+        val problems = mutableListOf<String>()
+        var s = engine.direct(start(), true).copy(nextEventAt = 100 * HOUR)
+        val turn = Director.read(answer("down:wifi1", "boss.trust-3", "boss.trust-99", "nonsense", events = written), s, problems)
+        assertEquals(2, problems.size)
+        s = engine.direct(s, turn, "Мир").state
+        assertFalse(s["wifi1"]!!.isUp)
+        assertEquals("Причина. Причина.", s.log.single().result)
+        s = CareerCodec.decode(CareerCodec.encode(s))!!.also { assertEquals(s, it) }
+        s = engine.skip(s).state
+        assertEquals("a thing switched off brings its repair", "repair", s.open.single().eventId)
+        assertEquals(s.log.single().id, s.open.single().cause)
+        s = engine.decide(s, s.open.single().uid, 0).state
+        assertTrue(s["wifi1"]!!.isUp)
+        s = engine.skip(s.copy(nextEventAt = 100 * HOUR)).state
+        assertEquals("Кофе на сервере", engine.event(s, s.open.single())!!.title)
+        val before = s["users"]!![Stat.TRUST]
+        s = engine.decide(s, s.open.single().uid, 0).state
+        assertEquals(before + 3, s["users"]!![Stat.TRUST])
+        assertTrue("a decided event is not kept", s.custom.isEmpty())
+    }
+
+    @Test
+    fun `an event with a gift for silence or a wrong target is refused`() {
+        val s = start()
+        val twice = Director.read(answer(events = written.replace("\"hours\":1,\"effects\":[", "\"hours\":1,\"money\":10,\"effects\":[\"company.money-10\",")), s, mutableListOf()).events.single().first
+        assertEquals("the price is taken once", listOf<Effect>(Effect.Change("users", Stat.TRUST, 3)), twice.choices[0].success.effects)
+        fun problems(json: String) = mutableListOf<String>().also { Director.read(answer(events = json), s, it) }
+        assertTrue(problems(written).isEmpty())
+        assertTrue(problems(written.replace("users.trust-8", "users.trust+8")).any { "ignoring" in it })
+        assertTrue(problems(written.replace("users.trust+3", "ghost.trust+3")).any { "ghost" in it })
+        assertTrue(problems(written.replace("users.trust+3", "users.trust+30")).any { "at most" in it })
+        assertTrue(problems(written.replace("users.trust+3", "fly")).any { "fly" in it })
+        assertTrue(problems("""{"title":"x"}""").isNotEmpty())
+    }
+
+    @Test
+    fun `a talk changes trust once a day and a promise comes back`() {
+        var s = start().copy(nextEventAt = 1000 * HOUR, entities = bank.entities.filter { it.id in setOf("company", "me", "boss", "users", "router1", "pavel") })
+        val talk = Talk(listOf(Talk.Mark.LISTENED, Talk.Mark.LISTENED, Talk.Mark.PROMISED), Talk.PromiseKind.TRAINING to "Отправлю вас на курс", isSecretTold = true)
+        assertFalse(engine.canTalk(s, "users"))
+        s = engine.finishTalk(s, "pavel", talk, "Разговор").state
+        assertEquals("a repeated mark counts once", 55 + 6, s["pavel"]!![Stat.TRUST])
+        assertTrue(s["pavel"]!!.isSecretKnown)
+        assertEquals(7, s["me"]!![Stat.HOURS])
+        assertEquals("only one talk a day", s, engine.finishTalk(s, "pavel", talk, "Разговор").state)
+        assertEquals(1, s.promises.size)
+        s = CareerCodec.decode(CareerCodec.encode(s))!!
+        s = generateSequence(s) { engine.skip(engine.seen(it)).state }.first { it.open.isNotEmpty() }
+        val event = engine.event(s, s.open.single())!!
+        assertTrue("Отправлю вас на курс" in event.text)
+        assertEquals("pavel", s.open.single().who)
+        assertEquals(12, event.choices[0].money)
+        val trust = s["pavel"]!![Stat.TRUST]
+        val kept = engine.decide(s, s.open.single().uid, 0).state
+        assertEquals(trust + 8, kept["pavel"]!![Stat.TRUST])
+        assertTrue(kept.promises.isEmpty() && kept.custom.isEmpty())
+        val late = generateSequence(1L) { it + 1 }.map { engine.decide(s.copy(seed = it), s.open.single().uid, 1).state }.first { it.planned.isNotEmpty() }
+        assertEquals("the delayed promise is the same one", s.open.single().eventId, late.planned.single().eventId)
+        assertEquals("pavel", late.planned.single().who)
+        assertEquals(1, late.promises.size)
+        val rude = engine.finishTalk(start().copy(entities = bank.entities), "oleg", Talk(listOf(Talk.Mark.BLAMED), isSecretTold = true), "Разговор").state
+        assertFalse("nobody opens up to an accuser", rude["oleg"]!!.isSecretKnown)
+        assertEquals(45 - 7, rude["oleg"]!![Stat.TRUST])
+    }
+
     /** Plays to the end, deciding every event as soon as it comes. */
     private fun play(seed: Long, pace: Pace = Pace.NORMAL, choose: (CareerState, List<Int>) -> Int?): CareerState {
         var s = start(seed, pace)
@@ -236,7 +331,7 @@ class CareerEngineTest {
             s = engine.seen(s)
             val open = s.open.firstOrNull()
             s = if (open == null) engine.skip(s).state else {
-                val event = engine.event(open)!!
+                val event = engine.event(s, open)!!
                 val options = event.choices.indices.filter { engine.block(s, event.choices[it]) == null }
                 val pick = if (options.isEmpty()) null else choose(s.copy(open = listOf(open)), options)
                 if (pick == null) engine.tick(s, engine.wallOf(s, open.deadline, 0) + 1, 0).state else act(s, open.uid, pick)
@@ -246,7 +341,7 @@ class CareerEngineTest {
     }
 
     private fun value(s: CareerState, index: Int): Int {
-        val c = engine.event(s.open.single())!!.choices[index]
+        val c = engine.event(s, s.open.single())!!.choices[index]
         fun sum(o: Outcome?) = o?.effects.orEmpty().sumOf { e ->
             when (e) {
                 is Effect.Change -> if (e.stat == Stat.TRUST || e.stat == Stat.ENERGY) e.delta else if (e.stat == Stat.STRESS) -e.delta / 2 else 0

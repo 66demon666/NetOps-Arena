@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +50,7 @@ import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.NetView
 import com.warfarellen.netops.arena.engine.career.Shown
 import com.warfarellen.netops.arena.engine.career.Stat
+import com.warfarellen.netops.arena.engine.career.Talk
 import com.warfarellen.netops.arena.ui.components.InfoNote
 import com.warfarellen.netops.arena.ui.components.PlainCard
 import com.warfarellen.netops.arena.ui.components.SectionTitle
@@ -59,10 +61,10 @@ import com.warfarellen.netops.arena.ui.components.successColor
 @Composable
 internal fun ColumnScope.EventPage(
     state: CareerState, game: CareerGame, wall: Long, uid: Int,
-    onDecided: (LogEntry, isNewChapter: Boolean) -> Unit, onOpenEntry: (Int) -> Unit, onGone: () -> Unit, onWork: (String) -> Unit
+    onDecided: (LogEntry, isNewChapter: Boolean) -> Unit, onOpenEntry: (Int) -> Unit, onGone: () -> Unit, onWork: (String) -> Unit, onTalk: ((String) -> Unit)? = null
 ) {
     val open = state.open.firstOrNull { it.uid == uid }
-    val event = open?.let { game.engine.event(it) }
+    val event = open?.let { game.engine.event(state, it) }
     var picked by rememberSaveable(uid) { mutableStateOf<Int?>(null) }
     var isSending by remember(uid) { mutableStateOf(false) }
     if (open == null || event == null) {
@@ -86,6 +88,10 @@ internal fun ColumnScope.EventPage(
             }
         }
         state.entry(open.cause)?.let { c -> item { Cause(c, onOpenEntry) } }
+        val person = game.engine.sender(state, open)
+        if (person != null && onTalk != null && game.engine.canTalk(state, person.id)) item {
+            OutlinedButton(onClick = { onTalk(person.id) }, modifier = Modifier.testTag("career_talk")) { Text(stringResource(R.string.career_talk_with, person.name)) }
+        }
         item { SectionTitle(stringResource(R.string.career_choices)) }
         items(event.choices.size) { i -> ChoiceCard(state, game, event.choices[i], text(event.choices[i].text), picked == i, "career_choice_$i") { picked = i } }
         item { Spacer(Modifier.height(16.dp)) }
@@ -291,9 +297,16 @@ internal fun DebtsPage(state: CareerState, onOpenEntry: (Int) -> Unit) =
     }
 
 @Composable
-internal fun PeoplePage(state: CareerState) = EntityList(
-    listOf(EntityKind.STAFF, EntityKind.BOSS, EntityKind.USERS, EntityKind.CLIENT, EntityKind.SUPPLIER).flatMap { state.of(it) }
-)
+internal fun PeoplePage(state: CareerState, game: CareerGame, hasModel: Boolean, onTalk: (String) -> Unit) = EntityList(
+    listOf(EntityKind.STAFF, EntityKind.BOSS, EntityKind.USERS, EntityKind.CLIENT, EntityKind.SUPPLIER).flatMap { state.of(it) },
+    header = if (hasModel) null else { { InfoNote(stringResource(R.string.career_talk_needs_ai)) } }
+) { e ->
+    state.promises.filter { it.who == e.id }.forEach { Text(stringResource(R.string.career_promise, it.text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary) }
+    if (hasModel && e.kind in Talk.KINDS) {
+        if (game.engine.canTalk(state, e.id)) OutlinedButton(onClick = { onTalk(e.id) }, modifier = Modifier.testTag("career_talk_${e.id}")) { Text(stringResource(R.string.career_talk)) }
+        else if (state.isRunning) Text(stringResource(R.string.career_talk_tomorrow), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
 
 @Composable
 internal fun NetworkPage(state: CareerState, onRebuild: () -> Unit) = EntityList(state.of(EntityKind.DEVICE) + state.of(EntityKind.LINK)) {
@@ -306,7 +319,7 @@ internal fun NetworkPage(state: CareerState, onRebuild: () -> Unit) = EntityList
 }
 
 @Composable
-private fun EntityList(list: List<Entity>, header: (@Composable ColumnScope.() -> Unit)? = null) = LazyColumn(Modifier.fillMaxSize().gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun EntityList(list: List<Entity>, header: (@Composable ColumnScope.() -> Unit)? = null, more: @Composable ColumnScope.(Entity) -> Unit = {}) = LazyColumn(Modifier.fillMaxSize().gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     if (header != null) item(key = "header") { Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = header) }
     items(list, key = { it.id }) { e ->
         PlainCard(accent = if (e.isUp) null else MaterialTheme.colorScheme.error) {
@@ -320,6 +333,7 @@ private fun EntityList(list: List<Entity>, header: (@Composable ColumnScope.() -
                 else Meter(statName(stat).replaceFirstChar { it.uppercase() }, value, stat in goodWhenLow)
             }
             if (e.isSecretKnown) Text(stringResource(R.string.career_secret) + ": " + e.secret, style = MaterialTheme.typography.bodyMedium)
+            more(e)
         }
     }
     item { Spacer(Modifier.height(24.dp)) }

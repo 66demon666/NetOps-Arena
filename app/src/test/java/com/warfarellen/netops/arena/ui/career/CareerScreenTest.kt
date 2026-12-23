@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -58,10 +59,27 @@ class CareerScreenTest {
 
     private fun put(state: CareerState) = runBlocking { db.netOpsDao().upsertCareer(CareerGameEntity(stateJson = CareerCodec.encode(state), bestChapter = state.chapter, gamesStarted = 1)) }
 
-    private fun show() {
+    private val aiState = kotlinx.coroutines.flow.MutableStateFlow(CareerAiUiState())
+    private val asked = mutableListOf<String>()
+    /** Answers of the model by what the prompt asks for. */
+    private var turn = "{}"
+    private val ai by lazy {
+        val config = com.warfarellen.netops.arena.data.ai.AiModel("m", apiKey = "k").let { com.warfarellen.netops.arena.data.ai.AiConfig().with(it).copy(models = com.warfarellen.netops.arena.data.ai.AiModels().save(it)) }
+        CareerAiController(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), aiState, com.warfarellen.netops.arena.data.ai.CareerAi { _, _, prompt, _ ->
+            asked += prompt
+            Result.success(when {
+                "next turn of the world" in prompt -> turn
+                "Say your next line" in prompt -> """{"say":"Ночью опять звонили. Я не жалуюсь.","told_reason":true}"""
+                "Which of these" in prompt -> """{"marks":[{"mark":"LISTENED","quote":"звонили ночью"},{"mark":"PROMISED","quote":"возьму дежурство"},{"mark":"BLAMED","quote":"зря молчали"}],"promise":{"kind":"REST","text":"Возьму дежурство на себя"}}"""
+                else -> """{"stands":false,"comment":"Это сожаление, а не обвинение."}"""
+            })
+        }, { config })
+    }
+
+    private fun show(hasModel: Boolean = false) {
         AppText.init(context)
         shadowOf(rule.activity.application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
-        rule.setContent { NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { CareerScreen(game, onExit = {}) } } }
+        rule.setContent { NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { CareerScreen(game, ai, hasModel, onExit = {}) } } }
     }
 
     private fun wait(tag: String): SemanticsNodeInteraction {
@@ -185,6 +203,51 @@ class CareerScreenTest {
         rule.onNodeWithTag("career_rebuild").performScrollTo().performClick()
         wait("career_apply").assertIsNotEnabled()
         shot("career_net_rebuild")
+    }
+
+    @Test
+    fun aTalkIsMarkedDisputedAndRemembered() {
+        val s = engine.start(5, clock, Pace.NORMAL)
+        put(s.copy(entities = s.entities + com.warfarellen.netops.arena.engine.career.EventBank.builtIn.entity("pavel")!!, open = emptyList(), nextEventAt = CareerState.HOUR * 50))
+        show(hasModel = true)
+        wait("career_main").performScrollToNode(hasTestTag("career_people"))
+        rule.onNodeWithTag("career_people").performClick()
+        wait("career_talk_pavel").performClick()
+        wait("talk_input").performTextInput("Вам звонили ночью, вы зря молчали. Возьму дежурство на себя.")
+        rule.onNodeWithTag("talk_send").performClick()
+        wait("career_talk_finish"); shot("career_talk")
+        rule.onNodeWithTag("career_talk_finish").performClick()
+        wait("career_dispute_BLAMED").performClick()
+        wait("career_dispute_input").performTextInput("Я пожалел его")
+        rule.onNodeWithTag("career_dispute_send").performClick()
+        rule.waitUntil(10_000) { aiState.value.verdicts.isNotEmpty() }
+        rule.waitForIdle(); shot("career_talk_marks")
+        rule.onNodeWithTag("career_talk_accept").performClick()
+        wait("career_entry"); shot("career_talk_result")
+        val after = saved()
+        assertEquals("the removed mark does not count", 55 + 4 + 2, after["pavel"]!![com.warfarellen.netops.arena.engine.career.Stat.TRUST])
+        assertTrue(after["pavel"]!!.isSecretKnown)
+        assertEquals("Возьму дежурство на себя", after.promises.single().text)
+        rule.onNodeWithTag("career_continue").performClick()
+        rule.waitForIdle(); shot("career_talk_after")
+        rule.onNodeWithTag("career_talk_pavel").assertDoesNotExist()
+    }
+
+    @Test
+    fun theModelMovesTheWorldWhenItIsAllowedTo() {
+        turn = """{"acts":[{"do":"wifi1.load+20","why":"Пришли гости с ноутбуками."}],"events":[{"title":"Кофе на сервере","text":"Стажёр пролил кофе на стойку, пахнет горелым.","from":"users","in_hours":2,"choices":[{"text":"Протереть","hours":1,"effects":["users.trust+3"],"result":"Высохло."},{"text":"Ничего","effects":["users.trust-4"],"result":"Пахнет."}],"ignored":{"effects":["users.trust-8"],"result":"Задымилось."}}]}"""
+        val s = engine.start(5, clock, Pace.NORMAL).copy(open = emptyList(), nextEventAt = CareerState.HOUR * 50, time = CareerState.HOUR * 5, seenAt = CareerState.HOUR * 5)
+        put(s)
+        show(hasModel = true)
+        wait("career_main")
+        assertTrue("the player has not handed the world over", asked.isEmpty())
+        runBlocking { game.setDirected(true) }
+        rule.runOnUiThread { ai.direct(game, saved()) }
+        rule.waitUntil(10_000) { saved().custom.isNotEmpty() }
+        assertEquals(90, saved()["wifi1"]!![com.warfarellen.netops.arena.engine.career.Stat.LOAD])
+        rule.onNodeWithTag("career_skip").performClick()
+        wait("career_event_0").performClick()
+        wait("career_choice_0"); shot("career_ai_event")
     }
 
     private fun tapNode(x: Float, y: Float) {

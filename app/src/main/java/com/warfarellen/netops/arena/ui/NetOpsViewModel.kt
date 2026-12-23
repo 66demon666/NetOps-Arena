@@ -3657,6 +3657,12 @@ class NetOpsViewModel(
         navigateInShell("lab/explain")
     }
 
+    val careerAi = com.warfarellen.netops.arena.ui.career.CareerAiController(
+        scope = viewModelScope, state = background.career,
+        ai = com.warfarellen.netops.arena.data.ai.CareerAi(engines.ai.llm),
+        config = { uiState.value.aiConfig }
+    )
+
     val interview = com.warfarellen.netops.arena.ui.duel.InterviewController(
         scope = viewModelScope, state = background.interview, work = background.work,
         ai = com.warfarellen.netops.arena.data.ai.InterviewAi(engines.ai.llm), config = { uiState.value.aiConfig },

@@ -45,6 +45,23 @@ data class Entity(
 
 /** The closed list of things that can happen in the world. Events and, later, the model speak only in these. */
 sealed interface Effect {
+    /** The same notation [parse] reads. */
+    fun text(): String = when (this) {
+        is Change -> "$target.${stat.key}${if (delta < 0) "-" else "+"}${kotlin.math.abs(delta)}"
+        is SetTo -> "$target.${stat.key}=$value"
+        is Power -> (if (isUp) "up:" else "down:") + target
+        is Add -> "add:$entity"
+        is Remove -> "drop:$target"
+        is Reveal -> "reveal:$target"
+        is AddDebt -> "debt:$id"
+        is PayDebt -> "pay:$id"
+        is AddFact -> "fact:$id"
+        is Schedule -> "later:$event@$hours"
+        Promote -> "promote"
+        BreakLoops -> "unloop"
+        is Rewire -> change.text()
+    }
+
     data class Change(val target: String, val stat: Stat, val delta: Int) : Effect
     data class SetTo(val target: String, val stat: Stat, val value: Int) : Effect
     data class Power(val target: String, val isUp: Boolean) : Effect

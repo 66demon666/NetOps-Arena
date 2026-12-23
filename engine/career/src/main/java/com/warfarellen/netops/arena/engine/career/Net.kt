@@ -12,6 +12,13 @@ data class NetNode(val id: String, val kind: NodeKind, val x: Float, val y: Floa
 
 /** One change of the map: the closed list the player, events and the model share. */
 sealed interface NetChange {
+    fun text(): String = when (this) {
+        is Wire -> (if (isOn) "wire:" else "unwire:") + "$a-$b"
+        is Vlan -> "vlan:$node@$vlan"
+        is Pass -> (if (isOpen) "open:" else "close:") + "$a-$b"
+        is Stp -> (if (isOn) "stp:" else "nostp:") + node
+    }
+
     data class Wire(val a: String, val b: String, val isOn: Boolean) : NetChange
     data class Vlan(val node: String, val vlan: Int) : NetChange
     /** The router lets two VLANs talk or not; 0 is the internet. */

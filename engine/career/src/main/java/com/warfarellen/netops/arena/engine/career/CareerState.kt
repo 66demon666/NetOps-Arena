@@ -61,7 +61,15 @@ data class CareerState(
     val usedEvents: List<String> = emptyList(),
     val log: List<LogEntry> = emptyList(),
     val nextId: Int = 1,
-    val net: Net = Net()
+    val net: Net = Net(),
+    /** Events that are not in the base: written by a model or grown from a promise. Kept until they are decided. */
+    val custom: List<CareerEvent> = emptyList(),
+    val promises: List<Promise> = emptyList(),
+    /** Game day of the last talk with a person. */
+    val talks: Map<String, Int> = emptyMap(),
+    /** A model may act for the entities of this game. */
+    val isDirected: Boolean = false,
+    val directedAt: Long = 0
 ) {
     val dayLength: Long get() = (toHour - fromHour).coerceAtLeast(1) * HOUR
     val day: Int get() = (time / dayLength).toInt() + 1
@@ -91,7 +99,9 @@ object CareerCodec {
             put("id", e.id); put("kind", e.kind.name); put("name", e.name); put("role", e.role); put("secret", e.secret); put("known", e.isSecretKnown); put("up", e.isUp)
             put("ends", JSONArray(e.ends)); put("stats", JSONObject().apply { e.stats.forEach { (k, v) -> put(k.name, v) } })
         })
-        put("net", s.net.toJson())
+        put("net", s.net.toJson()); put("directed", s.isDirected); put("directedAt", s.directedAt); put("talks", JSONObject(s.talks as Map<*, *>))
+        put("custom", JSONArray(s.custom.map { EventJson.encode(it) }))
+        put("promises", s.promises.array { put("who", it.who); put("text", it.text); put("event", it.eventId); put("due", it.due) })
         put("debts", s.debts.array { put("id", it.id); put("since", it.since); put("cause", it.cause) })
         put("open", s.open.array { put("uid", it.uid); put("event", it.eventId); put("at", it.arrivedAt); put("deadline", it.deadline); putOpt("who", it.who); putOpt("cause", it.cause); put("tries", it.tries) })
         put("planned", s.planned.array { put("event", it.eventId); put("at", it.at); putOpt("who", it.who); putOpt("cause", it.cause) })
@@ -121,6 +131,10 @@ object CareerCodec {
             debts = o.optJSONArray("debts").objects().map { Debt(it.getString("id"), it.optLong("since"), it.optInt("cause")) },
             open = o.optJSONArray("open").objects().map { OpenEvent(it.getInt("uid"), it.getString("event"), it.optLong("at"), it.optLong("deadline"), it.text("who"), it.int("cause"), it.optInt("tries")) },
             planned = o.optJSONArray("planned").objects().map { Planned(it.getString("event"), it.getLong("at"), it.text("who"), it.int("cause")) },
+            custom = o.optJSONArray("custom").objects().mapNotNull { runCatching { EventJson.decode(it) }.getOrNull() },
+            promises = o.optJSONArray("promises").objects().map { Promise(it.getString("who"), it.optString("text"), it.getString("event"), it.optLong("due")) },
+            talks = o.optJSONObject("talks")?.let { t -> t.keys().asSequence().associateWith { t.getInt(it) } }.orEmpty(),
+            isDirected = o.optBoolean("directed"), directedAt = o.optLong("directedAt"),
             log = o.optJSONArray("log").objects().mapNotNull { l ->
                 LogEntry(
                     l.getInt("id"), l.optLong("time"), l.optInt("day"), enum<LogEntry.Kind>(l.optString("kind")) ?: return@mapNotNull null, l.optString("title"), l.optString("choice"), l.optString("result"),

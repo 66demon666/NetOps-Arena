@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +54,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -61,6 +64,7 @@ import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.career.CareerGame
 import com.warfarellen.netops.arena.career.CareerNotifications
 import com.warfarellen.netops.arena.career.CareerSave
+import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.CareerStatus
 import com.warfarellen.netops.arena.engine.career.EntityKind
@@ -69,6 +73,7 @@ import com.warfarellen.netops.arena.engine.career.OpenEvent
 import com.warfarellen.netops.arena.engine.career.Pace
 import com.warfarellen.netops.arena.engine.career.PauseReason
 import com.warfarellen.netops.arena.engine.career.Stat
+import com.warfarellen.netops.arena.ui.components.AiModeButton
 import com.warfarellen.netops.arena.ui.components.FilterDropdown
 import com.warfarellen.netops.arena.ui.components.InfoNote
 import com.warfarellen.netops.arena.ui.components.ListDivider
@@ -90,11 +95,12 @@ private const val JOURNAL = "journal"
 private const val EVENT = "event:"
 private const val ENTRY = "entry:"
 private const val WORK = "work:"
+private const val TALK = "talk:"
 private const val REBUILD = "rebuild"
 
 /** The career game: a new game, the main page of a running one, its events and lists, and the end. */
 @Composable
-fun CareerScreen(game: CareerGame, onExit: () -> Unit) {
+fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, onExit: () -> Unit) {
     val context = LocalContext.current
     val save by game.saved.collectAsStateWithLifecycle(initialValue = null)
     // Pages from the main one to the current one, separated by spaces.
@@ -115,10 +121,10 @@ fun CareerScreen(game: CareerGame, onExit: () -> Unit) {
         isResumed = true
         onPauseOrDispose { game.isOnScreen = false; isResumed = false }
     }
-    LaunchedEffect(isResumed) {
+    LaunchedEffect(isResumed, hasModel) {
         while (isResumed) {
             wall = game.clock()
-            game.refresh(isSeen = true)?.let { CareerNotifications(context).clear(it) }
+            game.refresh(isSeen = true)?.let { CareerNotifications(context).clear(it); if (hasModel) ai.direct(game, it) }
             delay(10_000)
         }
     }
@@ -137,21 +143,25 @@ fun CareerScreen(game: CareerGame, onExit: () -> Unit) {
                 REBUILD -> stringResource(R.string.career_rebuild)
                 DEBTS -> stringResource(R.string.career_debts)
                 JOURNAL -> stringResource(R.string.career_journal)
+                "$TALK${page.substringAfter(TALK)}" -> state?.get(page.removePrefix(TALK))?.name.orEmpty()
                 else -> stringResource(R.string.career_title)
             },
             onBack = back,
             backTag = "career_back",
             applyStatusBarInsets = false,
-            actions = { if (state != null && page == MAIN) GameMenu(state, game) }
+            actions = {
+                if (page == MAIN) AiModeButton(AiActivity.CAREER)
+                if (state != null && page == MAIN) GameMenu(state, game, hasModel)
+            }
         )
         val s = save
         when {
             s == null -> Unit
-            state == null -> StartPage(game)
+            state == null -> StartPage(game, hasModel)
             page.startsWith(EVENT) -> EventPage(
                 state, game, wall, uid = page.removePrefix(EVENT).toIntOrNull() ?: 0,
                 onDecided = { entry, isNewChapter -> newChapter = isNewChapter; path = (path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}").trim() },
-                onOpenEntry = { open("$ENTRY$it") }, onGone = { path = "" }, onWork = { open("$WORK$it") }
+                onOpenEntry = { open("$ENTRY$it") }, onGone = { path = "" }, onWork = { open("$WORK$it") }, onTalk = if (hasModel) { { open("$TALK$it") } } else null
             )
             page.startsWith(WORK) -> page.removePrefix(WORK).split('.').mapNotNull { it.toIntOrNull() }.let { (uid, choice) ->
                 WorkPage(state, game, wall, uid, choice, onDone = { entry -> path = "$ENTRY${entry.id}" }, onGone = { path = "" })
@@ -160,12 +170,13 @@ fun CareerScreen(game: CareerGame, onExit: () -> Unit) {
             page.startsWith(ENTRY) -> state.entry(page.removePrefix(ENTRY).toIntOrNull())?.let { e ->
                 EntryPage(state, e, if (newChapter) stringResource(R.string.career_new_chapter, chapterName(state.chapter)) else null, { open("$ENTRY$it") }, back)
             }
-            page == PEOPLE -> PeoplePage(state)
+            page.startsWith(TALK) -> TalkPage(state, game, ai, page.removePrefix(TALK), onDone = { entry -> path = path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}"; path = path.trim() }, onLeave = back)
+            page == PEOPLE -> PeoplePage(state, game, hasModel) { open("$TALK$it") }
             page == NETWORK -> NetworkPage(state) { open(REBUILD) }
             page == DEBTS -> DebtsPage(state) { open("$ENTRY$it") }
             page == JOURNAL -> JournalPage(state) { open("$ENTRY$it") }
             state.status != CareerStatus.PLAYING && !state.isFreePlay -> EndPage(state, game) { open("$ENTRY$it") }
-            else -> MainPage(state, game, wall, ::open)
+            else -> MainPage(state, game, wall, ai, ::open)
         }
     }
 }
@@ -181,7 +192,7 @@ private fun paceName(pace: Pace): String = stringResource(
 )
 
 @Composable
-private fun GameMenu(state: CareerState, game: CareerGame) {
+private fun GameMenu(state: CareerState, game: CareerGame, hasModel: Boolean) {
     var isOpen by remember { mutableStateOf(false) }
     var asksNew by remember { mutableStateOf(false) }
     val isOver = state.status != CareerStatus.PLAYING && !state.isFreePlay
@@ -199,6 +210,10 @@ private fun GameMenu(state: CareerState, game: CareerGame) {
                         onClick = { isOpen = false; game.launch { setPace(p) } }
                     )
                 }
+                if (hasModel || state.isDirected) DropdownMenuItem(
+                    text = { Text(stringResource(if (state.isDirected) R.string.career_ai_off else R.string.career_ai_on)) },
+                    onClick = { isOpen = false; game.launch { setDirected(!state.isDirected) } }, modifier = Modifier.testTag("career_ai_toggle")
+                )
                 DropdownMenuItem(text = { Text(stringResource(R.string.career_new_game)) }, onClick = { isOpen = false; asksNew = true })
             }
         }
@@ -213,13 +228,14 @@ private fun GameMenu(state: CareerState, game: CareerGame) {
 }
 
 @Composable
-private fun StartPage(game: CareerGame) {
+private fun StartPage(game: CareerGame, hasModel: Boolean) {
+    var isDirected by rememberSaveable { mutableStateOf(true) }
     var pace by rememberSaveable { mutableStateOf(Pace.NORMAL) }
     var from by rememberSaveable { mutableIntStateOf(9) }
     var to by rememberSaveable { mutableIntStateOf(21) }
     var isStarting by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val begin = { isStarting = true; game.launch { start(pace, from, to) } }
+    val begin = { isStarting = true; game.launch { start(pace, from, to, isDirected && hasModel) } }
     // The game begins whatever the answer is: without notifications the events still wait inside.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { begin() }
     val hours = (0..24).toList()
@@ -240,6 +256,14 @@ private fun StartPage(game: CareerGame) {
                     FilterDropdown(stringResource(R.string.career_to), ends.map { stringResource(R.string.career_hour, it) }, ends.indexOf(to), { to = ends[it] })
                 }
                 Text(stringResource(R.string.career_hours_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.career_ai), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(if (hasModel) R.string.career_ai_note else R.string.career_ai_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    val label = stringResource(R.string.career_ai)
+                    Switch(checked = isDirected && hasModel, onCheckedChange = { isDirected = it }, enabled = hasModel, modifier = Modifier.semantics { contentDescription = label })
+                }
                 Button(
                     onClick = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !AiWorkNotifications(context).canPost) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else begin()
@@ -256,7 +280,7 @@ private fun StartPage(game: CareerGame) {
 private const val MIN_HOURS = 4
 
 @Composable
-private fun MainPage(state: CareerState, game: CareerGame, wall: Long, onOpen: (String) -> Unit) {
+private fun MainPage(state: CareerState, game: CareerGame, wall: Long, ai: CareerAiController, onOpen: (String) -> Unit) {
     val context = LocalContext.current
     var canPost by remember { mutableStateOf(AiWorkNotifications(context).canPost) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { canPost = it }
@@ -265,6 +289,13 @@ private fun MainPage(state: CareerState, game: CareerGame, wall: Long, onOpen: (
             InfoNote(
                 stringResource(if (state.paused == PauseReason.AWAY) R.string.career_away else R.string.career_paused), icon = Icons.Rounded.PauseCircle,
                 trailing = { TextButton(onClick = { game.launch { setPaused(false) } }, modifier = Modifier.testTag("career_resume")) { Text(stringResource(R.string.career_resume)) } }
+            )
+        }
+        item(key = "director") {
+            val busy by ai.ui.collectAsStateWithLifecycle()
+            if (state.isDirected && busy.directorError != null) InfoNote(
+                stringResource(R.string.career_ai_failed, busy.directorError.orEmpty()), accent = MaterialTheme.colorScheme.error,
+                trailing = { TextButton(onClick = { ai.direct(game, state, isRetry = true) }) { Text(stringResource(R.string.career_ai_retry)) } }
             )
         }
         item(key = "events") {
@@ -281,7 +312,7 @@ private fun MainPage(state: CareerState, game: CareerGame, wall: Long, onOpen: (
                 } else ListGroup {
                     state.open.sortedBy { it.deadline }.forEachIndexed { i, e ->
                         if (i > 0) ListDivider()
-                        val event = game.engine.event(e)
+                        val event = game.engine.event(state, e)
                         val isUrgent = event?.isUrgent == true
                         ListRow(
                             game.engine.text(state, event?.title.orEmpty(), e.who),
@@ -369,7 +400,7 @@ internal fun Meter(label: String, value: Int, isGoodWhenLow: Boolean = false) {
 
 @Composable
 internal fun senderName(state: CareerState, game: CareerGame, open: OpenEvent): String = game.engine.sender(state, open)?.name
-    ?: stringResource(if (game.engine.event(open)?.from == "self") R.string.career_from_self else R.string.career_from_monitor)
+    ?: stringResource(if (game.engine.event(state, open)?.from == "self") R.string.career_from_self else R.string.career_from_monitor)
 
 @Composable
 internal fun deadlineText(state: CareerState, game: CareerGame, open: OpenEvent, wall: Long): String {

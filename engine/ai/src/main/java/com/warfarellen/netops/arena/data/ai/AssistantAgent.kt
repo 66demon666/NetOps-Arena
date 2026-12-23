@@ -62,7 +62,7 @@ object AssistantTools {
         edit_lesson_section {"topic_id": string, "section_title": string, "body": string (markdown)} - rewrite one section of the topic's lesson, or add it when the title is new.
         delete_question {"question_id": string} - delete (or hide a built-in) question from the bank.
         bookmark_question {"question_id": string} - add or remove a question bookmark.
-        set_ai_depth {"activity": "LESSON"|"QUIZ"|"TOPOLOGY"|"INCIDENT"|"ASSISTANT"|"DESIGN_REVIEW"|"CURRICULUM"|"LIE"|"EXPLAIN"|"INTERVIEW", "depth": "FAST"|"STANDARD"|"DEEP"} - AI depth for one kind of activity.
+        set_ai_depth {"activity": "LESSON"|"QUIZ"|"TOPOLOGY"|"INCIDENT"|"ASSISTANT"|"DESIGN_REVIEW"|"CURRICULUM"|"LIE"|"EXPLAIN"|"INTERVIEW"|"CAREER", "depth": "FAST"|"STANDARD"|"DEEP"} - AI depth for one kind of activity.
         set_cache_mode {"mode": "ALL_GENERATED"|"ONLY_SOLVED"|"MANUAL_ONLY"} - how AI-made tasks are cached.
         set_callsign {"callsign": string} - the player's callsign.
         start_due_review {} - start a review session of the questions that are due or answered wrongly (weak spots first).

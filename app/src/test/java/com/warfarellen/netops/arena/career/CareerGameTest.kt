@@ -96,7 +96,7 @@ class CareerGameTest {
             clock += 20 * 60_000
             g.skip()
             val open = g.state().open.firstOrNull() ?: return@repeat
-            val event = g.engine.event(open)!!
+            val event = g.engine.event(g.state(), open)!!
             val best = event.choices.indices.filter { g.engine.block(g.state(), event.choices[it]) == null }.first()
             g.decide(open.uid, best)
         }
