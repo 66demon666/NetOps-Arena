@@ -47,4 +47,44 @@
     <string name="lie_open_topic">Открыть урок</string>
     <string name="lie_next">Следующее</string>
     <string name="lie_again">Ещё раз</string>
+
+    <string name="explain_title">Объясни мне</string>
+    <string name="explain_row">Научите новичка, и он решит задачи с вашими знаниями</string>
+    <string name="explain_intro">Объясните тему новичку своими словами. Потом он решит три новые задачи и воспользуется только тем, что услышал от вас. Чего вы не сказали, того он не знает, а ошибку повторит.</string>
+    <string name="explain_topic">Что будете объяснять</string>
+    <string name="explain_start">Начать</string>
+    <string name="explain_preparing">Готовлю задачи…</string>
+    <string name="explain_work">Объясни мне: %1$s</string>
+    <string name="explain_step_tasks">ИИ готовит задачи для новичка…</string>
+    <string name="explain_step_check">Проверяю ответы к задачам…</string>
+    <string name="explain_ready">Новичок ждёт объяснения: %1$s</string>
+    <string name="explain_novice">Новичок</string>
+    <string name="explain_thinking">%1$s думает…</string>
+    <string name="explain_solving">%1$s решает задачи…</string>
+    <string name="explain_placeholder">Объясните своими словами</string>
+    <string name="explain_exam">Хватит объяснять, пусть решает</string>
+    <plurals name="explain_left">
+        <item quantity="one">Осталась %1$d реплика</item>
+        <item quantity="few">Осталось %1$d реплики</item>
+        <item quantity="many">Осталось %1$d реплик</item>
+        <item quantity="other">Осталось %1$d реплики</item>
+    </plurals>
+    <string name="explain_score">%1$s: решено %2$d из %3$d</string>
+    <string name="explain_all">Вашего объяснения хватило на все задачи.</string>
+    <string name="explain_not_all">Ниже видно, чего не хватило в объяснении.</string>
+    <string name="explain_solved">Решено</string>
+    <string name="explain_wrong">Решено неверно</string>
+    <string name="explain_not_told">«Мне этого не говорили»</string>
+    <string name="explain_choice">%1$s выбирает</string>
+    <string name="explain_thought">%1$s рассуждает</string>
+    <string name="explain_right">Правильный ответ</string>
+    <string name="explain_idea">Что нужно было объяснить</string>
+    <string name="explain_why">Почему так</string>
+    <string name="explain_other">Другая тема</string>
+    <string name="explain_again">Новые задачи</string>
+    <string name="explain_from_lesson">Объяснить новичку</string>
+    <string name="explain_leave_title">Закончить разговор?</string>
+    <string name="explain_leave_text">Объяснение не сохранится.</string>
+    <string name="explain_leave_yes">Закончить</string>
+    <string name="explain_leave_no">Остаться</string>
 </resources>

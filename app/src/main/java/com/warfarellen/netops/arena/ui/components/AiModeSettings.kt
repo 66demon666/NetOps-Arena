@@ -69,6 +69,7 @@ private fun AiActivity.titleRes(): Int = when (this) {
     AiActivity.DESIGN_REVIEW -> R.string.ai_activity_design_review
     AiActivity.CURRICULUM -> R.string.ai_activity_curriculum
     AiActivity.LIE -> R.string.lie_title
+    AiActivity.EXPLAIN -> R.string.explain_title
 }
 
 @StringRes
