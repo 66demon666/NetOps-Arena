@@ -57,24 +57,33 @@ import com.warfarellen.netops.arena.ui.components.ScreenTopBar
 import com.warfarellen.netops.arena.ui.components.gutter
 import com.warfarellen.netops.arena.ui.components.successColor
 
-/** What the screen says differently for a role; everything else is the same for all characters. */
+/** What the list of talks says differently for a role; everything else is the same for all characters. */
 private class RoleLook(
     @StringRes val tab: Int, val icon: ImageVector, @StringRes val intro: Int, @StringRes val total: Int, @StringRes val way: Int, @StringRes val noAi: Int,
-    @StringRes val newTitle: Int, @StringRes val subject: Int, @StringRes val custom: Int, @StringRes val builtIn: Int, @StringRes val character: Int,
-    @StringRes val placeholder: Int, @StringRes val finishing: Int, @StringRes val stop: Int, @StringRes val finish: Int, @StringRes val leaveText: Int
+    @StringRes val newTitle: Int, @StringRes val subject: Int, @StringRes val custom: Int, @StringRes val builtIn: Int, @StringRes val character: Int, @StringRes val leaveText: Int
 )
+
+/** The words of the talk itself. */
+private class TalkLook(
+    @StringRes val placeholder: Int, @StringRes val thinking: Int, @StringRes val finishing: Int, @StringRes val stop: Int, @StringRes val finish: Int
+)
+
+private val DialogRole.talkLook: TalkLook get() = when (this) {
+    DialogRole.NOVICE -> TalkLook(R.string.explain_placeholder, R.string.explain_thinking, R.string.explain_solving, R.string.explain_exam, R.string.explain_go_exam)
+    DialogRole.INTERVIEWER -> TalkLook(R.string.interview_placeholder, R.string.explain_thinking, R.string.interview_assessing, R.string.interview_finish, R.string.interview_assess)
+    DialogRole.COLLEAGUE -> TalkLook(R.string.career_talk_placeholder, R.string.career_talk_writing, R.string.career_talk_marking, R.string.career_talk_finish, R.string.career_ai_retry)
+}
 
 private val DialogRole.look: RoleLook get() = when (this) {
     DialogRole.NOVICE -> RoleLook(
         R.string.dialog_novice, Icons.Rounded.RecordVoiceOver, R.string.explain_intro, R.string.explain_total, R.string.explain_way, R.string.explain_no_ai,
-        R.string.explain_new_title, R.string.explain_topic, R.string.explain_custom, R.string.explain_builtin, R.string.explain_novice,
-        R.string.explain_placeholder, R.string.explain_solving, R.string.explain_exam, R.string.explain_go_exam, R.string.explain_leave_text
+        R.string.explain_new_title, R.string.explain_topic, R.string.explain_custom, R.string.explain_builtin, R.string.explain_novice, R.string.explain_leave_text
     )
     DialogRole.INTERVIEWER -> RoleLook(
         R.string.dialog_interviewer, Icons.Rounded.Badge, R.string.interview_intro, R.string.interview_total, R.string.interview_way, R.string.interview_no_ai,
-        R.string.interview_new_title, R.string.interview_vacancy, R.string.interview_custom, R.string.interview_builtin, R.string.interview_interviewer,
-        R.string.interview_placeholder, R.string.interview_assessing, R.string.interview_finish, R.string.interview_assess, R.string.interview_leave_text
+        R.string.interview_new_title, R.string.interview_vacancy, R.string.interview_custom, R.string.interview_builtin, R.string.interview_interviewer, R.string.interview_leave_text
     )
+    DialogRole.COLLEAGUE -> error("Belongs to the career game and is not listed here")
 }
 
 private fun InterviewTrack.titleRes() = when (this) {
@@ -125,7 +134,7 @@ fun DialogScreen(controller: DialogController, role: DialogRole?, level: Enginee
             state.result != null -> Result(run, state, controller, onOpenTopic)
             else -> {
                 Progress(run)
-                Talk(run, state, controller, Modifier.weight(1f))
+                DialogTalk(run, state, controller, Modifier.weight(1f))
             }
         }
     }
@@ -150,9 +159,9 @@ private fun Plans(state: DialogUiState, level: EngineerLevel, aiConfigured: Bool
     LazyColumn(Modifier.fillMaxSize().imePadding().gutter().testTag("dialog_plans"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                DialogRole.entries.forEachIndexed { i, r ->
+                DialogRole.prepared.forEachIndexed { i, r ->
                     SegmentedButton(
-                        selected = r == role, onClick = { controller.choose(r) }, shape = SegmentedButtonDefaults.itemShape(i, DialogRole.entries.size),
+                        selected = r == role, onClick = { controller.choose(r) }, shape = SegmentedButtonDefaults.itemShape(i, DialogRole.prepared.size),
                         modifier = Modifier.testTag("dialog_role_${r.name.lowercase()}")
                     ) { Text(stringResource(r.look.tab)) }
                 }
@@ -229,23 +238,29 @@ private fun Progress(run: DialogRun) {
     }
 }
 
+/** The talk itself, the same for every character and also for the people of the career game. */
 @Composable
-private fun Talk(run: DialogRun, state: DialogUiState, controller: DialogController, modifier: Modifier) {
-    val look = run.plan.role.look
+internal fun DialogTalk(run: DialogRun, state: DialogUiState, controller: DialogController, modifier: Modifier, header: @Composable () -> Unit = {}) {
+    val look = run.plan.role.talkLook
     TalkChat(
         lines = run.talk,
         isWaiting = state.isReplying || state.isFinishing,
-        waitingText = stringResource(if (state.isFinishing) look.finishing else R.string.explain_thinking, run.plan.name()),
+        waitingText = stringResource(if (state.isFinishing) look.finishing else look.thinking, run.plan.character.ifBlank { stringResource(run.plan.role.look.character) }),
         error = state.error,
         placeholder = stringResource(look.placeholder),
-        canWrite = !run.isOver && !run.isByChoice,
+        canWrite = run.canSay && !state.isFinishing,
         onSend = controller::say,
         modifier = modifier,
-        draft = state.unsent
+        draft = state.unsent,
+        header = header
     ) {
         when {
             run.isOver -> if (!state.isFinishing) Button(onClick = controller::finish, modifier = Modifier.fillMaxWidth().testTag("dialog_result_button")) { Text(stringResource(look.finish)) }
             run.isByChoice -> ReadyAnswers(run.options.map { it.text }, emptySet(), "dialog_answer", controller::pick)
+            run.plan.role.isFree -> when {
+                run.hasAnswers -> OutlinedButton(onClick = controller::finish, enabled = !state.isReplying, modifier = Modifier.fillMaxWidth().testTag("dialog_finish")) { Text(stringResource(look.stop)) }
+                run.lines.isEmpty() && state.error != null -> TextButton(onClick = { controller.open(run.plan) }) { Text(stringResource(R.string.career_ai_retry)) }
+            }
             else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = controller::skip, enabled = !state.isReplying, modifier = Modifier.weight(1f).testTag("dialog_skip")) { Text(stringResource(R.string.interview_skip)) }
                 OutlinedButton(onClick = controller::finish, enabled = !state.isReplying && run.hasAnswers, modifier = Modifier.weight(1f).testTag("dialog_finish")) { Text(stringResource(look.stop)) }

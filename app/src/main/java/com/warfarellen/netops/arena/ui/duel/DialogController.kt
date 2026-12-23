@@ -6,9 +6,12 @@ import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.ai.DialogAi
 import com.warfarellen.netops.arena.data.ai.DialogRequest
+import com.warfarellen.netops.arena.data.ai.TalkFinding
+import com.warfarellen.netops.arena.data.ai.TalkReview
 import com.warfarellen.netops.arena.data.ai.activity
 import com.warfarellen.netops.arena.data.content.DialogBank
 import com.warfarellen.netops.arena.engine.career.LogEntry
+import com.warfarellen.netops.arena.engine.career.Talk
 import com.warfarellen.netops.arena.model.DialogCodec
 import com.warfarellen.netops.arena.model.DialogPlan
 import com.warfarellen.netops.arena.model.DialogResult
@@ -54,6 +57,9 @@ data class DialogUiState(
     val proof: Evidence? = null,
     /** What the result has changed in the company of the career game. */
     val company: LogEntry? = null,
+    /** How a free talk went, instead of [result]. */
+    val review: TalkReview? = null,
+    val disputing: Talk.Mark? = null,
     /** A line that was not delivered: it goes back to the input field. */
     val unsent: String? = null,
     val error: String? = null
@@ -63,7 +69,10 @@ data class DialogUiState(
     fun plans(role: DialogRole): List<DialogPlan> = shelves[role]?.custom.orEmpty() + DialogBank.of(role)
 }
 
-/** All talks with a character: preparing one, the talk itself and its result. Built-in ones work without a model. */
+/**
+ * All talks with a character: preparing one, the talk itself and its result. Built-in ones work without a model.
+ * The career game has a controller of its own, so that a talk there does not end one that is still open here.
+ */
 class DialogController(
     private val scope: CoroutineScope,
     private val state: MutableStateFlow<DialogUiState>,
@@ -80,10 +89,10 @@ class DialogController(
     private var startedAt = 0L
     private fun aiConfig(role: DialogRole) = config().forActivity(role.activity)
 
-    private val shelves = DialogRole.entries.associateWith { role ->
+    private val shelves = DialogRole.prepared.associateWith { role ->
         val codec = DialogCodec(role)
         DuelShelf(
-            store, when (role) { DialogRole.NOVICE -> "explain"; DialogRole.INTERVIEWER -> "interview" }, codec::encodeAll, codec::decodeAll, DialogPlan::id,
+            store, if (role == DialogRole.NOVICE) "explain" else "interview", codec::encodeAll, codec::decodeAll, DialogPlan::id,
             read = { (state.value.shelves[role] ?: DialogShelf()).let { it.custom to it.best } },
             write = { custom, best -> state.update { it.copy(shelves = it.shelves + (role to DialogShelf(custom, best))) } }
         )
@@ -150,6 +159,14 @@ class DialogController(
         request?.cancel()
         startedAt = System.currentTimeMillis()
         state.update { it.reset().copy(role = plan.role, run = DialogRun.start(plan, isByChoice)) }
+        // In a free talk the character speaks first.
+        state.value.run?.takeIf { plan.role.isFree }?.let { answer(it, it, null) }
+    }
+
+    /** Opens a free talk or returns to it. */
+    fun join(plan: DialogPlan) {
+        val s = state.value
+        if (s.run?.plan?.id != plan.id || (s.run.lines.isEmpty() && !s.isReplying)) open(plan)
     }
 
     fun openNext() {
@@ -167,9 +184,13 @@ class DialogController(
 
     fun say(text: String) {
         val s = state.value
-        val before = s.run?.takeIf { !it.isOver && !it.isByChoice } ?: return
+        val before = s.run?.takeIf { it.canSay } ?: return
         if (text.isBlank() || s.isReplying || s.isFinishing) return
-        val run = before.say(text.trim().take(2500))
+        answer(before.say(text.trim().take(2500)), before, text)
+    }
+
+    /** The character's turn. After an error the talk goes back to [before] and [text] to the input field. */
+    private fun answer(run: DialogRun, before: DialogRun, text: String?) {
         state.update { it.copy(run = run, isReplying = true, unsent = null, error = null) }
         request = scope.launch {
             ai.reply(aiConfig(run.plan.role), run, levelTitle(run.plan))
@@ -194,7 +215,8 @@ class DialogController(
     fun finish() {
         val s = state.value
         val run = s.run?.copy(isOver = true) ?: return
-        if (s.isReplying || s.isFinishing || s.result != null) return
+        if (s.isReplying || s.isFinishing || s.result != null || s.review != null) return
+        if (run.plan.role.isFree) return observe(run)
         state.update { it.copy(run = run, error = null) }
         if (run.isByChoice || !run.hasAnswers) {
             val result = when {
@@ -210,6 +232,29 @@ class DialogController(
             ai.finish(aiConfig(run.plan.role), run, levelTitle(run.plan))
                 .onSuccess { show(run, it) }
                 .onFailure { e -> state.update { it.copy(isFinishing = false, error = AiErrorText.of(e)) } }
+        }
+    }
+
+    private fun observe(run: DialogRun) {
+        if (!run.hasAnswers) return
+        state.update { it.copy(run = run, isFinishing = true, error = null) }
+        request = scope.launch {
+            ai.observe(aiConfig(run.plan.role), run)
+                .onSuccess { r -> state.update { it.copy(isFinishing = false, review = r) } }
+                .onFailure { e -> state.update { it.copy(isFinishing = false, error = AiErrorText.of(e)) } }
+        }
+    }
+
+    /** The player objects to a mark of a free talk; each can be disputed once. */
+    fun dispute(finding: TalkFinding, objection: String) {
+        val s = state.value
+        val run = s.run ?: return
+        if (objection.isBlank() || s.disputing != null || finding.verdict != null) return
+        state.update { it.copy(disputing = finding.mark, error = null) }
+        request = scope.launch {
+            ai.dispute(aiConfig(run.plan.role), run, finding, objection.trim())
+                .onSuccess { v -> state.update { u -> u.copy(disputing = null, review = u.review?.let { r -> r.copy(findings = r.findings.map { if (it.mark == finding.mark) it.copy(verdict = v) else it }) }) } }
+                .onFailure { e -> state.update { it.copy(disputing = null, error = AiErrorText.of(e)) } }
         }
     }
 
@@ -234,6 +279,7 @@ class DialogController(
                         AppText.get(if (isOwnWords) R.string.proof_interview else R.string.proof_interview_choice, percent, good.joinToString { it.title }), Evidence.points(plan.level, isOwnWords), now
                     )
                 }
+                DialogRole.COLLEAGUE -> null
             }
         }
         state.update { it.copy(isFinishing = false, result = r, proof = proof) }

@@ -46,6 +46,17 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import com.warfarellen.netops.arena.career.CareerWriter
+import com.warfarellen.netops.arena.data.ai.AiConfig
+import com.warfarellen.netops.arena.data.ai.AiConfigStore
+import com.warfarellen.netops.arena.data.ai.AiModel
+import com.warfarellen.netops.arena.data.ai.AiModels
+import com.warfarellen.netops.arena.data.ai.CareerAi
+import com.warfarellen.netops.arena.data.ai.DialogAi
+import com.warfarellen.netops.arena.ui.duel.DialogController
+import com.warfarellen.netops.arena.ui.duel.DialogUiState
+import com.warfarellen.netops.arena.work.AiWork
+import kotlinx.coroutines.launch
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -69,28 +80,34 @@ class CareerScreenTest {
 
     private fun put(state: CareerState) = runBlocking { db.netOpsDao().upsertCareer(CareerGameEntity(stateJson = CareerCodec.encode(state), bestChapter = state.chapter, gamesStarted = 1)) }
 
-    private val aiState = kotlinx.coroutines.flow.MutableStateFlow(CareerAiUiState())
+    private val talkState = kotlinx.coroutines.flow.MutableStateFlow(DialogUiState())
     private val asked = mutableListOf<String>()
     /** Answers of the model by what the prompt asks for. */
     private var turn = "{}"
-    private val ai by lazy {
-        val config = com.warfarellen.netops.arena.data.ai.AiModel("m", apiKey = "k").let { com.warfarellen.netops.arena.data.ai.AiConfig().with(it).copy(models = com.warfarellen.netops.arena.data.ai.AiModels().save(it)) }
-        CareerAiController(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), aiState, com.warfarellen.netops.arena.data.ai.CareerAi { _, _, prompt, _ ->
-            asked += prompt
-            Result.success(when {
-                "next turn of the world" in prompt -> turn
-                "Say your next line" in prompt -> """{"say":"Ночью опять звонили. Я не жалуюсь.","told_reason":true}"""
-                "Which of these" in prompt -> """{"marks":[{"mark":"LISTENED","quote":"звонили ночью"},{"mark":"PROMISED","quote":"возьму дежурство"},{"mark":"BLAMED","quote":"зря молчали"}],"promise":{"kind":"REST","text":"Возьму дежурство на себя"}}"""
-                else -> """{"stands":false,"comment":"Это сожаление, а не обвинение."}"""
-            })
-        }, { config })
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate)
+    private val config by lazy { AiModel("m", apiKey = "k").let { AiConfig().with(it).copy(models = AiModels().save(it)) } }
+    private fun answer(prompt: String): Result<String> {
+        asked += prompt
+        return Result.success(when {
+            "next turn of the world" in prompt -> turn
+            "Say your next line" in prompt -> """{"remark":"Ночью опять звонили. Я не жалуюсь.","told_reason":true}"""
+            "Which of these" in prompt -> """{"marks":[{"mark":"LISTENED","quote":"звонили ночью"},{"mark":"PROMISED","quote":"возьму дежурство"},{"mark":"BLAMED","quote":"зря молчали"}],"promise":{"kind":"REST","text":"Возьму дежурство на себя"}}"""
+            else -> """{"stands":false,"comment":"Это сожаление, а не обвинение."}"""
+        })
     }
+    private val talk by lazy {
+        DialogController(
+            scope, talkState, AiWork(scope), AiConfigStore(context), DialogAi { _, _, prompt, _ -> answer(prompt) }, { config },
+            stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, _, _, _, _ -> null }
+        )
+    }
+    private fun write(game: CareerGame) { scope.launch { CareerWriter(game, CareerAi { _, _, prompt, _ -> answer(prompt) }, { config }).write() } }
 
     private val opened = mutableListOf<com.warfarellen.netops.arena.model.Evidence.Mode>()
     private fun show(hasModel: Boolean = false) {
         AppText.init(context)
         shadowOf(rule.activity.application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
-        rule.setContent { NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { CareerScreen(game, ai, hasModel, onOpenMode = { opened += it }, onExit = {}) } } }
+        rule.setContent { NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { CareerScreen(game, talk, ::write, hasModel, onOpenMode = { opened += it }, onExit = {}) } } }
     }
 
     private fun wait(tag: String): SemanticsNodeInteraction {
@@ -233,12 +250,12 @@ class CareerScreenTest {
         wait("career_talk_pavel").performClick()
         wait("talk_input").performTextInput("Вам звонили ночью, вы зря молчали. Возьму дежурство на себя.")
         rule.onNodeWithTag("talk_send").performClick()
-        wait("career_talk_finish"); shot("career_talk")
-        rule.onNodeWithTag("career_talk_finish").performClick()
+        wait("dialog_finish"); shot("career_talk")
+        rule.onNodeWithTag("dialog_finish").performClick()
         wait("career_dispute_BLAMED").performClick()
         wait("career_dispute_input").performTextInput("Я пожалел его")
         rule.onNodeWithTag("career_dispute_send").performClick()
-        rule.waitUntil(10_000) { aiState.value.verdicts.isNotEmpty() }
+        rule.waitUntil(10_000) { talkState.value.review!!.findings.any { it.verdict != null } }
         rule.waitForIdle(); shot("career_talk_marks")
         rule.onNodeWithTag("career_talk_accept").performClick()
         wait("career_entry"); shot("career_talk_result")
@@ -260,7 +277,7 @@ class CareerScreenTest {
         wait("career_main")
         assertTrue("nothing is due, nothing is asked", asked.isEmpty())
         put(s.copy(aiWantedAt = s.time, nextEventAt = CareerState.DAY * 50))
-        rule.runOnUiThread { ai.write(game) }
+        rule.runOnUiThread { write(game) }
         wait("career_event_0")
         assertEquals(90, saved()["wifi1"]!![com.warfarellen.netops.arena.engine.career.Stat.LOAD])
         rule.onNodeWithTag("career_event_0").performClick()
@@ -325,8 +342,8 @@ class CareerScreenTest {
         val skill = com.warfarellen.netops.arena.engine.career.Stat.SKILL
         assertEquals(s["irina"]!![skill] + 9, saved()["irina"]!![skill])
         assertTrue(entry!!.shown.isNotEmpty())
-        rule.waitForIdle()
-        rule.onNodeWithTag("career_mode_irina").assertDoesNotExist()
+        // The screen hears about the change from the database.
+        rule.waitUntil(10_000) { rule.onAllNodes(hasTestTag("career_mode_irina")).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test

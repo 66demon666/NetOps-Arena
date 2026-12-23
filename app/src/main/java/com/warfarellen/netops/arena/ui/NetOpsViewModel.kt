@@ -3707,11 +3707,19 @@ class NetOpsViewModel(
         navigateInShell("lab/explain")
     }
 
-    val careerAi = com.warfarellen.netops.arena.ui.career.CareerAiController(
-        scope = viewModelScope, state = background.career,
-        ai = com.warfarellen.netops.arena.data.ai.CareerAi(engines.ai.llm),
-        config = { uiState.value.aiConfig }
+    /** Talks with the people of the career game. The game itself takes the result, so there is nothing to award here. */
+    val careerTalk = com.warfarellen.netops.arena.ui.duel.DialogController(
+        scope = viewModelScope, state = background.career, work = background.work, store = aiConfigStore,
+        ai = com.warfarellen.netops.arena.data.ai.DialogAi(engines.ai.llm), config = { uiState.value.aiConfig },
+        stillHere = ::stillHere, onStarted = { id, retry -> id.orRetry(retry) }, award = { _, _, _, _, _ -> null }
     )
+
+    /** Writes the incident the career game waits for right here while the game is open, without waiting for the background service. */
+    fun writeCareerIncident(game: com.warfarellen.netops.arena.career.CareerGame) {
+        viewModelScope.launch {
+            com.warfarellen.netops.arena.career.CareerWriter(game, com.warfarellen.netops.arena.data.ai.CareerAi(engines.ai.llm), { uiState.value.aiConfig.forActivity(AiActivity.CAREER) }).write()
+        }
+    }
 
     private val packetAiFlow = background.packetAi
     val packetAi: StateFlow<com.warfarellen.netops.arena.ui.coach.PacketAiUiState> = packetAiFlow

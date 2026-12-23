@@ -1,5 +1,8 @@
 package com.warfarellen.netops.arena.data.ai
 
+import com.warfarellen.netops.arena.engine.career.CareerEngine
+import com.warfarellen.netops.arena.engine.career.EventBank
+import com.warfarellen.netops.arena.engine.career.Talk
 import com.warfarellen.netops.arena.model.DialogCodec
 import com.warfarellen.netops.arena.model.DialogGuard
 import com.warfarellen.netops.arena.model.DialogMark
@@ -191,5 +194,35 @@ class DialogAiTest {
     fun `saved cases of older versions still open`() {
         val old = """[{"id":"exp_ai_1","title":"T","topic":"ARP","novice":"Аня","opening":"Привет","level":1,"problems":[${(1..3).joinToString(",") { """{"q":"ARP situation number $it, what happens?","options":["a","b","c"],"answer":0,"idea":"idea $it","why":"w"}""" }}]}]"""
         assertEquals(3, DialogCodec(DialogRole.NOVICE).decodeAll(old).single().topics.size)
+    }
+
+    private val colleague = CareerEngine().start(1, 1_700_000_000_000).copy(entities = EventBank.builtIn.entities).let { CareerAi.talk(it, it["oleg"]!!, "Сломалась касса") }
+
+    @Test
+    fun `a person of the company speaks first, does not ask twice and the player has a limit of lines`() = runTest {
+        val first = ai("""{"remark":"Опять ночью звонили.","question":"Кто будет дежурить в эти выходные?"}""").reply(config, DialogRun.start(colleague), "").getOrThrow()
+        assertEquals("Опять ночью звонили. Кто будет дежурить в эти выходные?", first.lines.single().text)
+        assertTrue("Сломалась касса" in prompts[0].second && "already asked" !in prompts[0].second)
+        prompts.clear()
+        val again = """{"remark":"Понятно. Так кто же будет дежурить на эти выходные?","question":"Кто дежурить будет в выходные эти?","told_reason":true}"""
+        val next = ai(again, again).reply(config, first.say("Подумаю"), "").getOrThrow()
+        assertTrue("already asked" in prompts[0].second && "was asked before" in prompts[1].second)
+        assertEquals("Понятно.", next.lines.last().text)
+        assertTrue(next.isSecretTold && !next.isOver)
+        val told = (2..Talk.MAX_LINES).fold(next) { r, i -> assertTrue(r.canSay); r.say("line $i").reply("ok", "") }
+        assertFalse(told.canSay || told.isOver)
+        assertTrue("told once is told", told.isSecretTold)
+    }
+
+    @Test
+    fun `marks need the player's own words and a removed one does not count`() = runTest {
+        val run = DialogRun.start(colleague).reply("Опять ночью звонили.", "").say("Вижу, что вы не спали. Завтра отдохните, дежурство возьму я.")
+        val r = ai("""{"marks":[{"mark":"LISTENED","quote":"вижу, что вы не спали"},{"mark":"BLAMED","quote":"это ваша вина"},{"mark":"PROMISED","quote":"дежурство возьму я"},{"mark":"HACKED","quote":"вижу"},{"mark":"FACT","quote":""}],"promise":{"kind":"REST","text":"Дежурство возьму я."}}""").observe(config, run).getOrThrow()
+        assertEquals(listOf(Talk.Mark.LISTENED, Talk.Mark.PROMISED), r.findings.map { it.mark })
+        assertEquals(Talk.PromiseKind.REST to "Дежурство возьму я", r.promise)
+        val verdict = ai("""{"stands":false,"comment":"c"}""").dispute(config, run, r.findings[0], "нет").getOrThrow()
+        assertEquals(listOf(Talk.Mark.PROMISED), r.copy(findings = listOf(r.findings[0].copy(verdict = verdict), r.findings[1])).toTalk(run).marks)
+        val empty = ai("""{"marks":[{"mark":"PROMISED","quote":"дежурство возьму я"}],"promise":null}""").observe(config, run).getOrThrow()
+        assertTrue("a promise of nothing is not remembered", empty.findings.isEmpty() && empty.promise == null)
     }
 }

@@ -2,11 +2,20 @@ package com.warfarellen.netops.arena.model
 
 /**
  * Who the player talks to. The course of the talk is the same for all of them; a role adds its prompts and its ending:
- * the novice solves problems with what the player has explained, the interviewer assesses the answers.
+ * the novice solves problems with what the player has explained, the interviewer assesses the answers, and the talk with
+ * a person of the player's company changes their relations.
+ *
+ * A free talk has no prepared topics: the character speaks first and the player ends it.
  */
-enum class DialogRole(val maxFollowUps: Int, val patience: Int) {
+enum class DialogRole(val maxFollowUps: Int, val patience: Int, val isFree: Boolean = false) {
     NOVICE(maxFollowUps = 2, patience = 1),
-    INTERVIEWER(maxFollowUps = 2, patience = Int.MAX_VALUE)
+    INTERVIEWER(maxFollowUps = 2, patience = Int.MAX_VALUE),
+    COLLEAGUE(maxFollowUps = Int.MAX_VALUE, patience = 0, isFree = true);
+
+    companion object {
+        /** Roles whose talks are prepared in advance and kept in a list. */
+        val prepared = entries.filter { !it.isFree }
+    }
 }
 
 /** Direction of the vacancy; [prompt] goes to the model. */
@@ -39,10 +48,14 @@ data class ReadyAnswer(
 /** One subject of a talk: the prepared question and the [points] a good answer contains, hidden until the end. */
 data class DialogTopic(val title: String, val question: String, val points: List<String>, val answers: List<ReadyAnswer> = emptyList(), val problem: ExamProblem? = null)
 
-/** Everything is prepared before the talk. [about] is the subject the novice asks about or the company of the interviewer. */
+/**
+ * Everything is prepared before the talk. [about] is the subject the novice asks about or the company of the interviewer.
+ * [scene] is what a character of a free talk knows and wants, as values of the prompt; [maxLines] limits the player's lines.
+ */
 data class DialogPlan(
     val role: DialogRole, val character: String, val title: String, val about: String, val opening: String, val topics: List<DialogTopic>,
-    val id: String = "", val level: Int = 1, val lessonId: String? = null, val track: InterviewTrack = InterviewTrack.GENERAL
+    val id: String = "", val level: Int = 1, val lessonId: String? = null, val track: InterviewTrack = InterviewTrack.GENERAL,
+    val scene: Map<String, String> = emptyMap(), val maxLines: Int = Int.MAX_VALUE
 ) {
     /** Can be held without a model, by choosing answers. */
     val hasAnswers: Boolean get() = topics.isNotEmpty() && topics.all { it.answers.isNotEmpty() }
@@ -64,16 +77,19 @@ data class Exchange(val question: String, val answer: String)
 /**
  * Course of a talk. The code leads it, not the model: the main questions come from the plan, a topic takes at most
  * [DialogRole.maxFollowUps] more questions, what the player has already said is never asked about, and a question that
- * was asked before is not asked again.
+ * was asked before is not asked again. In a free talk only the last rule applies.
  */
 data class DialogRun(
     val plan: DialogPlan, val lines: List<DialogLine>, val topic: Int = 0, val followUps: Int = 0, val noted: List<NotedPoint> = emptyList(),
-    val isByChoice: Boolean = false, val picked: Map<Int, List<ReadyAnswer>> = emptyMap(), val isOver: Boolean = false
+    val isByChoice: Boolean = false, val picked: Map<Int, List<ReadyAnswer>> = emptyMap(), val isOver: Boolean = false,
+    /** The character has told what they keep to themselves. */
+    val isSecretTold: Boolean = false
 ) {
     val canFollowUp: Boolean get() = followUps < plan.role.maxFollowUps
     val talk: List<TalkLine> get() = lines.map { TalkLine(it.isPlayer, it.text) }
     val said: List<String> get() = lines.filter { it.isPlayer }.map { it.text }
     val hasAnswers: Boolean get() = lines.any { it.isPlayer }
+    val canSay: Boolean get() = !isOver && !isByChoice && said.size < plan.maxLines
     val asked: List<String> get() = lines.filter { !it.isPlayer && it.question.isNotBlank() }.map { it.question }
 
     fun isSaid(topic: Int, point: Int): Boolean = noted.any { it.topic == topic && it.point == point }
@@ -90,6 +106,7 @@ data class DialogRun(
     /** The character's turn: [remark] on what was said and a [question] that the code may refuse. */
     fun reply(remark: String, question: String, new: List<NotedPoint> = emptyList()): DialogRun {
         if (isOver) return this
+        if (plan.role.isFree) return join(remark, question).let { all -> Repeats.withoutRepeats(all, asked).ifBlank { all } }.let { copy(lines = lines + DialogLine(false, it, topic, Repeats.questions(it))) }
         val heard = copy(noted = (noted + new).distinctBy { it.topic to it.point })
         val isWorthAsking = question.isNotBlank() && heard.canFollowUp && !heard.isCovered(topic) && !Repeats.isRepeat(question, asked + plan.topics.drop(topic + 1).map { it.question })
         if (!isWorthAsking) return heard.next(Repeats.withoutQuestions(remark))
@@ -133,10 +150,12 @@ data class DialogRun(
                 better = if (last.score == DialogMark.MAX) "" else best.text
             )
         }).let { r -> r.copy(advice = r.marks.filter { it.score < DialogMark.GOOD }.map { plan.topics[it.topic].title }) }
+        DialogRole.COLLEAGUE -> DialogResult(emptyList())
     }
 
     companion object {
         fun start(plan: DialogPlan, isByChoice: Boolean = false): DialogRun {
+            if (plan.role.isFree) return DialogRun(plan, emptyList())
             val question = plan.topics.first().question
             return DialogRun(plan, listOf(DialogLine(false, plan.opening, 0), DialogLine(false, question, 0, question)), isByChoice = isByChoice)
         }
@@ -191,7 +210,13 @@ object Repeats {
     }
 
     /** A remark must not ask: its question would be left without an answer when the next one follows. */
-    fun withoutQuestions(remark: String): String = remark.trim().split(sentence).filterNot { it.trimEnd('"', '»', ')', ' ').endsWith("?") }.joinToString(" ").trim()
+    fun withoutQuestions(remark: String): String = remark.trim().split(sentence).filterNot(::isQuestion).joinToString(" ").trim()
+
+    fun questions(text: String): String = text.trim().split(sentence).filter(::isQuestion).joinToString(" ")
+
+    fun withoutRepeats(text: String, asked: List<String>): String = text.trim().split(sentence).filterNot { isQuestion(it) && isRepeat(it, asked) }.joinToString(" ").trim()
+
+    private fun isQuestion(s: String) = s.trimEnd('"', '»', ')', ' ').endsWith("?")
 }
 
 object DialogGuard {
@@ -201,6 +226,7 @@ object DialogGuard {
         when (plan.role) {
             DialogRole.NOVICE -> novice(plan)
             DialogRole.INTERVIEWER -> interview(plan)
+            DialogRole.COLLEAGUE -> Unit
         }
     }
 

@@ -13,6 +13,7 @@ class DialogCodec(private val role: DialogRole) {
             }))
             DialogRole.INTERVIEWER -> o.put("track", p.track.name).put("interviewer", p.character).put("company", p.about).put("position", p.title)
                 .put("topics", JSONArray(p.topics.map { JSONObject().put("title", it.title).put("question", it.question).put("expects", JSONArray(it.points)) }))
+            DialogRole.COLLEAGUE -> error("A free talk is not kept")
         }
     }).toString()
 
@@ -36,6 +37,7 @@ class DialogCodec(private val role: DialogRole) {
             o.getJSONArray("topics").objects().map { DialogTopic(it.getString("title"), it.getString("question"), it.getJSONArray("expects").strings()) },
             o.getString("id"), o.getInt("level"), track = InterviewTrack.valueOf(o.getString("track"))
         )
+        DialogRole.COLLEAGUE -> error("A free talk is not kept")
     }
 
     private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }

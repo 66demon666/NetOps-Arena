@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import com.warfarellen.netops.arena.engine.career.Talk
 import com.warfarellen.netops.arena.model.DialogGuard
 import com.warfarellen.netops.arena.model.DialogMark
 import com.warfarellen.netops.arena.model.DialogPlan
@@ -18,7 +19,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.random.Random
 
-val DialogRole.activity: AiActivity get() = when (this) { DialogRole.NOVICE -> AiActivity.EXPLAIN; DialogRole.INTERVIEWER -> AiActivity.INTERVIEW }
+val DialogRole.activity: AiActivity get() = when (this) { DialogRole.NOVICE -> AiActivity.EXPLAIN; DialogRole.INTERVIEWER -> AiActivity.INTERVIEW; DialogRole.COLLEAGUE -> AiActivity.CAREER }
+
+/** A mark with the player's words it rests on; [verdict] is the answer to the player's objection, given once. */
+data class TalkFinding(val mark: Talk.Mark, val quote: String, val verdict: Verdict? = null) {
+    data class Verdict(val stands: Boolean, val comment: String)
+}
+
+/** What the player did in a talk with a person of the company. What it changes is decided by the game. */
+data class TalkReview(val findings: List<TalkFinding>, val promise: Pair<Talk.PromiseKind, String>?) {
+    fun toTalk(run: DialogRun): Talk = Talk(findings.filter { it.verdict?.stands != false }.map { it.mark }, promise, run.isSecretTold)
+}
 
 /**
  * What the player asks for. [subject] is the topic for the novice or the text of the vacancy; [lesson] is what the player
@@ -31,7 +42,8 @@ data class DialogRequest(
 /**
  * AI side of the talks. Before a talk an author prepares its topics; during it the character reacts and may ask one more
  * question, while [DialogRun] decides whether it is asked; at the end the novice solves the problems and an assessor
- * reviews the player's words. The values of the prompts come from [DialogPrompts].
+ * reviews the player's words. A free talk ends with [observe] instead: marks from a closed list, which the player can [dispute].
+ * The values of the prompts come from [DialogPrompts].
  */
 class DialogAi(
     private val random: Random = Random.Default,
@@ -70,7 +82,7 @@ class DialogAi(
     suspend fun reply(config: AiConfig, run: DialogRun, levelTitle: String): Result<DialogRun> {
         var hasRefused = false
         return AiStages.retrying(attempts = 2) { previous ->
-            complete(config, DialogPrompts.characterSystem(run.plan), DialogPrompts.reply(run, levelTitle) + AiErrors.retryNote(previous), 0.6).parsing { raw ->
+            complete(config, DialogPrompts.characterSystem(run.plan), DialogPrompts.reply(run, levelTitle) + AiErrors.retryNote(previous), if (run.plan.role.isFree) 0.8 else 0.6).parsing { raw ->
                 val json = JSONObject(raw)
                 val remark = json.optString("remark").trim()
                 val question = json.optString("question").trim()
@@ -79,7 +91,7 @@ class DialogAi(
                     hasRefused = true
                     throw InvalidGeneratedContentException("reply", listOf("the question \"$question\" was asked before, ask about something else or leave question empty"))
                 }
-                run.reply(remark, question, parseNoted(json.optJSONArray("said"), run))
+                run.reply(remark, question, parseNoted(json.optJSONArray("said"), run)).copy(isSecretTold = run.isSecretTold || json.optBoolean("told_reason"))
             }
         }
     }
@@ -94,11 +106,25 @@ class DialogAi(
     /** The novice's exam and the review of the player's words, or only the review for an interview. */
     suspend fun finish(config: AiConfig, run: DialogRun, levelTitle: String): Result<DialogResult> = when (run.plan.role) {
         DialogRole.INTERVIEWER -> assess(config, run, levelTitle)
+        DialogRole.COLLEAGUE -> error("A free talk ends with observe()")
         DialogRole.NOVICE -> exam(config, run).map { exam ->
             // The exam decides; without a review the result is only shorter.
             val review = if (config.depthFor(run.plan.role.activity) == AiDepth.FAST) null else assess(config, run, levelTitle).getOrElse { if (it is CancellationException) throw it else null }
             if (review == null) exam
             else exam.copy(marks = exam.marks.map { m -> review.marks.firstOrNull { it.topic == m.topic }?.copy(score = m.score, exam = m.exam) ?: m }, summary = review.summary, advice = review.advice)
+        }
+    }
+
+    /** What the player did in a free talk. */
+    suspend fun observe(config: AiConfig, run: DialogRun): Result<TalkReview> = AiStages.retrying(attempts = 2) { previous ->
+        complete(config, DialogPrompts.assessorSystem(run.plan.role), DialogPrompts.observe(run) + AiErrors.retryNote(previous), 0.2).parsing { parseMarks(it, run) }
+    }
+
+    suspend fun dispute(config: AiConfig, run: DialogRun, finding: TalkFinding, objection: String): Result<TalkFinding.Verdict> = AiStages.retrying(attempts = 2) { previous ->
+        complete(config, DialogPrompts.assessorSystem(run.plan.role), DialogPrompts.dispute(run, finding, objection) + AiErrors.retryNote(previous), 0.2).parsing { raw ->
+            val json = JSONObject(raw)
+            if (!json.has("stands")) throw InvalidGeneratedContentException("dispute", listOf("needs \"stands\""))
+            TalkFinding.Verdict(json.getBoolean("stands"), json.optString("comment").trim())
         }
     }
 
@@ -159,6 +185,7 @@ class DialogAi(
                     json.optJSONArray("topics").objects().take(DialogPlan.INTERVIEW_SIZE.last).map { DialogTopic(it.optString("title").trim(), it.optString("question").trim(), it.optJSONArray("expects").strings()) },
                     track = request.track
                 )
+                DialogRole.COLLEAGUE -> error("A free talk is not prepared by a model")
             }
         }
 
@@ -168,6 +195,19 @@ class DialogAi(
                 val o = byNumber[i + 1] ?: throw InvalidGeneratedContentException("answers", listOf("needs one entry for each of the ${plan.topics.size} problems"))
                 ExamAnswer(letter(o.optString("choice"))?.takeIf { it in t.problem?.options.orEmpty().indices }, o.optString("thinking").trim())
             }
+        }
+
+        fun parseMarks(raw: String, run: DialogRun): TalkReview {
+            val json = JSONObject(raw)
+            val marks = json.optJSONArray("marks") ?: throw InvalidGeneratedContentException("review", listOf("needs \"marks\""))
+            val promise = json.optJSONObject("promise")?.let { p ->
+                Talk.PromiseKind.entries.firstOrNull { it.name == p.optString("kind").trim().uppercase() }?.let { kind -> p.optString("text").trim().trim('.', '«', '»', '"').take(120).takeIf { it.isNotEmpty() }?.let { kind to it } }
+            }
+            val found = marks.objects().mapNotNull { m ->
+                val mark = Talk.Mark.entries.firstOrNull { it.name == m.optString("mark").trim().uppercase() } ?: return@mapNotNull null
+                DialogGuard.quote(m.optString("quote"), run.said).takeIf { it.isNotBlank() }?.let { TalkFinding(mark, it) }
+            }.distinctBy { it.mark }.filter { it.mark != Talk.Mark.PROMISED || promise != null }
+            return TalkReview(found, promise.takeIf { found.any { it.mark == Talk.Mark.PROMISED } })
         }
 
         fun parseReview(raw: String, run: DialogRun): DialogResult {

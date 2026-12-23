@@ -15,7 +15,7 @@ object DialogBank {
     val novice: List<DialogPlan> by lazy { parseNovice(DuelText.read("explain.txt")) }
     val interviews: List<DialogPlan> by lazy { parseInterviews(DuelText.read("interview.txt")) }
 
-    fun of(role: DialogRole): List<DialogPlan> = when (role) { DialogRole.NOVICE -> novice; DialogRole.INTERVIEWER -> interviews }
+    fun of(role: DialogRole): List<DialogPlan> = when (role) { DialogRole.NOVICE -> novice; DialogRole.INTERVIEWER -> interviews; DialogRole.COLLEAGUE -> emptyList() }
 
     /**
      * `=== id | level | title | novice | lesson topic`, the first line of the novice, then three steps:

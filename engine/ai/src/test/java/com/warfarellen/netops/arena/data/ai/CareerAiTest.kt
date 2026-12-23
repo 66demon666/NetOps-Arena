@@ -3,12 +3,10 @@ package com.warfarellen.netops.arena.data.ai
 import com.warfarellen.netops.arena.engine.career.CareerEngine
 import com.warfarellen.netops.arena.engine.career.EntityKind
 import com.warfarellen.netops.arena.engine.career.EventBank
-import com.warfarellen.netops.arena.engine.career.Talk
-import com.warfarellen.netops.arena.model.TalkLine
+import com.warfarellen.netops.arena.model.DialogRun
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,7 +33,7 @@ class CareerAiTest {
         val p = CareerAi.turnPrompt(state)
         state.entities.forEach { assertTrue(it.id, "- ${it.id} (" in p) }
         assertTrue("does not know it" in p)
-        val talk = CareerAi.replyPrompt(state, oleg, "", emptyList())
+        val talk = DialogPrompts.reply(DialogRun.start(CareerAi.talk(state, oleg, "")), "")
         assertTrue(oleg.secret in talk)
         assertFalse(state.of(EntityKind.STAFF).filter { it.id != "oleg" }.any { it.secret in talk })
     }
@@ -54,18 +52,5 @@ class CareerAiTest {
         assertTrue(subjects(angry).count { it.startsWith("boss") } > usual.count { it.startsWith("boss") })
         val withFault = (1..60).map { CareerAi.turnPrompt(state, random = kotlin.random.Random(it)) }.count { "This time include the act \"fault:" in it }
         assertTrue("$withFault", withFault in 5..30)
-    }
-
-    @Test
-    fun `marks need the player's own words`() {
-        val lines = listOf(TalkLine(false, "Опять ночью звонили."), TalkLine(true, "Вижу, что вы не спали. Завтра отдохните, дежурство возьму я."))
-        val r = CareerAi.parseReview(
-            """{"marks":[{"mark":"LISTENED","quote":"вижу, что вы не спали"},{"mark":"BLAMED","quote":"это ваша вина"},{"mark":"PROMISED","quote":"дежурство возьму я"},{"mark":"HACKED","quote":"вижу"},{"mark":"FACT","quote":""}],"promise":{"kind":"REST","text":"Дежурство возьму я."}}""", lines
-        )
-        assertEquals(listOf(Talk.Mark.LISTENED, Talk.Mark.PROMISED), r.findings.map { it.mark })
-        assertEquals(Talk.PromiseKind.REST to "Дежурство возьму я", r.promise)
-        val empty = CareerAi.parseReview("""{"marks":[{"mark":"PROMISED","quote":"дежурство возьму я"}],"promise":null}""", lines)
-        assertTrue("a promise of nothing is not remembered", empty.findings.isEmpty())
-        assertNull(empty.promise)
     }
 }

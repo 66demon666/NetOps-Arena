@@ -12,24 +12,16 @@ import com.warfarellen.netops.arena.engine.career.Lab
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.Stat
 import com.warfarellen.netops.arena.engine.career.Talk
-import com.warfarellen.netops.arena.model.DialogGuard
-import com.warfarellen.netops.arena.model.TalkLine
-import org.json.JSONArray
+import com.warfarellen.netops.arena.model.DialogPlan
+import com.warfarellen.netops.arena.model.DialogRole
 import org.json.JSONObject
 import kotlin.random.Random
 
-/** A mark with the player's words it rests on. */
-data class TalkFinding(val mark: Talk.Mark, val quote: String)
-
-data class TalkReview(val findings: List<TalkFinding>, val promise: Pair<Talk.PromiseKind, String>?)
-
-/** AI side of the career game: acts for the world within [Director]'s list, plays the people, marks a finished talk. */
+/** AI side of the career game: acts for the world within [Director]'s list. The talks with people are held by [DialogAi], here is only what they know. */
 class CareerAi(private val complete: suspend (AiConfig, system: String, prompt: String, temperature: Double) -> Result<String>) {
     constructor(client: LiveNetworkSimulatorClient) : this({ config, system, prompt, temperature ->
         client.completeJson(config, system, listOf(SimTurnMessage("user", prompt)), temperature = temperature)
     })
-
-    data class Reply(val text: String, val hasToldSecret: Boolean)
 
     /** An incident for this very moment. [refused] counts the actions that broke the rules. */
     data class Written(val turn: Director.Turn, val refused: Int)
@@ -40,26 +32,6 @@ class CareerAi(private val complete: suspend (AiConfig, system: String, prompt: 
             val turn = Director.read(JSONObject(raw), state, problems)
             if (turn == null) throw InvalidGeneratedContentException("turn", problems)
             Written(turn, problems.size)
-        }
-    }
-
-    suspend fun reply(config: AiConfig, state: CareerState, who: Entity, about: String, lines: List<TalkLine>): Result<Reply> = AiStages.retrying(attempts = 2) {
-        complete(config, AiPrompt.CAREER_PERSON_SYSTEM.text(), replyPrompt(state, who, about, lines), 0.8).parsing { raw ->
-            val json = JSONObject(raw)
-            Reply(json.optString("say").trim().ifEmpty { throw AiErrors.empty() }, json.optBoolean("told_reason"))
-        }
-    }
-
-    suspend fun review(config: AiConfig, who: Entity, lines: List<TalkLine>): Result<TalkReview> = AiStages.retrying(attempts = 2) { previous ->
-        complete(config, AiPrompt.CAREER_OBSERVER_SYSTEM.text(), reviewPrompt(who, lines) + AiErrors.retryNote(previous), 0.2).parsing { parseReview(it, lines) }
-    }
-
-    /** True with a comment when the mark stands after the player's objection. */
-    suspend fun dispute(config: AiConfig, who: Entity, lines: List<TalkLine>, finding: TalkFinding, objection: String): Result<Pair<Boolean, String>> = AiStages.retrying(attempts = 2) {
-        complete(config, AiPrompt.CAREER_OBSERVER_SYSTEM.text(), disputePrompt(who, lines, finding, objection), 0.2).parsing { raw ->
-            val json = JSONObject(raw)
-            if (!json.has("stands")) throw InvalidGeneratedContentException("dispute", listOf("needs \"stands\""))
-            json.getBoolean("stands") to json.optString("comment").trim()
         }
     }
 
@@ -139,8 +111,6 @@ class CareerAi(private val complete: suspend (AiConfig, system: String, prompt: 
                 "${p.id} (usual pay ${p.pay}): ${p.title}. ${p.text}" + if (p.goals.isEmpty()) "" else " Wanted: ${p.goals.joinToString { it.text }}. Places on the map: ${p.site!!.nodes.joinToString { it.name }}"
             }
 
-        private fun transcript(who: Entity, lines: List<TalkLine>) = lines.joinToString("\n") { (if (it.isPlayer) "PLAYER: " else "${who.name}: ") + it.text.take(1500) }
-
         /** What a person wants and what they never agree to; the numbers stay with the game in any case. */
         private fun character(who: Entity): String = when (who.kind) {
             EntityKind.BOSS -> "Wants the business to run without surprises and to understand what the money is for. Thinks in money, dates and risks, not in protocols. Never gives money or people in a talk: asks for a written proposal."
@@ -149,35 +119,15 @@ class CareerAi(private val complete: suspend (AiConfig, system: String, prompt: 
             else -> "Wants respect, clear tasks and a normal life outside work. Does not agree to unpaid overtime."
         }
 
-        fun replyPrompt(s: CareerState, who: Entity, about: String, lines: List<TalkLine>): String = AiPrompt.CAREER_REPLY.text(
-            "name" to who.name, "role" to who.role, "player" to chapters[s.chapter], "character" to character(who), "trust" to who[Stat.TRUST],
-            "staff" to if (who.kind == EntityKind.STAFF) ", your tiredness is ${who[Stat.STRESS]} of 100, your skill ${who[Stat.SKILL]} of 100" else "",
-            "secret_known" to who.secret.takeIf { who.isSecretKnown }, "secret" to who.secret.takeIf { !who.isSecretKnown }, "about" to about, "history" to history(s, 5),
-            "promises" to s.promises.filter { it.who == who.id }.joinToString("; ") { it.text }, "talk" to transcript(who, lines).ifEmpty { "(the player has just come up to you)" }
-        )
-
-        fun reviewPrompt(who: Entity, lines: List<TalkLine>): String = AiPrompt.CAREER_TALK_REVIEW.text(
-            "name" to who.name, "role" to who.role, "talk" to transcript(who, lines), "marks" to Talk.Mark.entries.joinToString("\n") { "- ${it.name}: ${it.meaning}" },
-            "promise_kinds" to Talk.PromiseKind.entries.joinToString { "${it.name} (${it.meaning})" }
-        )
-
-        fun parseReview(raw: String, lines: List<TalkLine>): TalkReview {
-            val json = JSONObject(raw)
-            val said = lines.filter { it.isPlayer }.map { it.text }
-            val marks: JSONArray = json.optJSONArray("marks") ?: throw InvalidGeneratedContentException("review", listOf("needs \"marks\""))
-            val promise = json.optJSONObject("promise")?.let { p ->
-                Talk.PromiseKind.entries.firstOrNull { it.name == p.optString("kind").trim().uppercase() }?.let { kind -> p.optString("text").trim().trim('.', '«', '»', '"').take(120).takeIf { it.isNotEmpty() }?.let { kind to it } }
-            }
-            val found = (0 until marks.length()).mapNotNull { marks.optJSONObject(it) }.mapNotNull { m ->
-                val mark = Talk.Mark.entries.firstOrNull { it.name == m.optString("mark").trim().uppercase() } ?: return@mapNotNull null
-                val quote = DialogGuard.quote(m.optString("quote"), said).takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                TalkFinding(mark, quote)
-            }.distinctBy { it.mark }.filter { it.mark != Talk.Mark.PROMISED || promise != null }
-            return TalkReview(found, promise.takeIf { found.any { it.mark == Talk.Mark.PROMISED } })
-        }
-
-        fun disputePrompt(who: Entity, lines: List<TalkLine>, finding: TalkFinding, objection: String): String = AiPrompt.CAREER_DISPUTE.text(
-            "name" to who.name, "talk" to transcript(who, lines), "mark" to "${finding.mark.name} (${finding.mark.meaning})", "quote" to finding.quote, "objection" to objection.take(600)
+        /** A talk with a person of the company. [about] is the event they have come with, if any. */
+        fun talk(s: CareerState, who: Entity, about: String): DialogPlan = DialogPlan(
+            DialogRole.COLLEAGUE, who.name, who.role, about, opening = "", topics = emptyList(), id = "${s.seed}:${who.id}", maxLines = Talk.MAX_LINES,
+            scene = mapOf(
+                "name" to who.name, "role" to who.role, "player" to chapters[s.chapter], "character" to character(who), "trust" to who[Stat.TRUST].toString(),
+                "staff" to if (who.kind == EntityKind.STAFF) ", your tiredness is ${who[Stat.STRESS]} of 100, your skill ${who[Stat.SKILL]} of 100" else "",
+                "secret_known" to who.secret.takeIf { who.isSecretKnown }.orEmpty(), "secret" to who.secret.takeIf { !who.isSecretKnown }.orEmpty(), "about" to about, "history" to history(s, 5),
+                "promises" to s.promises.filter { it.who == who.id }.joinToString("; ") { it.text }
+            )
         )
     }
 }

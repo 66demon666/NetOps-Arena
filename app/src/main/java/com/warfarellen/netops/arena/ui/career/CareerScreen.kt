@@ -88,6 +88,7 @@ import com.warfarellen.netops.arena.ui.components.PlainCard
 import com.warfarellen.netops.arena.ui.components.ScreenTopBar
 import com.warfarellen.netops.arena.ui.components.SectionTitle
 import com.warfarellen.netops.arena.ui.components.gutter
+import com.warfarellen.netops.arena.ui.duel.DialogController
 import com.warfarellen.netops.arena.work.AiWorkNotifications
 import kotlinx.coroutines.delay
 
@@ -109,9 +110,12 @@ private const val BASE = "base"
 private const val BASE_WIRE = "base_wire"
 private const val TEAM = "team"
 
-/** The career game: a new game, the main page of a running one, its events and lists, and the end. */
+/**
+ * The career game: a new game, the main page of a running one, its events and lists, and the end. [onWrite] asks a model
+ * for the incident the game waits for.
+ */
 @Composable
-fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, onOpenMode: (Evidence.Mode) -> Unit = {}, onExit: () -> Unit) {
+fun CareerScreen(game: CareerGame, talk: DialogController, onWrite: (CareerGame) -> Unit, hasModel: Boolean, onOpenMode: (Evidence.Mode) -> Unit = {}, onExit: () -> Unit) {
     val context = LocalContext.current
     val save by game.saved.collectAsStateWithLifecycle(initialValue = null)
     // Pages from the main one to the current one, separated by spaces.
@@ -136,7 +140,7 @@ fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, on
     LaunchedEffect(isResumed, hasModel) {
         while (isResumed) {
             wall = game.clock()
-            game.refresh()?.let { CareerNotifications(context).clear(it); if (it.aiWantedAt != null) ai.write(game) }
+            game.refresh()?.let { CareerNotifications(context).clear(it); if (it.aiWantedAt != null) onWrite(game) }
             delay(10_000)
         }
     }
@@ -197,7 +201,7 @@ fun CareerScreen(game: CareerGame, ai: CareerAiController, hasModel: Boolean, on
             page.startsWith(ENTRY) -> state.entry(page.removePrefix(ENTRY).toIntOrNull())?.let { e ->
                 EntryPage(state, e, if (newChapter) stringResource(R.string.career_new_chapter, chapterName(state.chapter)) else null, { open("$ENTRY$it") }, back)
             }
-            page.startsWith(TALK) -> TalkPage(state, game, ai, page.removePrefix(TALK), onDone = { entry -> path = path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}"; path = path.trim() }, onLeave = back)
+            page.startsWith(TALK) -> TalkPage(state, game, talk, page.removePrefix(TALK), onDone = { entry -> path = path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}"; path = path.trim() }, onLeave = back)
             page == PEOPLE -> PeoplePage(state, game, hasModel, onAsk = { open("$ASK$it") }, onMode = { mode, who -> game.student = who; onOpenMode(mode) }) { open("$TALK$it") }
             page.startsWith(ASK) -> AskPage(state, game, page.removePrefix(ASK), onDone = { entry -> path = (path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}").trim() })
             page == NETWORK -> NetworkPage(state, game, networkTab, { networkTab = it }, onRebuild = { open(REBUILD) }, onOpenEvent = { open("$EVENT$it") }, onOpenEntry = { open("$ENTRY$it") })
