@@ -1,0 +1,176 @@
+package com.warfarellen.netops.arena.data.ai
+
+import org.json.JSONObject
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+
+/**
+ * Put into the coroutine context by long background generation: a request that hits the per-minute limit or an overload
+ * of the provider then waits instead of failing. [onWait] gets the seconds, then 0 when the wait is over.
+ */
+class QuotaWait(val onWait: (seconds: Int) -> Unit = {}) : AbstractCoroutineContextElement(QuotaWait) {
+    companion object Key : CoroutineContext.Key<QuotaWait>
+}
+
+/** Receives a reply sent as server-sent events. [start] is called before every attempt, so a retry begins from an empty text. */
+internal interface StreamSink {
+    fun start()
+    fun event(data: String)
+
+    /** The message of a temporary error that ended the stream, or null. */
+    val overload: String?
+}
+
+/** Collects the text of a streamed reply; [onText] gets the whole text so far, at most once per [intervalMs]. */
+internal class StreamText(
+    private val format: Format,
+    private val onText: (String) -> Unit,
+    private val intervalMs: Long = 150,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 }
+) : StreamSink {
+    enum class Format { GEMINI, OPENAI, ANTHROPIC }
+
+    private val text = StringBuilder()
+    private var finish = ""
+    private var error: String? = null
+    private var lastSent = 0L
+
+    override var overload: String? = null
+        private set
+
+    /** True when the server really answered with a stream; some ignore the request and send an ordinary reply. */
+    var received = false
+        private set
+
+    override fun start() {
+        if (text.isNotEmpty()) onText("")
+        text.clear()
+        finish = ""
+        error = null
+        overload = null
+        received = false
+        lastSent = clock() - intervalMs
+    }
+
+    override fun event(data: String) {
+        received = true
+        val json = runCatching { JSONObject(data) }.getOrNull() ?: return
+        json.optJSONObject("error")?.let {
+            error = it.optString("message").ifBlank { it.toString().take(180) }
+            if (it.optInt("code") in 500..599 || it.optInt("code") == 429 || it.optString("type") == "overloaded_error") overload = data
+        }
+        val delta = when (format) {
+            Format.GEMINI -> geminiDelta(json)
+            Format.OPENAI -> openAiDelta(json)
+            Format.ANTHROPIC -> anthropicDelta(json)
+        }
+        if (delta.isEmpty()) return
+        text.append(delta)
+        val now = clock()
+        if (now - lastSent >= intervalMs) {
+            lastSent = now
+            onText(text.toString())
+        }
+    }
+
+    fun result(): Result<String> {
+        error?.let { return Result.failure(IllegalStateException("The model stopped with an error: $it")) }
+        if (finish == "refusal") return Result.failure(IllegalStateException("The model declined to answer this request"))
+        if (finish == "max_tokens") {
+            return Result.failure(IllegalStateException("The reply was cut off: the model ran out of tokens (often spent on reasoning)"))
+        }
+        if (text.isBlank()) return Result.failure(IllegalStateException("Empty reply from the model" + if (finish.isBlank()) "" else " ($finish)"))
+        onText(text.toString())
+        return Result.success(text.toString())
+    }
+
+    private fun geminiDelta(json: JSONObject): String {
+        json.optJSONObject("promptFeedback")?.optString("blockReason")?.takeIf { it.isNotBlank() }?.let { finish = it }
+        val candidate = json.optJSONArray("candidates")?.optJSONObject(0) ?: return ""
+        candidate.optString("finishReason").takeIf { it.isNotBlank() }?.let { finish = it }
+        val parts = candidate.optJSONObject("content")?.optJSONArray("parts") ?: return ""
+        return (0 until parts.length()).mapNotNull { parts.optJSONObject(it) }
+            .filterNot { it.optBoolean("thought", false) }.joinToString("") { it.optString("text") }
+    }
+
+    private fun openAiDelta(json: JSONObject): String {
+        val choice = json.optJSONArray("choices")?.optJSONObject(0) ?: return ""
+        if (!choice.isNull("finish_reason")) finish = choice.optString("finish_reason")
+        val delta = choice.optJSONObject("delta") ?: return ""
+        return if (delta.isNull("content")) "" else delta.optString("content")
+    }
+
+    private fun anthropicDelta(json: JSONObject): String {
+        val delta = json.optJSONObject("delta") ?: return ""
+        if (!delta.isNull("stop_reason")) finish = delta.optString("stop_reason")
+        return if (delta.optString("type") == "text_delta") delta.optString("text") else ""
+    }
+}
+
+/** Reads string values out of a JSON text that is still being written. */
+internal object PartialJson {
+    /** [closed] is false for the value the model is writing right now. */
+    data class Field(val key: String, val value: String, val closed: Boolean)
+
+    /** Every string value in order of appearance; the items of a list get the key of the list. */
+    fun strings(raw: String): List<Field> {
+        val out = ArrayList<Field>()
+        // Keys of the open lists; null stands for an open object, where a string may be a key.
+        val open = ArrayList<String?>()
+        var key = ""
+        var afterColon = false
+        var i = raw.indexOf('{')
+        if (i < 0) return out
+        while (i < raw.length) {
+            when (raw[i++]) {
+                '{' -> { open += null; afterColon = false }
+                '[' -> { open += key; afterColon = false }
+                '}', ']' -> open.removeLastOrNull()
+                ':' -> afterColon = true
+                ',' -> afterColon = false
+                '"' -> {
+                    val value = StringBuilder()
+                    val end = readString(raw, i, value)
+                    val list = open.lastOrNull()
+                    val isValue = afterColon || list != null
+                    if (isValue) out += Field(if (afterColon) key else list.orEmpty(), value.toString(), end >= 0)
+                    else key = value.toString()
+                    if (end < 0) return out
+                    i = end
+                }
+            }
+        }
+        return out
+    }
+
+    /** Appends the string that starts at [from] to [out]; returns the index after its closing quote, or -1 when it is not closed yet. */
+    private fun readString(raw: String, from: Int, out: StringBuilder): Int {
+        var i = from
+        while (i < raw.length) {
+            val c = raw[i]
+            if (c == '"') return i + 1
+            if (c != '\\') {
+                out.append(c)
+                i++
+                continue
+            }
+            val escaped = raw.getOrNull(i + 1) ?: return -1
+            if (escaped == 'u') {
+                if (i + 6 > raw.length) return -1
+                raw.substring(i + 2, i + 6).toIntOrNull(16)?.let { out.append(it.toChar()) }
+                i += 6
+                continue
+            }
+            out.append(
+                when (escaped) {
+                    'n' -> '\n'
+                    't' -> '\t'
+                    'r', 'b', 'f' -> ' '
+                    else -> escaped
+                }
+            )
+            i += 2
+        }
+        return -1
+    }
+}

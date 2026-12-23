@@ -101,7 +101,8 @@ class LiveNetworkSimulatorClient internal constructor(
         private val COMPACT_FIELDS = listOf("incidentTitle", "alertSummary", "terminalOutput", "networkEventNote", "topology", "incidentResolved", "hiddenState")
         private const val FIELD_TEMPERATURE = "temperature"
         private const val FIELD_RESPONSE_FORMAT = "response_format"
-        private val OPTIONAL_FIELDS = listOf(FIELD_TEMPERATURE, FIELD_RESPONSE_FORMAT)
+        private const val FIELD_STREAM = "stream"
+        private val OPTIONAL_FIELDS = listOf(FIELD_TEMPERATURE, FIELD_RESPONSE_FORMAT, FIELD_STREAM)
         private const val ANTHROPIC_HOST = "api.anthropic.com"
         private const val ANTHROPIC_VERSION = "2023-06-01"
         /** Thinking tokens count towards this limit, so it leaves room for both the thoughts and a long lesson. */
@@ -199,17 +200,21 @@ class LiveNetworkSimulatorClient internal constructor(
         }
     }
 
-    /** Generic JSON-mode completion used by the assistant agent and content tools. */
+    /**
+     * Generic JSON-mode completion used by the assistant agent and content tools.
+     * With [onText] the reply is streamed: it gets the raw text so far, on a background thread; the text starts over after a retry.
+     */
     suspend fun completeJson(
         config: AiConfig,
         systemPrompt: String,
         messages: List<SimTurnMessage>,
-        temperature: Double = DEFAULT_TEMPERATURE
+        temperature: Double = DEFAULT_TEMPERATURE,
+        onText: ((String) -> Unit)? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         if (!config.isConfigured) {
             return@withContext Result.failure(IllegalArgumentException("Configure the API key and model in the AI settings."))
         }
-        callLlm(config, systemPrompt, messages, temperature).map { extractJsonObject(it) }
+        callLlm(config, systemPrompt, messages, temperature, onText).map { extractJsonObject(it) }
     }
 
     /**
@@ -1030,6 +1035,10 @@ class LiveNetworkSimulatorClient internal constructor(
         }
     }
 
+    /**
+     * One lesson of a course: a long-form text by [LessonWriter] plus tasks and a diagram. The tasks only need the plan
+     * of the lesson, so they are made while its sections are being written.
+     */
     suspend fun generateCurriculumPack(
         config: AiConfig,
         topicPrompt: String,
@@ -1037,19 +1046,89 @@ class LiveNetworkSimulatorClient internal constructor(
         targetCategoryTitle: String,
         createNewCategory: Boolean,
         tier: Int,
-        courseContext: String = ""
+        courseContext: String = "",
+        onProgress: (LessonWriter.Progress) -> Unit = {},
+        onDraft: (LiveLesson) -> Unit = {}
     ): Result<ImportedCurriculumPackDto> = withContext(Dispatchers.IO) {
         if (!config.isConfigured) {
             return@withContext Result.failure(
                 IllegalArgumentException("Set the API key and model in the AI settings first.")
             )
         }
+        try {
+            coroutineScope {
+                val writer = LessonWriter(this@LiveNetworkSimulatorClient)
+                val level = com.warfarellen.netops.arena.model.LevelPolicy.forDifficulty(
+                    when (tier.coerceIn(1, 3)) { 1 -> QuizDifficulty.L1_NOC; 2 -> QuizDifficulty.L2_MIDDLE; else -> QuizDifficulty.L3_SENIOR }
+                ).lessonRubric
+                onProgress(LessonWriter.Progress(0, 4, LessonWriter.Stage.PLAN))
+                val plan = writer.plan(config, writer.planPrompt(topicPrompt, "", level, "", courseContext, sectionCount = "5-7"), topicPrompt, onDraft)
+                val tasks = async {
+                    // Small models now and then return broken JSON.
+                    AiStages.retrying(attempts = 2) {
+                        generateModuleTasks(config, topicPrompt, targetCategoryId, targetCategoryTitle, createNewCategory, tier, courseContext, plan)
+                    }
+                }
+                val (sections, sources) = writer.writeBody(config, config.depthFor(AiActivity.CURRICULUM), plan, level, onProgress, onDraft, extraSteps = 1)
+                if (!tasks.isCompleted) onProgress(LessonWriter.Progress(sections.size + 2, sections.size + 3, LessonWriter.Stage.TASKS))
+                // A written lesson is worth keeping even when its tasks failed: they can be generated on the topic page.
+                val pack = tasks.await().getOrElse { packWithoutTasks(config, plan, targetCategoryId, tier) }
+                Result.success(
+                    pack.copy(
+                        article = CurriculumArticleDto(
+                            id = "man_${pack.topic.id}",
+                            categoryId = pack.topic.categoryId,
+                            topicId = pack.topic.id,
+                            sectionName = ManualSection.THEORY_NETWORK.name,
+                            title = plan.title,
+                            summary = plan.intro.ifBlank { pack.topic.descriptionRu },
+                            cliSnippet = plan.diagnostics,
+                            keyPointsJson = JSONArray(plan.keyPoints).toString(),
+                            sourcesJson = JSONArray(sources).toString(),
+                            anatomyEmbedJson = pack.article?.anatomyEmbedJson.orEmpty(),
+                            sourceLabel = pack.topic.sourceLabel,
+                            sectionsJson = com.warfarellen.netops.arena.model.LessonSectionsCodec.encode(sections)
+                        )
+                    )
+                )
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun packWithoutTasks(config: AiConfig, plan: LessonWriter.Plan, categoryId: String, tier: Int) = ImportedCurriculumPackDto(
+        category = null,
+        topic = CurriculumTopicDto(
+            id = "top_ai_${java.util.UUID.randomUUID().toString().take(8)}",
+            categoryId = categoryId,
+            tier = tier.coerceIn(1, 3),
+            titleRu = plan.title,
+            shortLabel = plan.title.take(14).trim(),
+            descriptionRu = plan.intro,
+            sourceLabel = "AI (${config.modelName})"
+        ),
+        questions = emptyList()
+    )
+
+    private suspend fun generateModuleTasks(
+        config: AiConfig,
+        topicPrompt: String,
+        targetCategoryId: String,
+        targetCategoryTitle: String,
+        createNewCategory: Boolean,
+        tier: Int,
+        courseContext: String,
+        lesson: LessonWriter.Plan
+    ): Result<ImportedCurriculumPackDto> {
         val tierPolicy = com.warfarellen.netops.arena.model.LevelPolicy.forDifficulty(
             when (tier.coerceIn(1, 3)) { 1 -> QuizDifficulty.L1_NOC; 2 -> QuizDifficulty.L2_MIDDLE; else -> QuizDifficulty.L3_SENIOR }
         )
         val sys = """
             You are a Principal Network Architect and author of demanding technical trainers for network engineers.
-            Create deep, practical protocol cases (including packet headers, bit fields, flags, hex/tcpdump, RFCs, FRR/Cisco/Linux/eBPF) and a full reference section with real primary sources (RFC, IEEE, Linux kernel docs, IETF/OpenConfig).
+            Create deep, practical protocol cases (including packet headers, bit fields, flags, hex/tcpdump, RFCs, FRR/Cisco/Linux/eBPF).
             You are free to choose the angle, vendor, artefacts and presentation; the constraints are technical only: code grades the tasks, so only EXACT_INPUT, MATCH_PAIRS, ORDERED_SEQUENCE and TOPOLOGY_FAULT_TAP are allowed (multiple choice A/B/C/D is not graded), and the reply must be one JSON object without text around it.
             ${AiLanguage.directive()}
         """.trimIndent()
@@ -1061,20 +1140,22 @@ class LiveNetworkSimulatorClient internal constructor(
         }
 
         val userPrompt = """
-            Generate a learning module of Tier $tier (1 = Junior, 2 = Middle, 3 = Senior) on the topic: "$topicPrompt".
-            Level of the article: ${tierPolicy.lessonRubric.replace('\n', ' ')}
+            Write the tasks for a learning module of Tier $tier (1 = Junior, 2 = Middle, 3 = Senior) on the topic: "$topicPrompt".
+            The lesson text is written separately. Its outline, the tasks must test this material:
+            ${lesson.outline.joinToString("; ") { (title, goal) -> "$title ($goal)" }}
+            Key facts of the lesson: ${lesson.keyPoints.joinToString("; ").take(2000)}
             Level of the questions (mandatory; set "difficulty" to ${tier.coerceIn(1, 3)}): ${tierPolicy.taskRubric.replace('\n', ' ')}
             $catInstruction
-            Include the "article" block for the Reference screen: a detailed protocol walk-through, a CLI/packet cheat sheet, key takeaways, a list of primary sources ("sources": at least 2-4 authoritative RFC/IEEE/vendor-doc standards) AND a step-by-step diagram of the processes inside a switch/router "anatomyEmbed" (use strictly the componentIds from the catalog: ${AnatomyJsonCodec.buildPromptComponentCatalog()}).
+            Include a step-by-step diagram of the processes inside a switch/router "anatomyEmbed" (use strictly the componentIds from the catalog: ${AnatomyJsonCodec.buildPromptComponentCatalog()}).
             Write 4 to 8 deep questions for the module. Choose the task types yourself from EXACT_INPUT, MATCH_PAIRS and ORDERED_SEQUENCE, and the sizes (number of pairs, steps, accepted answers) are up to you. Only two conditions are mandatory: the questions must test understanding (not rote constants), and at least one of them must be a diagnostic analysis of a real artefact (CLI, tcpdump, hex, log).
             The EXACT_INPUT answer must not appear in the statement; expectedAnswers lists every reasonable spelling of one answer.
             $courseContext
 
             JSON format:
-            ${CurriculumTransfer.buildExternalAiPromptTemplate(topicPrompt, targetCategoryId)}
+            ${CurriculumTransfer.buildExternalAiPromptTemplate(topicPrompt, targetCategoryId, withArticle = false)}
         """.trimIndent()
 
-        callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = CREATIVE_TEMPERATURE)
+        return callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt)), temperature = CREATIVE_TEMPERATURE)
             .fold(
                 onSuccess = { raw ->
                     val parse = { text: String ->
@@ -1087,14 +1168,14 @@ class LiveNetworkSimulatorClient internal constructor(
                     val first = parse(raw)
                     val pack = first.getOrNull()
                     if (pack == null || config.depthFor(AiActivity.CURRICULUM) != AiDepth.DEEP) return@fold first
-                    // DEEP: a cold reviewer pass over the whole module (facts in the article, answer keys, leaks in the statements).
+                    // DEEP: a cold reviewer pass over the whole module (answer keys, leaks in the statements).
                     val reviewPrompt = "Review this learning module as a strict technical editor. Fix wrong facts (commands, timers, RFC numbers, header fields), " +
                         "wrong answer keys, and statements that give the answer away. Do not remove questions and do not change the JSON schema. " +
                         "Reply with the full corrected JSON only.\n\n" + raw.take(24000)
                     val reviewed = callLlm(config, sys, listOf(SimTurnMessage("user", reviewPrompt)), temperature = VERIFY_TEMPERATURE).getOrNull()
                         ?.let(parse)?.getOrNull()
                     // Accepted only if nothing was lost.
-                    if (reviewed != null && reviewed.questions.size >= pack.questions.size && reviewed.article != null == (pack.article != null)) Result.success(reviewed) else first
+                    if (reviewed != null && reviewed.questions.size >= pack.questions.size) Result.success(reviewed) else first
                 },
                 onFailure = { Result.failure(it) }
             ).map { pack ->
@@ -1562,14 +1643,15 @@ class LiveNetworkSimulatorClient internal constructor(
         config: AiConfig,
         systemPrompt: String,
         messages: List<SimTurnMessage>,
-        temperature: Double = DEFAULT_TEMPERATURE
+        temperature: Double = DEFAULT_TEMPERATURE,
+        onText: ((String) -> Unit)? = null
     ): Result<String> {
         return when (config.provider) {
-            AiProvider.GEMINI -> callGemini(config, systemPrompt, messages, temperature)
+            AiProvider.GEMINI -> callGemini(config, systemPrompt, messages, temperature, onText)
             // Anthropic's OpenAI-compatible endpoint ignores the effort level, so Claude is called through its own API.
             AiProvider.OPENAI_COMPATIBLE ->
-                if (isAnthropic(config)) callAnthropic(config, systemPrompt, messages)
-                else callOpenAiCompatible(config, systemPrompt, messages, temperature)
+                if (isAnthropic(config)) callAnthropic(config, systemPrompt, messages, onText)
+                else callOpenAiCompatible(config, systemPrompt, messages, temperature, onText)
         }
     }
 
@@ -1631,9 +1713,11 @@ class LiveNetworkSimulatorClient internal constructor(
     private suspend fun callAnthropic(
         config: AiConfig,
         systemPrompt: String,
-        messages: List<SimTurnMessage>
+        messages: List<SimTurnMessage>,
+        onText: ((String) -> Unit)? = null
     ): Result<String> {
         return try {
+            val stream = onText?.let { StreamText(StreamText.Format.ANTHROPIC, it) }
             val support = config.reasoningSupport
             val msgArray = JSONArray()
             messages.forEach { msg ->
@@ -1645,6 +1729,7 @@ class LiveNetworkSimulatorClient internal constructor(
                     .put("max_tokens", ANTHROPIC_MAX_TOKENS)
                     .put("system", systemPrompt)
                     .put("messages", msgArray)
+                if (stream != null) payload.put("stream", true)
                 when (choice) {
                     ReasoningChoice.ModelDefault -> Unit
                     ReasoningChoice.Off -> {
@@ -1666,12 +1751,12 @@ class LiveNetworkSimulatorClient internal constructor(
                     .addHeader("anthropic-version", ANTHROPIC_VERSION)
                     .post(payload.toString().toRequestBody(jsonMediaType))
                     .build()
-                http.execute(request, patient)
+                http.execute(request, patient, stream)
             }
             if (!reply.isSuccessful) {
                 return Result.failure(IllegalStateException("Claude HTTP ${reply.code}: ${extractApiError(reply.body)}"))
             }
-            extractClaudeText(reply.body)
+            if (stream?.received == true) stream.result() else extractClaudeText(reply.body)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: java.io.InterruptedIOException) {
@@ -1700,11 +1785,14 @@ class LiveNetworkSimulatorClient internal constructor(
         config: AiConfig,
         systemPrompt: String,
         messages: List<SimTurnMessage>,
-        temperature: Double = DEFAULT_TEMPERATURE
+        temperature: Double = DEFAULT_TEMPERATURE,
+        onText: ((String) -> Unit)? = null
     ): Result<String> {
         return try {
             val base = config.baseUrl.trimEnd('/')
-            val url = "$base/v1beta/models/${config.modelName.trim()}:generateContent"
+            val stream = onText?.let { StreamText(StreamText.Format.GEMINI, it) }
+            val method = if (stream != null) "streamGenerateContent?alt=sse" else "generateContent"
+            val url = "$base/v1beta/models/${config.modelName.trim()}:$method"
 
             val contentsArray = JSONArray()
             messages.forEach { msg ->
@@ -1737,12 +1825,12 @@ class LiveNetworkSimulatorClient internal constructor(
                     .addHeader("x-goog-api-key", config.apiKey.trim())
                     .post(payload(choice).toString().toRequestBody(jsonMediaType))
                     .build()
-                http.execute(request, patient)
+                http.execute(request, patient, stream)
             }
             if (!reply.isSuccessful) {
                 return Result.failure(IllegalStateException("Gemini HTTP ${reply.code}: ${extractApiError(reply.body)}"))
             }
-            extractGeminiText(reply.body)
+            if (stream?.received == true) stream.result() else extractGeminiText(reply.body)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: java.io.InterruptedIOException) {
@@ -1756,11 +1844,14 @@ class LiveNetworkSimulatorClient internal constructor(
         config: AiConfig,
         systemPrompt: String,
         messages: List<SimTurnMessage>,
-        temperature: Double = DEFAULT_TEMPERATURE
+        temperature: Double = DEFAULT_TEMPERATURE,
+        onText: ((String) -> Unit)? = null
     ): Result<String> {
         return try {
             val rawBase = config.baseUrl.trim().trimEnd('/')
             val url = if (rawBase.endsWith("/chat/completions")) rawBase else "$rawBase/chat/completions"
+
+            val stream = onText?.let { StreamText(StreamText.Format.OPENAI, it) }
 
             val msgArray = JSONArray()
             msgArray.put(JSONObject().put("role", "system").put("content", systemPrompt))
@@ -1780,6 +1871,8 @@ class LiveNetworkSimulatorClient internal constructor(
                 val payload = JSONObject()
                     .put("model", resolvedModel)
                     .put("messages", msgArray)
+                val streams = stream != null && FIELD_STREAM !in skip
+                if (streams) payload.put(FIELD_STREAM, true)
                 if (FIELD_TEMPERATURE !in skip) payload.put(FIELD_TEMPERATURE, temperature)
                 if (wantsJson && FIELD_RESPONSE_FORMAT !in skip) {
                     payload.put(FIELD_RESPONSE_FORMAT, JSONObject().put("type", "json_object"))
@@ -1799,7 +1892,7 @@ class LiveNetworkSimulatorClient internal constructor(
                 if (config.apiKey.isNotBlank()) {
                     reqBuilder.addHeader("Authorization", "Bearer ${config.apiKey.trim()}")
                 }
-                return http.execute(reqBuilder.build(), patient)
+                return http.execute(reqBuilder.build(), patient, stream.takeIf { streams })
             }
 
             // Reasoning models refuse a custom temperature and some servers do not know JSON mode:
@@ -1809,7 +1902,7 @@ class LiveNetworkSimulatorClient internal constructor(
             val reply = withReasoning(config) { choice, patient ->
                 var answer = send(skip, choice, patient)
                 while (answer.code == 400 || answer.code == 422) {
-                    val refused = OPTIONAL_FIELDS.filter { it !in skip && answer.body.contains(it) }
+                    val refused = OPTIONAL_FIELDS.filter { it !in skip && answer.body.contains(it) && (it != FIELD_STREAM || stream != null) }
                     if (refused.isEmpty()) break
                     skip = skip + refused
                     answer = send(skip, choice, patient)
@@ -1820,6 +1913,7 @@ class LiveNetworkSimulatorClient internal constructor(
             if (!reply.isSuccessful) {
                 return Result.failure(IllegalStateException("API HTTP ${reply.code}: ${extractApiError(reply.body)}"))
             }
+            if (stream?.received == true) return stream.result()
             val root = JSONObject(reply.body)
             val text = root.optJSONArray("choices")
                 ?.optJSONObject(0)

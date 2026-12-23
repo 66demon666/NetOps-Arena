@@ -2,6 +2,7 @@ package com.warfarellen.netops.arena.data.ai
 
 import com.warfarellen.netops.arena.model.AiLanguage
 import com.warfarellen.netops.arena.model.ChallengeType
+import com.warfarellen.netops.arena.model.LessonSectionsCodec
 import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
@@ -259,10 +260,14 @@ internal class CategoryReviewer(
         ): String = buildString {
             appendLine("Course \"$categoryTitle\". Correct lesson \"${pack.topic.titleRu}\" (tier ${pack.topic.tier}): ${pack.topic.descriptionRu}")
             appendLine("Other lessons, whose material must not be repeated here: " + packs.filter { it.topic.id != pack.topic.id }.joinToString("; ") { it.topic.titleRu })
-            pack.article?.let { appendLine("\nTheory of this lesson:\n${theoryText(it)}") }
+            val hasSections = !pack.article?.sectionsJson.isNullOrBlank()
+            // The text to correct is shown in full.
+            pack.article?.let { appendLine("\nTheory of this lesson:\n${theoryText(it, if (theoryProblem != null && hasSections) Int.MAX_VALUE else MAX_THEORY_CHARS)}") }
             if (theoryProblem != null) {
                 appendLine("\nProblem in the theory: $theoryProblem")
-                appendLine("Return the whole corrected theory in \"article\": keep what is right, keep the level of detail and the formatting.")
+                if (hasSections) appendLine(
+                    "Return in \"article\" only \"sections\": [{\"title\": \"exact title of the section\", \"body\": \"its whole corrected text\"}], only the sections that must change. Keep what is right, the level of detail and the markdown."
+                ) else appendLine("Return the whole corrected theory in \"article\": keep what is right, keep the level of detail and the formatting.")
             }
             if (badTasks.isNotEmpty()) {
                 appendLine("\nTasks to replace:")
@@ -286,10 +291,16 @@ internal class CategoryReviewer(
             )
         }
 
-        private fun theoryText(a: CurriculumArticleDto): String {
-            val summary = if (a.summary.length > MAX_THEORY_CHARS) a.summary.take(MAX_THEORY_CHARS) + " [shortened for this check]" else a.summary
-            return "Theory: $summary\nCommands: ${a.cliSnippet.take(1500)}\nKey points: ${strings(a.keyPointsJson).joinToString("; ")}"
+        /** The theory within [MAX_THEORY_CHARS]: long sections lose their ends, so that every section stays visible. */
+        private fun theoryText(a: CurriculumArticleDto, limit: Int = MAX_THEORY_CHARS): String = buildString {
+            append("Theory: ").appendLine(shorten(a.summary, limit))
+            val sections = LessonSectionsCodec.decode(a.sectionsJson)
+            sections.forEach { appendLine("Section \"${it.title}\": ${shorten(it.body, limit / sections.size)}") }
+            appendLine("Commands: ${a.cliSnippet.take(1500)}")
+            append("Key points: ${strings(a.keyPointsJson).joinToString("; ")}")
         }
+
+        private fun shorten(text: String, limit: Int) = if (text.length > limit) text.take(limit) + " [shortened for this check]" else text
 
         private fun taskText(q: CurriculumQuestionDto): String = buildString {
             append("[${q.challengeTypeName}] ${q.title}. ${q.scenario}")
@@ -386,6 +397,12 @@ internal class CategoryReviewer(
         fun mergeArticle(old: CurriculumArticleDto?, raw: String): CurriculumArticleDto? {
             if (old == null) return null
             val o = runCatching { JSONObject(raw).optJSONObject("article") }.getOrNull() ?: return null
+            val sections = LessonSectionsCodec.decode(old.sectionsJson)
+            if (sections.isNotEmpty()) {
+                val fixed = LessonSectionsCodec.decode(o.optJSONArray("sections")?.toString()).associateBy { it.title }
+                val merged = sections.map { s -> fixed[s.title]?.takeIf { it.body.length >= s.body.length * 0.6 } ?: s }
+                return if (merged == sections) null else old.copy(sectionsJson = LessonSectionsCodec.encode(merged))
+            }
             val summary = o.optString("summary").trim()
             // A long text was shown to the model shortened, so its rewrite would lose the end.
             if (old.summary.length > MAX_THEORY_CHARS || summary.length < old.summary.length * 0.6) return null
