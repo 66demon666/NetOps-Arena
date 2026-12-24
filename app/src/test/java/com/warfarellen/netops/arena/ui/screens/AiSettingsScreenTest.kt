@@ -30,6 +30,7 @@ import com.warfarellen.netops.arena.ui.components.AiModeSettings
 import com.warfarellen.netops.arena.ui.components.LocalAiModeSettings
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -87,6 +88,27 @@ class AiSettingsScreenTest {
         rule.onNodeWithTag("ai_prompt_LESSON_SYSTEM").assertDoesNotExist()
         click("ai_connection_back"); click("ai_connection_back")
         rule.onNodeWithTag("ai_models_card").assertExists()
+    }
+
+    /**
+     * A page that got the reused layout of the previous one took taps but was never drawn on a phone, so the app looked
+     * frozen. Drawing off screen does not show it, therefore the reuse itself is checked.
+     */
+    @Test
+    fun `a page never reuses the layout of the page before it`() {
+        show()
+        fun layout() = rule.onNodeWithTag("ai_connection_screen").fetchSemanticsNode().layoutInfo
+        var last = layout()
+        fun open(tag: String, scroll: Boolean = false) {
+            click(tag, scroll)
+            assertNotSame(tag, last, layout())
+            last = layout()
+        }
+        open("ai_settings_QUIZ", scroll = true)
+        open("ai_settings_mode_prompts", scroll = true)
+        open("ai_connection_back")
+        open("ai_connection_back")
+        open("ai_settings_prompts", scroll = true)
     }
 
     @Test

@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,23 +74,27 @@ fun AiSettingsScreen(pages: List<AiSettingsPage>, names: ModelListUi, onOpen: (A
         kept.clear()
         kept += keys
     }
-    states.SaveableStateProvider(keys.last()) {
-        if (page is AiSettingsPage.Prompt) {
-            val prompt = page.prompt
-            AiPromptEditor(prompt, settings.config.prompts, onSave = { settings.actions.setPrompt(prompt, it) }, onBack = onBack)
-        } else {
-            Scaffold(
-                modifier = Modifier.fillMaxSize().testTag("ai_connection_screen"),
-                containerColor = MaterialTheme.colorScheme.background,
-                contentWindowInsets = WindowInsets.safeDrawing
-            ) { inner ->
-                Column(Modifier.fillMaxSize().padding(inner)) {
-                    ScreenTopBar(title = pageTitle(page), onBack = onBack, backTag = "ai_connection_back", applyStatusBarInsets = false)
-                    when (page) {
-                        AiSettingsPage.Main -> MainPage(settings, names, onOpen)
-                        is AiSettingsPage.Mode -> ModePage(page.activity, settings, onOpen)
-                        is AiSettingsPage.Prompts -> PromptsPage(page.activity, settings, onOpen)
-                        is AiSettingsPage.Prompt -> Unit
+    // SaveableStateProvider alone reuses the layout of the previous page for the next one. On a phone the reused
+    // layout was never drawn again: the page opened and took taps while the screen showed the old one.
+    key(keys.last()) {
+        states.SaveableStateProvider(keys.last()) {
+            if (page is AiSettingsPage.Prompt) {
+                val prompt = page.prompt
+                AiPromptEditor(prompt, settings.config.prompts, onSave = { settings.actions.setPrompt(prompt, it) }, onBack = onBack)
+            } else {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize().testTag("ai_connection_screen"),
+                    containerColor = MaterialTheme.colorScheme.background,
+                    contentWindowInsets = WindowInsets.safeDrawing
+                ) { inner ->
+                    Column(Modifier.fillMaxSize().padding(inner)) {
+                        ScreenTopBar(title = pageTitle(page), onBack = onBack, backTag = "ai_connection_back", applyStatusBarInsets = false)
+                        when (page) {
+                            AiSettingsPage.Main -> MainPage(settings, names, onOpen)
+                            is AiSettingsPage.Mode -> ModePage(page.activity, settings, onOpen)
+                            is AiSettingsPage.Prompts -> PromptsPage(page.activity, settings, onOpen)
+                            is AiSettingsPage.Prompt -> Unit
+                        }
                     }
                 }
             }
