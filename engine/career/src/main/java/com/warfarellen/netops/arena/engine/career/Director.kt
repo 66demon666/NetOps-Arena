@@ -31,6 +31,8 @@ object Director {
     fun actions(s: CareerState, bank: EventBank): String = buildString {
         s.jobs.forEach { appendLine("- ${if (it.isTaken) "job taken by the player" else "job on offer"}: ${it.client}, \"${it.title}\", pays ${it.pay}") }
         if (s.jobs.count { !it.isTaken } < CareerEngine.MAX_OFFERS) appendLine("- work for the player: offer:any")
+        appendLine("- what the player has practised: ${Field.entries.joinToString { "${it.key} ${s.fields[it] ?: 0}" }}. Actions: practice:direction+1..3 or -1..3")
+        appendLine("- reviews of the player's work in the town, the latest first: ${s.reviews.asReversed().take(4).joinToString { "${it.client} ${it.stars}/5" }.ifEmpty { "none" }}. Actions: review:1..5 (a client writes about the work done; rarely)")
         if (s.candidates.size < MAX_CANDIDATES) appendLine("- people looking for a job: candidate:any${s.candidates.joinToString("") { "; waits for an answer: ${it.of.name}, ${it.of.role}" }}")
         s.entities.forEach { e ->
             val own = Stat.entries.filter { e.kind in it.kinds }.map { "${it.key}±${step.getValue(it)}" }.toMutableList()
@@ -108,6 +110,8 @@ object Director {
             is Effect.Break -> if (isOutcome || effect.kind == null) "a breakdown starts only in acts and needs a kind" else if (s.faults.size >= CareerEngine.MAX_FAULTS || (effect.kind to effect.at) !in Lab(s).candidates()) "${effect.text()}: nothing can break there" else null
             is Effect.Mend -> if (s.faults.any { it.at == effect.at }) null else "nothing is broken at ${effect.at.ifEmpty { "an unnamed point" }}"
             is Effect.Offer -> if (s.jobs.count { !it.isTaken } >= CareerEngine.MAX_OFFERS) "the board is full" else if (effect.plan == "any" || JobPlan.of(effect.plan)?.let { it.level <= CareerEngine.jobLevel(s) } == true) null else "no such job"
+            is Effect.Practise -> if (kotlin.math.abs(effect.delta) in 1..3) null else "${effect.text()}: at most 3 at once"
+            is Effect.Rate -> if (s.jobsDone == 0) "nobody has seen the player's work yet" else null
             is Effect.SetTo, is Effect.AddFact, is Effect.Schedule, Effect.Promote, Effect.Contract -> "${effect.text()} is not available"
         }
     }

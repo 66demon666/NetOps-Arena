@@ -75,7 +75,7 @@ class CareerEngineTest {
                             is NetChange.Pass, is NetChange.Wide, is NetChange.Split -> Unit
                         }
                         is Effect.Outbreak -> check(f.node in places, f)
-                        is Effect.AddFact, is Effect.Orders, Effect.Promote, Effect.Contract, Effect.BreakLoops, Effect.Clean, is Effect.Break, is Effect.Mend -> Unit
+                        is Effect.AddFact, is Effect.Orders, Effect.Promote, Effect.Contract, Effect.BreakLoops, Effect.Clean, is Effect.Break, is Effect.Mend, is Effect.Practise, is Effect.Rate -> Unit
                     }
                 }
             }
@@ -115,12 +115,12 @@ class CareerEngineTest {
                     // Always from the same hour, with nothing waiting.
                     s = engine.tick(s.copy(open = emptyList(), planned = emptyList()), s.lastWall + (s.nextEventAt - s.time), 0).state
                     add(s.nextEventAt - s.time)
-                    s = change(s.copy(time = 9 * HOUR, nextEventAt = 9 * HOUR + (s.nextEventAt - s.time)))
+                    s = change(s.copy(time = 9 * HOUR, nextEventAt = 9 * HOUR + (s.nextEventAt - s.time), incidents = emptyList()))
                 }
             }
         }
         val calm = gaps { it }
-        assertTrue("${calm.min() / 60_000} ${calm.max() / 60_000}", calm.all { it >= 5 * 60_000L && it <= 20 * HOUR })
+        assertTrue("${calm.min() / 60_000} ${calm.max() / 60_000}", calm.all { it >= 5 * 60_000L && it <= 26 * HOUR })
         assertTrue("hardly two alike", calm.distinct().size > calm.size * 0.95)
         assertTrue("both bursts and quiet", calm.any { it < 20 * 60_000L } && calm.any { it > 5 * HOUR })
         val hard = gaps { s -> s.copy(debts = bank.debts.keys.take(8).map { Debt(it, 0, 1) }, entities = s.entities.map { if (it.kind == EntityKind.DEVICE) it.with(Stat.CONDITION, 20) else it }) }

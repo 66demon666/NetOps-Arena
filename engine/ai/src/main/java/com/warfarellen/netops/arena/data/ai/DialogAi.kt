@@ -1,6 +1,8 @@
 package com.warfarellen.netops.arena.data.ai
 
 import com.warfarellen.netops.arena.engine.career.Talk
+import com.warfarellen.netops.arena.model.ClientKind
+import com.warfarellen.netops.arena.model.DialogCodec
 import com.warfarellen.netops.arena.model.DialogGuard
 import com.warfarellen.netops.arena.model.DialogMark
 import com.warfarellen.netops.arena.model.DialogPlan
@@ -14,12 +16,14 @@ import com.warfarellen.netops.arena.model.InterviewTrack
 import com.warfarellen.netops.arena.model.NotedPoint
 import com.warfarellen.netops.arena.model.PointMark
 import com.warfarellen.netops.arena.model.Repeats
+import com.warfarellen.netops.arena.model.TicketAct
+import com.warfarellen.netops.arena.model.TicketTurn
 import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.random.Random
 
-val DialogRole.activity: AiActivity get() = when (this) { DialogRole.NOVICE -> AiActivity.EXPLAIN; DialogRole.INTERVIEWER -> AiActivity.INTERVIEW; DialogRole.COLLEAGUE -> AiActivity.CAREER }
+val DialogRole.activity: AiActivity get() = when (this) { DialogRole.CLIENT -> AiActivity.EXPLAIN; DialogRole.INTERVIEWER -> AiActivity.INTERVIEW; DialogRole.COLLEAGUE -> AiActivity.CAREER }
 
 /** A mark with the player's words it rests on; [verdict] is the answer to the player's objection, given once. */
 data class TalkFinding(val mark: Talk.Mark, val quote: String, val verdict: Verdict? = null) {
@@ -32,16 +36,18 @@ data class TalkReview(val findings: List<TalkFinding>, val promise: Pair<Talk.Pr
 }
 
 /**
- * What the player asks for. [subject] is the topic for the novice or the text of the vacancy; [lesson] is what the player
+ * What the player asks for. [subject] is the topic for the client's problem or the text of the vacancy; [lesson] is what the player
  * has just read. With a blank subject the model invents a case unlike the [known] ones.
  */
 data class DialogRequest(
-    val role: DialogRole, val levelTitle: String, val subject: String = "", val lesson: String = "", val track: InterviewTrack = InterviewTrack.GENERAL, val known: List<String> = emptyList()
+    val role: DialogRole, val levelTitle: String, val subject: String = "", val lesson: String = "", val track: InterviewTrack = InterviewTrack.GENERAL, val known: List<String> = emptyList(),
+    /** Who calls; when it is null the app draws lots. */
+    val client: ClientKind? = null
 )
 
 /**
  * AI side of the talks. Before a talk an author prepares its topics; during it the character reacts and may ask one more
- * question, while [DialogRun] decides whether it is asked; at the end the novice solves the problems and an assessor
+ * question, while [DialogRun] decides whether it is asked; at the end the client solves new problems and an assessor
  * reviews the player's words. A free talk ends with [observe] instead: marks from a closed list, which the player can [dispute].
  * The values of the prompts come from [DialogPrompts].
  */
@@ -55,18 +61,20 @@ class DialogAi(
 
     enum class Step { PLAN, CHECK }
 
-    suspend fun prepare(config: AiConfig, request: DialogRequest, onStep: (Step) -> Unit = {}): Result<DialogPlan> {
-        val area = DialogPrompts.area(request.known, random)
+    suspend fun prepare(config: AiConfig, asked: DialogRequest, onStep: (Step) -> Unit = {}): Result<DialogPlan> {
+        val request = asked.copy(client = asked.client ?: ClientKind.entries.random(random))
+        val area = DialogPrompts.area(request.known, random, request.client.takeIf { request.role == DialogRole.CLIENT })
         return AiStages.retrying { previous ->
             onStep(Step.PLAN)
             val plan = complete(config, DialogPrompts.authorSystem(request.role), DialogPrompts.plan(request, area) + AiErrors.retryNote(previous), 0.8)
                 .parsing { shuffled(parsePlan(request, it)) }.getOrElse { return@retrying Result.failure(it) }
             val problems = DialogGuard.problems(plan) + listOfNotNull(offTopic(request, plan))
             if (problems.isNotEmpty()) return@retrying Result.failure(InvalidGeneratedContentException("plan", problems))
-            if (request.role != DialogRole.NOVICE || config.depthFor(request.role.activity) == AiDepth.FAST) return@retrying Result.success(plan)
+            if (request.role != DialogRole.CLIENT || config.depthFor(request.role.activity) == AiDepth.FAST) return@retrying Result.success(plan)
             // Someone who knows the subject but not the key must come to the same answers.
             onStep(Step.CHECK)
-            complete(config, AiPrompt.EXPLAIN_SOLVER_SYSTEM.text(), DialogPrompts.solver(plan), 0.1).parsing { parseAnswers(it, plan) }.mapCatching { answers ->
+            complete(config, AiPrompt.SUPPORT_SOLVER_SYSTEM.text(), DialogPrompts.solver(plan), 0.1).parsing { JSONObject(it) to parseAnswers(it, plan) }.mapCatching { (json, answers) ->
+                if (!json.optBoolean("ok", true)) throw InvalidGeneratedContentException("plan", listOf("an expert found a mistake in the case: ${json.optString("problem").take(300)}"))
                 val wrong = plan.topics.indices.filter { answers[it].choice != plan.topics[it].problem?.answer }
                 if (wrong.isNotEmpty()) throw InvalidGeneratedContentException("plan", wrong.map { "an expert chose another answer in problem ${it + 1}: ${answers[it].thinking.take(200)}" })
                 plan
@@ -75,11 +83,12 @@ class DialogAi(
     }
 
     private fun offTopic(r: DialogRequest, plan: DialogPlan): String? =
-        if (r.role != DialogRole.NOVICE || r.subject.isBlank()) null
-        else RequestMatch.problem(r.subject, listOf(plan.about, plan.opening) + plan.topics.flatMap { t -> t.points + t.question + listOfNotNull(t.problem).flatMap { it.options + it.question + it.why } })
+        if (r.role != DialogRole.CLIENT || r.subject.isBlank()) null
+        else RequestMatch.problem(r.subject, listOf(plan.about, plan.opening, plan.ticket?.cause.orEmpty()) + plan.topics.flatMap { t -> t.points + t.question + listOfNotNull(t.problem).flatMap { it.options + it.question + it.why } })
 
     /** The character's turn. A question that was asked before is refused once; [DialogRun] drops it if it comes again. */
     suspend fun reply(config: AiConfig, run: DialogRun, levelTitle: String): Result<DialogRun> {
+        if (run.isFixing) return serve(config, run)
         var hasRefused = false
         return AiStages.retrying(attempts = 2) { previous ->
             complete(config, DialogPrompts.characterSystem(run.plan), DialogPrompts.reply(run, levelTitle) + AiErrors.retryNote(previous), if (run.plan.role.isFree) 0.8 else 0.6).parsing { raw ->
@@ -96,6 +105,18 @@ class DialogAi(
         }
     }
 
+    /** First what the message asks for, then the client's words about what came of it. */
+    private suspend fun serve(config: AiConfig, run: DialogRun): Result<DialogRun> {
+        val (json, turn) = AiStages.retrying(attempts = 2) { previous ->
+            complete(config, AiPrompt.SUPPORT_JUDGE_SYSTEM.text(), DialogPrompts.judge(run) + AiErrors.retryNote(previous), 0.1).parsing { raw -> JSONObject(raw).let { it to parseTurn(it, run) } }
+        }.getOrElse { return Result.failure(it) }
+        return AiStages.retrying(attempts = 2) { previous ->
+            complete(config, DialogPrompts.characterSystem(run.plan), DialogPrompts.serve(run, turn, json.optString("other").trim()) + AiErrors.retryNote(previous), 0.8).parsing { raw ->
+                run.serve(JSONObject(raw).optString("remark").trim().ifEmpty { throw AiErrors.empty() }, turn, parseNoted(json.optJSONArray("said"), run))
+            }
+        }
+    }
+
     /** What the player has said, by number of topic and point. The words must really be there, and the same words do not count for two points. */
     private fun parseNoted(list: JSONArray?, run: DialogRun): List<NotedPoint> = list.objects().mapNotNull { o ->
         val (topic, point) = o.optString("point").split('.').mapNotNull { it.trim().toIntOrNull() }.takeIf { it.size == 2 } ?: return@mapNotNull null
@@ -103,11 +124,12 @@ class DialogAi(
         if (quote.isBlank() || point - 1 !in run.plan.topics.getOrNull(topic - 1)?.points.orEmpty().indices || topic - 1 !in DialogPrompts.openTopics(run)) null else NotedPoint(topic - 1, point - 1, quote)
     }.sortedBy { it.topic != run.topic }.distinctBy { it.quote.lowercase() }.filter { n -> run.noted.none { it.quote.equals(n.quote, ignoreCase = true) } }
 
-    /** The novice's exam and the review of the player's words, or only the review for an interview. */
+    /** The client's week later and the review of the player's words, or only the review for an interview. */
     suspend fun finish(config: AiConfig, run: DialogRun, levelTitle: String): Result<DialogResult> = when (run.plan.role) {
         DialogRole.INTERVIEWER -> assess(config, run, levelTitle)
         DialogRole.COLLEAGUE -> error("A free talk ends with observe()")
-        DialogRole.NOVICE -> exam(config, run).map { exam ->
+        // Who is still without the net meets no new problem.
+        DialogRole.CLIENT -> (if (run.isFixing && run.ticket?.isFixed(run.plan.ticket!!) != true) Result.success(DialogResult.ofExam(run, emptyList())) else exam(config, run)).map { exam ->
             // The exam decides; without a review the result is only shorter.
             val review = if (config.depthFor(run.plan.role.activity) == AiDepth.FAST) null else assess(config, run, levelTitle).getOrElse { if (it is CancellationException) throw it else null }
             if (review == null) exam
@@ -132,10 +154,10 @@ class DialogAi(
     private suspend fun exam(config: AiConfig, run: DialogRun): Result<DialogResult> {
         val exams = (1..passes(config, run)).map {
             AiStages.retrying(attempts = 2) { previous ->
-                complete(config, AiPrompt.EXPLAIN_EXAM_SYSTEM.text(), DialogPrompts.exam(run) + AiErrors.retryNote(previous), 0.1).parsing { parseAnswers(it, run.plan) }
+                complete(config, AiPrompt.SUPPORT_EXAM_SYSTEM.text(), DialogPrompts.exam(run) + AiErrors.retryNote(previous), 0.1).parsing { parseAnswers(it, run.plan) }
             }.getOrElse { return Result.failure(it) }
         }
-        return Result.success(DialogResult.ofExam(run.plan, exams))
+        return Result.success(DialogResult.ofExam(run, exams))
     }
 
     /** DEEP asks two assessors who do not know about each other and takes the middle of their scores. */
@@ -171,9 +193,9 @@ class DialogAi(
             val json = JSONObject(raw)
             fun text(key: String) = json.optString(key).trim()
             return when (request.role) {
-                DialogRole.NOVICE -> {
+                DialogRole.CLIENT -> {
                     val name = request.subject.ifBlank { text("topic") }.ifBlank { throw InvalidGeneratedContentException("plan", listOf("topic is empty")) }
-                    DialogPlan(request.role, text("novice"), text("title").take(90).ifBlank { name }, name, text("opening"), json.optJSONArray("problems").objects().map { o ->
+                    DialogPlan(request.role, text("name"), text("title").take(90).ifBlank { name }, name, text("opening"), ticket = DialogCodec.ticket(json, request.client ?: ClientKind.ORDINARY), topics = json.optJSONArray("problems").objects().map { o ->
                         DialogTopic(
                             "", o.optString("ask").trim(), listOf(o.optString("idea").trim()),
                             problem = ExamProblem(o.optString("question").trim(), o.optJSONArray("options").strings().map { it.replace(Regex("^[A-D][).:]\\s+"), "") }, letter(o.optString("answer")) ?: -1, o.optString("why").trim())
@@ -187,6 +209,27 @@ class DialogAi(
                 )
                 DialogRole.COLLEAGUE -> error("A free talk is not prepared by a model")
             }
+        }
+
+        /** Numbers the ticket does not have are ignored by [com.warfarellen.netops.arena.model.TicketState]. */
+        fun parseTurn(json: JSONObject, run: DialogRun): TicketTurn {
+            fun numbers(ids: List<String>) = ids.mapNotNull { Regex("([CSXU])\\s*(\\d+)").find(it.uppercase()) }.map { it.groupValues[1] to it.groupValues[2].toInt() - 1 }
+            val last = run.said.takeLast(1)
+            // An order counts only with its words, and never when the referee itself has sorted them as a question.
+            val asked = json.optJSONArray("told").objects().filter { it.optString("kind").trim().lowercase() == "asks" }.map { it.optString("words").trim() }.filter { it.isNotEmpty() }
+            val ordered = json.optJSONArray("acts").objects().filter { act ->
+                val words = DialogGuard.quote(act.optString("words"), last)
+                words.isNotBlank() && asked.none { words in it || it in words }
+            }.map { it.optString("id") }
+            val tone = json.optString("tone").trim().uppercase()
+            // Some models answer with a list.
+            val words = json.optJSONArray("unclear")?.strings()?.firstOrNull() ?: json.optString("unclear")
+            val unclear = if (tone == "RUDE" || run.plan.ticket?.kind == ClientKind.ADVANCED) "" else DialogGuard.quote(words, last).take(60)
+            return TicketTurn(
+                numbers(json.optJSONArray("checks").strings()).filter { it.first == "C" }.map { it.second },
+                numbers(ordered).mapNotNull { (letter, i) -> when (letter) { "S" -> TicketAct.Kind.STEP; "X" -> TicketAct.Kind.TRAP; "U" -> TicketAct.Kind.UNDO; else -> null }?.let { TicketAct(it, i) } },
+                unclear, isRude = tone == "RUDE", isHarmless = tone == "KIND" || json.optString("other").isNotBlank()
+            )
         }
 
         fun parseAnswers(raw: String, plan: DialogPlan): List<ExamAnswer> {

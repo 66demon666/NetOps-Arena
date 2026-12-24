@@ -1,7 +1,7 @@
 package com.warfarellen.netops.arena.engine.career
 
 /** Everything in the game is an entity with a few numbers, so that rules and a model can act on all of them in one way. */
-enum class EntityKind { COMPANY, PLAYER, BOSS, USERS, STAFF, CLIENT, SUPPLIER, DEVICE, LINK, /** What the town says about the player: it decides who comes with work. */ CITY, /** A thing in the player's own network, see [Firm]. */ OWN }
+enum class EntityKind { COMPANY, PLAYER, BOSS, USERS, STAFF, CLIENT, SUPPLIER, DEVICE, LINK, /** What the town says about the player: it decides who comes with work. */ CITY, /** A thing in the player's own network, see [Firm]. */ OWN, /** What the player works with, see [Gear]. */ TOOL }
 
 /** A number of an entity. [maxStep] limits one change, whoever makes it. */
 enum class Stat(val kinds: Set<EntityKind>, val maxStep: Int, val range: IntRange = 0..100) {
@@ -17,7 +17,7 @@ enum class Stat(val kinds: Set<EntityKind>, val maxStep: Int, val range: IntRang
     PRICE(setOf(EntityKind.SUPPLIER), 20, 50..200),
     /** Thousands a day. People who came with the office are paid from its budget. */
     SALARY(setOf(EntityKind.STAFF), 3, 0..15),
-    CONDITION(setOf(EntityKind.DEVICE, EntityKind.OWN), 60),
+    CONDITION(setOf(EntityKind.DEVICE, EntityKind.OWN, EntityKind.TOOL), 60),
     QUALITY(setOf(EntityKind.LINK), 30),
     LOAD(setOf(EntityKind.DEVICE, EntityKind.LINK), 40);
 
@@ -73,6 +73,8 @@ sealed interface Effect {
         is Hire -> "hire:$who"
         is Assign -> (if (isHead) "head:" else "assign:") + "$who@${dept?.key ?: "none"}"
         is Mend -> if (at.isEmpty()) "mend" else "mend:$at"
+        is Practise -> "practice:${field.key}${if (delta < 0) "-" else "+"}${kotlin.math.abs(delta)}"
+        is Rate -> "review:$stars"
     }
 
     data class Change(val target: String, val stat: Stat, val delta: Int) : Effect
@@ -108,11 +110,16 @@ sealed interface Effect {
     data class Assign(val who: String, val dept: Dept?, val isHead: Boolean) : Effect
     /** Without a point it is the breakdown of the event being closed. */
     data class Mend(val at: String) : Effect
+    /** Practice in one direction. */
+    data class Practise(val field: Field, val delta: Int) : Effect
+    /** A client writes a review. */
+    data class Rate(val stars: Int) : Effect
 
     companion object {
         private val change = Regex("([$\\w]+)\\.(\\w+)\\s*([+\\-=])\\s*(-?\\d+)")
         private val fault = Regex("fault:(\\w+)@(\\w+(?:-\\w+)?)")
         private val seat = Regex("(assign|head):([$\\w]+)@(\\w+)")
+        private val practice = Regex("practice:(\\w+)([+\\-])(\\d+)")
         private val later = Regex("later:(\\w+)@(\\d+)")
 
         /** Reads "boss.trust+5", "sw1.condition=100", "down:isp1", "add:pavel", "debt:no_backup", "later:event@8", "promote". */
@@ -126,6 +133,7 @@ sealed interface Effect {
             if (s == "fault:any") return Break(null, "")
             fault.matchEntire(s)?.destructured?.let { (k, at) -> return FaultKind.entries.firstOrNull { it.name.equals(k, ignoreCase = true) }?.let { Break(it, at) } }
             seat.matchEntire(s)?.destructured?.let { (verb, who, dept) -> return if (dept == "none" && verb == "assign") Assign(who, null, false) else Dept.of(dept)?.let { Assign(who, it, verb == "head") } }
+            practice.matchEntire(s)?.destructured?.let { (f, sign, n) -> return Field.of(f)?.let { Practise(it, (n.toIntOrNull() ?: return null) * if (sign == "-") -1 else 1) } }
             NetChange.parse(s)?.let { return Rewire(it) }
             later.matchEntire(s)?.let { return Schedule(it.groupValues[1], it.groupValues[2].toInt()) }
             change.matchEntire(s)?.let { m ->
@@ -144,6 +152,7 @@ sealed interface Effect {
                 "rush" -> Orders(false).takeIf { arg == "orders" }
                 "add" -> Add(arg)
                 "offer" -> Offer(arg)
+                "review" -> arg.toIntOrNull()?.takeIf { it in 1..5 }?.let { Rate(it) }
                 "buy" -> Buy(arg)
                 "candidate" -> Candidate(arg)
                 "hire" -> Hire(arg)
@@ -160,5 +169,5 @@ sealed interface Effect {
 
 /** What an applied effect did, for the player: "Директор, доверие, +5". */
 data class Shown(val name: String, val stat: Stat?, val delta: Int, val note: Note? = null) {
-    enum class Note { JOINED, LEFT, UP, DOWN, DEBT, DEBT_PAID, SECRET, WIRED, UNWIRED, SETUP, INFECTED, CLEANED, ORDERED, DELIVERED, LATE, SOONER, TROUBLE, MENDED, OFFER, CONTRACT, BOUGHT, CANDIDATE, INSTALL, SUPPORT, SALES, NO_DEPT, HEAD }
+    enum class Note { JOINED, LEFT, UP, DOWN, DEBT, DEBT_PAID, SECRET, WIRED, UNWIRED, SETUP, INFECTED, CLEANED, ORDERED, DELIVERED, LATE, SOONER, TROUBLE, MENDED, OFFER, CONTRACT, BOUGHT, CANDIDATE, INSTALL, SUPPORT, SALES, NO_DEPT, HEAD, /** Practice that is not a new level yet. */ PRACTICE, PRAISED, SCOLDED, GRADE, EXAM_FAILED, SWITCHING, ROUTING, SERVICES, SECURITY }
 }

@@ -12,6 +12,7 @@ import com.warfarellen.netops.arena.engine.career.CareerEngine
 import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.CareerStatus
 import com.warfarellen.netops.arena.engine.career.Dept
+import com.warfarellen.netops.arena.engine.career.answerExam
 import com.warfarellen.netops.arena.engine.career.assign
 import com.warfarellen.netops.arena.engine.career.buy
 import com.warfarellen.netops.arena.engine.career.delegate
@@ -22,6 +23,7 @@ import com.warfarellen.netops.arena.engine.career.rebuildBase
 import com.warfarellen.netops.arena.engine.career.recruit
 import com.warfarellen.netops.arena.engine.career.refuse
 import com.warfarellen.netops.arena.engine.career.renew
+import com.warfarellen.netops.arena.engine.career.sit
 import com.warfarellen.netops.arena.engine.career.Director
 import com.warfarellen.netops.arena.engine.career.Fault
 import com.warfarellen.netops.arena.engine.career.FaultKind
@@ -31,6 +33,7 @@ import com.warfarellen.netops.arena.engine.career.JobPlan
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.Net
 import com.warfarellen.netops.arena.engine.career.NetChange
+import com.warfarellen.netops.arena.engine.career.Shown
 import com.warfarellen.netops.arena.engine.career.Start
 import com.warfarellen.netops.arena.engine.career.Stat
 import com.warfarellen.netops.arena.engine.career.Talk
@@ -225,6 +228,16 @@ class CareerGame(
     /** The entry with the pay for an advice. */
     suspend fun settle(job: Int): LogEntry? = closing(job) { engine.settle(it, job) }
 
+    /** Pays for an examination; its questions are then in the state. */
+    suspend fun sit(title: String) = play { engine.sit(it, title) }
+
+    /** One answer of the examination. The entry with the result after the last one. */
+    suspend fun answerExam(isRight: Boolean, title: String): LogEntry? {
+        var id: Int? = null
+        val state = play { s -> id = s.nextId.takeIf { s.exam != null }; engine.answerExam(s, isRight, title) }
+        return state?.takeIf { it.exam == null }?.entry(id)
+    }
+
     // The player as an owner, see FirmRules.kt.
     suspend fun buy(id: String, title: String) = play { engine.buy(it, id, title) }
     suspend fun renew(id: String, title: String) = play { engine.renew(it, id, title) }
@@ -247,7 +260,7 @@ class CareerGame(
     /** Clean work for a client is a proof of the skill it needed. */
     private suspend fun proven(job: Job, entry: LogEntry) {
         val plan = job.of
-        if (entry.shown.none { it.stat == Stat.TRUST && it.delta >= 3 }) return
+        if (entry.shown.none { it.note == Shown.Note.PRAISED }) return
         prove(Evidence(
             "career:job:${plan.id}", Evidence.Mode.CAREER, setOf(if (plan.kind == JobPlan.Kind.MAP) Skill.SWITCHING else Skill.of("${plan.topic} ${plan.title}".replace('_', ' ')).firstOrNull() ?: Skill.DIAGNOSTICS), entry.title,
             AppText.get(R.string.proof_job, job.client), Evidence.points(plan.level, isStrong = plan.kind == JobPlan.Kind.MAP && job.tries == 0), now()

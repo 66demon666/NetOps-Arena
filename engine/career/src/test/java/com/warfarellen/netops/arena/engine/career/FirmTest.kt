@@ -130,6 +130,7 @@ class FirmTest {
                     .mapNotNull { i -> try { hand.act(calm, o.uid, i) } catch (_: AssertionError) { null } }.firstOrNull()?.let { s = it }
             }
             if (!engine.isNight(s.time) && s.isRunning && s["me"]!![Stat.HOURS] >= 3) {
+                s = engine.studied(s, random, 80)
                 order.firstOrNull { !s.has(it) }?.let { id -> if (s.money > Firm.of(id)!!.price + 15) s = wired(engine.buy(s, id, "x").state) }
                 s.of(EntityKind.OWN).forEach { if (!it.isUp || it[Stat.CONDITION] < 40) s = engine.renew(s, it.id, "x").state }
                 if (s.has("my_lab") && s.money > 40 && s.of(EntityKind.STAFF).size < 8) {
@@ -142,7 +143,7 @@ class FirmTest {
                 Dept.entries.filter { s.heads[it] == null }.forEach { d -> Firm(s).staff(d).firstOrNull { engine.canLead(s, it.id) }?.let { s = engine.promote(s, it.id, "x").state } }
                 s.jobs.filter { !it.isTaken }.forEach { j -> engine.freeFitters(s).maxByOrNull { engine.workerChance(s, it, j.of) }?.let { s = engine.delegate(s, j.id, it.id).state } }
                 val job = s.jobs.firstOrNull { it.isTaken && it.worker == null }
-                if (job != null && s["me"]!![Stat.HOURS] >= job.of.hours) {
+                if (job != null && s["me"]!![Stat.HOURS] >= Growth.hours(s, job.of)) {
                     s = if (job.of.kind == JobPlan.Kind.HELP) (1..job.of.questions).fold(s) { n, _ -> engine.answer(n, job.id, random.nextInt(100) < 80).state }.let { engine.settle(it, job.id).state }
                     else engine.finish(s, job.id, job.of.solution.fold(job.of.start) { n, c -> n.with(c, s.at(job)) }).state
                 } else if (job == null && s.jobs.any { !it.isTaken }) s = engine.take(s, s.jobs.first { !it.isTaken }.id).state
@@ -155,8 +156,11 @@ class FirmTest {
 
     @Test
     fun `a company can be grown until it needs nobody`() {
-        val ends = (1L..60L).map { own(it, 30) }
+        val ends = (1L..60L).map { own(it, 60) }
         println("FIRM ${ends.groupingBy { it.first.status }.eachCount()} days ${ends.filter { it.first.status == CareerStatus.FREE }.map { it.second }.average()} money ${ends.map { it.first.money }.average()} staff ${ends.map { it.first.of(EntityKind.STAFF).size }.average()} contract ${ends.count { it.first.hasContract }}")
+        val perDay = ends.flatMap { (s, _) -> s.incidents.groupingBy { it.wall / DAY }.eachCount().values }
+        println("EVENTS a day: average ${perDay.average()} spread ${perDay.groupingBy { it }.eachCount().toSortedMap()}; tech ${ends.map { it.first["me"]!![Stat.TECH] }.average()} soft ${ends.map { it.first["me"]!![Stat.SOFT] }.average()} city ${ends.map { engine.reputation(it.first) }.average()}")
+        println("GROWTH grade ${ends.map { it.first.grade }.groupingBy { it }.eachCount()} fields ${ends.map { it.first.fields.values.sum() }.average()} fame ${ends.map { it.first.fame }.average()} won on ${ends.filter { it.first.isWon }.map { it.second }.sorted()}")
         assertTrue(ends.count { it.first.isWon } >= 20)
         assertTrue("it is not a walk", ends.filter { it.first.status == CareerStatus.FREE }.minOf { it.second } >= 5)
     }

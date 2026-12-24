@@ -148,4 +148,39 @@ internal fun hitTest(
     return best?.let { TopologyHit.Link(it.link.id) } ?: TopologyHit.Background
 }
 
+/**
+ * What a tap removes in the delete mode. The cross of a link lies on top of the tiles, so it wins even over a node it
+ * overlaps; then the tile itself, then any point of a link's line, and last the caption of a node.
+ */
+internal fun hitTestForDelete(
+    point: Offset,
+    nodes: List<NodeBox>,
+    links: List<LinkGeom>,
+    crossRadius: Float,
+    lineReach: Float
+): TopologyHit {
+    fun Offset.distance() = hypot(x - point.x, y - point.y)
+    links.minByOrNull { it.mid.distance() }?.takeIf { it.mid.distance() <= crossRadius }?.let { return TopologyHit.Link(it.link.id) }
+    nodes.lastOrNull { kotlin.math.abs(point.x - it.center.x) <= it.tileHalf && kotlin.math.abs(point.y - it.center.y) <= it.tileHalf }
+        ?.let { return TopologyHit.Node(it.id) }
+    links.map { it to distanceToLink(point, it) }.minByOrNull { it.second }?.takeIf { it.second <= lineReach }
+        ?.let { return TopologyHit.Link(it.first.link.id) }
+    return nodes.lastOrNull { it.contains(point) }?.let { TopologyHit.Node(it.id) } ?: TopologyHit.Background
+}
+
+private const val CURVE_PARTS = 16
+
+private fun distanceToLink(p: Offset, g: LinkGeom): Float {
+    val parts = if (g.control == null) 1 else CURVE_PARTS
+    return (0 until parts).minOf { i ->
+        val a = g.pointAt(i / parts.toFloat())
+        val b = g.pointAt((i + 1) / parts.toFloat())
+        val dx = b.x - a.x
+        val dy = b.y - a.y
+        val lengthSquared = dx * dx + dy * dy
+        val t = if (lengthSquared == 0f) 0f else (((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared).coerceIn(0f, 1f)
+        hypot(a.x + dx * t - p.x, a.y + dy * t - p.y)
+    }
+}
+
 internal fun clampNorm(v: Float): Float = v.coerceIn(NODE_MIN_NORM, NODE_MAX_NORM)

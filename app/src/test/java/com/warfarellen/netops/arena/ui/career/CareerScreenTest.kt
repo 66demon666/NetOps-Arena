@@ -28,6 +28,8 @@ import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.CareerStatus
 import com.warfarellen.netops.arena.engine.career.Fault
 import com.warfarellen.netops.arena.engine.career.FaultKind
+import com.warfarellen.netops.arena.engine.career.Field
+import com.warfarellen.netops.arena.engine.career.Growth
 import com.warfarellen.netops.arena.engine.career.Effect
 import com.warfarellen.netops.arena.engine.career.OpenEvent
 import com.warfarellen.netops.arena.engine.career.Stat
@@ -71,7 +73,8 @@ class CareerScreenTest {
     private val engine = CareerEngine()
     private val game = CareerGame(db.netOpsDao(), now = { clock }, zone = { 0 })
 
-    @After fun close() { runBlocking { game.hold() }; db.close() }
+    /** The database stays open: the screen is still there and reads it, and an in-memory one goes away with the process. */
+    @After fun close() { runBlocking { game.hold() } }
 
     /** The game with the first big client: its network, its director, its people. */
     private fun office() = engine.apply(engine.start(5, clock), Effect.Contract, 0).first.let { s ->
@@ -165,6 +168,38 @@ class CareerScreenTest {
         wait("career_main").performScrollToNode(hasTestTag("career_people"))
         rule.onNodeWithTag("career_people").performClick()
         rule.waitForIdle(); shot("career_team")
+    }
+
+    @Test
+    fun anExaminationRaisesTheCeiling() {
+        Growth.topics(1).plus(Growth.topics(2)).plus(Growth.topics(3)).plus(Growth.topics(4)).forEach { t ->
+            assertTrue(t, com.warfarellen.netops.arena.data.content.BuiltInContent.questions.count { it.topicId == t && it.challengeType == com.warfarellen.netops.arena.model.ChallengeType.EXACT_INPUT } >= 3)
+        }
+        val s = engine.start(5, clock).let { s -> s.copy(entities = s.entities.map { if (it.id == "company") it.with(Stat.MONEY, 90) else it }, fields = mapOf(Field.SWITCHING to 12, Field.SERVICES to 34, Field.ROUTING to 5)) }
+        put(listOf("review:5", "review:2").fold(s) { n, e -> engine.apply(n, Effect.parse(e)!!, 0).first }.copy(nextEventAt = CareerState.DAY * 50))
+        show()
+        wait("career_main").performScrollToNode(hasTestTag("career_me_row"))
+        rule.onNodeWithTag("career_me_row").performClick()
+        wait("career_exam_card"); shot("career_me")
+        rule.onNodeWithTag("career_me").performScrollToNode(hasTestTag("career_buy_tool_kit")); shot("career_gear")
+        rule.onNodeWithTag("career_buy_tool_kit").performClick()
+        rule.waitUntil(10_000) { saved().has("tool_kit") }
+        rule.onNodeWithTag("career_me").performScrollToNode(hasTestTag("career_reviews")); shot("career_reviews")
+        rule.onNodeWithTag("career_me").performScrollToNode(hasTestTag("career_exam_sit"))
+        rule.onNodeWithTag("career_exam_sit").performScrollTo().performClick()
+        wait("career_answer")
+        val questions = questionsOf(saved().exam!!)
+        assertEquals(Growth.QUESTIONS, questions.size)
+        questions.forEachIndexed { i, q ->
+            rule.onNodeWithTag("career_answer").performTextInput(q.expectedAnswers.first())
+            rule.onNodeWithTag("career_answer_send").performClick()
+            wait("career_answer_why"); if (i == 0) shot("career_exam")
+            rule.waitUntil(10_000) { saved().exam?.asked == i + 1 || saved().grade == 1 }
+            rule.onNodeWithTag("career_answer_send").performClick()
+            rule.waitForIdle()
+        }
+        wait("career_entry"); shot("career_exam_result")
+        assertEquals(1, saved().grade)
     }
 
     @Test
@@ -340,7 +375,7 @@ class CareerScreenTest {
         assertEquals(listOf(mode), opened)
         val entry = runBlocking { game.gain(com.warfarellen.netops.arena.model.Evidence("explain:arp", mode, emptySet(), "ARP", "3 из 3", 3, clock)) }
         val skill = com.warfarellen.netops.arena.engine.career.Stat.SKILL
-        assertEquals(s["irina"]!![skill] + 9, saved()["irina"]!![skill])
+        assertEquals(s["irina"]!![skill] + 5, saved()["irina"]!![skill])
         assertTrue(entry!!.shown.isNotEmpty())
         // The screen hears about the change from the database.
         rule.waitUntil(10_000) { rule.onAllNodes(hasTestTag("career_mode_irina")).fetchSemanticsNodes().isEmpty() }

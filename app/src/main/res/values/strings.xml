@@ -1092,8 +1092,8 @@
     <string name="md_callout_note">Заметка</string>
     <string name="bits_count">%1$d бит</string>
     <string name="bytes_count">%1$s байт</string>
-    <string name="topo_delete_hint_link">Тапните по бейджу линка, чтобы удалить.</string>
-    <string name="topo_delete_hint_node">Тапните по бейджу линка или узлу, чтобы удалить.</string>
+    <string name="topo_delete_hint_link">Нажмите на крестик или на саму линию, чтобы удалить соединение.</string>
+    <string name="topo_delete_hint_node">Нажмите на крестик или на линию, чтобы удалить соединение. Нажатие на узел удалит узел.</string>
     <string name="answer_given_correct">я ответил верно</string>
     <string name="answer_given_wrong">я ответил неверно</string>
     <string name="topo_shortest_path">Кратчайший путь: %1$s</string>

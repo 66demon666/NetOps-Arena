@@ -100,6 +100,16 @@ data class CareerState(
     val heads: Map<Dept, String> = emptyMap(),
     /** Days in a row the company has done without its owner. */
     val freeDays: Int = 0,
+    /** Practice in each direction, see [Growth]. */
+    val fields: Map<Field, Int> = emptyMap(),
+    /** Practice of a skill on the way to its next level. */
+    val practice: Map<Stat, Int> = emptyMap(),
+    /** Examinations passed. */
+    val grade: Int = 0,
+    val exam: Exam? = null,
+    val reviews: List<Review> = emptyList(),
+    /** Good reviews without the bad ones: it decides how far the name can grow. */
+    val fame: Int = 0,
     /** Set only while a job is looked at: then the map, the devices and the goals are those of the client. */
     val site: Site? = null,
     /** False for a game saved by an older version, until its time is set by the clock. */
@@ -160,6 +170,9 @@ object CareerCodec {
             put("acts", i.acts.array(::fillShown)); put("refused", i.refused); put("instead", i.isInstead); put("error", i.error)
         })
         put("orders", s.orders.array { put("target", it.target); put("at", it.at) }); put("infected", JSONArray(s.infected.toList())); put("jobs", JSONArray(s.jobs.map { it.toJson() })); put("jobsDone", s.jobsDone)
+        put("fields", JSONObject(s.fields.mapKeys { it.key.name } as Map<*, *>)); put("practice", JSONObject(s.practice.mapKeys { it.key.name } as Map<*, *>)); put("grade", s.grade); put("fame", s.fame)
+        s.exam?.let { e -> put("exam", JSONObject().put("grade", e.grade).put("seed", e.seed).put("asked", e.asked).put("right", e.right)) }
+        put("reviews", s.reviews.array { put("client", it.client); put("title", it.title); put("stars", it.stars); put("day", it.day) })
         put("base", s.base.toJson()); put("freeDays", s.freeDays); put("candidates", s.candidates.array { put("id", it.id); put("skill", it.skill); put("salary", it.salary); put("until", it.until) })
         put("roles", JSONObject(s.roles.mapValues { it.value.name } as Map<*, *>)); put("heads", JSONObject(s.heads.entries.associate { it.key.name to it.value } as Map<*, *>))
         put("faults", s.faults.array { f ->
@@ -201,6 +214,10 @@ object CareerCodec {
             orders = o.optJSONArray("orders").objects().map { Order(it.getString("target"), it.getLong("at")) },
             infected = o.optJSONArray("infected").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) } }.toSet(),
             jobs = o.optJSONArray("jobs").objects().mapNotNull { Job.fromJson(it) }, jobsDone = o.optInt("jobsDone"),
+            fields = o.optJSONObject("fields").numbers().mapNotNull { (k, v) -> enum<Field>(k)?.let { it to v } }.toMap(), practice = o.optJSONObject("practice").numbers().mapNotNull { (k, v) -> enum<Stat>(k)?.let { it to v } }.toMap(),
+            grade = o.optInt("grade").coerceIn(0, Growth.LAST_GRADE), fame = o.optInt("fame"),
+            exam = o.optJSONObject("exam")?.let { Exam(it.optInt("grade", 1).coerceIn(1, Growth.LAST_GRADE), it.optLong("seed"), it.optInt("asked"), it.optInt("right")) },
+            reviews = o.optJSONArray("reviews").objects().map { Review(it.optString("client"), it.optString("title"), it.optInt("stars"), it.optInt("day")) },
             base = o.optJSONObject("base")?.let { Net.fromJson(it) } ?: Net(), freeDays = o.optInt("freeDays"),
             candidates = o.optJSONArray("candidates").objects().map { Candidate(it.getString("id"), it.optInt("skill"), it.optInt("salary"), it.optLong("until")) }.filter { c -> Firm.people.any { it.id == c.id } },
             roles = o.optJSONObject("roles").texts().mapNotNull { (k, v) -> enum<Dept>(v)?.let { k to it } }.toMap(), heads = o.optJSONObject("heads").texts().mapNotNull { (k, v) -> enum<Dept>(k)?.let { it to v } }.toMap(),
@@ -226,7 +243,8 @@ object CareerCodec {
         // A game saved before the map existed gets the usual wiring of its devices.
         // The town and its jobs came later than the office: an older game gets them too.
         val known = if (read.has("city")) read else read.copy(entities = read.entities + EventBank.builtIn.entity("city")!!)
-        val wired = known.copy(net = o.optJSONObject("net")?.let { Net.fromJson(it) } ?: Net.default(known))
+        val grown = if (o.has("grade")) known else Growth.earned(known)
+        val wired = grown.copy(net = o.optJSONObject("net")?.let { Net.fromJson(it) } ?: Net.default(known))
         if (read.isOnClock) wired else wired.stretched(o.optInt("from", 9), o.optInt("to", 21))
     }.getOrNull()
 
@@ -238,6 +256,7 @@ object CareerCodec {
 
     private inline fun <reified T : Enum<T>> enum(name: String): T? = enumValues<T>().firstOrNull { it.name == name }
     private fun JSONObject?.texts(): List<Pair<String, String>> = this?.keys()?.asSequence()?.map { it to getString(it) }?.toList().orEmpty()
+    private fun JSONObject?.numbers(): List<Pair<String, Int>> = this?.keys()?.asSequence()?.map { it to getInt(it) }?.toList().orEmpty()
     private fun JSONObject.text(key: String): String? = if (has(key)) optString(key) else null
     private fun JSONObject.int(key: String): Int? = if (has(key)) optInt(key) else null
     private fun <T> List<T>.array(fill: JSONObject.(T) -> Unit): JSONArray = JSONArray().also { a -> forEach { x -> a.put(JSONObject().apply { fill(x) }) } }

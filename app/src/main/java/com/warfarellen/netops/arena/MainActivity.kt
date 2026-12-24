@@ -1133,7 +1133,7 @@ private fun NetOpsMainShell(
                                 onOpenTopic = viewModel::openTopicPage
                             )
                         }
-                        listOf("lab/dialog" to null, "lab/explain" to DialogRole.NOVICE, "lab/interview" to DialogRole.INTERVIEWER).forEach { (route, role) ->
+                        listOf("lab/dialog" to null, "lab/explain" to DialogRole.CLIENT, "lab/interview" to DialogRole.INTERVIEWER).forEach { (route, role) ->
                             composable(route) {
                                 com.warfarellen.netops.arena.ui.duel.DialogScreen(viewModel.dialog, role, coach.skillLevel, uiState.aiConfig.isConfigured, onExit = { navController.popBackStack() }, onOpenTopic = viewModel::openTopicPage)
                             }

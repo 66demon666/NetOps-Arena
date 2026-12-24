@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -20,6 +21,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,7 +39,9 @@ import com.warfarellen.netops.arena.career.CareerGame
 import com.warfarellen.netops.arena.data.content.BuiltInContent
 import com.warfarellen.netops.arena.engine.career.CareerEngine
 import com.warfarellen.netops.arena.engine.career.CareerState
+import com.warfarellen.netops.arena.engine.career.Field
 import com.warfarellen.netops.arena.engine.career.Goal
+import com.warfarellen.netops.arena.engine.career.Growth
 import com.warfarellen.netops.arena.engine.career.Job
 import com.warfarellen.netops.arena.engine.career.JobPlan
 import com.warfarellen.netops.arena.engine.career.LogEntry
@@ -97,7 +101,7 @@ internal fun JobsPage(state: CareerState, game: CareerGame, wall: Long, onOpen: 
                 PlainCard(onClick = { onOpen(job.id) }, modifier = Modifier.testTag("career_job_${job.id}")) {
                     Text(job.client, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(job.title, style = MaterialTheme.typography.titleMedium)
-                    Text(jobFacts(job), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(jobFacts(state, job), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                     Text(termText(state, game, job, wall), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -117,8 +121,8 @@ internal fun JobsPage(state: CareerState, game: CareerGame, wall: Long, onOpen: 
 }
 
 @Composable
-private fun jobFacts(job: Job): String = listOf(
-    stringResource(R.string.career_job_pay, job.payNow), stringResource(R.string.career_job_hours, job.of.hours),
+private fun jobFacts(state: CareerState, job: Job): String = listOf(
+    stringResource(R.string.career_job_pay, Growth.pay(state, job.of, job.payNow)), stringResource(R.string.career_job_hours, Growth.hours(state, job.of)), fieldName(Field.of(job.of)),
     if (job.of.kind == JobPlan.Kind.MAP) stringResource(R.string.career_job_map) else stringResource(R.string.career_job_help, job.of.questions)
 ).joinToString(" · ")
 
@@ -138,7 +142,8 @@ internal fun ColumnScope.JobPage(state: CareerState, game: CareerGame, wall: Lon
             Text(job.client + " · " + termText(state, game, job, wall), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(job.title, style = MaterialTheme.typography.titleLarge)
             Text(job.text, style = MaterialTheme.typography.bodyLarge)
-            Text(jobFacts(job), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            Text(jobFacts(state, job), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            Growth.missing(state, job.of).takeIf { it.isNotEmpty() }?.let { g -> Text(stringResource(R.string.career_gear_rent, g.joinToString(", ") { it.name }, g.sumOf { it.rent }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary) }
         }
     }
     val giveUpTitle = stringResource(R.string.career_job_given_up, job.title)
@@ -198,24 +203,39 @@ private fun ColumnScope.SitePage(
 @Composable
 private fun ColumnScope.AdvicePage(game: CareerGame, job: Job, quiz: QuizEngineContract, head: @Composable () -> Unit, leave: @Composable () -> Unit, onSending: (Boolean) -> Unit, onDone: (LogEntry) -> Unit) {
     val questions = remember(job.seed) { questionsOf(job) }
+    QuestionsPage(
+        job.id, questions, job.asked, job.right, quiz, stringResource(R.string.career_answer_right), stringResource(R.string.career_answer_finish), head, leave, onAnswer = { game.answer(job.id, it) },
+        onFinish = { onSending(true); game.settle(job.id)?.let(onDone); onSending(false) }, launch = { game.launch { it() } }
+    )
+}
+
+/** Questions one after another, each answered once. [asked] is how many had been answered before the page was opened. */
+@Composable
+internal fun ColumnScope.QuestionsPage(
+    id: Any, questions: List<ChallengeQuestion>, asked: Int, right: Int, quiz: QuizEngineContract, rightText: String, finishText: String, head: @Composable () -> Unit, leave: @Composable () -> Unit,
+    onAnswer: suspend (Boolean) -> Unit, onFinish: suspend () -> Unit, launch: (suspend () -> Unit) -> Unit
+) {
     // The question on the screen stays until the player has read why it was right or wrong.
-    var shown by rememberSaveable(job.id) { mutableStateOf(job.asked) }
-    var text by rememberSaveable(job.id, shown) { mutableStateOf("") }
-    var isRight by rememberSaveable(job.id, shown) { mutableStateOf<Boolean?>(null) }
+    var shown by rememberSaveable(id) { mutableStateOf(asked) }
+    var text by rememberSaveable(id, shown) { mutableStateOf("") }
+    var isRight by rememberSaveable(id, shown) { mutableStateOf<Boolean?>(null) }
     var isBusy by remember { mutableStateOf(false) }
     val q = questions.getOrNull(shown)
     val isLast = shown >= questions.lastIndex
     val check = {
         if (q != null && text.isNotBlank() && isRight == null) {
-            val right = quiz.evaluateExactInput(text, q.expectedAnswers)
-            isRight = right; isBusy = true
-            game.launch { answer(job.id, right); isBusy = false }
+            val isGood = quiz.evaluateExactInput(text, q.expectedAnswers)
+            isRight = isGood; isBusy = true
+            launch { onAnswer(isGood); isBusy = false }
         }
     }
-    val settle = { isBusy = true; onSending(true); game.launch { settle(job.id)?.let(onDone); isBusy = false; onSending(false) } }
-    LazyColumn(Modifier.weight(1f).gutter().testTag("career_advice"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val finish = { isBusy = true; launch { onFinish(); isBusy = false } }
+    val list = rememberLazyListState()
+    // A long question must not hide whether the answer was right, nor the next question start from its end.
+    LaunchedEffect(shown, isRight) { if (isRight != null) list.animateScrollToItem(2, -300) else if (shown > asked) list.scrollToItem(1) }
+    LazyColumn(Modifier.weight(1f).gutter().testTag("career_advice"), state = list, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { head() }
-        if (q == null) item { InfoNote(stringResource(R.string.career_answer_all, job.right, questions.size)) }
+        if (q == null) item { InfoNote(stringResource(R.string.career_answer_all, right, questions.size)) }
         if (q != null) item(key = "question") {
             PlainCard {
                 Text(stringResource(R.string.career_question, shown + 1, questions.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -228,10 +248,10 @@ private fun ColumnScope.AdvicePage(game: CareerGame, job: Job, quiz: QuizEngineC
                 )
             }
         }
-        if (q != null) isRight?.let { right ->
+        if (q != null) isRight?.let { isGood ->
             item(key = "why") {
-                PlainCard(accent = if (right) successColor() else MaterialTheme.colorScheme.error, modifier = Modifier.testTag("career_answer_why")) {
-                    Text(if (right) stringResource(R.string.career_answer_right) else stringResource(R.string.career_answer_wrong, q.expectedAnswers.first()), style = MaterialTheme.typography.titleSmall)
+                PlainCard(accent = if (isGood) successColor() else MaterialTheme.colorScheme.error, modifier = Modifier.testTag("career_answer_why")) {
+                    Text(if (isGood) rightText else stringResource(R.string.career_answer_wrong, q.expectedAnswers.first()), style = MaterialTheme.typography.titleSmall)
                     Text(q.postMortem, style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -240,11 +260,10 @@ private fun ColumnScope.AdvicePage(game: CareerGame, job: Job, quiz: QuizEngineC
         item { Spacer(Modifier.height(16.dp)) }
     }
     StickyActionBar(applyNavigationBarInsets = false) {
-        val right = isRight
         Button(
-            onClick = { if (q == null || right != null && isLast) settle() else if (right == null) check() else shown++ },
-            enabled = !isBusy && (q == null || right != null || text.isNotBlank()), modifier = Modifier.weight(1f).testTag("career_answer_send")
-        ) { Text(stringResource(if (q == null || right != null && isLast) R.string.career_answer_finish else if (right == null) R.string.career_answer_check else R.string.career_answer_next)) }
+            onClick = { if (q == null || isRight != null && isLast) finish() else if (isRight == null) check() else shown++ },
+            enabled = !isBusy && (q == null || isRight != null || text.isNotBlank()), modifier = Modifier.weight(1f).testTag("career_answer_send")
+        ) { Text(if (q == null || isRight != null && isLast) finishText else stringResource(if (isRight == null) R.string.career_answer_check else R.string.career_answer_next)) }
     }
 }
 

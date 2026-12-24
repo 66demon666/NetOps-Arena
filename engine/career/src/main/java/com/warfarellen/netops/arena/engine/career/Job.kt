@@ -57,7 +57,7 @@ data class Job(
 ) {
     val of: JobPlan get() = checkNotNull(JobPlan.of(plan)) { plan }
 
-    /** What is left of the promised money: a client does not pay in full for guesses and wrong advice. */
+    /** What is left of the promised money: a client does not pay in full for guesses and wrong advice. See also [Growth.pay]. */
     val payNow: Int get() = if (of.kind == JobPlan.Kind.MAP) (pay * (10 - 2 * tries).coerceAtLeast(4) / 10).coerceAtLeast(1) else pay
 
     fun toJson(): JSONObject = JSONObject().apply {

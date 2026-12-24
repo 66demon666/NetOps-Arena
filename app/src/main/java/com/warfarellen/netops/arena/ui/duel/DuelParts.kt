@@ -100,7 +100,7 @@ internal fun StepProgress(done: Int, total: Int, title: String, note: String?, m
 
 /** Ready lines instead of the input field. */
 @Composable
-internal fun ReadyAnswers(options: List<String>, used: Set<Int>, tag: String, onPick: (Int) -> Unit) = Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun ReadyAnswers(options: List<String>, used: Set<Int>, tag: String, maxHeight: Int = 420, onPick: (Int) -> Unit) = Column(Modifier.heightIn(max = maxHeight.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     options.forEachIndexed { i, text -> if (i !in used) PlainCard(Modifier.testTag("${tag}_$i"), onClick = { onPick(i) }) { Text(text, style = MaterialTheme.typography.bodyMedium) } }
 }
 

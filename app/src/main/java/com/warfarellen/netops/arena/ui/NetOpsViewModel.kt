@@ -3750,7 +3750,7 @@ class NetOpsViewModel(
         }
     )
 
-    /** All talks with a character: the novice and the interviewer. */
+    /** All talks with a character: the client of the support and the interviewer. */
     val dialog = com.warfarellen.netops.arena.ui.duel.DialogController(
         scope = viewModelScope, state = background.dialog, work = background.work, store = aiConfigStore,
         ai = com.warfarellen.netops.arena.data.ai.DialogAi(engines.ai.llm), config = { uiState.value.aiConfig },
@@ -3759,14 +3759,14 @@ class NetOpsViewModel(
             proof?.let { repository.prove(it) }
             // The attempt goes to the history and keeps the streak; these modes prove skills instead of giving XP.
             repository.awardLabXp(
-                modeTitle = AppText.get(if (plan.role == com.warfarellen.netops.arena.model.DialogRole.NOVICE) R.string.explain_title else R.string.interview_title), topicLabel = plan.title, xpEarned = 0,
+                modeTitle = AppText.get(if (plan.role == com.warfarellen.netops.arena.model.DialogRole.CLIENT) R.string.explain_title else R.string.interview_title), topicLabel = plan.title, xpEarned = 0,
                 correctCount = passed, totalCount = total, durationSec = seconds
             )
             proof?.let { gainInCareer(it) }
         }
     )
 
-    /** Opens "explain it to me" with the topic of a lesson and the text the player has just read. */
+    /** Opens the technical support with the topic of a lesson and the text the player has just read. */
     fun explainLesson(topic: String, lesson: String) {
         dialog.offer(topic, lesson)
         navigateInShell("lab/explain")
