@@ -93,4 +93,24 @@ class TopologyCanvasGeometryTest {
         assertEquals(NODE_MAX_NORM, clampNorm(3f), 0f)
         assertEquals(0.4f, clampNorm(0.4f), 0f)
     }
+
+    @Test
+    fun `in the delete mode a link is hit anywhere and even between touching tiles`() {
+        val boxes = listOf(
+            NodeBox(node("a", 0f, 0f), Offset(100f, 200f), 40f, 30f),
+            NodeBox(node("b", 0f, 0f), Offset(170f, 200f), 40f, 30f),
+            NodeBox(node("c", 0f, 0f), Offset(600f, 200f), 40f, 30f)
+        )
+        val geoms = computeLinkGeometry(
+            graph(listOf(TopologyLinkSpec("short", "a", "b"), TopologyLinkSpec("long", "b", "c"), TopologyLinkSpec("long2", "b", "c"))),
+            boxes.associate { it.id to it.center }, emptyList(), 40f
+        )
+        fun hit(x: Float, y: Float) = hitTestForDelete(Offset(x, y), boxes, geoms, 12f, 18f)
+        assertEquals(TopologyHit.Link("short"), hit(135f, 200f))
+        assertEquals(TopologyHit.Node("a"), hit(90f, 200f))
+        val quarter = geoms.first { it.link.id == "long2" }.pointAt(0.25f)
+        assertEquals(TopologyHit.Link("long2"), hit(quarter.x, quarter.y))
+        assertEquals("the caption still belongs to the node", TopologyHit.Node("c"), hit(600f, 265f))
+        assertEquals(TopologyHit.Background, hit(400f, 400f))
+    }
 }

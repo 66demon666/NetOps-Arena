@@ -100,6 +100,7 @@ internal fun NetMap(state: CareerState, net: Net, selected: String? = null, onSe
         allowToggleLink = false, externalSelectedNodeId = selected, showLoopWarning = view.hasLoop(), animated = false, showPorts = false,
         onMoveNode = layout::move, onArrange = layout::reset,
         onAddLink = { a, b -> onChange?.invoke(NetChange.Wire(a, b, true)) },
+        isLinkDeletable = { id -> view.links.none { it.id == id && it.isProvider } },
         onDeleteLink = { id -> view.links.firstOrNull { it.id == id && !it.isProvider }?.let { onChange?.invoke(NetChange.Wire(it.a, it.b, false)) } },
         onNodeSelected = { onSelect?.invoke(it.id) }
     )

@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.model.HopStatus
 import com.warfarellen.netops.arena.model.TopologyDeviceConfig
@@ -79,5 +81,9 @@ class TopologyCanvasScreenshotTest {
         view.draw(android.graphics.Canvas(bmp))
         File(dir).mkdirs()
         File(dir, "topology.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        rule.onNodeWithTag("topo_tool_delete").performClick()
+        rule.waitForIdle()
+        view.draw(android.graphics.Canvas(bmp))
+        File(dir, "topology_delete.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }
