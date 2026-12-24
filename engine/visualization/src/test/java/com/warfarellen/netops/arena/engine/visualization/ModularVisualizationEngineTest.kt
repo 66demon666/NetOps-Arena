@@ -42,17 +42,4 @@ class ModularVisualizationEngineTest {
         // Row 1 runs right-to-left serpentine to prevent crossing links
         assertTrue(largeLayout[3].nx > largeLayout[4].nx && largeLayout[4].nx > largeLayout[5].nx)
     }
-
-    @Test
-    fun `radar vertices normalize angles and clamp ratio values`() {
-        val vertices = engine.computeRadarVertices(
-            labels = listOf("CLI", "Topo", "RFC", "L3"),
-            ratios = listOf(1.25f, 0.5f, -0.2f, 0.8f)
-        )
-        assertEquals(4, vertices.size)
-        assertEquals(0.0f, vertices[0].ux, 0.01f)
-        assertEquals(-1.0f, vertices[0].uy, 0.01f)
-        assertEquals(1.0f, vertices[0].valueRatio, 0.001f)
-        assertEquals(0.0f, vertices[2].valueRatio, 0.001f)
-    }
 }

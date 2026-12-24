@@ -1,4 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="header_ai_label">ИИ</string>
+    <string name="ask_assistant_here">Открыть ассистента: он видит эту страницу</string>
+    <string name="topic_ask_assistant">Задать ассистенту вопрос по этой теме</string>
+    <string name="page_lesson">Урок «%1$s», шаг %2$d из %3$d. %4$s</string>
+    <string name="page_article">Статья справочника «%1$s» (article_id=%2$s)</string>
+    <string name="page_category">Категория: %1$s (category_id=%2$s)</string>
+    <string name="page_session">Решение задач: %1$s, задача %2$d из %3$d</string>
+    <string name="page_session_result">Итоги решения задач: %1$s</string>
+    <string name="page_live">Живой инцидент</string>
+    <string name="page_packet_lab">Wire Lab: поля заголовков протоколов</string>
+    <string name="page_anatomy">Анатомия устройства: %1$s</string>
+    <string name="page_studio">Студия топологий</string>
+    <string name="page_question_bank">Банк задач</string>
+    <string name="page_ai_settings">Настройки ИИ</string>
 </resources>

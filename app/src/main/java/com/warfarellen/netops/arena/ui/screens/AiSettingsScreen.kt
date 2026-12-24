@@ -68,7 +68,7 @@ fun AiSettingsScreen(
     names: ModelListUi,
     onOpen: (AiSettingsPage) -> Unit,
     onBack: () -> Unit,
-    /** Content of [AiSettingsPage.Usage] and [AiSettingsPage.UsageRun], which have their own data. */
+    /** Content of [AiSettingsPage.Usage], [AiSettingsPage.Speed] and [AiSettingsPage.UsageRun], which have their own data. */
     usage: @Composable (AiSettingsPage) -> Unit = {}
 ) {
     val settings = LocalAiModeSettings.current?.copy(
@@ -105,7 +105,7 @@ fun AiSettingsScreen(
                             AiSettingsPage.Main -> MainPage(settings, names, onOpen)
                             is AiSettingsPage.Mode -> ModePage(page.activity, settings, onOpen)
                             is AiSettingsPage.Prompts -> PromptsPage(page.activity, settings, onOpen)
-                            AiSettingsPage.Usage, is AiSettingsPage.UsageRun -> usage(page)
+                            AiSettingsPage.Usage, AiSettingsPage.Speed, is AiSettingsPage.UsageRun -> usage(page)
                             is AiSettingsPage.Prompt -> Unit
                         }
                     }
@@ -120,6 +120,7 @@ private fun pageTitle(page: AiSettingsPage): String = when (page) {
     is AiSettingsPage.Mode -> stringResource(page.activity.titleRes())
     is AiSettingsPage.Prompts -> stringResource(R.string.ai_prompts_title)
     AiSettingsPage.Usage -> stringResource(R.string.ai_usage_title)
+    AiSettingsPage.Speed -> stringResource(R.string.ai_speed_title)
     is AiSettingsPage.UsageRun -> stringResource(R.string.ai_usage_run_title)
     else -> stringResource(R.string.ai_settings_title)
 }

@@ -91,7 +91,7 @@ fun Modifier.multiTouchPinchZoom(onZoomFactor: (Float) -> Unit): Modifier = poin
 
 /**
  * Unified visualization frame used across all NetOps visual inserts (topology, path trace,
- * switch/router anatomy, competency radar, packet grid).
+ * switch/router anatomy, packet grid).
  *
  * v2 layout (portrait first): a slim header (title, badge, fullscreen button), optional tool strip,
  * then the canvas with a floating zoom pill in its corner so the controls cost no vertical space.

@@ -136,4 +136,22 @@ class TokenSavingTest {
         assertEquals("ambiguous, absent and empty ones are skipped", text, writer.corrected(text, listOf(fix("Dead", "X"), fix("BGP", "X"), fix("", "X"))))
         assertEquals("$1 costs", writer.corrected("a costs", listOf(fix("a", "$1"))))
     }
+
+    @Test
+    fun `the assistant sees the saved models before it proposes settings`() {
+        val blind = """{"reply":"ok","actions":[{"tool":"set_ai_settings","label":"x","args":{"changes":[{"activities":["ALL"],"model":"best"}]}}]}"""
+        val informed = """{"reply":"done","actions":[{"tool":"set_ai_settings","label":"x","args":{"changes":[{"activities":["ALL"],"model":"id1"}]}}]}"""
+        val asks = """{"lookups":[{"tool":"get_settings"},{"tool":"get_lesson"}]}"""
+        listOf(blind, asks).forEach { first ->
+            sent.clear()
+            val asked = mutableListOf<String>()
+            val r = runBlocking { AssistantAgent(client(first, informed)).reply(config(), listOf(SimTurnMessage("user", "tune")), "{}", "") { tool, _ -> asked += tool; "MODELS id1" } }.getOrThrow()
+            assertEquals("done", r.text)
+            assertEquals("only the settings are free to ask at this depth", listOf("get_settings"), asked)
+            assertTrue("MODELS id1" in messages(1).last())
+        }
+        sent.clear()
+        runBlocking { AssistantAgent(client("""{"reply":"hi"}""")).reply(config(), listOf(SimTurnMessage("user", "hi")), "{}", "") { _, _ -> "" } }.getOrThrow()
+        assertEquals("an ordinary answer takes one request", 1, sent.size)
+    }
 }

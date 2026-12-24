@@ -745,6 +745,7 @@ private fun BoxHeaderWrapper(
             }
         },
         trailingActions = {
+            com.warfarellen.netops.arena.ui.components.AskAiButton()
             com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.TOPOLOGY, com.warfarellen.netops.arena.data.ai.AiActivity.DESIGN_REVIEW)
             IconButton(
                 onClick = onSave,
@@ -819,6 +820,7 @@ private fun DesignReviewSection(
                 Text(stringResource(R.string.topology_studio_chto_uluchshit), style = MaterialTheme.typography.titleSmall)
                 r.improvements.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
             }
+            state.resultId?.let { com.warfarellen.netops.arena.ui.components.RateResult(it) }
             TextButton(onClick = onClear) { Text(stringResource(R.string.topology_studio_skryt_revyu)) }
         }
     }

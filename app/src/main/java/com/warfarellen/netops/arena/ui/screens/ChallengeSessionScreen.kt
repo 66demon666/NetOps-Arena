@@ -198,7 +198,9 @@ fun ChallengeSessionScreen(
                 isCached = isPersistedInBank,
                 onExit = onExit,
                 onToggleBookmark = { onToggleBookmark(question) },
-                onCache = { onCacheQuestionToBank(question) }
+                onCache = { onCacheQuestionToBank(question) },
+                // An exam and a level without hints are solved alone; the assistant is there once the answer is shown.
+                showAskAi = session.isRevealed || (session.examLevel == null && hintMode != com.warfarellen.netops.arena.model.HintMode.NONE)
             )
 
             if (question.challengeType == ChallengeType.TOPOLOGY_BUILD) {
@@ -404,7 +406,8 @@ private fun SessionHud(
     isCached: Boolean,
     onExit: () -> Unit,
     onToggleBookmark: () -> Unit,
-    onCache: () -> Unit
+    onCache: () -> Unit,
+    showAskAi: Boolean
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
         Row(
@@ -437,6 +440,7 @@ private fun SessionHud(
                 MonoBadge(text = "x${session.currentCombo}", accent = AmberTertiary)
                 Spacer(Modifier.width(4.dp))
             }
+            if (showAskAi) com.warfarellen.netops.arena.ui.components.AskAiButton()
             if (showCacheButton || showBookmark) {
                 var menuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
                 Box {
@@ -1493,6 +1497,12 @@ private fun SessionSummaryContent(
             )
         }
 
+        // Built-in tasks have no generation; tasks of several generations cannot be rated together.
+        val runs = com.warfarellen.netops.arena.ui.components.LocalAiRatings.current.runs
+        session.questions.mapNotNull { runs[it.id] }.distinct().singleOrNull()?.let {
+            Spacer(Modifier.height(12.dp))
+            com.warfarellen.netops.arena.ui.components.RateGeneration(it)
+        }
         Spacer(Modifier.height(28.dp))
 
         Button(

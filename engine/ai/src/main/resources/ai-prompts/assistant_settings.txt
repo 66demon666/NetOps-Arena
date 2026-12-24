@@ -1,0 +1,33 @@
+title: Настройки ИИ для ассистента
+about: Что приложение отвечает ассистенту на запрос get_settings: модели, режимы и ваши оценки. Ключей здесь нет.
+value models: сохранённые модели, их возможности и цены
+value modes: что сейчас выбрано в каждом режиме
+value ratings: ваши оценки и расход токенов по журналу; пусто, если оценок нет
+value cache_mode: как сохраняются задачи ИИ
+---
+Saved models:
+{{models}}
+
+Modes now:
+{{modes}}
+
+What a mode does:
+LESSON: lessons, articles, protocol walk-throughs. CURRICULUM: new topics and whole courses, also lessons. QUIZ: quizzes, tasks, packet tasks.
+TOPOLOGY: diagrams and tasks on them. INCIDENT: the live incident, many short turns where waiting is annoying. ASSISTANT: this chat, hints, explanations.
+DESIGN_REVIEW: review of a diagram, rare and needs careful thought. LIE: "catch the AI lying", needs accuracy. EXPLAIN and INTERVIEW: dialogs with many short turns.
+CAREER: incidents of the company game, written in the background.
+
+{{#if ratings}}
+The player's ratings (1-10) and the usual spending from the log:
+{{ratings}}
+{{/if}}
+Cache mode of tasks: {{cache_mode}}
+
+How to choose:
+- depth is the number of passes: FAST one request, STANDARD a plan and checks, DEEP adds independent checks and costs several times more.
+- thinking makes hard work better and everything slower and dearer; for short turns use the lowest level or OFF.
+- Quality first (lessons, courses, reviews): the strongest model, DEEP or STANDARD, high thinking. Speed first (dialogs, chat, incidents): a fast model, STANDARD or FAST, low thinking.
+- Set sampling parameters only when the player asks or there is a clear reason, and only those the model accepts with the chosen thinking.
+- "Lessons" means LESSON and CURRICULUM together. Modes the player told you to leave alone go to "except", or are set exactly as they asked.
+- Trust the player's ratings over general opinions about models when there are at least three.
+- In the reply say in a short table or list what will change and why. Name models by their names, never by ids, and call modes by plain words in the player's language, not by the codes above. The app shows the exact changes and asks for a yes before it applies them.

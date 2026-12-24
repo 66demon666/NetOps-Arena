@@ -113,6 +113,60 @@ class OverlayNavigationTest {
         assertShown("lab_screen")
     }
 
+    /** Opens the assistant from the header of the current page and returns what it is told about the page. */
+    private fun askFromHeader(): String {
+        click("ask_ai_button")
+        assertShown("assistant_input")
+        org.junit.Assert.assertTrue("nothing is sent by itself", vm.coachState.value.assistant.messages.isEmpty())
+        val screen = vm.screenForAssistant()
+        rule.runOnIdle { vm.setAssistantSheet(false) }
+        settle()
+        return screen
+    }
+
+    private fun assertContains(text: String, part: String) = org.junit.Assert.assertTrue("no '$part' in: $text", part in text)
+
+    @Test
+    fun assistantKnowsThePageItWasOpenedFrom() {
+        assertContains(askFromHeader(), "Сегодня")
+        rule.runOnIdle { vm.openTopicPage("top_vlan_stp") }
+        settle()
+        assertContains(askFromHeader(), "topic_id=top_vlan_stp")
+        rule.runOnIdle { vm.openCourseStep("top_vlan_stp", "course_top_vlan_stp#1") }
+        settle()
+        val step = vm.uiState.value.manualArticles.first { it.id == "course_top_vlan_stp" }.sections[1]
+        askFromHeader().let { assertContains(it, step.title); assertContains(it, step.body.take(80)) }
+        rule.runOnIdle { vm.openArticle("man_ospf_states") }
+        settle()
+        assertContains(askFromHeader(), "article_id=man_ospf_states")
+        rule.runOnIdle { vm.closeArticle() }
+        settle()
+        assertContains(askFromHeader(), step.title)
+        rule.runOnIdle { vm.closeCourseStep(); vm.closeTopicPage() }
+        settle()
+        assertContains(askFromHeader(), "Сегодня")
+    }
+
+    @Test
+    fun lessonsHaveOneAssistantButtonAtTheEndOfTheTopic() {
+        rule.runOnIdle { vm.openTopicPage("top_vlan_stp"); vm.openCourseStep("top_vlan_stp", "course_top_vlan_stp#1") }
+        settle()
+        rule.onNodeWithTag("topic_ask_assistant").assertDoesNotExist()
+        rule.runOnIdle { vm.openCourseStep("top_vlan_stp", "top_vlan_stp#final") }
+        settle()
+        click("topic_ask_assistant")
+        assertShown("assistant_input")
+        assertContains(vm.screenForAssistant(), "topic_id=top_vlan_stp")
+    }
+
+    @Test
+    fun taskSolvedAloneHasNoAssistantUntilTheAnswer() {
+        rule.runOnIdle { vm.startLevelExam(com.warfarellen.netops.arena.model.EngineerLevel.JUNIOR) }
+        settle()
+        assertShown("session_close_button")
+        rule.onNodeWithTag("ask_ai_button").assertDoesNotExist()
+    }
+
     @Test
     fun shellNavigationWorksWhileAnotherPageCoversIt() {
         openWorkshopFromPractice()

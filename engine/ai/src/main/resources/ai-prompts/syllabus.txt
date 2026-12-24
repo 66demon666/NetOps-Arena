@@ -3,9 +3,14 @@ value topic: о чём раздел
 value count: сколько уроков
 ---
 Design a course category on the subject: "{{topic}}".
-Plan exactly {{count}} lessons in a logical learning order: start from fundamentals and move to troubleshooting and design (tier 1 = basics, 2 = working knowledge, 3 = advanced). Each lesson must be one narrow, self-contained topic; lessons must not overlap.
-JSON format (human-readable values in the output language, ids in Latin):
+Plan exactly {{count}} lessons in a logical learning order: start from fundamentals and move to troubleshooting and design (tier 1 = basics, 2 = working knowledge, 3 = advanced). Each lesson is one narrow topic.
+Every lesson has 5-7 sections. The sections of the whole course are one table of contents without repeats:
+- each concept, mechanism, message, timer, command and failure belongs to exactly ONE section of ONE lesson: the first lesson that needs it. Later lessons use it without explaining it again;
+- a repeat in other words is also a repeat: the same mechanism seen "in theory", "in practice", "in detail" and "in troubleshooting" is still the same material. If a later lesson returns to it, its section must teach something new that the goal names;
+- no filler sections that fit any lesson ("Introduction", "Overview", "Best practices", "Common mistakes", "Troubleshooting", "Conclusion"). Put design advice, mistakes and diagnostics into the sections they belong to, or name exactly which ones the section covers;
+- a section title names its concrete material; the goal says in one sentence what the reader learns there and nowhere else.
+JSON format (human-readable values, including all lesson and section titles, in the output language; ids in Latin):
 {
   "category": {"id": "CAT_SHORT_LATIN", "titleRu": "Category title", "shortCode": "up to 10 chars", "subtitleRu": "Key technologies of the category"},
-  "lessons": [{"title": "Lesson topic", "tier": 1, "focus": "One sentence: what the lesson covers and which failures or artefacts it practises"}]
+  "lessons": [{"title": "Lesson topic", "tier": 1, "focus": "One sentence: what the lesson covers and which failures or artefacts it practises", "sections": [{"title": "Section title", "goal": "What exactly it explains"}]}]
 }

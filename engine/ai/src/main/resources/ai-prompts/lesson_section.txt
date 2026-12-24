@@ -3,6 +3,7 @@ about: Отправляется отдельно для каждого разд�
 value lesson: название урока
 value intro: вступление урока
 value existing: разделы, которые в уроке уже есть; пусто для нового урока
+value course: общий промпт «Место урока в курсе»; пусто для отдельного урока
 value outline: весь план с пометкой, какой раздел пишется сейчас
 value level: уровень читателя с правилами уровня
 value section: название раздела
@@ -12,6 +13,9 @@ value visual_rules: общий промпт «Рисунки в уроках»
 Lesson "{{lesson}}". Introduction: {{intro}}
 {{#if existing}}
 The lesson already has these sections, do not repeat them: {{existing}}
+{{/if}}
+{{#if course}}
+{{course}}
 {{/if}}
 Lesson outline. The other sections are written separately, do not explain their material here:
 {{outline}}

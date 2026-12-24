@@ -91,10 +91,70 @@ class LessonStreamingTest {
         assertTrue("unfinished text is reported", drafts.any { d -> d.sections.any { !it.done && it.body.isNotEmpty() } })
     }
 
+    /** Answers a request for tasks with one task for each of [sections]. */
+    private fun tasksFor(vararg sections: Int) = JSONObject(tasksJson).put(
+        "questions",
+        JSONArray(sections.map { JSONObject().put("section", it).put("challengeType", "EXACT_INPUT").put("title", "Q$it").put("scenario", "scenario $it").put("expectedAnswers", JSONArray(listOf("answer$it"))) })
+    ).toString()
+
+    @Test
+    fun `every section of a lesson gets its tasks`() {
+        val prompts = Collections.synchronizedList(mutableListOf<String>())
+        val pack = generate(http { sent ->
+            val prompt = sent.getJSONArray("messages").getJSONObject(1).getString("content")
+            if (prompt.contains("Write the tasks")) prompts += prompt
+            // The first reply is broken, the second one stops halfway, the third one is asked only for the rest.
+            answerTo(sent, 200 to listOf("[", tasksFor(1, 2, 0), tasksFor(3, 4))[(prompts.size - 1).coerceIn(0, 2)])
+        }).getOrThrow()
+        assertEquals(3, prompts.size)
+        assertTrue("for each of these sections only: 3, 4" in prompts[2] && "Q1; Q2" in prompts[2])
+        assertEquals(listOf(1, 2, 0, 3, 4), pack.questions.map { it.section })
+        assertEquals(null, pack.tasksError)
+    }
+
+    @Test
+    fun `the programme of the course fixes the sections and every author sees the other lessons`() {
+        val syllabus = CategorySyllabus(
+            CurriculumCategoryDto("C", "Course", "C", ""),
+            listOf(
+                SyllabusLesson("First", 1, "", listOf("Hello" to "timers", "Areas" to "", "Cost" to "")),
+                SyllabusLesson("Second", 2, "", listOf("LSA types" to "what they carry", "Flooding" to "", "SPF" to ""))
+            )
+        )
+        val prompts = Collections.synchronizedList(mutableListOf<String>())
+        val pack = runBlocking {
+            client(http { sent ->
+                prompts += sent.getJSONArray("messages").getJSONObject(1).getString("content")
+                val prompt = prompts.last()
+                if (prompt.startsWith("Plan a lesson")) 200 to sse(planJson) else answerTo(sent, 200 to tasksFor(1, 2, 3))
+            }).generateCurriculumPack(config(), "OSPF", "C", "Course", false, 2, CategorySeries.coursePlace(syllabus, 1, emptyList()))
+        }.getOrThrow()
+        assertEquals(listOf("LSA types", "Flooding", "SPF"), LessonSectionsCodec.decode(pack.article!!.sectionsJson).map { it.title })
+        val authors = prompts.filter { it.startsWith("Plan a lesson") || "Write the section" in it || "Write the tasks" in it }
+        assertEquals(5, authors.size)
+        assertTrue(authors.all { "- Lesson 1 \"First\": Hello; Areas; Cost" in it })
+    }
+
+    @Test
+    fun `a repeated section gets other material or is removed`() {
+        fun lesson(vararg sections: String) = SyllabusLesson(sections.first(), 1, "", sections.map { it to "" })
+        val plan = CategorySyllabus(
+            CurriculumCategoryDto("C", "Course", "C", ""),
+            listOf(lesson("Hello packets", "Areas", "Cost"), lesson("LSA", "Hello and dead timers", "Areas", "SPF", "Flooding"), lesson("Areas", "NSSA", "Stub"))
+        )
+        assertEquals(mapOf("2.3" to "1.2", "3.1" to "1.2"), CategorySeries.repeatedSections(plan.lessons))
+        val reply = JSONObject("""{"changes":[{"section":"2.2","sameAs":"1.1","title":"BFD","goal":"fast failure"},{"section":"2.4","title":""},{"section":"9.9"}]}""")
+        val checked = CategorySeries.withoutRepeats(plan, reply).lessons.map { l -> l.sections.map { it.first } }
+        assertEquals(listOf("LSA", "BFD", "Flooding"), checked[1])
+        assertEquals("a lesson never becomes too short", listOf("Areas", "NSSA", "Stub"), checked[2])
+    }
+
     @Test
     fun `a lesson is kept when its tasks failed`() {
         val pack = generate(http { answerTo(it, tasks = 400 to """{"error":{"message":"bad"}}""") }).getOrThrow()
         assertEquals(0, pack.questions.size)
+        assertTrue(pack.tasksError != null)
+        assertEquals("the same bad request is not sent again", 1, requests.count { "Write the tasks" in it.toString() })
         assertEquals(4, LessonSectionsCodec.decode(pack.article!!.sectionsJson).size)
         assertEquals("ROUTING_L3", pack.topic.categoryId)
     }
@@ -183,6 +243,9 @@ class LessonStreamingTest {
         val fixed = CategoryReviewer.mergeArticle(old, """{"article":{"sections":[{"title":"Two","body":"second text, corrected"},{"title":"One","body":"x"}]}}""")!!
         assertEquals(listOf("first text", "second text, corrected"), LessonSectionsCodec.decode(fixed.sectionsJson).map { it.body })
         assertEquals("intro", fixed.summary)
+        // Models put the list next to the article as well.
+        val beside = CategoryReviewer.mergeArticle(old, """{"article":{"summary":"other"},"sections":[{"title":"Two","body":"second text, corrected"}]}""")!!
+        assertEquals("second text, corrected", LessonSectionsCodec.decode(beside.sectionsJson)[1].body)
     }
 
     @Test

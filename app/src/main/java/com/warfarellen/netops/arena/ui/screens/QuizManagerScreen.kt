@@ -36,7 +36,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -164,6 +164,7 @@ fun QuizManagerScreen(
                     }
                 },
                 trailingActions = {
+                    com.warfarellen.netops.arena.ui.components.AskAiButton()
                     com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.QUIZ)
                     IconButton(
                         onClick = { showAiCacheSettings = true },
@@ -175,19 +176,16 @@ fun QuizManagerScreen(
                             tint = MaterialTheme.colorScheme.secondary
                         )
                     }
-                    FilledTonalButton(
+                    FilledTonalIconButton(
                         onClick = {
                             onClearAiDraft()
                             onClearAiError()
                             editingQuestion = null
                             showEditor = true
                         },
-                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.testTag("quiz_manager_create_btn")
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.device_anatomy_sozdat))
+                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.device_anatomy_sozdat))
                     }
                 }
             )

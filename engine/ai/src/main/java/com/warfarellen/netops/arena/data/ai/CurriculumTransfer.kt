@@ -47,7 +47,9 @@ data class CurriculumQuestionDto(
     val topologyJson: String = "",
     val postMortem: String,
     val standardRef: String,
-    val sourceLabel: String = "AI"
+    val sourceLabel: String = "AI",
+    /** Number of the lesson section this task checks, from 1; 0 = the lesson as a whole. */
+    val section: Int = 0
 )
 
 data class CurriculumArticleDto(
@@ -70,10 +72,13 @@ data class ImportedCurriculumPackDto(
     val category: CurriculumCategoryDto?,
     val topic: CurriculumTopicDto,
     val questions: List<CurriculumQuestionDto>,
-    val article: CurriculumArticleDto? = null
+    val article: CurriculumArticleDto? = null,
+    /** Why the lesson came without tasks; null when there is nothing to report. */
+    val tasksError: Throwable? = null
 )
 
-data class SyllabusLesson(val title: String, val tier: Int, val focus: String)
+/** [sections]: title to learning goal. Fixed for the whole course at once, so that every piece of material has one lesson. */
+data class SyllabusLesson(val title: String, val tier: Int, val focus: String, val sections: List<Pair<String, String>> = emptyList())
 
 /** A planned series of lessons for one new category. */
 data class CategorySyllabus(
@@ -396,7 +401,8 @@ object CurriculumTransfer {
             topologyJson = topologyPayloadJson,
             postMortem = qObj.optString("postMortem").ifBlank { "Проверьте RFC и вывод CLI для данной темы." },
             standardRef = qObj.optString("standardRef").ifBlank { "NetOps Custom" },
-            sourceLabel = sourceLabel
+            sourceLabel = sourceLabel,
+            section = qObj.optInt("section").coerceAtLeast(0)
         )
     }
 
@@ -437,7 +443,7 @@ object CurriculumTransfer {
             val o = arr.optJSONObject(i) ?: continue
             val t = o.optString("title").trim()
             if (t.isEmpty() || !seen.add(t.lowercase(Locale.US))) continue
-            lessons += SyllabusLesson(t, o.optInt("tier", 2).coerceIn(1, 3), o.optString("focus").trim())
+            lessons += SyllabusLesson(t, o.optInt("tier", 2).coerceIn(1, 3), o.optString("focus").trim(), parseSections(o.optJSONArray("sections")))
             if (lessons.size >= maxLessons) break
         }
         require(lessons.isNotEmpty()) { "The AI plan has no lessons" }
@@ -448,9 +454,16 @@ object CurriculumTransfer {
                 shortCode = cat?.optString("shortCode").orEmpty().trim().ifBlank { title.take(8) }.take(10),
                 subtitleRu = cat?.optString("subtitleRu").orEmpty().trim()
             ),
-            lessons = lessons
+            // The course page shows lessons by tier, so they are also written and numbered in that order.
+            lessons = lessons.sortedBy { it.tier }
         )
     }
+
+    /** Fewer than [CategorySeries.MIN_SECTIONS] are no plan of a lesson: its author then plans it alone. */
+    private fun parseSections(arr: JSONArray?): List<Pair<String, String>> =
+        if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { it.optString("title").trim() to it.optString("goal").trim() } ?: (arr.optString(i).trim() to "")
+        }.filter { it.first.isNotBlank() }.distinctBy { it.first }.take(8).takeIf { it.size >= CategorySeries.MIN_SECTIONS }.orEmpty()
 
     fun slugify(input: String): String {
         val clean = input.lowercase(Locale.US)

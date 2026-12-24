@@ -228,6 +228,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val coach by viewModel.coachState.collectAsStateWithLifecycle()
     val categoryPageId by viewModel.categoryPageId.collectAsStateWithLifecycle()
+    val openAssistant = remember(viewModel) { { viewModel.setAssistantSheet(true) } }
 
     NetOpsArenaTheme(
         darkTheme = uiState.isDarkTheme,
@@ -241,7 +242,9 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
               onOpenPrompts = { viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.Prompts(it)) },
               isTesting = uiState.isTestingAi,
               testStatus = uiState.aiTestStatus
-          )
+          ),
+          com.warfarellen.netops.arena.ui.components.LocalAskAi provides openAssistant,
+          com.warfarellen.netops.arena.ui.components.LocalAiRatings provides viewModel.aiUsage.ratings.collectAsStateWithLifecycle().value
       ) {
       Box(Modifier.fillMaxSize()) {
         val activeSession = uiState.activeSession
@@ -260,13 +263,18 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         }
         var showWork by remember { mutableStateOf(false) }
         // While the player types, the strip would only take space from the keyboard's neighbour.
-        val showWorkBar = work.isNotEmpty() && WindowInsets.ime.getBottom(LocalDensity.current) == 0
+        val isTyping = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val showWorkBar = work.isNotEmpty() && !isTyping
+        val podcast by com.warfarellen.netops.arena.podcast.PodcastController.state.collectAsStateWithLifecycle()
+        val showPlayer = podcast.isActive && !isTyping
+        com.warfarellen.netops.arena.ui.screens.PodcastHost(viewModel.listenRequests)
         val bottomInset = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
         Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).then(if (showWorkBar) Modifier.consumeWindowInsets(bottomInset) else Modifier)) {
+        Box(Modifier.weight(1f).then(if (showWorkBar || showPlayer) Modifier.consumeWindowInsets(bottomInset) else Modifier)) {
         when {
             !uiState.isLoaded -> com.warfarellen.netops.arena.ui.components.LoadingPage()
             aiSettingsPages.isNotEmpty() -> {
+                PageContext(viewModel, stringResource(R.string.page_ai_settings))
                 com.warfarellen.netops.arena.ui.screens.AiSettingsScreen(
                     pages = aiSettingsPages,
                     names = viewModel.modelList.collectAsStateWithLifecycle().value,
@@ -275,13 +283,19 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     usage = { page ->
                         if (page is com.warfarellen.netops.arena.ui.AiSettingsPage.UsageRun) {
                             com.warfarellen.netops.arena.ui.usage.AiUsageRunRoute(viewModel.aiUsage, page.runId)
-                        } else com.warfarellen.netops.arena.ui.usage.AiUsageRoute(viewModel.aiUsage) {
+                        } else if (page == com.warfarellen.netops.arena.ui.AiSettingsPage.Speed) {
+                            com.warfarellen.netops.arena.ui.usage.AiSpeedRoute(viewModel.aiUsage)
+                        } else com.warfarellen.netops.arena.ui.usage.AiUsageRoute(
+                            viewModel.aiUsage,
+                            onOpenSpeed = { viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.Speed) }
+                        ) {
                             viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.UsageRun(it))
                         }
                     }
                 )
             }
             uiState.isProfileOpen -> {
+                PageContext(viewModel, stringResource(R.string.profile_profil))
                 val achievements by viewModel.achievements.collectAsStateWithLifecycle()
                 val aboutMe by viewModel.aboutMe.collectAsStateWithLifecycle()
                 val specGuess by viewModel.specializationGuess.collectAsStateWithLifecycle()
@@ -292,10 +306,6 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onToggleTheme = viewModel::toggleTheme,
                     onToggleDynamicColor = viewModel::toggleDynamicColor,
                     onResetProgress = viewModel::resetProgress,
-                    onOpenRecommendedTopic = { topicId ->
-                        viewModel.closeProfile()
-                        viewModel.openTopicPage(topicId)
-                    },
                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                     onClearAiCache = viewModel::clearAiCachedQuestions,
                     onOpenQuestionBank = { viewModel.closeProfile(); viewModel.openQuizManager() },
@@ -319,12 +329,25 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                         val context = LocalContext.current
                         com.warfarellen.netops.arena.ui.career.CareerProfileCard(remember { CareerGame.shared(context) })
                     },
+                    skillMap = {
+                        com.warfarellen.netops.arena.ui.duel.SkillMapSection(
+                            viewModel.skillMap.collectAsStateWithLifecycle().value,
+                            remember(viewModel) {
+                                com.warfarellen.netops.arena.ui.duel.SkillActions(
+                                    onOpenMode = { viewModel.closeProfile(); viewModel.openPracticeMode(it) },
+                                    onPractice = { viewModel.closeProfile(); viewModel.startTopicPractice(it) },
+                                    onDiagnose = { viewModel.closeProfile(); viewModel.startSession(GameMode.INCIDENT_LAB) }
+                                )
+                            }
+                        )
+                    },
                     backupCard = { com.warfarellen.netops.arena.ui.components.BackupCard() },
                     onClose = viewModel::closeProfile,
                     initialSection = viewModel.profileSection.collectAsStateWithLifecycle().value
                 )
             }
             uiState.isQuizManagerOpen -> {
+                PageContext(viewModel, stringResource(R.string.page_question_bank))
                 QuizManagerScreen(
                     uiState = uiState,
                     topologyEngine = viewModel.engines.topology,
@@ -343,6 +366,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 )
             }
             uiState.isTopologyStudioOpen -> {
+                PageContext(viewModel, stringResource(R.string.page_studio))
                 TopologyStudioScreen(
                     uiState = uiState,
                     onUpdateGraph = viewModel::updateStudioTopology,
@@ -368,6 +392,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 )
             }
             activePacketLab != null -> {
+                PageContext(viewModel, stringResource(R.string.page_packet_lab))
                 PacketLabScreen(
                     initialProtocolId = activePacketLab,
                     packetEngine = viewModel.engines.packet,
@@ -391,6 +416,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 )
             }
             activeAnatomyType != null -> {
+                PageContext(viewModel, stringResource(R.string.page_anatomy, activeAnatomyType.titleRu))
                 DeviceAnatomyScreen(
                     initialDeviceType = activeAnatomyType,
                     anatomyEngine = viewModel.engines.anatomy,
@@ -407,6 +433,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 )
             }
             activeLiveSim != null -> {
+                PageContext(viewModel, stringResource(R.string.page_live))
                 // Senior and above investigate without ready-made next commands.
                 val showCommands = com.warfarellen.netops.arena.model.LevelPolicy.forDifficulty(activeLiveSim.difficulty, coach.skillLevel).suggestedCommands
                 LiveNetworkSessionOverlay(
@@ -427,6 +454,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 )
             }
             activeSession != null -> {
+                SessionContext(activeSession, viewModel)
                 ChallengeSessionScreen(
                     session = activeSession,
                     bookmarkedIds = uiState.bookmarkedQuestionIds,
@@ -485,6 +513,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 CurriculumManagerHost(uiState = uiState, coach = coach, viewModel = viewModel)
             }
             viewModel.isWorkshopOpen.collectAsStateWithLifecycle().value -> {
+                PageContext(viewModel, stringResource(R.string.workshop_title))
                 WorkshopScreen(
                     uiState = uiState,
                     onClose = viewModel::closeWorkshop,
@@ -496,15 +525,23 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 )
             }
             coach.isHorizonOpen -> {
+                PageContext(viewModel, stringResource(R.string.today_krugozor))
                 HorizonScreen(
                     coach = coach,
                     onAsk = { viewModel.askAssistant(it, openSheet = true) },
                     onOpenTopic = { id -> viewModel.closeHorizon(); viewModel.openTopicPage(id) },
-                    onClose = viewModel::closeHorizon
+                    onClose = viewModel::closeHorizon,
+                    written = viewModel.horizonArchive.collectAsStateWithLifecycle().value
                 )
             }
             viewModel.articleReaderId.collectAsStateWithLifecycle().value?.takeIf { id -> uiState.manualArticles.any { it.id == id } } != null -> {
                 val readerId = viewModel.articleReaderId.collectAsStateWithLifecycle().value!!
+                uiState.manualArticles.first { it.id == readerId }.let { article ->
+                    PageContext(
+                        viewModel, stringResource(R.string.page_article, article.title, article.id),
+                        (listOf(article.summary) + article.sections.map { "${it.title}\n${it.body}" } + article.keyPoints).joinToString("\n")
+                    )
+                }
                 androidx.compose.runtime.key(readerId) {
                     ManualTab(uiState, viewModel, initialTab = 0, initialReaderId = readerId, onReaderExit = viewModel::closeArticle)
                 }
@@ -514,6 +551,10 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
             }
             categoryPageId != null && uiState.domainMastery.any { it.category.id == categoryPageId } -> {
                 val cat = uiState.domainMastery.first { it.category.id == categoryPageId }
+                PageContext(
+                    viewModel, stringResource(R.string.page_category, cat.category.titleRu, cat.category.id),
+                    "Topics: " + uiState.topicMastery.filter { it.topic.categoryId == cat.category.id }.joinToString("; ") { "${it.topic.titleRu} (${it.topic.id})" }
+                )
                 com.warfarellen.netops.arena.ui.screens.CategoryScreen(
                     category = cat,
                     topics = com.warfarellen.netops.arena.ui.screens.orderedCategoryTopics(uiState.topicMastery, cat.category.id),
@@ -524,6 +565,9 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     aiConfigured = uiState.aiConfig.isConfigured,
                     isGenerating = uiState.isGeneratingCurriculum,
                     generationStatus = uiState.curriculumStatus,
+                    planned = viewModel.plannedLessons.collectAsStateWithLifecycle().value[cat.category.id].orEmpty(),
+                    taskCounts = remember(uiState.allEditableQuestions) { uiState.allEditableQuestions.groupingBy { it.topicId }.eachCount() },
+                    onReadDraft = viewModel::readWork,
                     onExtendWithAi = { prompt, tier ->
                         viewModel.generateCurriculumWithAi(prompt, cat.category.id, cat.category.titleRu, false, tier)
                     }
@@ -540,6 +584,11 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
             }
         }
 
+        }
+        if (showPlayer) {
+            com.warfarellen.netops.arena.ui.screens.PodcastMiniPlayer(
+                podcast, insets = if (showWorkBar) Modifier else Modifier.windowInsetsPadding(bottomInset)
+            )
         }
         if (showWorkBar) {
             BackgroundWorkBar(
@@ -677,7 +726,7 @@ private fun CurriculumManagerHost(uiState: NetOpsUiState, coach: com.warfarellen
     var studioTab by remember { mutableStateOf<Int?>(null) }
     var editingTopic by remember { mutableStateOf<com.warfarellen.netops.arena.model.TopicNode?>(null) }
     var editingCategory by remember { mutableStateOf<com.warfarellen.netops.arena.model.CategoryInfo?>(null) }
-    LaunchedEffect(Unit) { viewModel.setScreenContext(AppText.get(R.string.main_activity_upravlenie_uchebnym_planom)) }
+    PageContext(viewModel, stringResource(R.string.main_activity_upravlenie_uchebnym_planom))
 
     CurriculumManagerScreen(
         uiState = uiState,
@@ -721,6 +770,32 @@ private fun CurriculumManagerHost(uiState: NetOpsUiState, coach: com.warfarellen
     }
 }
 
+/** Tells the assistant which page is open and what it shows. A page that comes back on screen tells it again. */
+@Composable
+private fun PageContext(viewModel: NetOpsViewModel, label: String, snapshot: String? = null) {
+    LaunchedEffect(label, snapshot) { viewModel.setScreenContext(label, snapshot) }
+}
+
+/** The task as the player sees it: the reference answer joins only when it is on screen too. */
+@Composable
+private fun SessionContext(session: com.warfarellen.netops.arena.ui.ActiveSessionState, viewModel: NetOpsViewModel) {
+    val question = session.currentQuestion
+    if (session.isFinished || question == null) {
+        PageContext(viewModel, stringResource(R.string.page_session_result, session.domainLabel), "Correct: ${session.correctCount} of ${session.questions.size}")
+        return
+    }
+    PageContext(
+        viewModel, stringResource(R.string.page_session, session.domainLabel, session.currentIndex + 1, session.questions.size),
+        buildString {
+            append("Task text: ").append(question.scenario.take(900))
+            if (session.isRevealed) {
+                append("\nThe task is answered ").append(if (session.lastAnswerCorrect) "correctly" else "wrongly")
+                append(", the explanation is on screen: ").append(question.postMortem.take(700))
+            }
+        }
+    )
+}
+
 @Composable
 private fun TopicPageHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.arena.ui.coach.CoachState, viewModel: NetOpsViewModel) {
     val topicId = coach.topicPageId ?: return
@@ -729,7 +804,6 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.
     var editingArticle by remember { mutableStateOf<ManualArticle?>(null) }
     var showArticleEditor by remember { mutableStateOf(false) }
     var showTopicEditor by remember { mutableStateOf(false) }
-    LaunchedEffect(topicId) { viewModel.setScreenContext(AppText.get(R.string.main_activity_tema_topic_id, topic.topic.titleRu, topicId)) }
     val progress by viewModel.lessonProgress.collectAsStateWithLifecycle()
     val openStepKey by viewModel.openStepKey.collectAsStateWithLifecycle()
     val course = remember(articles, progress, uiState.allEditableQuestions, topicId) {
@@ -744,6 +818,13 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.
         )
     }
     val openStep = course.steps.firstOrNull { it.key == openStepKey }
+    val topicLabel = stringResource(R.string.main_activity_tema_topic_id, topic.topic.titleRu, topicId)
+    if (openStep != null && !openStep.isFinal) {
+        PageContext(viewModel, stringResource(R.string.page_lesson, openStep.title, openStep.index + 1, course.steps.size, topicLabel), openStep.body)
+    } else {
+        // The last step closes the topic, so the question there is about all of it.
+        PageContext(viewModel, topicLabel, topic.topic.descriptionRu + "\nLessons: " + course.learningSteps.joinToString("; ") { it.title })
+    }
     if (openStep != null) {
         CourseStepScreen(
             topicTitle = topic.topic.titleRu,
@@ -753,15 +834,8 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.
             onBack = viewModel::closeCourseStep,
             onOpenStep = { viewModel.openCourseStep(topicId, it.key) },
             onCheck = { viewModel.startCourseCheck(topicId, openStep) },
-            onAsk = { viewModel.askAssistant(it, openSheet = true) },
             gen = coach.topicGen.takeIf { it.topicId == topicId },
-            onExplain = {
-                val isWhole = openStep.isFinal
-                viewModel.explainLesson(
-                    topic = if (isWhole) topic.topic.titleRu else "${topic.topic.titleRu}: ${openStep.title}",
-                    lesson = if (isWhole) course.learningSteps.joinToString("\n\n") { it.title + "\n" + it.body } else openStep.body
-                )
-            }
+            onListen = { viewModel.listenToTopic(topicId, fromKey = openStep.key) }
         )
         return
     }
@@ -793,6 +867,7 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.
         onDeepenLesson = { art -> viewModel.deepenLesson(art) },
         course = course,
         onOpenStep = { step -> viewModel.openCourseStep(topicId, step.key) },
+        onListen = { viewModel.listenToTopic(topicId, fromKey = course.current?.key) },
         isGeneratingQuiz = uiState.isGeneratingAiQuiz,
         quizError = uiState.aiQuizError
     )
@@ -893,9 +968,6 @@ private fun NetOpsMainShell(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 680.dp
 
-        androidx.compose.runtime.CompositionLocalProvider(
-            com.warfarellen.netops.arena.ui.components.LocalAskAi provides { viewModel.setAssistantSheet(true) }
-        ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
@@ -1010,7 +1082,8 @@ private fun NetOpsMainShell(
                                 onOpenTopic = viewModel::openTopicPage,
                                 onEnsureAiHorizon = { viewModel.ensureAiHorizon() },
                                 onRefreshHorizon = { viewModel.ensureAiHorizon(force = true) },
-                                onManagePlan = viewModel::openCurriculumManager
+                                onManagePlan = viewModel::openCurriculumManager,
+                                onListen = viewModel::listenOnTheGo
                             )
                         }
                         composable(TopDestination.LEARN.route) {
@@ -1080,7 +1153,10 @@ private fun NetOpsMainShell(
                                     onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
                                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                                     onClearAiCache = viewModel::clearAiCachedQuestions,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    incidents = viewModel.savedIncidents.collectAsStateWithLifecycle().value,
+                                    onOpenIncident = viewModel::openSavedIncident,
+                                    onDeleteIncident = viewModel::deleteSavedIncident
                                 )
                             }
                         }
@@ -1138,10 +1214,17 @@ private fun NetOpsMainShell(
                             }
                         }
                         composable("lab/skills") {
-                            val evidence by viewModel.evidence.collectAsStateWithLifecycle(initialValue = emptyList())
-                            com.warfarellen.netops.arena.ui.duel.SkillsScreen(evidence, onExit = { navController.popBackStack() }) { mode ->
-                                navController.navigate("lab/" + mode.name.lowercase())
-                            }
+                            com.warfarellen.netops.arena.ui.duel.SkillsScreen(
+                                viewModel.skillMap.collectAsStateWithLifecycle().value,
+                                onExit = { navController.popBackStack() },
+                                remember(viewModel) {
+                                    com.warfarellen.netops.arena.ui.duel.SkillActions(
+                                        onOpenMode = viewModel::openPracticeMode,
+                                        onPractice = { viewModel.startTopicPractice(it) },
+                                        onDiagnose = { viewModel.startSession(GameMode.INCIDENT_LAB) }
+                                    )
+                                }
+                            )
                         }
                         composable("lab/cidr") {
                             Column(Modifier.fillMaxSize()) {
@@ -1163,7 +1246,6 @@ private fun NetOpsMainShell(
                     }
                 }
             }
-        }
         }
     }
 }
@@ -1259,6 +1341,7 @@ private fun ManualTab(
         initialTab = initialTab,
         initialReaderId = initialReaderId,
         onReaderExit = onReaderExit,
-        onOpenArticle = viewModel::openArticle
+        onOpenArticle = viewModel::openArticle,
+        onListenToArticle = viewModel::listenToArticle
     )
 }

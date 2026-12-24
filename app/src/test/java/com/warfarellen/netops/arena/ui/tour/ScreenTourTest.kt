@@ -14,12 +14,20 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.warfarellen.netops.arena.NetOpsApp
 import com.warfarellen.netops.arena.data.NetOpsRepository
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
+import com.warfarellen.netops.arena.data.ai.CategorySyllabus
+import com.warfarellen.netops.arena.data.ai.CurriculumCategoryDto
+import com.warfarellen.netops.arena.data.ai.CurriculumTransfer
+import com.warfarellen.netops.arena.data.ai.LiveLesson
+import com.warfarellen.netops.arena.data.ai.LiveSection
+import com.warfarellen.netops.arena.data.ai.SeriesPlan
+import com.warfarellen.netops.arena.data.ai.SyllabusLesson
 import com.warfarellen.netops.arena.data.local.NetOpsDatabase
 import com.warfarellen.netops.arena.engine.NetOpsEngines
 import com.warfarellen.netops.arena.engine.anatomy.DeviceArchitectureType
@@ -80,6 +88,7 @@ class ScreenTourTest {
 
     @After
     fun tearDown() {
+        com.warfarellen.netops.arena.podcast.PodcastController.stop()
         db.close()
         Dispatchers.resetMain()
     }
@@ -129,6 +138,45 @@ class ScreenTourTest {
         rule.onNodeWithTag("manual_search_input").assertTextContains(guide.title)
     }
 
+    private fun waitForPlayer() {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (!com.warfarellen.netops.arena.podcast.PodcastController.state.value.isActive && System.currentTimeMillis() < deadline) settle(300)
+        settle()
+        rule.onNodeWithTag("podcast_player").assertExists()
+    }
+
+    /** The player stays at the bottom of every page and its button works as pause on the page being read. */
+    @Test
+    fun theoryReadAloud() {
+        shot("70_today")
+        val topic = vm.uiState.value.topicMastery.first { t -> vm.uiState.value.manualArticles.any { it.topicId == t.topic.id && it.sections.isNotEmpty() } }.topic
+        rule.runOnIdle { vm.openTopicPage(topic.id) }
+        shot("71_topic_listen")
+        val step = com.warfarellen.netops.arena.ui.coach.CourseBuilder
+            .build(topic.id, vm.uiState.value.manualArticles, emptyMap(), emptyMap()).steps.first { !it.isIntro }
+        rule.runOnIdle { vm.openCourseStep(topic.id, step.key) }
+        settle()
+        rule.onNodeWithTag("step_listen").performClick()
+        waitForPlayer()
+        shot("72_step_player")
+        rule.onNodeWithTag("podcast_player").performTouchInput { click(androidx.compose.ui.geometry.Offset(40f, 40f)) }
+        settle()
+        rule.onNodeWithTag("podcast_details").assertExists()
+        shot("73_player_details")
+        rule.onNodeWithTag("step_listen").performClick()
+        settle()
+        org.junit.Assert.assertFalse(com.warfarellen.netops.arena.podcast.PodcastController.state.value.isPlaying)
+        rule.runOnIdle { vm.closeCourseStep(); vm.closeTopicPage() }
+        settle()
+        rule.onNodeWithTag("podcast_player").assertExists()
+        shot("74_today_player")
+        rule.onNodeWithTag("podcast_close").performClick()
+        settle()
+        rule.onNodeWithTag("podcast_player").assertDoesNotExist()
+        rule.runOnIdle { vm.listenOnTheGo(20) }
+        waitForPlayer()
+    }
+
     @Test
     fun backgroundWork() {
         rule.runOnIdle {
@@ -151,10 +199,43 @@ class ScreenTourTest {
         rule.onNodeWithTag("work_bar_open").assertExists()
         rule.runOnIdle { background.work.dismiss("quiz") }
         settle()
-        rule.onNodeWithTag("work_bar_details").performClick()
+        rule.onNodeWithText("Курс: MPLS и Segment Routing").performClick()
         shot("64_work_list")
         rule.runOnIdle { background.work.stop("course") }
         shot("65_work_stopped")
+    }
+
+    @Test
+    fun aCourseIsStudiedWhileItIsBeingWritten() {
+        val titles = listOf("Метки и коммутация MPLS", "LDP и распределение меток", "Segment Routing")
+        val plan = SeriesPlan(
+            CategorySyllabus(CurriculumCategoryDto("CAT_MPLS", "MPLS и Segment Routing", "MPLS", "LDP, SR-MPLS"), titles.map { SyllabusLesson(it, 1, "") }), "tour"
+        )
+        val lesson = CurriculumTransfer.parseCurriculumPackJson(
+            """{"category":{"id":"CAT_MPLS","titleRu":"MPLS и Segment Routing"},"topic":{"id":"${plan.topicId(0)}","categoryId":"CAT_MPLS","titleRu":"${titles[0]}"},
+                "article":{"title":"${titles[0]}","summary":"Зачем нужны метки","sections":[{"title":"Формат метки","body":"Метка занимает 20 бит."}]},
+                "questions":[{"challengeType":"EXACT_INPUT","section":1,"title":"Длина метки","scenario":"Сколько бит занимает поле метки?","expectedAnswers":["20"]}]}"""
+        ).getOrThrow()
+        kotlinx.coroutines.runBlocking { NetOpsRepository(db.netOpsDao(), NetOpsEngines()).importCurriculumPack(lesson) }
+        rule.runOnIdle {
+            background.work.start(AiTask.COURSE, "Курс: MPLS и Segment Routing", "", id = "course") {
+                savePoint(org.json.JSONObject().put("categoryId", "CAT_MPLS").put("plan", plan.toJson()).toString())
+                step("Урок 2 из 3: «${titles[1]}»…", 140, 400)
+                draft(LiveLesson(titles[1], "Как соседи договариваются о метках", listOf(LiveSection("Сессия LDP", "Соседи находят друг друга…"))), 1)
+                awaitCancellation()
+            }
+        }
+        settle()
+        rule.onNodeWithTag("work_bar_open").performClick()
+        shot("66_course_in_progress")
+        rule.onNodeWithTag("category_planned_2").performClick()
+        shot("67_course_draft")
+        rule.onNodeWithTag("live_lesson").assertExists()
+        rule.runOnIdle { vm.closeWorkReader() }
+        settle()
+        rule.onNodeWithTag("category_topic_0").performClick()
+        shot("68_course_first_lesson")
+        rule.onNodeWithTag("work_bar").assertExists()
     }
 
     @Test
@@ -249,6 +330,8 @@ class ScreenTourTest {
         settle()
         rule.runOnIdle { vm.openCourseStep(topicId!!, "art_tour_deep#0") }
         shot("30c_course_step")
+        rule.runOnIdle { vm.openCourseStep(topicId!!, "$topicId#final") }
+        shot("30h_topic_end")
         rule.runOnIdle { vm.closeCourseStep() }
         // Built-in step with a packet diagram (1-bit field), italics and wrapped list items; then the full-screen reader.
         rule.runOnIdle { vm.openCourseStep("top_vlan_stp", "course_top_vlan_stp#1"); vm.openTopicPage("top_vlan_stp") }

@@ -20,11 +20,23 @@ import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.SyllabusLesson
 import com.warfarellen.netops.arena.data.ai.ImportedCurriculumPackDto
 import com.warfarellen.netops.arena.data.ai.CurriculumTransfer
+import com.warfarellen.netops.arena.data.ai.CoursePlace
 import com.warfarellen.netops.arena.data.ai.CurriculumCategoryDto
+import com.warfarellen.netops.arena.data.ai.CurriculumQuestionDto
+import com.warfarellen.netops.arena.ui.screens.PlannedLesson
 import com.warfarellen.netops.arena.data.ai.CategorySyllabus
 import com.warfarellen.netops.arena.data.ai.CategoryReviewStep
 import com.warfarellen.netops.arena.data.ai.CategoryReviewResult
+import com.warfarellen.netops.arena.data.ArchiveKind
 import com.warfarellen.netops.arena.data.ai.AiActivity
+import com.warfarellen.netops.arena.data.ai.AiDepth
+import com.warfarellen.netops.arena.data.ai.AssistantAction
+import com.warfarellen.netops.arena.data.ai.setupOf
+import com.warfarellen.netops.arena.ui.coach.AiResultCodec
+import com.warfarellen.netops.arena.ui.coach.ChatMessage
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
+import org.json.JSONObject
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.ai.AiModel
 import com.warfarellen.netops.arena.data.ai.AiProvider
@@ -101,29 +113,45 @@ class NetOpsViewModelAiTest {
         }
 
         override suspend fun generateCategorySyllabus(config: AiConfig, categoryPrompt: String, lessonCount: Int) = Result.success(
-            CategorySyllabus(CurriculumCategoryDto("ROUTING_L3", "New course", "NEW", ""), listOf(SyllabusLesson("One", 1, ""), SyllabusLesson("Two", 1, "")))
+            CategorySyllabus(CurriculumCategoryDto("ROUTING_L3", "New course", "NEW", ""), listOf(SyllabusLesson("One", 1, "", sections("A", "B", "C")), SyllabusLesson("Two", 1, "", sections("D", "E", "F"))))
+        )
+
+        private fun sections(vararg titles: String) = titles.map { it to "" }
+        val places = mutableListOf<CoursePlace?>()
+        /** Lessons with these numbers come without tasks. */
+        var withoutTasks = emptySet<Int>()
+        var taskFailure: Throwable? = null
+
+        override suspend fun generateLessonTasks(
+            config: AiConfig, lesson: ImportedCurriculumPackDto, categoryTitle: String, course: CoursePlace?
+        ): Result<List<CurriculumQuestionDto>> {
+            taskFailure?.let { return Result.failure(it) }
+            return generated().map { it.questions }.map { list -> list.map { it.copy(topicId = lesson.topic.id, categoryId = lesson.topic.categoryId) } }
+        }
+
+        private fun generated() = CurriculumTransfer.parseCurriculumPackJson(
+            """{"topic":{"id":"top_custom_custom","titleRu":"T"},"article":{"title":"A","summary":"text","sections":[{"title":"S1","body":"b"},{"title":"S2","body":"b"}]},"questions":[
+                {"challengeType":"EXACT_INPUT","section":2,"title":"Q","scenario":"the same question","expectedAnswers":["1"]}]}"""
         )
 
         /** Every lesson comes back with the same ids and the same task, as small models do. */
         override suspend fun generateCurriculumPack(
             config: AiConfig, topicPrompt: String, targetCategoryId: String, targetCategoryTitle: String,
-            createNewCategory: Boolean, tier: Int, courseContext: String,
+            createNewCategory: Boolean, tier: Int, course: CoursePlace?,
             onProgress: (LessonWriter.Progress) -> Unit, onDraft: (LiveLesson) -> Unit
         ): Result<ImportedCurriculumPackDto> {
             packCalls++
+            places += course
             onDraft(LiveLesson("Lesson $packCalls", "intro", listOf(LiveSection("S", "text of lesson $packCalls"))))
             onProgress(LessonWriter.Progress(1, 2, LessonWriter.Stage.SECTION, 1, 1, "S"))
             models += "lesson:${config.modelName}"
             lessonFailure?.let { (from, error) -> if (packCalls >= from) return Result.failure(error) }
             if (packCalls > lessonsBeforeHang) return kotlinx.coroutines.awaitCancellation()
-            return CurriculumTransfer.parseCurriculumPackJson(
-            """{"topic":{"id":"top_custom_custom","titleRu":"T"},"article":{"title":"A","summary":"text"},"questions":[
-                {"challengeType":"EXACT_INPUT","title":"Q","scenario":"the same question","expectedAnswers":["1"]}]}"""
-            )
+            return generated().map { if (packCalls in withoutTasks) it.copy(questions = emptyList(), tasksError = IllegalStateException("bad")) else it }
         }
 
         override suspend fun reviewCategory(
-            config: AiConfig, categoryTitle: String, packs: List<ImportedCurriculumPackDto>, onStep: (CategoryReviewStep) -> Unit
+            config: AiConfig, categoryTitle: String, packs: List<ImportedCurriculumPackDto>, inStudy: suspend () -> Set<String>, onStep: (CategoryReviewStep) -> Unit
         ) = CategoryReviewResult(listOf(packs[1], packs[0].copy(questions = emptyList())), duplicates = 1, reordered = true)
 
         var graphModel = ""
@@ -335,8 +363,57 @@ class NetOpsViewModelAiTest {
 
         vm.onArticleEditorShown(true, null, null)
         vm.generateOrEditArticleWithAi("OSPF", null, ManualSection.GUIDE, NetworkDomain.ROUTING_L3, "ROUTING_L3", false)
-        assertEquals("Draft", awaitState { it.articleEditorAiDraft != null }.articleEditorAiDraft!!.title)
-        awaitWork { it.isEmpty() }
+        val shown = awaitState { it.articleEditorAiDraft != null }.articleEditorAiDraft!!
+        assertEquals("Draft", shown.title)
+        val paid = awaitWork { list -> list.size == 2 && list.all { it.state == AiWorkState.READY } }.first { it.id != item.id }
+        vm.saveManualArticle(shown)
+        assertEquals("only the saved draft leaves the list", listOf(item.id), awaitWork { it.size == 1 }.map { it.id })
+        val made = runBlocking { withTimeout(15_000) { repository.aiResults.first { it.isNotEmpty() } } }.single()
+        assertEquals("the lesson can be rated", shown.id to paid.id, made.itemId to made.runId)
+    }
+
+    private val step = SimStepPayload("BGP is down", "alert", "boot", "", emptyList(), null, listOf("show ip bgp"), false, "", "{}")
+
+    @Test
+    fun `an incident can be closed and continued without a new request`() {
+        ai.incident.complete(Result.success(step))
+        vm.startLiveSimulation(QuizDifficulty.L1_NOC, "BGP")
+        val sim = awaitState { it.liveSimSession?.logEntries?.isNotEmpty() == true }.liveSimSession!!
+        val saved = runBlocking { withTimeout(15_000) { repository.aiArchive.items(ArchiveKind.INCIDENT).first { it.isNotEmpty() } } }.single()
+        assertEquals("BGP is down", saved.title)
+        assertFalse(saved.isDone)
+        vm.closeLiveSim()
+        awaitState { it.liveSimSession == null }
+        vm.openSavedIncident(saved.id)
+        val again = awaitState { it.liveSimSession != null }.liveSimSession!!
+        assertEquals(sim.copy(startedAtMillis = 0), again.copy(startedAtMillis = 0))
+        vm.closeLiveSim()
+        vm.deleteSavedIncident(saved.id)
+        runBlocking { withTimeout(15_000) { repository.aiArchive.items(ArchiveKind.INCIDENT).first { it.isEmpty() } } }
+    }
+
+    @Test
+    fun `the assistant changes the settings after a yes and can bring them back`() {
+        val args = JSONObject("""{"changes":[{"activities":["ALL"],"except":["LESSON","CURRICULUM"],"depth":"FAST"},{"activities":["LESSON","CURRICULUM"],"depth":"DEEP"}]}""")
+        val chat = listOf(ChatMessage(5, false, "Готово", listOf(AssistantAction("set_ai_settings", "Настроить", args))))
+        vm.viewModelScope.cancel()
+        runBlocking { store.writeCache(AiResultCodec.CHAT, AiResultCodec.encodeChat(chat)) }
+        vm = NetOpsViewModel(repository, store, NetOpsEngines(ai = ai), background)
+        val before = awaitState { it.aiConfig.apiKey == "key" }.aiConfig
+        fun awaitChat(size: Int) = runBlocking { withTimeout(15_000) { vm.coachState.first { it.assistant.messages.size == size } } }.assistant.messages
+        awaitChat(1)
+        vm.runAssistantAction(5, 0)
+        val text = vm.assistantConfirm.value!!.text
+        assertTrue(text, "Уроки, статьи" in text && "→" in text && "key" !in text)
+        assertEquals("nothing changes before a yes", before, vm.uiState.value.aiConfig)
+        vm.answerAssistantConfirm(true)
+        awaitState { it.aiConfig.depthFor(AiActivity.QUIZ) == AiDepth.FAST && it.aiConfig.depthFor(AiActivity.LESSON) == AiDepth.DEEP }
+        val undo = awaitChat(2).last()
+        vm.runAssistantAction(undo.id, 0)
+        vm.answerAssistantConfirm(true)
+        val after = awaitState { it.aiConfig.depthFor(AiActivity.QUIZ) != AiDepth.FAST }.aiConfig
+        AiActivity.entries.forEach { assertEquals(before.setupOf(it), after.setupOf(it)) }
+        runBlocking { store.writeCache(AiResultCodec.CHAT, "") }
     }
 
     @Test
@@ -368,12 +445,71 @@ class NetOpsViewModelAiTest {
     }
 
     @Test
+    fun `a course opens after its plan and its lessons can be studied one by one`() {
+        background.isAppVisible = true
+        ai.lessonsBeforeHang = 1
+        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        awaitWork { it.singleOrNull()?.done == 150 }
+        val state = awaitState { s -> s.topicMastery.any { it.topic.titleRu == "One" } }
+        val category = runBlocking { db.netOpsDao().getCustomCategoriesOnce().single() }
+        assertEquals("New course", category.titleRu)
+        assertEquals(category.id, vm.categoryPageId.value)
+        val planned = runBlocking { withTimeout(15_000) { vm.plannedLessons.first { it[category.id]?.get(1)?.state == PlannedLesson.State.WRITING } } }.getValue(category.id)
+        val first = state.topicMastery.first { it.topic.titleRu == "One" }.topic
+        assertEquals("the finished lesson is a topic like any other", first.id, planned[0].topicId)
+        // The check of a section is there together with the lesson.
+        assertEquals(1, runBlocking { repository.questionsForStep("man_${first.id}#1") }.size)
+        assertEquals(listOf("A", "B", "C"), ai.places[0]!!.outline.map { it.first })
+        assertTrue("- Lesson 1 \"One\": A; B; C" in ai.places[1]!!.otherLessons)
+
+        // The player leaves the page; the running course can be opened again from the strip.
+        vm.closeCategoryPage()
+        val id = background.work.items.value.single().id
+        vm.openWork(id)
+        assertEquals(category.id, vm.categoryPageId.value)
+        assertTrue("opening does not stop it", background.work.items.value.single().isRunning)
+        vm.stopWork(id)
+    }
+
+    @Test
+    fun `lessons without tasks get them at the end or after a continue`() {
+        ai.withoutTasks = setOf(2)
+        ai.taskFailure = IllegalStateException("broken JSON")
+        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        val item = awaitWork { it.singleOrNull()?.state == AiWorkState.READY }.single()
+        assertTrue(item.message, "Остались без вопросов уроки: «Two»" in item.message)
+        assertTrue(item.canResume)
+        ai.taskFailure = null
+        vm.resumeWork(item.id)
+        awaitWork { list -> list.single().let { it.state == AiWorkState.READY && !it.canResume } }
+        assertEquals(2, ai.packCalls)
+        val two = runBlocking { db.netOpsDao().getCustomTopicsOnce().first { it.titleRu == "Two" }.id }
+        assertEquals(1, runBlocking { repository.questionsForStep("man_$two#1") }.size)
+    }
+
+    @Test
+    fun `a course that got no lesson leaves no empty category`() {
+        ai.lessonsBeforeHang = 0
+        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        awaitWork { it.singleOrNull()?.done == 50 }
+        assertEquals(1, runBlocking { db.netOpsDao().getCustomCategoriesOnce().size })
+        vm.stopWork(background.work.items.value.single().id)
+        runBlocking { withTimeout(15_000) { while (db.netOpsDao().getCustomCategoriesOnce().isNotEmpty()) kotlinx.coroutines.delay(20) } }
+        awaitState { !it.isGeneratingCurriculum }
+        ai.lessonsBeforeHang = Int.MAX_VALUE
+        vm.resumeWork(background.work.items.value.single().id)
+        awaitWork { it.singleOrNull()?.state == AiWorkState.READY }
+        assertEquals(1, runBlocking { db.netOpsDao().getCustomCategoriesOnce().size })
+    }
+
+    @Test
     fun `lessons of a course can be read while they are written`() {
         ai.lessonsBeforeHang = 1
         vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
         awaitWork { it.singleOrNull()?.done == 150 }
         val id = background.work.items.value.single().id
-        assertEquals("the text opens by itself", id, vm.readingWork.value)
+        assertNull("the page of the course opens instead of the text", vm.readingWork.value)
+        vm.readWork(id)
         assertTrue(background.work.items.value.single().hasText)
         assertEquals(listOf("Lesson 1", "Lesson 2"), vm.liveDrafts.value.getValue(id).map { it.title })
         assertEquals("text of lesson 2", vm.liveDrafts.value.getValue(id)[1].sections.single().body)

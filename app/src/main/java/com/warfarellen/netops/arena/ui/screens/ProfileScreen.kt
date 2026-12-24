@@ -81,7 +81,6 @@ import com.warfarellen.netops.arena.ui.components.BlueprintScreenHeader
 import com.warfarellen.netops.arena.ui.components.ListDivider
 import com.warfarellen.netops.arena.ui.components.ListGroup
 import com.warfarellen.netops.arena.ui.components.ListRow
-import com.warfarellen.netops.arena.ui.components.SkillRadarChart
 
 /** Index of the "Settings" tab, for opening the profile right on it. */
 const val PROFILE_SETTINGS_SECTION = 2
@@ -93,7 +92,6 @@ fun ProfileScreen(
     onToggleTheme: () -> Unit,
     onToggleDynamicColor: (Boolean) -> Unit,
     onResetProgress: () -> Unit,
-    onOpenRecommendedTopic: (String) -> Unit = {},
     onSaveAiCachePrefs: (AiCachePrefs) -> Unit = {},
     onClearAiCache: () -> Unit = {},
     onOpenQuestionBank: () -> Unit = {},
@@ -108,6 +106,7 @@ fun ProfileScreen(
     onApplySpecializationGuess: () -> Unit = {},
     backupCard: (@Composable () -> Unit)? = null,
     careerCard: (@Composable () -> Unit)? = null,
+    skillMap: (@Composable () -> Unit)? = null,
     onClose: (() -> Unit)? = null,
     initialSection: Int = 0,
     modifier: Modifier = Modifier
@@ -149,7 +148,8 @@ fun ProfileScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.net_ops_kit_nazad))
                         }
-                    }
+                    },
+                    trailingActions = { com.warfarellen.netops.arena.ui.components.AskAiButton() }
                 )
             }
 
@@ -377,114 +377,7 @@ fun ProfileScreen(
                 }
                 }
 
-                // Deepened Engineering Competency Assessment
-                if (section == 0) {
-                item(key = "profile_competency_assessment", contentType = "competency") {
-                    val comp = uiState.competencyProfile
-                    val indexAccent = when {
-                        comp.overallIndex >= 65 -> MaterialTheme.colorScheme.secondary
-                        comp.overallIndex >= 35 -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.tertiary
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("profile_competency_card"),
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.profile_indeks_inzhenernyh_kompetenciy),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = comp.readinessTierRu,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = indexAccent
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = BorderStroke(1.dp, indexAccent.copy(alpha = 0.5f))
-                                ) {
-                                    Text(
-                                        text = "${comp.overallIndex}/100",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = indexAccent,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                    )
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                ProfileStatBox(stringResource(R.string.profile_vzvesh_tochn), "${comp.weightedAccuracyPercent}%", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                                ProfileStatBox(stringResource(R.string.profile_sm_2_pamyat), "${comp.retentionScorePercent}%", MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
-                                ProfileStatBox("L3 Senior", "${comp.seniorChallengeSuccessPercent}%", MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
-                                ProfileStatBox(stringResource(R.string.profile_ohvat_tem), "${comp.topicCoveragePercent}%", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                            }
-
-                            Text(
-                                text = comp.diagnosticSummaryRu,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            val recId = comp.recommendedTopicId
-                            val recTitle = comp.recommendedTopicTitle
-                            if (!recId.isNullOrBlank() && !recTitle.isNullOrBlank()) {
-                                OutlinedButton(
-                                    onClick = { onOpenRecommendedTopic(recId) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(46.dp)
-                                        .testTag("profile_recommended_topic_btn"),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.profile_zakryt_probel, recTitle))
-                                }
-                            }
-                        }
-                    }
-                }
-                }
-
-                // Dual-Mode Radar Chart (4 Engineering Axes / Domain Mastery)
-                if (section == 0) {
-                item(key = "profile_radar", contentType = "radar") {
-                    BlueprintCollapsibleCard(
-                        title = stringResource(R.string.profile_radar_kompetenciy_i_domenov),
-                        subtitle = stringResource(R.string.profile_4_inzhenernyh_osi_i),
-                        badgeText = "${uiState.competencyProfile.overallIndex}/100",
-                        icon = Icons.Rounded.Radar,
-                        initiallyExpanded = false,
-                        testTag = "profile_radar_collapsible"
-                    ) {
-                        SkillRadarChart(
-                            masteryList = uiState.domainMastery,
-                            competencyProfile = uiState.competencyProfile
-                        )
-                    }
-                }
-                }
+                if (section == 0) skillMap?.let { map -> item(key = "profile_skills", contentType = "skills") { map() } }
 
                 // Strong & Weak Topics Summary
                 if (section == 0) {

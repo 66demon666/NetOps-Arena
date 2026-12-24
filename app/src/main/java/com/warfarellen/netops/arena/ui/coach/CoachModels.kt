@@ -58,7 +58,9 @@ data class AssistantConfirm(val messageId: Long, val actionIndex: Int, val text:
 data class DesignReviewUiState(
     val isRunning: Boolean = false,
     val review: DesignReview? = null,
-    val error: String? = null
+    val error: String? = null,
+    /** Names the review for the player's rating. */
+    val resultId: String? = null
 )
 
 @Immutable

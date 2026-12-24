@@ -73,6 +73,9 @@ data class AiConfig(
     val reasoning: AiReasoning = AiReasoning(),
     val models: AiModels = AiModels(),
     val efforts: AiEffortPrefs = AiEffortPrefs(),
+    val samplings: AiSamplingPrefs = AiSamplingPrefs(),
+    /** Temperature and the like for the requests; set by [forActivity]. */
+    val sampling: AiSampling = AiSampling(),
     /** For the settings screens; requests take the edited prompts from [AiPromptEdits.current]. */
     val prompts: AiPromptEdits = AiPromptEdits(),
     /** What the requests are for; set by [forActivity] and written to the log of generations. */
@@ -81,7 +84,7 @@ data class AiConfig(
     /** The same settings with the model and the thinking the player chose for this kind of work. */
     fun forActivity(activity: AiActivity): AiConfig {
         val config = models.forActivity(activity)?.let(::with) ?: this
-        return config.copy(reasoning = effortFor(activity).at(depthFor(activity)), activity = activity)
+        return config.copy(reasoning = effortFor(activity).at(depthFor(activity)), sampling = samplings[activity], activity = activity)
     }
 
     /** The thinking chosen for the activity; until something is chosen there, the one saved with its model. */
@@ -145,6 +148,7 @@ class AiConfigStore(
         val BASE_URL = stringPreferencesKey("ai_base_url")
         val DEPTH = stringPreferencesKey("ai_depth")
         val EFFORT_BY_ACTIVITY = stringPreferencesKey("ai_effort_by_activity")
+        val SAMPLING_BY_ACTIVITY = stringPreferencesKey("ai_sampling_by_activity")
         val REASONING = stringPreferencesKey("ai_reasoning")
         val PROMPT_EDITS = stringPreferencesKey("ai_prompt_edits")
         val PRICES = stringPreferencesKey("model_prices")
@@ -224,6 +228,7 @@ class AiConfigStore(
                 depth = AiDepthPrefs.decode(prefs[Keys.DEPTH]),
                 models = models,
                 efforts = AiEffortPrefs.decode(prefs[Keys.EFFORT_BY_ACTIVITY]),
+                samplings = AiSamplingPrefs.decode(prefs[Keys.SAMPLING_BY_ACTIVITY]),
                 prompts = AiPromptEdits.decode(prefs[Keys.PROMPT_EDITS])
             )
             AiPromptEdits.current = config.prompts
@@ -293,6 +298,32 @@ class AiConfigStore(
     suspend fun setEffort(activity: AiActivity, effort: AiReasoning) {
         context.aiDataStore.edit { prefs ->
             prefs[Keys.EFFORT_BY_ACTIVITY] = AiEffortPrefs.decode(prefs[Keys.EFFORT_BY_ACTIVITY]).with(activity, effort).encode()
+        }
+    }
+
+    suspend fun setSampling(activity: AiActivity, sampling: AiSampling) {
+        context.aiDataStore.edit { prefs ->
+            prefs[Keys.SAMPLING_BY_ACTIVITY] = AiSamplingPrefs.decode(prefs[Keys.SAMPLING_BY_ACTIVITY]).with(activity, sampling).encode()
+        }
+    }
+
+    /** All changes of the assistant at once, so that a half of them can never be applied alone. */
+    suspend fun apply(plan: AiSettingsPlan) {
+        context.aiDataStore.edit { prefs ->
+            var models = readModels(prefs)
+            var depth = AiDepthPrefs.decode(prefs[Keys.DEPTH])
+            var efforts = AiEffortPrefs.decode(prefs[Keys.EFFORT_BY_ACTIVITY])
+            var samplings = AiSamplingPrefs.decode(prefs[Keys.SAMPLING_BY_ACTIVITY])
+            plan.changes.forEach { (activity, setup) ->
+                models = models.assign(activity, setup.modelId)
+                depth = depth.with(activity, setup.depth)
+                efforts = efforts.with(activity, setup.thinking)
+                samplings = samplings.with(activity, setup.sampling)
+            }
+            writeModels(prefs, models)
+            prefs[Keys.DEPTH] = depth.encode()
+            prefs[Keys.EFFORT_BY_ACTIVITY] = efforts.encode()
+            prefs[Keys.SAMPLING_BY_ACTIVITY] = samplings.encode()
         }
     }
 

@@ -112,6 +112,8 @@ fun TodayScreen(
     onEnsureAiHorizon: () -> Unit = {},
     onRefreshHorizon: () -> Unit = {},
     onManagePlan: () -> Unit = {},
+    /** Reads theory of the plan aloud for the given number of minutes. */
+    onListen: (Int) -> Unit = {}
 ) {
     androidx.compose.runtime.LaunchedEffect(uiState.aiConfig.isConfigured) { onEnsureAiHorizon() }
     var showGoalDialog by remember { mutableStateOf(false) }
@@ -195,6 +197,7 @@ fun TodayScreen(
                 }
             }
         }
+        item(key = "podcast") { ListenOnTheGoCard(onListen, Modifier.gutter()) }
         item(key = "horizon") {
             HorizonCardView(
                 coach = coach,
@@ -445,6 +448,7 @@ private fun HorizonCardView(
                     coach.untouchedAreas.forEach { MonoBadge(text = it, accent = MaterialTheme.colorScheme.tertiary) }
                 }
             }
+            com.warfarellen.netops.arena.ui.components.RateResult(card.id)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onAsk, modifier = Modifier.testTag("horizon_ask_ai")) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -485,7 +489,9 @@ fun HorizonScreen(
     coach: CoachState,
     onAsk: (String) -> Unit,
     onOpenTopic: (String) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    /** Cards a model wrote, the newest first. */
+    written: List<com.warfarellen.netops.arena.data.content.HorizonCard> = emptyList()
 ) {
     androidx.activity.compose.BackHandler { onClose() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -502,6 +508,7 @@ fun HorizonScreen(
                 actions = { com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.LESSON) }
             )
             val cards = com.warfarellen.netops.arena.data.content.HorizonBank.cards
+            val aiTitle = stringResource(R.string.archive_horizon)
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -513,7 +520,8 @@ fun HorizonScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                cards.groupBy { it.area }.forEach { (area, list) ->
+                val fromAi = written.takeIf { it.isNotEmpty() }?.let { listOf(aiTitle to it) }.orEmpty()
+                (fromAi + cards.groupBy { it.area }.toList()).forEach { (area, list) ->
                     item(key = "area_$area") {
                         Text(area, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                     }
@@ -527,6 +535,7 @@ fun HorizonScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                com.warfarellen.netops.arena.ui.components.RateResult(card.id)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SuggestionChip(onClick = { onAsk(card.aiPrompt) }, label = { Text(stringResource(R.string.today_razobrat_s_ii)) })
                                     card.relatedTopicId?.let { tid ->
@@ -536,6 +545,33 @@ fun HorizonScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Unread lessons of the plan read aloud for the chosen time. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ListenOnTheGoCard(onListen: (Int) -> Unit, modifier: Modifier = Modifier) {
+    ListGroup(modifier.testTag("podcast_card")) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Headphones, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.podcast_commute_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.podcast_commute_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(10, 20, 30, 45).forEach { minutes ->
+                    androidx.compose.material3.AssistChip(
+                        onClick = { onListen(minutes) },
+                        label = { Text(stringResource(R.string.podcast_minutes, minutes)) },
+                        modifier = Modifier.testTag("podcast_start_$minutes")
+                    )
                 }
             }
         }

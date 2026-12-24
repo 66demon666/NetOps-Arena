@@ -131,7 +131,8 @@ fun ManualScreen(
     initialReaderId: String? = null,
     onReaderExit: (() -> Unit)? = null,
     /** Opens an article from the list as a full-screen page; without it the reader replaces the list in place. */
-    onOpenArticle: ((String) -> Unit)? = null
+    onOpenArticle: ((String) -> Unit)? = null,
+    onListenToArticle: (ManualArticle) -> Unit = {}
 ) {
     // Tabs: 0 = Теория, 1 = Гайды, 2 = CIDR, 3 = Заметки
     // The tab, search and filter are saveable: the list leaves the screen while an article is open full screen.
@@ -183,7 +184,8 @@ fun ManualScreen(
             onEditArticle = { editingArticle = readerArticle; showArticleEditor = true },
             onDeleteOrHideArticle = { onDeleteOrHideArticle(readerArticle.id); readerId = null; onReaderExit?.invoke() },
             onBack = { readerId = null; onReaderExit?.invoke() },
-            fullScreen = onReaderExit != null
+            fullScreen = onReaderExit != null,
+            onListen = { onListenToArticle(readerArticle) }
         )
     } else Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -769,7 +771,8 @@ private fun ManualArticleReader(
     onDeleteOrHideArticle: () -> Unit,
     onBack: () -> Unit,
     /** True when the page covers the whole window (opened from a topic), so it handles the system bars itself. */
-    fullScreen: Boolean = false
+    fullScreen: Boolean = false,
+    onListen: () -> Unit = {}
 ) {
     androidx.activity.compose.BackHandler { onBack() }
     val inlineCode = MaterialTheme.colorScheme.primary
@@ -786,7 +789,13 @@ private fun ManualArticleReader(
             onBack = onBack,
             backTag = "manual_reader_back",
             applyStatusBarInsets = fullScreen,
-            actions = { com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.LESSON) }
+            actions = {
+                ListenButton(
+                    isThisPage = { com.warfarellen.netops.arena.podcast.PodcastPlaylist.isFromArticle(it, article.id) },
+                    onListen = onListen, tag = "article_listen"
+                )
+                com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.LESSON)
+            }
         )
         Column(
             modifier = Modifier
@@ -868,6 +877,7 @@ private fun ManualArticleReader(
                     }
 
                     Spacer(Modifier.height(12.dp))
+                    com.warfarellen.netops.arena.ui.components.RateResult(article.id)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)

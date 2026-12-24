@@ -92,6 +92,7 @@ fun AssistantScreen(
             eyebrow = stringResource(R.string.assistant_ii_nastavnik),
             title = stringResource(R.string.main_activity_assistent),
             subtitle = stringResource(R.string.assistant_obyasnyaet_stavit_zadachi_pod),
+            showAskAi = false,
             actions = {
                 com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.ASSISTANT)
                 if (state.messages.isNotEmpty()) {
@@ -304,6 +305,7 @@ private fun ChatBubble(msg: ChatMessage, busyAction: Int?, onRunAction: (Int) ->
                     )
                 }
             }
+            if (!mine) com.warfarellen.netops.arena.ui.components.RateResult(com.warfarellen.netops.arena.ui.components.AiRatings.chat(msg.id))
             msg.actions.forEachIndexed { idx, action ->
                 val applied = idx in msg.appliedActions
                 val deletes = action.tool == "delete_question"

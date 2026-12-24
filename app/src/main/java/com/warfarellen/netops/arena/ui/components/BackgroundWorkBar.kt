@@ -107,6 +107,9 @@ fun BackgroundWorkBar(
                     )
                 }
                 when {
+                    item.isRunning && item.canOpen && canOpen -> TextButton(onClick = { actions.onOpen(item.id) }, modifier = Modifier.testTag("work_bar_open")) {
+                        Text(stringResource(R.string.work_open))
+                    }
                     item.isRunning && item.hasText -> TextButton(onClick = { actions.onRead(item.id) }, modifier = Modifier.testTag("work_bar_read")) {
                         Text(stringResource(R.string.work_read))
                     }
@@ -184,11 +187,17 @@ private fun WorkRow(item: AiWorkItem, canOpen: Boolean, actions: BackgroundWorkA
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (item.isRunning) WorkProgress(item, Modifier.fillMaxWidth().padding(vertical = 4.dp))
+        if (item.state == AiWorkState.READY) RateGeneration(item.id)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (item.isRunning) {
                 if (item.hasText) {
                     TextButton(onClick = { actions.onRead(item.id) }, modifier = Modifier.testTag("work_read_${item.id}")) {
                         Text(stringResource(R.string.work_read))
+                    }
+                }
+                if (item.canOpen) {
+                    TextButton(onClick = { actions.onOpen(item.id) }, enabled = canOpen, modifier = Modifier.testTag("work_open_${item.id}")) {
+                        Text(stringResource(R.string.work_open))
                     }
                 }
                 TextButton(onClick = { actions.onStop(item.id) }, modifier = Modifier.testTag("work_stop_${item.id}")) {

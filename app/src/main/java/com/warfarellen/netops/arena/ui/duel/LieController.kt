@@ -65,7 +65,9 @@ class LieController(
     /** The player is still on the page the request was made from. */
     private val stillHere: () -> (AiWork.Handle) -> Boolean,
     private val onStarted: (id: String, retry: () -> Unit) -> Unit,
-    private val award: suspend (task: LieTask, proof: Evidence?, won: Boolean, seconds: Int) -> LogEntry?
+    private val award: suspend (task: LieTask, proof: Evidence?, won: Boolean, seconds: Int) -> LogEntry?,
+    /** Called inside the generation that has made the task with this id. */
+    private val onWritten: suspend (id: String) -> Unit = {}
 ) {
     val ui: StateFlow<LieUiState> = state
     private var isLoaded = false
@@ -109,6 +111,7 @@ class LieController(
             ai.generate(config, topic.trim(), level.titleRu, level.taskDifficulty) { s ->
                 step(AppText.get(STEP_TEXT.getValue(s)), s.ordinal, LieAi.Step.entries.size)
             }.onSuccess { task ->
+                onWritten(task.id)
                 save { s -> s.copy(custom = (listOf(task) + s.custom).take(MAX_CUSTOM), isGenerating = false) }
                 if (here(this) && state.value.run == null) open(task.id) else ready(task.title, task.id)
             }.onFailure { e ->
@@ -225,7 +228,7 @@ class LieController(
 
         private const val TASKS = "lie_tasks"
         private const val WON = "lie_won"
-        private const val MAX_CUSTOM = 30
+        private const val MAX_CUSTOM = 60
         private val STEP_TEXT = mapOf(
             LieAi.Step.TRUTH to R.string.lie_step_truth, LieAi.Step.LIE to R.string.lie_step_lie, LieAi.Step.CHECK to R.string.lie_step_check
         )

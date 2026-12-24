@@ -41,7 +41,6 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AssistChip
@@ -116,7 +115,8 @@ fun TopicScreen(
     course: com.warfarellen.netops.arena.ui.coach.TopicCourse = com.warfarellen.netops.arena.ui.coach.TopicCourse(topic.topic.id, emptyList()),
     onOpenStep: (com.warfarellen.netops.arena.ui.coach.CourseStep) -> Unit = {},
     isGeneratingQuiz: Boolean = false,
-    quizError: String? = null
+    quizError: String? = null,
+    onListen: () -> Unit = {}
 ) {
     val gen = coach.topicGen.takeIf { it.topicId == topic.topic.id }
     BackHandler { onBack() }
@@ -222,8 +222,7 @@ fun TopicScreen(
                 item(key = "topic_tabs") {
                     val labels = listOf(
                         stringResource(R.string.topic_tab_theory),
-                        stringResource(R.string.topic_tab_practice),
-                        stringResource(R.string.topic_tab_ai)
+                        stringResource(R.string.topic_tab_practice)
                     )
                     androidx.compose.material3.PrimaryTabRow(
                         selectedTabIndex = topicTab,
@@ -242,7 +241,7 @@ fun TopicScreen(
                 if (topicTab == 0) {
                 if (course.steps.isNotEmpty()) {
                     item(key = "course") {
-                        CourseBlock(course = course, onOpenStep = onOpenStep)
+                        CourseBlock(course = course, onOpenStep = onOpenStep, onListen = onListen)
                     }
                 }
                 item(key = "theory_title") {
@@ -286,9 +285,6 @@ fun TopicScreen(
                             onOpen = { onOpenArticle(art.id) },
                             onEdit = { onEditArticle(art) },
                             onHistory = { onArticleHistory(art) },
-                            onImproveWithAi = {
-                                onAsk(AppText.get(R.string.topic_chto_v_uroke_tema, art.title, t.id))
-                            },
                             onDeepen = if (aiConfigured && gen?.isRunning != true) ({ startedBy = "deepen_${art.id}"; onDeepenLesson(art) }) else null,
                             isDeepening = isBusy("deepen_${art.id}")
                         )
@@ -312,7 +308,6 @@ fun TopicScreen(
                                     onOpen = { onOpenArticle(g.id) },
                                     onEdit = { onEditArticle(g) },
                                     onHistory = { onArticleHistory(g) },
-                                    onImproveWithAi = { onAsk(AppText.get(R.string.topic_razberi_gayd_tipichnye_oshibki, g.title)) },
                                     onDeepen = if (aiConfigured && gen?.isRunning != true) ({ startedBy = "deepen_${g.id}"; onDeepenLesson(g) }) else null,
                                     isDeepening = isBusy("deepen_${g.id}")
                                 )
@@ -320,6 +315,8 @@ fun TopicScreen(
                         }
                     }
                 }
+                // A topic with lessons ends with its last step, which has this button.
+                if (!hasCourse) item(key = "ask_assistant") { AskAboutTopicButton() }
 
                 }
                 if (topicTab == 1) {
@@ -407,26 +404,6 @@ fun TopicScreen(
                 }
 
                 }
-                if (topicTab == 2) {
-                item(key = "mentor") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionTitle(title = stringResource(R.string.topic_razobrat_s_nastavnikom))
-                        ListGroup {
-                            val prompts = listOf(
-                                stringResource(R.string.topic_obyasni_prosche_s_analogiey) to stringResource(R.string.topic_obyasni_temu_prostymi_slovami, t.titleRu),
-                                stringResource(R.string.topic_voprosy_kak_na_sobesedovanii) to stringResource(R.string.topic_interview_request, t.titleRu, skill?.level?.titleRu ?: "Junior"),
-                                stringResource(R.string.topic_tipichnye_oshibki_v_prode) to stringResource(R.string.topic_kakie_tipichnye_oshibki_i, t.titleRu),
-                                stringResource(R.string.topic_sdelay_zadachi_slozhnee) to stringResource(R.string.topic_sozday_2_zadachi_po, t.id),
-                                stringResource(R.string.topic_chto_izuchit_ryadom) to stringResource(R.string.topic_kakie_smezhnye_temy_i, t.titleRu)
-                            )
-                            prompts.forEachIndexed { pi, (label, prompt) ->
-                                if (pi > 0) ListDivider()
-                                ListRow(label, icon = Icons.Rounded.AutoAwesome, onClick = { onAsk(prompt) })
-                            }
-                        }
-                    }
-                }
-                }
                 item(key = "spacer") { Spacer(Modifier.height(16.dp)) }
             }
         }
@@ -439,7 +416,6 @@ private fun LessonCard(
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onHistory: () -> Unit,
-    onImproveWithAi: () -> Unit,
     onDeepen: (() -> Unit)? = null,
     isDeepening: Boolean = false
 ) {
@@ -479,7 +455,6 @@ private fun LessonCard(
                         )
                     }
                     DropdownMenuItem(text = { Text(stringResource(R.string.topic_izmenit_vruchnuyu_s_ii)) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { menu = false; onEdit() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.topic_obsudit_s_nastavnikom)) }, leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) }, onClick = { menu = false; onImproveWithAi() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.device_anatomy_istoriya_i_otkat)) }, leadingIcon = { Icon(Icons.Rounded.History, null) }, onClick = { menu = false; onHistory() })
                 }
             }
@@ -492,7 +467,8 @@ private fun LessonCard(
 @Composable
 private fun CourseBlock(
     course: com.warfarellen.netops.arena.ui.coach.TopicCourse,
-    onOpenStep: (com.warfarellen.netops.arena.ui.coach.CourseStep) -> Unit
+    onOpenStep: (com.warfarellen.netops.arena.ui.coach.CourseStep) -> Unit,
+    onListen: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("topic_course")) {
         SectionTitle(
@@ -529,6 +505,15 @@ private fun CourseBlock(
                 Text(if (course.passedCount == 0) stringResource(R.string.topic_nachat, cur.title) else stringResource(R.string.topic_prodolzhit, cur.title), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        androidx.compose.material3.OutlinedButton(
+            onClick = onListen,
+            modifier = Modifier.fillMaxWidth().testTag("topic_listen"),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Icon(Icons.Rounded.Headphones, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.podcast_listen_topic))
+        }
         ListGroup {
             course.steps.forEachIndexed { i, step ->
                 if (i > 0) ListDivider(inset = 60.dp)
@@ -559,6 +544,21 @@ private fun CourseBlock(
     }
 }
 
+/** Opens the assistant, which already knows the topic from the page; the player writes the question. */
+@Composable
+private fun AskAboutTopicButton() {
+    val open = com.warfarellen.netops.arena.ui.components.LocalAskAi.current ?: return
+    androidx.compose.material3.OutlinedButton(
+        onClick = open,
+        modifier = Modifier.fillMaxWidth().testTag("topic_ask_assistant"),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.topic_ask_assistant))
+    }
+}
+
 /** Reader for one course step: focused theory, then "check understanding" in thumb reach. */
 @Composable
 fun CourseStepScreen(
@@ -569,9 +569,8 @@ fun CourseStepScreen(
     onBack: () -> Unit,
     onOpenStep: (com.warfarellen.netops.arena.ui.coach.CourseStep) -> Unit,
     onCheck: () -> Unit,
-    onAsk: (String) -> Unit,
     gen: com.warfarellen.netops.arena.ui.coach.TopicGenUiState? = null,
-    onExplain: () -> Unit = {}
+    onListen: () -> Unit = {}
 ) {
     BackHandler { onBack() }
     // Without own tasks the check is written by AI first: the button waits, a failure is shown above it.
@@ -589,10 +588,8 @@ fun CourseStepScreen(
                 onBack = onBack,
                 backTag = "step_back"
             ) {
+                if (!step.isFinal) ListenButton(isThisPage = { it.key == step.key }, onListen = onListen, tag = "step_listen")
                 com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.LESSON)
-                IconButton(onClick = { onAsk(AppText.get(R.string.topic_obyasni_podrobnee_shag_temy, step.title, topicTitle)) }) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.topic_sprosit_ii_pro_etot))
-                }
             }
             LinearProgressIndicator(
                 progress = { (step.index + 1f) / course.steps.size },
@@ -623,34 +620,7 @@ fun CourseStepScreen(
                         com.warfarellen.netops.arena.ui.components.MarkdownLiteText(step.body)
                     }
                 }
-                if (!step.isFinal) {
-                    item {
-                        Spacer(Modifier.height(16.dp))
-                        androidx.compose.material3.OutlinedButton(
-                            onClick = { onAsk(AppText.get(R.string.topic_obyasni_podrobnee_shag_temy, step.title, topicTitle)) },
-                            modifier = Modifier.fillMaxWidth().testTag("step_explain_simpler"),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.topic_reader_explain_simpler))
-                        }
-                    }
-                }
-                if (!step.isIntro) {
-                    item {
-                        Spacer(Modifier.height(12.dp))
-                        androidx.compose.material3.OutlinedButton(
-                            onClick = onExplain,
-                            modifier = Modifier.fillMaxWidth().testTag("step_support_ticket"),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Icon(Icons.Rounded.SupportAgent, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.support_from_lesson))
-                        }
-                    }
-                }
+                step.articleId?.let { id -> item { com.warfarellen.netops.arena.ui.components.RateResult(id) } }
                 if (step.isPassed && !step.isIntro) {
                     item {
                         Spacer(Modifier.height(16.dp))
@@ -659,6 +629,12 @@ fun CourseStepScreen(
                             icon = Icons.Rounded.CheckCircle,
                             accent = MaterialTheme.colorScheme.secondary
                         )
+                    }
+                }
+                if (step.isFinal) {
+                    item {
+                        Spacer(Modifier.height(24.dp))
+                        AskAboutTopicButton()
                     }
                 }
             }

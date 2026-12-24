@@ -26,10 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.warfarellen.netops.arena.engine.visualization.UnifiedCompetencyVisualizer
 import com.warfarellen.netops.arena.engine.visualization.UnifiedPathTraceVisualizer
-import com.warfarellen.netops.arena.model.CompetencyProfile
-import com.warfarellen.netops.arena.model.DomainMastery
 import com.warfarellen.netops.arena.model.TopologyHop
 import com.warfarellen.netops.arena.ui.theme.AmberTertiary
 import com.warfarellen.netops.arena.ui.theme.CrimsonError
@@ -122,19 +119,6 @@ fun TopologyPathDiagram(
         selectedHopIndex = selectedHopIndex,
         revealedFaultIndex = revealedFaultIndex,
         onHopClick = onHopClick,
-        modifier = modifier
-    )
-}
-
-@Composable
-fun SkillRadarChart(
-    masteryList: List<DomainMastery>,
-    competencyProfile: CompetencyProfile? = null,
-    modifier: Modifier = Modifier
-) {
-    UnifiedCompetencyVisualizer(
-        masteryList = masteryList,
-        competencyProfile = competencyProfile,
         modifier = modifier
     )
 }

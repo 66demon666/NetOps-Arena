@@ -19,7 +19,7 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
  └── :engine:ai            ──► :core:model, :engine:topology, :engine:anatomy
 ```
 
-- **`:core:model`** — Pure domain models (`ChallengeQuestion`, `ChallengeType`, `NetworkDomain`, `CompetencyAxis`, `CompetencyProfile`, `TopicNode`, `TopologyGraph`, `TopologyDeviceConfig`, `SubnetCalculation`, `ProtocolBlueprint`, etc.). Zero Android UI/DB dependencies.
+- **`:core:model`** — Pure domain models (`ChallengeQuestion`, `ChallengeType`, `NetworkDomain`, `TopicNode`, `TopologyGraph`, `TopologyDeviceConfig`, `SubnetCalculation`, `ProtocolBlueprint`, etc.). Zero Android UI/DB dependencies.
 - **`:engine:subnet`** — IPv4 CIDR calculation, subnet summarization, and procedural `SUBNET_BLITZ` challenge generation.
 - **`:engine:topology`** — 2D network topology mutations, device config editing, greenfield/brownfield architectural verification (`minNodeCountByType`, `requireAllNodesConnected`, `maxPathCost`, wildcard `TYPE:FIREWALL` chokepoints, `ANY:`/`ALL:` device config selectors), auto-layout, and JSON codec (`exportJson`, `exportObjectiveObject`, `buildTopologyChallengePromptTemplate`).
 - **`:engine:anatomy`** — Internal L2 switch / L3 router / MLS hardware pipeline models (including `sw_lacp_hash`, `mls_vxlan_encap`), step-by-step packet traversal simulation, JSON codecs (`AnatomyJsonCodec`, `ProtocolLabCodec`), and packet header dissection (`TAP_FIELD`, `DECODE_HEX`, `FLIP_BITS`).
@@ -36,7 +36,7 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 | File | Responsibility |
 |---|---|
 | `NetworkDomain.kt` | `NetworkDomain`, `CategoryInfo` (`isCustom`, `isOverridden`), `TopicNode`, `ChallengeType`, `GameMode`, `QuizDifficulty`, `ChallengeQuestion`, `ManualSection` (`THEORY_NETWORK`, `THEORY_DEVICE`, `GUIDE`), `ManualArticle` (`section`, `anatomyScenarioId`, `anatomyEmbedJson`, `isCustom`, `isOverridden`), `EngineerRank`, `TopicHealth` |
-| `MasteryModels.kt` | `CompetencyAxis`, `CompetencyAxisScore`, `CompetencyProfile`, `DomainMastery` (`weightedMasteryRatio`, `retentionPercent`, `l3SolvedCount`), `TopicProgressRecord` |
+| `MasteryModels.kt` | `DomainMastery` (`weightedMasteryRatio`, `retentionPercent`, `l3SolvedCount`), `TopicProgressRecord` |
 | `SubnetModels.kt` | `SubnetCalculation`, `SubnetEngine` compatibility object |
 | `TopologyModels.kt` | `HopStatus`, `TopologyHop`, `TopologyNodeType`, `TopologyDeviceConfig`, `TopologyNodeSpec`, `TopologyLinkSpec`, `TopologyGraph`, `NodeConfigRequirement`, `TopologyObjective`, `TopologyEvaluation`, `TopologyEngine` compatibility object |
 | `ProtocolAnatomy.kt` | `HeaderField`, `HeaderRow`, `ProtocolBlueprint` (`isCustom`, `isOverridden`, `sourceLabel`), `PacketChallengeKind`, `PacketDissectChallenge` |
@@ -70,17 +70,17 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 ### `:engine:visualization` (`engine/visualization/src/main/java/com/warfarellen/netops/arena/engine/visualization/`)
 | File | Responsibility |
 |---|---|
-| `VisualizationEngineContract.kt` | `VisualizationKind`, `ViewportTransform`, `PathTraceNodeLayout`, `RadarAxisVertex`, `VisualizationEngineContract` |
-| `ModularVisualizationEngine.kt` | Zoom/pan scale clamping, serpentine S-curve path trace layout, radar vertex geometry |
+| `VisualizationEngineContract.kt` | `VisualizationKind`, `ViewportTransform`, `PathTraceNodeLayout`, `VisualizationEngineContract` |
+| `ModularVisualizationEngine.kt` | Zoom/pan scale clamping, serpentine S-curve path trace layout |
 | `VisualizationViewport.kt` | `VisualizationCanvasFrame`, `ZoomableCanvasViewport` (pinch-to-zoom & pan), `FullscreenVisualizationModal` (one-tap fullscreen + orientation rotation toggle) |
 | `UnifiedPathTraceVisualizer.kt` | Interactive hop-by-hop path trace canvas powered by `VisualizationCanvasFrame` |
-| `UnifiedCompetencyVisualizer.kt` | Dual-mode Competency Radar (`AXES` / `DOMAINS`) + axis progress bars powered by `VisualizationCanvasFrame` |
 
 ### `:engine:quiz` (`engine/quiz/src/main/java/com/warfarellen/netops/arena/engine/quiz/`)
 | File | Responsibility |
 |---|---|
 | `QuizEngineContract.kt` | `QuizEngineContract` interface |
-| `ModularQuizEngine.kt` | Quiz grading, deterministic `shuffledRightIndices`, SM-2 spacing + retention decay, weighted `DomainMastery`, 4-axis `computeCompetencyProfile`, streak & XP formulas (`0 XP` on 0 correct), prioritized drill selection |
+| `ModularQuizEngine.kt` | Quiz grading, deterministic `shuffledRightIndices`, SM-2 spacing + retention decay, weighted `DomainMastery`, streak & XP formulas (`0 XP` on 0 correct), prioritized drill selection |
+| `SkillMap.kt` | The map of skills: level by topic ratings, gaps that lower it, proofs from the other modes |
 
 ### `:engine:ai` (`engine/ai/src/main/java/com/warfarellen/netops/arena/engine/`)
 | Path | Responsibility |
@@ -99,6 +99,7 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 | `work/AiWork.kt`, `work/AiWorkService.kt`, `work/AiWorkNotifications.kt` | AI generation that outlives screens: list of running/finished items with a journal, foreground service (`dataSync`) while the app is minimised, notifications |
 | `ui/AiBackground.kt` | Process-wide holder of `AiWork` and of the generation state shown by screens; new generation code in `NetOpsViewModel` starts through `background.work.start(...)`, not `viewModelScope` |
 | `ui/components/BackgroundWorkBar.kt` | Strip under every page and the list with stop / open / continue |
+| `podcast/`, `ui/screens/PodcastPlayer.kt` | Theory read aloud with the speech engine chosen in the phone's settings: `PodcastPlaylist` builds the queue of course steps or article sections, `SpeechText` makes the text speakable, `PodcastController` plays it, `PodcastService` keeps it going with the screen off; the player is at the bottom of every page |
 | `ui/usage/` | Spending on AI: `AiUsageController` writes every request to a model to `ai_calls` (via `LiveNetworkSimulatorClient.onCall`) and asks for key balances, `AiUsageReport` adds them up, `AiUsagePages` shows balance, totals, prices and the log of generations. Prices: `engine/ai AiPrices.kt`; requests inside one `AiRun` coroutine context are one generation |
 | `data/local/NetOpsEntities.kt` | 10 Room entities (`engineer_profile`, `question_progress`, `session_history`, `engineer_notes`, `custom_categories`, `custom_topics`, `custom_questions`, `custom_articles`, `saved_topologies`, `custom_lab_items`) with `isDeleted` tombstone support |
 | `data/local/NetOpsDao.kt` | Room DAO queries & reactive `Flow` streams |
@@ -118,9 +119,9 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 | `ui/components/TopologyNodeConfigInspector.kt` | Collapsible per-device configuration editor (`adminUp`, IP/Loopback, MTU, VLAN, STP priority, OSPF area, BGP ASN, ACL policy, `customSettings`) |
 | `ui/components/DeviceAnatomyCanvas.kt` | Interactive PCB/ASIC Control Plane vs Data Plane visualizer wrapped in `VisualizationCanvasFrame` |
 | `ui/components/ManualAnatomyEmbedSection.kt` | Inline Reference Manual switch/device process anatomy player + AI diagram generator dialog |
-| `ui/components/NetworkVisuals.kt` | `CliTerminalBox`, `TopologyPathDiagram` (`UnifiedPathTraceVisualizer`), `SkillRadarChart` (`UnifiedCompetencyVisualizer`) |
+| `ui/components/NetworkVisuals.kt` | `CliTerminalBox`, `TopologyPathDiagram` (`UnifiedPathTraceVisualizer`) |
 | `ui/screens/ArenaHomeScreen.kt` | Blueprint NOC Command Center dashboard, XP/rank, daily drill, Theory launcher (`open_theory_tile`), AI Synthesis Deck, categorized module tiles |
-| `ui/screens/TracksScreen.kt` | Mastery skill map, domain filters, weighted domain summary cards, weak-topic radar drills, custom/hidden topic & category restore, Quiz Bank trigger |
+| `ui/screens/TracksScreen.kt` | Mastery skill map, domain filters, weighted domain summary cards, weak-topic drills, custom/hidden topic & category restore, Quiz Bank trigger |
 | `ui/screens/TrackStudioSheet.kt` | Bottom sheet for AI or JSON topic/category import, manual creation, and built-in hide/override |
 | `ui/screens/QuizManagerScreen.kt` | Editable Quiz Bank browser with search, AI-Cache filter & cache settings dialog, category/type filters, hidden built-in restore |
 | `ui/screens/QuizQuestionEditorSheet.kt` | Create/edit modal for all 5 non-choice question types (including live `TopologyObjective` checklist preview) + AI Question Editor assistant |
@@ -131,7 +132,7 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 | `ui/screens/PacketLabScreen.kt` | RFC Bit Grid Explorer + Wire Lab challenges with collapsible Hex/DeepDive panels and full protocol JSON CRUD/hide/restore (`ProtocolEditorDialog`) |
 | `ui/screens/DeviceAnatomyScreen.kt` | L2 Switch / L3 Router / MLS Hardware Anatomy explorer with collapsible lookup tables/inspector/tap-check and full scenario JSON CRUD/hide/restore (`AnatomyScenarioEditorDialog`) |
 | `ui/screens/TopologyStudioScreen.kt` | Freeform 2D topology editor with collapsible control panels (`metadata`, `add_node`, `trace`, `task_builder`, `ai_draw`, `saved`), AI topology generator, JSON import/export, Room persistence |
-| `ui/screens/ProfileScreen.kt` | Callsign settings, Deepened Competency Index card, and collapsible Radar, Topic Analysis, Achievements, Recent Sessions, AI Cache, and Appearance cards |
+| `ui/screens/ProfileScreen.kt` | Callsign settings, the skill map (`ui/duel/SkillsScreen.kt`), collapsible Topic Analysis, Achievements, Recent Sessions, AI Cache, and Appearance cards |
 
 ---
 
@@ -158,8 +159,7 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
 |---|---|
 | Add, edit, or test quiz questions | `QuizManagerScreen.kt`, `QuizQuestionEditorSheet.kt`, `resources/builtin/*.txt`, `TopologyChallengeBank.kt` |
 | Edit networking theory, guides, or AI article writer | `TheoryBank.kt`, `FieldManualBank.kt`, `ManualScreen.kt`, `ManualArticleEditorSheet.kt` |
-| Change XP, SM-2 intervals, or competency scoring | `engine/quiz/src/main/java/com/warfarellen/netops/arena/engine/quiz/ModularQuizEngine.kt` |
-| Customize zoom/pan, fullscreen rotation, or charts | `engine/visualization/src/main/java/com/warfarellen/netops/arena/engine/visualization/` (`VisualizationViewport.kt`, `UnifiedPathTraceVisualizer.kt`, `UnifiedCompetencyVisualizer.kt`) |
+| Change XP, SM-2 intervals, or the level of a skill | `engine/quiz/src/main/java/com/warfarellen/netops/arena/engine/quiz/ModularQuizEngine.kt`, `SkillMap.kt` |
 | Modify CIDR math or Subnet Blitz generator | `engine/subnet/src/main/java/com/warfarellen/netops/arena/engine/subnet/` (`IpCidrCalculator.kt`, `SubnetQuizGenerator.kt`) |
 | Adjust topology validation, shortest path, or JSON schema | `engine/topology/src/main/java/com/warfarellen/netops/arena/engine/topology/` (`TopologyAnalyzer.kt`, `TopologyMutator.kt`, `TopologyJsonCodec.kt`) |
 | Edit L2/L3/MLS hardware blocks, Wire Lab protocols & codecs | `engine/anatomy/src/main/java/com/warfarellen/netops/arena/engine/anatomy/` (`DeviceAnatomyEngine.kt`, `AnatomyJsonCodec.kt`, `ProtocolLabCodec.kt`), `DeviceAnatomyScreen.kt`, `PacketLabScreen.kt` |

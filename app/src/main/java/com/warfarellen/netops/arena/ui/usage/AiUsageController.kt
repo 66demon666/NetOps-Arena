@@ -11,6 +11,7 @@ import com.warfarellen.netops.arena.data.ai.AiPrices
 import com.warfarellen.netops.arena.data.ai.LiveNetworkSimulatorClient
 import com.warfarellen.netops.arena.data.ai.service
 import com.warfarellen.netops.arena.data.local.AiCallEntity
+import com.warfarellen.netops.arena.ui.components.AiRatings
 import com.warfarellen.netops.arena.ui.text.AiErrorText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,11 +67,18 @@ class AiUsageController(
 
     /** Null while the log is being read. */
     val report: StateFlow<AiUsageReport?> = combine(
-        periodFlow.flatMapLatest { repository.aiCallsSince(it.startMillis(System.currentTimeMillis())) }, store.pricesFlow
-    ) { calls, prices -> AiUsageReport.of(calls, prices) }
+        periodFlow.flatMapLatest { repository.aiCallsSince(it.startMillis(System.currentTimeMillis())) }, store.pricesFlow, repository.aiRatings
+    ) { calls, prices, ratings -> AiUsageReport.of(calls, prices, ratings.associate { it.runId to it.score }) }
         .conflate()
         .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The ratings and what they are about, for the pages with the results. */
+    val ratings: StateFlow<AiRatings> = combine(repository.aiRatings, repository.aiResults) { scores, results ->
+        AiRatings(scores.associate { it.runId to it.score }, results.associate { it.itemId to it.runId }, ::rate)
+    }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5_000), AiRatings(onRate = ::rate))
+
+    fun rate(runId: String, score: Int) { scope.launch { repository.rateAiRun(runId, score) } }
 
     private val balancesFlow = MutableStateFlow<List<KeyBalance>>(emptyList())
     val balances: StateFlow<List<KeyBalance>> = balancesFlow

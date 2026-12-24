@@ -6,9 +6,23 @@ value level: уровень читателя с правилами уровня
 value specialization: специализация игрока; может быть пустой
 value extra: дополнительная просьба или место урока в курсе; может быть пустым
 value section_count: сколько разделов, например 6-9
+value outline: разделы, которые задала программа курса; пусто для отдельного урока
 ---
-Plan an EXHAUSTIVE lesson on the topic "{{topic}}". {{#if description}}Topic description: {{description}}.{{/if}}
+Plan {{#if outline}}a lesson{{else}}an EXHAUSTIVE lesson{{/if}} on the topic "{{topic}}". {{#if description}}Topic description: {{description}}.{{/if}}
 Reader: level {{level}}{{#if specialization}}, specialization "{{specialization}}"{{/if}}. {{extra}}
+{{#if outline}}
+The programme of the course has already fixed the sections of this lesson, they do not change:
+{{outline}}
+Write the rest of the plan for exactly this material. The introduction speaks about the subject, not about the course or the order of its lessons.
+Reply JSON:
+{
+  "title": "lesson title",
+  "intro": "introduction of 3-5 sentences: which problem this lesson solves and what the reader will learn",
+  "keyPoints": ["8-12 key facts from these sections, each a complete thought with specifics"],
+  "diagnostics": "diagnostic commands for this material, labelled with the platform and a comment for each (#)",
+  "sources": ["exact names of standards, RFCs (number + title), vendor documentation"]
+}
+{{else}}
 The lesson must cover the whole topic: why it is needed and which problem it solves; how it works (the mechanism
 step by step, formats/states/timers/algorithms); variants and comparisons; design and best practices; typical mistakes
 and their symptoms; diagnostics and troubleshooting; links to neighbouring topics.
@@ -21,3 +35,4 @@ Reply JSON:
   "diagnostics": "diagnostic commands labelled with the platform and a comment for each (#)",
   "sources": ["exact names of standards, RFCs (number + title), vendor documentation"]
 }
+{{/if}}

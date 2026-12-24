@@ -55,7 +55,9 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
         val outline: List<Pair<String, String>>,
         val keyPoints: List<String>,
         val diagnostics: String,
-        val sources: List<String>
+        val sources: List<String>,
+        /** What the other lessons of the course explain; empty for a lesson on its own. */
+        val course: String = ""
     )
 
     /** Collects the text of sections written at the same time and reports the whole lesson after every change. */
@@ -109,16 +111,20 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
     }
 
     /** The first pass; title, introduction and section titles are reported as soon as the model writes them. */
-    internal suspend fun plan(config: AiConfig, prompt: String, fallbackTitle: String, onDraft: (LiveLesson) -> Unit): Plan =
-        AiStages.retrying { previous ->
-            client.completeJson(config, AiPrompt.LESSON_SYSTEM.text(), listOf(SimTurnMessage("user", prompt + AiErrors.retryNote(previous))), temperature = 0.5) { onDraft(draftOfPlan(it)) }
+    internal suspend fun plan(config: AiConfig, prompt: String, fallbackTitle: String, onDraft: (LiveLesson) -> Unit, place: CoursePlace? = null): Plan {
+        // The programme of the course decides what belongs to this lesson; a list of sections in the reply is ignored.
+        val fixed = place?.outline.orEmpty()
+        return AiStages.retrying { previous ->
+            client.completeJson(config, AiPrompt.LESSON_SYSTEM.text(), listOf(SimTurnMessage("user", prompt + AiErrors.retryNote(previous))), temperature = 0.5) { raw -> onDraft(draftOfPlan(raw).let { d -> if (fixed.isEmpty()) d else d.copy(sections = fixed.map { LiveSection(it.first) }) }) }
                 .parsing { raw ->
                     val json = JSONObject(raw)
-                    val outline = json.optJSONArray("sections").toObjects()
-                        .map { it.optString("title").trim() to it.optString("goal").trim() }
-                        .filter { it.first.isNotBlank() }
-                        .distinctBy { it.first }
-                        .take(10)
+                    val outline = fixed.ifEmpty {
+                        json.optJSONArray("sections").toObjects()
+                            .map { it.optString("title").trim() to it.optString("goal").trim() }
+                            .filter { it.first.isNotBlank() }
+                            .distinctBy { it.first }
+                            .take(10)
+                    }
                     require(outline.size >= 3) { "The AI returned a lesson plan that is too short" }
                     Plan(
                         title = json.optString("title").trim().ifBlank { fallbackTitle },
@@ -126,10 +132,12 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
                         outline = outline,
                         keyPoints = json.optJSONArray("keyPoints").toStrings(),
                         diagnostics = json.optString("diagnostics"),
-                        sources = json.optJSONArray("sources").toStrings()
+                        sources = json.optJSONArray("sources").toStrings(),
+                        course = place?.prompt().orEmpty()
                     )
                 }
         }.getOrThrow()
+    }
 
     internal fun draftOfPlan(raw: String): LiveLesson {
         val fields = PartialJson.strings(raw)
@@ -158,7 +166,7 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
             onProgress(Progress(1, 3 + extraSteps, Stage.SECTION, 1, 1, plan.title))
             writeAllSections(config, plan, levelTitle, draft)
         } else {
-            writeSections(config, plan.title, plan.intro, levelTitle, plan.outline, emptyList(), depth == AiDepth.DEEP, draft, extraSteps, onProgress)
+            writeSections(config, plan.title, plan.intro, levelTitle, plan.outline, emptyList(), depth == AiDepth.DEEP, draft, extraSteps, onProgress, plan.course)
         }
         if (!sources.isCompleted) {
             val steps = if (depth == AiDepth.FAST) 1 else sections.size
@@ -178,7 +186,8 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
         review: Boolean,
         draft: LiveDraft,
         extraSteps: Int,
-        onProgress: (Progress) -> Unit
+        onProgress: (Progress) -> Unit,
+        course: String = ""
     ): List<LessonSection> = coroutineScope {
         val total = outline.size + 2 + extraSteps
         val lock = Any()
@@ -191,7 +200,7 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
             async {
                 gate.withPermit {
                     val body = try {
-                        writeSection(config, lessonTitle, intro, levelTitle, outline, existing, title, goal) { draft.section(i, it) }
+                        writeSection(config, lessonTitle, intro, levelTitle, outline, existing, course, title, goal) { draft.section(i, it) }
                     } catch (e: AiException) {
                         draft.failed(i)
                         synchronized(lock) { error = error ?: e }
@@ -275,14 +284,16 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
         levelTitle: String,
         specializationTitle: String,
         extraInstruction: String,
-        sectionCount: String = "6-9"
+        sectionCount: String = "6-9",
+        outline: List<Pair<String, String>> = emptyList()
     ) = AiPrompt.LESSON_PLAN.text(
         "topic" to topicTitle,
         "description" to topicDescription,
         "level" to levelTitle.replace('\n', ' '),
         "specialization" to specializationTitle,
         "extra" to extraInstruction,
-        "section_count" to sectionCount
+        "section_count" to sectionCount,
+        "outline" to outline.joinToString("\n") { (title, goal) -> "- $title${if (goal.isBlank()) "" else ": $goal"}" }
     )
 
     private suspend fun writeSection(
@@ -292,6 +303,7 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
         levelTitle: String,
         outline: List<Pair<String, String>>,
         existing: List<String>,
+        course: String,
         sectionTitle: String,
         goal: String,
         onText: (String) -> Unit
@@ -300,6 +312,7 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
             "lesson" to lessonTitle,
             "intro" to intro.take(800),
             "existing" to existing.joinToString("; "),
+            "course" to course,
             // The sections are written at the same time, so each author has to know what the others cover.
             "outline" to outline.joinToString("\n") { (t, g) -> "- \"$t\"${if (t == sectionTitle) " (YOUR SECTION)" else ""}: ${g.ifBlank { t }}" },
             "level" to levelTitle,
@@ -333,6 +346,7 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
             "lesson" to plan.title,
             "intro" to plan.intro.take(800),
             "level" to levelTitle,
+            "course" to plan.course,
             "outline" to outline.joinToString("\n") { (t, g) -> "- \"$t\": ${g.ifBlank { t }}" }
         )
         return AiStages.retrying { previous ->

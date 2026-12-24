@@ -46,6 +46,8 @@ import com.warfarellen.netops.arena.model.EngineerLevel
 import com.warfarellen.netops.arena.model.InterviewTrack
 import com.warfarellen.netops.arena.model.PointMark
 import com.warfarellen.netops.arena.ui.components.AiModeButton
+import com.warfarellen.netops.arena.ui.components.ArchiveList
+import com.warfarellen.netops.arena.ui.components.RateGeneration
 import com.warfarellen.netops.arena.ui.components.FilterDropdown
 import com.warfarellen.netops.arena.ui.components.InfoNote
 import com.warfarellen.netops.arena.ui.components.ListDivider
@@ -132,11 +134,13 @@ fun DialogScreen(controller: DialogController, level: EngineerLevel, aiConfigure
         }
     }
     if (leaving) {
+        // Ready lines are not kept: such a talk costs nothing to repeat.
+        val isKept = run?.isByChoice == false
         AlertDialog(
             onDismissRequest = { leaving = false },
-            title = { Text(stringResource(R.string.explain_leave_title)) },
-            text = { Text(stringResource(state.role.look.leaveText)) },
-            confirmButton = { TextButton(onClick = { leaving = false; controller.close() }) { Text(stringResource(R.string.explain_leave_yes)) } },
+            title = { Text(stringResource(if (isKept) R.string.archive_leave_title else R.string.explain_leave_title)) },
+            text = { Text(stringResource(if (isKept) R.string.archive_leave_text else state.role.look.leaveText)) },
+            confirmButton = { TextButton(onClick = { leaving = false; controller.close() }) { Text(stringResource(if (isKept) R.string.archive_leave_yes else R.string.explain_leave_yes)) } },
             dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.explain_leave_no)) } }
         )
     }
@@ -152,8 +156,8 @@ private fun Plans(state: DialogUiState, level: EngineerLevel, aiConfigured: Bool
     var subject by rememberSaveable(state.topic) { mutableStateOf(if (role == DialogRole.CLIENT) state.topic else "") }
     LazyColumn(Modifier.fillMaxSize().imePadding().gutter().testTag("dialog_plans"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { InfoNote(stringResource(look.intro), icon = look.icon) }
-        // From a lesson the player has come for its topic, otherwise for the next talk.
-        val isFromLesson = role == DialogRole.CLIENT && state.topic.isNotBlank()
+        // A ticket that was asked for keeps its form on top, otherwise the next talk comes first.
+        val hasTopic = role == DialogRole.CLIENT && state.topic.isNotBlank()
         val new: @Composable () -> Unit = {
             NewCaseCard(look.newTitle, look.subject, subject, { subject = it.take(4000) }, picked, { picked = it }, state.isPreparing, state.error, "dialog", extra = {
                 if (role == DialogRole.INTERVIEWER) FilterDropdown(
@@ -166,7 +170,7 @@ private fun Plans(state: DialogUiState, level: EngineerLevel, aiConfigured: Bool
                 )
             }) { controller.generate(subject, picked, track, client) }
         }
-        if (isFromLesson) item { new() }
+        if (hasTopic) item { new() }
         item {
             ShelfProgress(state.plans.map { it.id }, state.shelf.best, look.total, "dialog", onNext = { controller.openNext() }) {
                 if (aiConfigured) FilterDropdown(
@@ -175,7 +179,11 @@ private fun Plans(state: DialogUiState, level: EngineerLevel, aiConfigured: Bool
                 ) else Text(stringResource(look.noAi), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (!isFromLesson) item { new() }
+        if (!hasTopic) item { new() }
+        if (state.talks.isNotEmpty()) {
+            item { Text(stringResource(R.string.archive_talks), style = MaterialTheme.typography.titleSmall) }
+            item { ArchiveList(state.talks, controller::resume, controller::forget) }
+        }
         if (state.shelf.custom.isNotEmpty()) {
             item { Text(stringResource(look.custom), style = MaterialTheme.typography.titleSmall) }
             items(state.shelf.custom, key = { it.id }) { p ->
@@ -271,6 +279,7 @@ private fun Result(run: DialogRun, state: DialogUiState, controller: DialogContr
                 )
                 state.proof?.let { Proof(it, state.company) }
                 if (result.summary.isNotBlank()) Text(result.summary, style = MaterialTheme.typography.bodyLarge)
+                if (!run.isByChoice && state.talkId.isNotBlank()) RateGeneration(state.talkId)
                 if (!run.isByChoice) Text(stringResource(R.string.interview_disclaimer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

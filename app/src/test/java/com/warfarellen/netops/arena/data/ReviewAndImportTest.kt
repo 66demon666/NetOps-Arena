@@ -175,6 +175,16 @@ class ReviewAndImportTest {
     }
 
     @Test
+    fun `the check of a category does not change the text of a lesson in study`() = runBlocking {
+        val first = pack("CAT_X", "top_1")
+        repo.importCurriculumPack(first)
+        repo.markStepRead("man_top_1#-1", "top_1")
+        assertEquals(setOf("top_1"), repo.begunTopicIds())
+        repo.applyCategoryReview(listOf(first), listOf(first.copy(article = first.article!!.copy(summary = "checked"))), repo.begunTopicIds())
+        assertEquals(first.article!!.summary, dao.getCustomArticlesOnce().single().summary)
+    }
+
+    @Test
     fun `an import never replaces built-in content`() = runBlocking {
         val topicId = "top_ospf_core"
         val builtInArticle = repo.builtInArticleIds.first()

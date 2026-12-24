@@ -20,7 +20,7 @@ Theory of this lesson:
 
 Problem in the theory: {{theory_problem}}
 {{#if has_sections}}
-Return in "article" only "sections": [{"title": "exact title of the section", "body": "its whole corrected text"}], only the sections that must change. Keep what is right, the level of detail and the markdown.
+Return in "article" only "sections": [{"title": "exact title of the section", "body": "its whole corrected text"}], only the sections that must change. Keep what is right, the level of detail and the markdown. If a section repeats another lesson, keep its title but replace the repeated explanation with deeper material of this lesson that fits the title.
 {{else}}
 Return the whole corrected theory in "article": keep what is right, keep the level of detail and the formatting.
 {{/if}}
@@ -36,7 +36,7 @@ Tasks that stay in the course (do not repeat them):
 
 JSON format (include only the blocks you were asked for):
 {
-  "article": {"summary": "full theory text", "cliSnippet": "commands", "keyPoints": ["..."], "sources": ["RFC ..."]},
+  "article": {{#if has_sections}}{"sections": [{"title": "...", "body": "..."}]}{{else}}{"summary": "full theory text", "cliSnippet": "commands", "keyPoints": ["..."], "sources": ["RFC ..."]}{{/if}},
   "questions": [
     {"challengeType": "EXACT_INPUT", "difficulty": 2, "title": "...", "scenario": "...", "cliOutput": "log or empty", "expectedAnswers": ["answer", "another spelling"], "inputHint": "answer format", "postMortem": "explanation", "standardRef": "RFC ..."},
     {"challengeType": "MATCH_PAIRS", "difficulty": 2, "title": "...", "scenario": "...", "pairs": [{"left": "...", "right": "..."}], "postMortem": "...", "standardRef": "..."},

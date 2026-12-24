@@ -41,7 +41,7 @@
     <string name="ai_usage_problems">с ошибкой:\u00A0%1$d</string>
     <string name="ai_usage_run_gone">Этой генерации больше нет в журнале.</string>
     <string name="ai_usage_clear">Очистить журнал</string>
-    <string name="ai_usage_clear_text">Все записи о токенах и стоимости будут удалены. Сами материалы останутся.</string>
+    <string name="ai_usage_clear_text">Все записи о токенах и стоимости и ваши оценки будут удалены. Сами материалы останутся.</string>
     <string name="ai_usage_clear_confirm">Очистить</string>
     <string name="ai_usage_price_title">Цена модели</string>
     <string name="ai_usage_price_text">В долларах за 1 млн токенов. Применится к новым запросам и к тем, у которых стоимости ещё нет.</string>

@@ -29,7 +29,6 @@ import com.warfarellen.netops.arena.engine.anatomy.PacketTraversalScenario
 import com.warfarellen.netops.arena.model.CategoryInfo
 import com.warfarellen.netops.arena.model.ChallengeQuestion
 import com.warfarellen.netops.arena.model.ChallengeType
-import com.warfarellen.netops.arena.model.CompetencyProfile
 import com.warfarellen.netops.arena.model.DomainMastery
 import com.warfarellen.netops.arena.model.EngineerRank
 import com.warfarellen.netops.arena.model.GameMode
@@ -118,8 +117,7 @@ internal data class ComputedCurriculumBundle(
     val bookmarkedQuestionIds: Set<String>,
     val dueReviewCount: Int,
     val unresolvedMistakeIds: List<String> = emptyList(),
-    val dailyCompletedToday: Boolean,
-    val competencyProfile: CompetencyProfile
+    val dailyCompletedToday: Boolean
 )
 
 internal data class CalcBundle(

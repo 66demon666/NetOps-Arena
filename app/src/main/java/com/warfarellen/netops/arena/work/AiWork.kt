@@ -57,6 +57,9 @@ data class AiWorkItem(
     val run: Long = 0
 ) {
     val isRunning: Boolean get() = state == AiWorkState.RUNNING
+
+    /** There is a result to open. A course has its page from the moment it is planned. */
+    val canOpen: Boolean get() = payload.isNotBlank() && (!isRunning || task == AiTask.COURSE)
 }
 
 /**
@@ -230,7 +233,7 @@ class AiWork(
     private fun save() = synchronized(journal) { journal.write(encode(itemsFlow.value)) }
 
     companion object {
-        private const val MAX_FINISHED = 10
+        private const val MAX_FINISHED = 20
 
         fun encode(items: List<AiWorkItem>): String = JSONArray().apply {
             items.forEach {

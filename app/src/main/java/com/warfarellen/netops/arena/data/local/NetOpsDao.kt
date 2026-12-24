@@ -197,6 +197,9 @@ interface NetOpsDao {
     @Query("SELECT * FROM lesson_progress")
     fun observeLessonProgress(): Flow<List<LessonProgressEntity>>
 
+    @Query("SELECT * FROM lesson_progress")
+    suspend fun getLessonProgressOnce(): List<LessonProgressEntity>
+
     @Query("SELECT * FROM lesson_progress WHERE stepKey = :key")
     suspend fun getLessonProgress(key: String): LessonProgressEntity?
 
@@ -248,4 +251,40 @@ interface NetOpsDao {
 
     @Query("DELETE FROM ai_calls")
     suspend fun clearAiCalls()
+
+    @Query("SELECT * FROM ai_ratings")
+    fun observeAiRatings(): Flow<List<AiRatingEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun rateAiRun(rating: AiRatingEntity)
+
+    @Query("DELETE FROM ai_ratings")
+    suspend fun clearAiRatings()
+
+    @Query("SELECT * FROM ai_results")
+    fun observeAiResults(): Flow<List<AiResultEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun linkAiResult(result: AiResultEntity)
+
+    @Query("DELETE FROM ai_results")
+    suspend fun clearAiResults()
+
+    @Query("SELECT id, title, isDone, updatedAtMillis FROM ai_archive WHERE kind = :kind ORDER BY updatedAtMillis DESC")
+    fun observeAiArchive(kind: String): Flow<List<com.warfarellen.netops.arena.data.ArchivedItem>>
+
+    @Query("SELECT payload FROM ai_archive WHERE kind = :kind ORDER BY updatedAtMillis DESC")
+    fun observeAiArchiveTexts(kind: String): Flow<List<String>>
+
+    @Query("SELECT payload FROM ai_archive WHERE kind = :kind AND id = :id")
+    suspend fun getAiArchive(kind: String, id: String): String?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveAiArchive(item: AiArchiveEntity)
+
+    @Query("DELETE FROM ai_archive WHERE kind = :kind AND id = :id")
+    suspend fun deleteAiArchive(kind: String, id: String)
+
+    @Query("DELETE FROM ai_archive WHERE kind = :kind AND id NOT IN (SELECT id FROM ai_archive WHERE kind = :kind ORDER BY updatedAtMillis DESC LIMIT :keep)")
+    suspend fun trimAiArchive(kind: String, keep: Int)
 }

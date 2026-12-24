@@ -29,7 +29,6 @@ import com.warfarellen.netops.arena.engine.anatomy.PacketTraversalScenario
 import com.warfarellen.netops.arena.model.CategoryInfo
 import com.warfarellen.netops.arena.model.ChallengeQuestion
 import com.warfarellen.netops.arena.model.ChallengeType
-import com.warfarellen.netops.arena.model.CompetencyProfile
 import com.warfarellen.netops.arena.model.DomainMastery
 import com.warfarellen.netops.arena.model.EngineerRank
 import com.warfarellen.netops.arena.model.GameMode

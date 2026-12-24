@@ -14,6 +14,15 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import com.warfarellen.netops.arena.data.AiArchive
+import com.warfarellen.netops.arena.data.ArchiveKind
+import com.warfarellen.netops.arena.data.ArchivedItem
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.update
 import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.ai.AiModel
@@ -29,6 +38,10 @@ import com.warfarellen.netops.arena.model.DialogGuard
 import com.warfarellen.netops.arena.model.DialogMark
 import com.warfarellen.netops.arena.model.DialogPlan
 import com.warfarellen.netops.arena.model.DialogRole
+import com.warfarellen.netops.arena.model.DialogResult
+import com.warfarellen.netops.arena.model.DialogRunCodec
+import com.warfarellen.netops.arena.model.ExamAnswer
+import com.warfarellen.netops.arena.model.PointMark
 import com.warfarellen.netops.arena.model.DialogRun
 import com.warfarellen.netops.arena.model.DialogTopic
 import com.warfarellen.netops.arena.model.EngineerLevel
@@ -94,6 +107,7 @@ class DialogScreenTest {
     /** A write that outlives its test would block the shared store for the next one. */
     @After
     fun finishWrites() = rule.waitUntil(5000) {
+        archive.isOpen.value = false
         Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         jobs.children.none { it.isActive }
     }
@@ -102,6 +116,22 @@ class DialogScreenTest {
     private val awards = mutableListOf<Pair<Int, Int>>()
     private var replies: (prompt: String) -> Result<String> = { Result.success("") }
     private lateinit var controller: DialogController
+
+    private val archive = object : AiArchive {
+        val saved = MutableStateFlow(emptyMap<String, Pair<ArchivedItem, String>>())
+        /** Ends with the test: the screen watches the list for as long as it lives. */
+        val isOpen = MutableStateFlow(true)
+        override fun items(kind: ArchiveKind) = combine(saved, isOpen) { all, open -> all.takeIf { open }?.values?.map { it.first } }.takeWhile { it != null }.filterNotNull()
+        override fun texts(kind: ArchiveKind) = saved.map { all -> all.values.map { it.second } }
+        override suspend fun read(kind: ArchiveKind, id: String) = saved.value[id]?.second
+        /** While it is set, a save waits for it. */
+        var slow: CompletableDeferred<Unit>? = null
+        override suspend fun save(kind: ArchiveKind, id: String, title: String, payload: String, isDone: Boolean) {
+            slow?.await()
+            saved.update { it + (id to (ArchivedItem(id, title, isDone, 1_798_300_000_000L) to payload)) }
+        }
+        override suspend fun delete(kind: ArchiveKind, id: String) = saved.update { it - id }
+    }
 
     /** With [plan] its talk is going on in own words; without it the list is shown and there is no model. */
     private fun show(plan: DialogPlan? = null, role: DialogRole = plan?.role ?: DialogRole.CLIENT) {
@@ -115,7 +145,7 @@ class DialogScreenTest {
         state.value = DialogUiState(role, run = plan?.let { DialogRun.start(it) })
         controller = DialogController(
             scope, state, AiWork(scope), store, DialogAi { _, _, prompt, _ -> replies(prompt) }, { config },
-            stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, proof, passed, _, _ -> awards += (proof?.points ?: 0) to passed; company }
+            stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, proof, passed, _, _ -> awards += (proof?.points ?: 0) to passed; company }, archive = archive
         )
         rule.setContent {
             NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { DialogScreen(controller, EngineerLevel.JUNIOR, plan != null, onExit = {}, onOpenTopic = {}) } }
@@ -343,5 +373,55 @@ class DialogScreenTest {
         rule.waitForIdle()
         rule.onNodeWithTag("talk_input").assertTextContains("мой текст")
         assertEquals(false, state.value.run!!.hasAnswers)
+    }
+
+    @Test
+    fun `a talk in own words is kept and goes on where it stopped`() {
+        val written = client.copy(id = "mine")
+        show(written)
+        rule.runOnIdle { controller.open(written) }
+        replies = { Result.success("""{"acts":[{"id":"S1","words":"вставьте проводок"}],"remark":"Щёлкнуло!"}""") }
+        say("Вставьте висящий проводок до щелчка.")
+        val before = state.value.run!!
+        rule.runOnIdle { controller.close() }
+        rule.waitForIdle()
+        val item = state.value.talks.single()
+        assertEquals("Телевизор не показывает" to false, item.title to item.isDone)
+        rule.onNodeWithTag("dialog_plans").performScrollToNode(hasTestTag("archive"))
+        shot("dialog_saved_talks")
+        tap("archive_open_${item.id}")
+        rule.waitUntil(5000) { Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); state.value.run != null }
+        assertEquals(before, state.value.run)
+        assertEquals("the next answer belongs to the same talk", item.id, state.value.talkId)
+        val result = DialogResult(
+            listOf(DialogMark(0, 3, listOf(PointMark(PointMark.State.SAID, "words")), "good", "", "better", ExamAnswer(null, "not told")), DialogMark(1, 0, emptyList(), "", "", "")),
+            "summary", listOf("advice"), before.ticket, setOf(1)
+        )
+        assertEquals("a result is read back whole", before to result, DialogRunCodec.decode(written, DialogRunCodec.encode(before, result)))
+        rule.runOnIdle { controller.close(); controller.forget(item.id) }
+        rule.waitForIdle()
+        assertTrue(state.value.talks.isEmpty())
+    }
+
+    @Test
+    fun `leaving a talk does not stop its saving, and a deleted talk stays deleted`() {
+        val written = client.copy(id = "mine")
+        show(written)
+        replies = { Result.success("""{"checks":["C1"],"remark":"Тёмная."}""") }
+        fun talkAndLeave(): String {
+            rule.runOnIdle { controller.open(written) }
+            archive.slow = CompletableDeferred()
+            say("Какие лампочки горят?")
+            return state.value.talkId.also { rule.runOnIdle { controller.close() } }
+        }
+        val kept = talkAndLeave()
+        archive.slow!!.complete(Unit)
+        rule.waitForIdle()
+        assertEquals(setOf(kept), archive.saved.value.keys)
+        val deleted = talkAndLeave()
+        rule.runOnIdle { controller.forget(deleted) }
+        archive.slow!!.complete(Unit)
+        rule.waitForIdle()
+        assertEquals(setOf(kept), archive.saved.value.keys)
     }
 }

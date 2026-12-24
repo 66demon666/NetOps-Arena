@@ -11,7 +11,7 @@ object AiResultCodec {
     const val MODELS_PREFIX = "models_"
     const val REVIEWS = "design_reviews"
     private const val MAX_CHAT = 60
-    private const val MAX_REVIEWS = 12
+    private const val MAX_REVIEWS = 40
 
     fun encodeChat(messages: List<ChatMessage>): String = JSONArray().apply {
         messages.takeLast(MAX_CHAT).forEach { m ->

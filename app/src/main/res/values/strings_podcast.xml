@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="podcast_title">Подкаст NetOps</string>
+    <string name="podcast_channel">Теория вслух</string>
+    <string name="podcast_notification_text">%1$s • %2$d из %3$d</string>
+    <string name="podcast_prev">Назад</string>
+    <string name="podcast_pause">Пауза</string>
+    <string name="podcast_play">Слушать</string>
+    <string name="podcast_next">Дальше</string>
+    <string name="podcast_commute_title">Теория в дорогу</string>
+    <string name="podcast_commute_sub">Непрочитанные уроки по плану вслух, можно с выключенным экраном</string>
+    <string name="podcast_minutes">%1$d мин</string>
+    <string name="podcast_empty">Здесь пока нечего слушать: нет теории</string>
+    <string name="podcast_listen_topic">Слушать тему</string>
+    <string name="podcast_listen_page">Читать вслух</string>
+    <string name="podcast_left">Осталось: %1$d, примерно %2$d мин</string>
+    <string name="podcast_no_voice">Движок «%1$s» не сообщает о русском голосе, звучание может быть неверным</string>
+    <string name="podcast_no_engine">В телефоне не найден синтезатор речи</string>
+    <string name="podcast_failed">Движок «%1$s» не смог прочитать текст</string>
+    <string name="podcast_speed">%1$s×</string>
+    <string name="podcast_replay">Повторить фразу</string>
+    <string name="podcast_close">Закрыть</string>
+    <string name="podcast_preparing">Движок готовит голос…</string>
+    <string name="podcast_engine">Голос: %1$s, из настроек телефона</string>
+    <string name="podcast_open_tts_settings">Настройки речи</string>
+    <string name="podcast_retry">Проверить снова</string>
+</resources>

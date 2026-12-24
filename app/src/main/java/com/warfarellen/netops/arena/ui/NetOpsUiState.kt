@@ -29,7 +29,6 @@ import com.warfarellen.netops.arena.engine.anatomy.PacketTraversalScenario
 import com.warfarellen.netops.arena.model.CategoryInfo
 import com.warfarellen.netops.arena.model.ChallengeQuestion
 import com.warfarellen.netops.arena.model.ChallengeType
-import com.warfarellen.netops.arena.model.CompetencyProfile
 import com.warfarellen.netops.arena.model.DomainMastery
 import com.warfarellen.netops.arena.model.EngineerRank
 import com.warfarellen.netops.arena.model.GameMode
@@ -137,7 +136,9 @@ data class LiveSimSessionState(
     val awardedXp: Int = 0,
     /** Graph as the model last described it: player edits since then are sent with the next command. */
     val aiTopologyGraph: TopologyGraph? = null,
-    val startedAtMillis: Long = System.currentTimeMillis()
+    val startedAtMillis: Long = System.currentTimeMillis(),
+    /** Names the incident in the archive and all its requests in the log of generations. */
+    val id: String = java.util.UUID.randomUUID().toString()
 )
 
 @Immutable
@@ -193,7 +194,6 @@ data class NetOpsUiState(
     val canUndoStudioReplace: Boolean = false,
     val isProfileOpen: Boolean = false,
     val deviceAnatomyType: DeviceArchitectureType? = null,
-    val competencyProfile: CompetencyProfile = CompetencyProfile(),
     val allEditableQuestions: List<ChallengeQuestion> = emptyList(),
     val hiddenBuiltInQuestionIds: Set<String> = emptySet(),
     val hiddenBuiltInArticleIds: Set<String> = emptySet(),

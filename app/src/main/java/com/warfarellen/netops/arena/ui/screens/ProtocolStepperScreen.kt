@@ -296,6 +296,7 @@ private fun TraceRun(
             }
             if (fault != null) item { FaultCard(fault) }
             item { AskCard(ai, onExplain) }
+            item { com.warfarellen.netops.arena.ui.components.RateResult(trace.id) }
             item { Spacer(Modifier.height(8.dp)) }
         }
         Surface(color = MaterialTheme.colorScheme.background) {

@@ -578,6 +578,7 @@ private fun ValueTray(
         )
     }
     if (done) {
+        com.warfarellen.netops.arena.ui.components.RateResult(scenario.id)
         if (onNext != null) Button(onClick = onNext, modifier = Modifier.fillMaxWidth().testTag("builder_next")) { Text(stringResource(R.string.builder_next)) }
     } else {
         val left = PacketBuilder.emptyCells(scenario, answers).size

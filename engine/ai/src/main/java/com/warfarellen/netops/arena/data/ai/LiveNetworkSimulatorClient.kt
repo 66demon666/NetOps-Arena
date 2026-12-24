@@ -110,20 +110,19 @@ class LiveNetworkSimulatorClient internal constructor(
 
         /** Fields of a simulator reply that matter for the next turn; diagrams and suggestions are redrawn every time. */
         private val COMPACT_FIELDS = listOf("incidentTitle", "alertSummary", "terminalOutput", "networkEventNote", "topology", "incidentResolved", "hiddenState")
-        private const val FIELD_TEMPERATURE = "temperature"
         private const val FIELD_RESPONSE_FORMAT = "response_format"
         private const val FIELD_STREAM = "stream"
         private const val FIELD_MAX_TOKENS = "max_tokens"
         /** Without it most services leave the token count out of a streamed reply. */
         private const val FIELD_STREAM_OPTIONS = "stream_options"
-        private val OPTIONAL_FIELDS = listOf(FIELD_TEMPERATURE, FIELD_RESPONSE_FORMAT, FIELD_STREAM, FIELD_MAX_TOKENS)
+        private val OPTIONAL_FIELDS = SamplingParam.entries.map { it.field } + listOf(FIELD_RESPONSE_FORMAT, FIELD_STREAM, FIELD_MAX_TOKENS)
         private const val DEEPSEEK_MAX_TOKENS = 65_536
         private const val ANTHROPIC_HOST = "api.anthropic.com"
         private const val DEEPSEEK_HOST = "api.deepseek.com"
         /** Every region and workspace of Alibaba Model Studio has its own subdomain. */
         private const val QWEN_CLOUD_DOMAIN = ".aliyuncs.com"
-        /** Kimi and MiniMax serve one temperature only and refuse any other. */
-        private val FIXED_TEMPERATURE_HOSTS = setOf("api.moonshot.ai", "api.moonshot.cn", "api.minimax.io", "api.minimaxi.com")
+        /** Kimi and MiniMax have fixed sampling parameters and refuse other values. */
+        private val FIXED_SAMPLING_HOSTS = setOf("api.moonshot.ai", "api.moonshot.cn", "api.minimax.io", "api.minimaxi.com")
         private const val ANTHROPIC_VERSION = "2023-06-01"
         /** Thinking tokens count towards this limit, so it leaves room for both the thoughts and a long lesson. */
         private const val ANTHROPIC_MAX_TOKENS = 32_000
@@ -160,6 +159,7 @@ class LiveNetworkSimulatorClient internal constructor(
         const val TASK_TEMPERATURE = 0.65
         /** Independent solving pass: as deterministic as possible. */
         const val VERIFY_TEMPERATURE = 0.1
+        private const val MODULE_TASK_ATTEMPTS = 3
 
         /** Parallel answer checks: fast enough without hitting per-minute limits of free keys. */
         const val VERIFY_PARALLELISM = 3
@@ -1041,7 +1041,7 @@ class LiveNetworkSimulatorClient internal constructor(
         targetCategoryTitle: String,
         createNewCategory: Boolean,
         tier: Int,
-        courseContext: String = "",
+        course: CoursePlace? = null,
         onProgress: (LessonWriter.Progress) -> Unit = {},
         onDraft: (LiveLesson) -> Unit = {}
     ): Result<ImportedCurriculumPackDto> = withContext(Dispatchers.IO) {
@@ -1055,19 +1055,18 @@ class LiveNetworkSimulatorClient internal constructor(
                     when (tier.coerceIn(1, 3)) { 1 -> QuizDifficulty.L1_NOC; 2 -> QuizDifficulty.L2_MIDDLE; else -> QuizDifficulty.L3_SENIOR }
                 ).lessonRubric
                 onProgress(LessonWriter.Progress(0, 4, LessonWriter.Stage.PLAN))
-                val plan = writer.plan(config, writer.planPrompt(topicPrompt, "", level, "", courseContext, sectionCount = "5-7"), topicPrompt, onDraft)
+                val planPrompt = writer.planPrompt(topicPrompt, "", level, "", course?.prompt().orEmpty(), sectionCount = "5-7", outline = course?.outline.orEmpty())
+                val plan = writer.plan(config, planPrompt, topicPrompt, onDraft, course)
                 val tasks = async {
-                    // Small models now and then return broken JSON.
-                    AiStages.retrying(attempts = 2) { previous ->
-                        generateModuleTasks(config, topicPrompt, targetCategoryId, targetCategoryTitle, createNewCategory, tier, courseContext, plan, AiErrors.retryNote(previous))
-                    }
+                    writeModuleTasks(config, topicPrompt, targetCategoryId, targetCategoryTitle, createNewCategory, tier, course?.prompt(withTasks = true).orEmpty(), plan)
                 }
                 val (sections, sources) = writer.writeBody(config, config.depthFor(AiActivity.CURRICULUM), plan, level, onProgress, onDraft, extraSteps = 1)
                 if (!tasks.isCompleted) onProgress(LessonWriter.Progress(sections.size + 2, sections.size + 3, LessonWriter.Stage.TASKS))
-                // A written lesson is worth keeping even when its tasks failed: they can be generated on the topic page.
-                val pack = tasks.await().getOrElse { packWithoutTasks(config, plan, targetCategoryId, tier) }
+                // A written lesson is worth keeping even when its tasks failed: the caller sees why and asks for them again.
+                val pack = tasks.await().getOrElse { packWithoutTasks(config, plan, targetCategoryId, tier, it) }
                 Result.success(
                     pack.copy(
+                        questions = pack.questions.map { it.copy(section = sectionNumber(plan, sections, it.section)) },
                         article = CurriculumArticleDto(
                             id = "man_${pack.topic.id}",
                             categoryId = pack.topic.categoryId,
@@ -1092,7 +1091,60 @@ class LiveNetworkSimulatorClient internal constructor(
         }
     }
 
-    private fun packWithoutTasks(config: AiConfig, plan: LessonWriter.Plan, categoryId: String, tier: Int) = ImportedCurriculumPackDto(
+    /** Number of planned section [planned] among the [written] ones: a section that failed is not in the lesson. */
+    private fun sectionNumber(plan: LessonWriter.Plan, written: List<com.warfarellen.netops.arena.model.LessonSection>, planned: Int): Int {
+        val title = plan.outline.getOrNull(planned - 1)?.first ?: return 0
+        return written.indexOfFirst { it.title == title } + 1
+    }
+
+    /** Writes the tasks of a finished [lesson] that was saved without them. */
+    suspend fun generateLessonTasks(
+        config: AiConfig,
+        lesson: ImportedCurriculumPackDto,
+        categoryTitle: String,
+        course: CoursePlace? = null
+    ): Result<List<CurriculumQuestionDto>> = withContext(Dispatchers.IO) {
+        val article = lesson.article ?: return@withContext Result.failure(IllegalArgumentException("The lesson has no text"))
+        val topic = lesson.topic
+        val plan = CategorySeries.planOf(article)
+        writeModuleTasks(config, topic.titleRu, topic.categoryId, categoryTitle, false, topic.tier, course?.prompt(withTasks = true).orEmpty(), plan)
+            .map { pack -> pack.questions.map { it.copy(topicId = topic.id, categoryId = topic.categoryId, section = if (it.section <= plan.outline.size) it.section else 0) } }
+    }
+
+    /**
+     * Tasks for every section of a lesson and for the lesson as a whole. Small models now and then return broken JSON or
+     * stop halfway, so the sections that got no task are asked for again. Fails only when there is no task at all.
+     */
+    private suspend fun writeModuleTasks(
+        config: AiConfig,
+        topicPrompt: String,
+        categoryId: String,
+        categoryTitle: String,
+        createNewCategory: Boolean,
+        tier: Int,
+        courseContext: String,
+        plan: LessonWriter.Plan
+    ): Result<ImportedCurriculumPackDto> {
+        var pack: ImportedCurriculumPackDto? = null
+        var error: Throwable? = null
+        repeat(MODULE_TASK_ATTEMPTS) {
+            val missing = plan.outline.indices.map { it + 1 } - pack?.questions.orEmpty().map { it.section }.toSet()
+            if (pack != null && missing.isEmpty()) return@repeat
+            if (error?.let { AiErrors.of(it).kind.canRetry } == false) return@repeat
+            generateModuleTasks(config, topicPrompt, categoryId, categoryTitle, createNewCategory, tier, courseContext, plan, missing.takeIf { pack != null }, pack?.questions.orEmpty(), AiErrors.retryNote(error))
+                .onSuccess { more ->
+                    val known = pack?.questions.orEmpty()
+                    val fresh = more.questions.filter { q -> known.none { CategoryReviewer.sameTask(it, q) } }
+                    // The topic and the diagram come with the first reply.
+                    pack = pack?.copy(questions = known + fresh) ?: more.takeIf { it.questions.isNotEmpty() }
+                    error = if (pack == null) IllegalStateException("The AI returned no valid tasks") else null
+                }
+                .onFailure { error = it }
+        }
+        return pack?.let { Result.success(it) } ?: Result.failure(error ?: IllegalStateException("The AI returned no valid tasks"))
+    }
+
+    private fun packWithoutTasks(config: AiConfig, plan: LessonWriter.Plan, categoryId: String, tier: Int, error: Throwable) = ImportedCurriculumPackDto(
         category = null,
         topic = CurriculumTopicDto(
             id = "top_ai_${java.util.UUID.randomUUID().toString().take(8)}",
@@ -1103,7 +1155,8 @@ class LiveNetworkSimulatorClient internal constructor(
             descriptionRu = plan.intro,
             sourceLabel = "AI (${config.modelName})"
         ),
-        questions = emptyList()
+        questions = emptyList(),
+        tasksError = error
     )
 
     private suspend fun generateModuleTasks(
@@ -1115,6 +1168,9 @@ class LiveNetworkSimulatorClient internal constructor(
         tier: Int,
         courseContext: String,
         lesson: LessonWriter.Plan,
+        /** Numbers of the sections that still need tasks; null = the whole lesson. */
+        onlySections: List<Int>?,
+        existing: List<CurriculumQuestionDto>,
         retryNote: String
     ): Result<ImportedCurriculumPackDto> {
         val tierPolicy = com.warfarellen.netops.arena.model.LevelPolicy.forDifficulty(
@@ -1124,7 +1180,9 @@ class LiveNetworkSimulatorClient internal constructor(
         val userPrompt = AiPrompt.MODULE_TASKS.text(
             "tier" to tier,
             "topic" to topicPrompt,
-            "outline" to lesson.outline.joinToString("; ") { (title, goal) -> "$title ($goal)" },
+            "outline" to lesson.outline.mapIndexed { i, (title, goal) -> "${i + 1}. $title${if (goal.isBlank()) "" else " - $goal"}" }.joinToString("\n"),
+            "only_sections" to onlySections?.joinToString(", "),
+            "existing_tasks" to existing.joinToString("; ") { it.title },
             "key_facts" to lesson.keyPoints.joinToString("; ").take(2000),
             "difficulty" to tier.coerceIn(1, 3),
             "level_rules" to tierPolicy.taskRubric.replace('\n', ' '),
@@ -1173,10 +1231,11 @@ class LiveNetworkSimulatorClient internal constructor(
         config: AiConfig,
         categoryTitle: String,
         packs: List<ImportedCurriculumPackDto>,
+        inStudy: suspend () -> Set<String> = { emptySet() },
         onStep: (CategoryReviewStep) -> Unit = {}
     ): CategoryReviewResult = CategoryReviewer { system, user, temperature ->
         completeJson(config, system, listOf(SimTurnMessage("user", user)), temperature)
-    }.review(categoryTitle, packs, config.depthFor(AiActivity.CURRICULUM), onStep)
+    }.review(categoryTitle, packs, config.depthFor(AiActivity.CURRICULUM), inStudy, onStep)
 
     suspend fun generateCategorySyllabus(
         config: AiConfig,
@@ -1191,7 +1250,28 @@ class LiveNetworkSimulatorClient internal constructor(
         val userPrompt = AiPrompt.SYLLABUS.text("topic" to categoryPrompt, "count" to n)
         askAndParse(config, sys, listOf(SimTurnMessage("user", userPrompt)), CREATIVE_TEMPERATURE) {
             CurriculumTransfer.parseCategorySyllabus(it, categoryPrompt, maxLessons = n)
+        }.map { withoutRepeats(config, it) }
+    }
+
+    /** Looks for material planned in two lessons while it costs nothing to move: before any text is written. */
+    private suspend fun withoutRepeats(config: AiConfig, syllabus: CategorySyllabus): CategorySyllabus {
+        val hasSections = syllabus.lessons.any { it.sections.isNotEmpty() }
+        if (!hasSections) return syllabus
+        // FAST: only what code can see. A failed check must not cost the player the course either.
+        val reply = if (config.depthFor(AiActivity.CURRICULUM) == AiDepth.FAST) null else {
+            val prompt = AiPrompt.SYLLABUS_CHECK.text(
+                "course" to syllabus.category.titleRu,
+                "lessons" to syllabus.lessons.mapIndexed { l, lesson ->
+                    "Lesson ${l + 1} \"${lesson.title}\" (tier ${lesson.tier}): ${lesson.focus}\n" +
+                        lesson.sections.mapIndexed { s, (title, goal) -> "  ${l + 1}.${s + 1} $title${if (goal.isBlank()) "" else ": $goal"}" }.joinToString("\n")
+                }.joinToString("\n"),
+                "repeats" to CategorySeries.repeatedSections(syllabus.lessons).entries.joinToString(", ") { (later, earlier) -> "$later repeats $earlier" }
+            )
+            completeJson(config, AiPrompt.SYLLABUS_SYSTEM.text(), listOf(SimTurnMessage("user", prompt)), VERIFY_TEMPERATURE)
+                .parsing { org.json.JSONObject(it) }
+                .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
         }
+        return CategorySeries.withoutRepeats(syllabus, reply)
     }
 
     suspend fun generateAnatomyEmbedForArticle(
@@ -1578,6 +1658,19 @@ class LiveNetworkSimulatorClient internal constructor(
         return acceptedReasoning[reasoningKey(config, asked)] ?: asked
     }
 
+    private fun chatUrl(config: AiConfig): String {
+        val base = config.baseUrl.trim().trimEnd('/')
+        return if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
+    }
+
+    private fun endpointKey(config: AiConfig) = "${chatUrl(config)}|${config.modelName.trim()}"
+
+    /** Parameters set by the player that the server refused, so requests go without them. */
+    fun refusedSampling(config: AiConfig): Set<SamplingParam> {
+        val refused = refusedFields[endpointKey(config)].orEmpty()
+        return config.sampling.values.keys.filter { it.field in refused }.toSet()
+    }
+
     /** True if thinking is switched off for the model, but its last answer still reported thoughts. */
     fun ignoresThinkingOff(config: AiConfig): Boolean =
         reasoningKey(config, ReasoningChoice.Off) in thoughtWhenOff
@@ -1739,7 +1832,10 @@ class LiveNetworkSimulatorClient internal constructor(
                 .put(
                     "generationConfig",
                     JSONObject()
-                        .put("temperature", temperature)
+                        .apply {
+                            config.sampling.forRequest(SamplingSupport.of(config.modelName, choice), temperature)
+                                .forEach { (param, value) -> put(param.geminiField, value) }
+                        }
                         .put("responseMimeType", "application/json")
                         .putOpt("thinkingConfig", geminiThinking(config.reasoningSupport, choice))
                 )
@@ -1773,8 +1869,7 @@ class LiveNetworkSimulatorClient internal constructor(
         meter: Meter
     ): Result<String> {
         return try {
-            val rawBase = config.baseUrl.trim().trimEnd('/')
-            val url = if (rawBase.endsWith("/chat/completions")) rawBase else "$rawBase/chat/completions"
+            val url = chatUrl(config)
 
             val stream = onText?.let { StreamText(StreamText.Format.OPENAI, it) }
 
@@ -1801,7 +1896,8 @@ class LiveNetworkSimulatorClient internal constructor(
                 val streams = stream != null && FIELD_STREAM !in skip
                 if (streams) payload.put(FIELD_STREAM, true)
                 if (streams && FIELD_STREAM_OPTIONS !in skip) payload.put(FIELD_STREAM_OPTIONS, JSONObject().put("include_usage", true))
-                if (FIELD_TEMPERATURE !in skip) payload.put(FIELD_TEMPERATURE, temperature)
+                config.sampling.forRequest(SamplingSupport.of(resolvedModel, choice), temperature)
+                    .forEach { (param, value) -> if (param.field !in skip) payload.put(param.field, value) }
                 if (wantsJson && FIELD_RESPONSE_FORMAT !in skip) {
                     payload.put(FIELD_RESPONSE_FORMAT, JSONObject().put("type", "json_object"))
                 }
@@ -1831,10 +1927,10 @@ class LiveNetworkSimulatorClient internal constructor(
                 return http.execute(reqBuilder.build(), patient, stream.takeIf { streams })
             }
 
-            // Reasoning models refuse a custom temperature and some servers do not know JSON mode:
+            // Models the app does not know may refuse a custom temperature and some servers do not know JSON mode:
             // drop exactly the field the error names and remember it.
-            val endpoint = "$url|$resolvedModel"
-            var skip = refusedFields[endpoint] ?: if (hostOf(config) in FIXED_TEMPERATURE_HOSTS) setOf(FIELD_TEMPERATURE) else emptySet()
+            val endpoint = endpointKey(config)
+            var skip = refusedFields[endpoint] ?: if (hostOf(config) in FIXED_SAMPLING_HOSTS) SamplingParam.entries.map { it.field }.toSet() else emptySet()
             val reply = withReasoning(config) { choice, patient ->
                 var answer = send(skip, choice, patient)
                 while (answer.code == 400 || answer.code == 422) {

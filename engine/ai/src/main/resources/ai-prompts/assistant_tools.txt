@@ -15,6 +15,7 @@ create_topic {"category_id": string, "title": string, "short_label": string, "ti
 set_weekly_goal {"tasks": number} - change the weekly goal (solved tasks).
 generate_topic_tasks {"topic_id": string, "count": 1-8, "level"?: level, "start"?: boolean} - generate and save tasks strictly on the topic (and start at once if start=true).
 set_specialization {"specialization": "GENERALIST"|"LOW_LEVEL"|"ROUTING"|"DATACENTER_CLOUD"|"SECURITY"|"APPLICATION"} - change the player's specialization.
+start_podcast {"topic_id"?: string, "minutes"?: number} - read theory aloud with the phone's voice: the course of one topic, or unread lessons of the plan for N minutes.
 open_tab {"tab": "TODAY"|"LEARN"|"LAB"|"ASSISTANT"} - switch to a tab.
 open_profile {} - open the profile (achievements, "About me", specialization, AI cache).
 open_curriculum_manager {} - open curriculum and track management.
@@ -29,7 +30,7 @@ open_article {"article_id": string} - open a lesson or reference article (ids fr
 edit_lesson_section {"topic_id": string, "section_title": string, "body": string (markdown)} - rewrite one section of the topic's lesson, or add it when the title is new.
 delete_question {"question_id": string} - delete (or hide a built-in) question from the bank.
 bookmark_question {"question_id": string} - add or remove a question bookmark.
-set_ai_depth {"activity": "LESSON"|"QUIZ"|"TOPOLOGY"|"INCIDENT"|"ASSISTANT"|"DESIGN_REVIEW"|"CURRICULUM"|"LIE"|"EXPLAIN"|"INTERVIEW"|"CAREER", "depth": "FAST"|"STANDARD"|"DEEP"} - AI depth for one kind of activity.
+set_ai_settings {"changes": [{"activities": [mode] | ["ALL"], "except"?: [mode], "model"?: model id | "DEFAULT", "thinking"?: "AUTO"|"OFF"|"LOW"|"MEDIUM"|"HIGH"|"XHIGH"|"MAX"|"BY_DEPTH", "depth"?: "FAST"|"STANDARD"|"DEEP", "temperature"?: number | "DEFAULT", "top_p"?: number | "DEFAULT", "presence_penalty"?: number | "DEFAULT", "frequency_penalty"?: number | "DEFAULT"}]} - change the model, thinking, depth and sampling of one, several or all modes with ONE button; a later entry overrides an earlier one, what is not named stays. mode: "LESSON"|"QUIZ"|"TOPOLOGY"|"INCIDENT"|"ASSISTANT"|"DESIGN_REVIEW"|"CURRICULUM"|"LIE"|"EXPLAIN"|"INTERVIEW"|"CAREER". You do not know the saved models and the current settings: for any question or request about them FIRST reply ONLY {"lookups": [{"tool": "get_settings", "args": {}}]}, the app answers at once, then you reply. Keys and the list of models are changed only by the player in open_ai_settings.
 set_cache_mode {"mode": "ALL_GENERATED"|"ONLY_SOLVED"|"MANUAL_ONLY"} - how AI-made tasks are cached.
 set_callsign {"callsign": string} - the player's callsign.
 start_due_review {} - start a review session of the questions that are due or answered wrongly (weak spots first).

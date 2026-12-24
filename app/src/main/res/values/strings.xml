@@ -173,7 +173,7 @@
     <string name="device_anatomy_chistyy_asic">Чистый ASIC</string>
     <string name="device_anatomy_dobavit_scenariy">Добавить сценарий</string>
     <string name="device_anatomy_dostupnye_componentid">Доступные componentId: %1$s</string>
-    <string name="device_anatomy_ii_i_istoriya">ИИ и история</string>
+    <string name="device_anatomy_ii_i_istoriya">Сценарии и история</string>
     <string name="device_anatomy_istoriya_i_otkat">История и откат</string>
     <string name="device_anatomy_json_scenariya">JSON сценария</string>
     <string name="device_anatomy_json_shagov_i_apparatnyh">JSON шагов и аппаратных таблиц</string>
@@ -592,7 +592,6 @@
     <string name="packet_lab_zadacha_iz">Задача %1$s из %2$s</string>
     <string name="packet_lab_zahvachennyy_fragment_tcpdump_xx">Захваченный фрагмент (tcpdump -xx)</string>
     <string name="packet_lab_zavershit_i_zabrat_xp">Завершить и забрать XP</string>
-    <string name="profile_4_inzhenernyh_osi_i">4 инженерных оси и баланс знаний</string>
     <string name="profile_analiz_tem">Анализ тем</string>
     <string name="profile_avatar_inzhenera">Аватар инженера</string>
     <string name="profile_budut_ochischeny_xp_istoriya">Будут очищены XP, история смен и прогресс по темам. Личные заметки сохранятся.</string>
@@ -602,7 +601,6 @@
     <string name="profile_dn">%1$s дн.</string>
     <string name="profile_do_sleduyuschego_ranga_xp">До следующего ранга: %1$s XP</string>
     <string name="profile_dostizheniya">Достижения</string>
-    <string name="profile_indeks_inzhenernyh_kompetenciy">Индекс инженерных компетенций</string>
     <string name="profile_inzhenernye_vehi_smeny">Инженерные вехи смены</string>
     <string name="profile_istoriya_zavershennyh_trenirovok">История завершённых тренировок</string>
     <string name="profile_izmenit_pozyvnoy">Изменить позывной</string>
@@ -611,14 +609,12 @@
     <string name="profile_kritichnyh_probelov_net">критичных пробелов нет</string>
     <string name="profile_naberite_500_xp_v">Наберите 500 XP в NetOps Arena</string>
     <string name="profile_oformlenie_material_you_3">Оформление Material You 3</string>
-    <string name="profile_ohvat_tem">Охват тем</string>
     <string name="profile_pervyy_paket_v_prodakshne">Первый пакет в продакшне</string>
     <string name="profile_poka_ne_zafiksirovany">пока не зафиксированы</string>
     <string name="profile_poslednie_smeny">Последние смены</string>
     <string name="profile_povtorit">Повторить (%1$s): </string>
     <string name="profile_pozyvnoy_inzhenera">Позывной инженера</string>
     <string name="profile_profil">Профиль</string>
-    <string name="profile_radar_kompetenciy_i_domenov">Радар компетенций и доменов</string>
     <string name="profile_reshite_pervye_5_setevyh">Решите первые 5 сетевых кейсов</string>
     <string name="profile_s">%1$s • %2$s/%3$s • %4$sс</string>
     <string name="profile_sbrosit">Сбросить</string>
@@ -627,7 +623,6 @@
     <string name="profile_seriya">Серия</string>
     <string name="profile_silnye">Сильные (%1$s): </string>
     <string name="profile_silnye_zony_i_temy">Сильные зоны и темы к повторению</string>
-    <string name="profile_sm_2_pamyat">SM-2 память</string>
     <string name="profile_svetlaya">Светлая</string>
     <string name="profile_telemetriya_i_kompetencii">Телеметрия и компетенции</string>
     <string name="profile_tema_interfeysa_i_palitra">Тема интерфейса и палитра обоев</string>
@@ -635,7 +630,6 @@
     <string name="profile_temnaya_tema_noc">Тёмная тема NOC</string>
     <string name="profile_tochnost">Точность</string>
     <string name="profile_ur_xp">Ур. %1$s • %2$s • %3$s XP</string>
-    <string name="profile_vzvesh_tochn">Взвеш. точн.</string>
     <string name="profile_zakryt_probel">Закрыть пробел: %1$s</string>
     <string name="profile_zanimaytes_3_dnya_podryad">Занимайтесь 3+ дня подряд</string>
     <string name="quiz_manager_ai_kesh">AI Кеш</string>
@@ -763,8 +757,6 @@
     <string name="today_zachem_inzheneru">Зачем инженеру: %1$s</string>
     <string name="today_zadach">%1$s задач</string>
     <string name="topic_1_teoriya">1. Теория</string>
-    <string name="topic_chto_izuchit_ryadom">Что изучить рядом</string>
-    <string name="topic_chto_v_uroke_tema">Что в уроке «%1$s» (тема %2$s) стоит понять глубже на моём уровне? Задай мне пару проверочных вопросов.</string>
     <string name="topic_course_diagnostika">### Диагностика</string>
     <string name="topic_course_glavnoe">### Главное</string>
     <string name="topic_course_itogovyy_kontrol_po_teme">Итоговый контроль по теме</string>
@@ -787,8 +779,6 @@
     <string name="topic_itogi">Итоги</string>
     <string name="topic_izmeneno">Изменено</string>
     <string name="topic_izmenit_vruchnuyu_s_ii">Изменить вручную / с ИИ</string>
-    <string name="topic_kakie_smezhnye_temy_i">Какие смежные темы и области стоит изучить после «%1$s», чтобы расширить кругозор?</string>
-    <string name="topic_kakie_tipichnye_oshibki_i">Какие типичные ошибки и инциденты бывают в теме «%1$s» и как их диагностировать?</string>
     <string name="topic_keysov_v_banke">Кейсов в банке: %1$s</string>
     <string name="topic_kurs_temy">Курс темы</string>
     <string name="topic_uroki_temy">Уроки темы</string>
@@ -809,23 +799,16 @@
     <string name="topic_net_zadach_dobavte_v">Нет задач — добавьте в банк или настройте ИИ</string>
     <string name="topic_novye_zadachi_bez_sohraneniya">Новые задачи без сохранения в план</string>
     <string name="topic_nuzhen_api_klyuch">Нужен API-ключ</string>
-    <string name="topic_obsudit_s_nastavnikom">Обсудить с наставником</string>
-    <string name="topic_obyasni_podrobnee_shag_temy">Объясни подробнее шаг «%1$s» темы «%2$s», с примером. Затем задай мне один контрольный вопрос.</string>
-    <string name="topic_obyasni_prosche_s_analogiey">Объясни проще, с аналогией</string>
-    <string name="topic_obyasni_temu_prostymi_slovami">Объясни тему «%1$s» простыми словами с аналогией, затем коротко по-инженерному.</string>
     <string name="topic_po_teme_poka_net">По теме пока нет задач</string>
     <string name="topic_polevye_gaydy">Полевые гайды</string>
     <string name="topic_predlozhi_uluchshennoe_opisanie_temy">Предложи улучшенное описание темы «%1$s» (topic_id=%2$s) и 2 недостающие подтемы. Если уместно — создай тему через create_topic.</string>
     <string name="topic_prodolzhit">Продолжить: %1$s</string>
     <string name="topic_check_yourself">Проверить себя</string>
     <string name="topic_proydeno_iz">Пройдено %1$s из %2$s</string>
-    <string name="topic_razberi_gayd_tipichnye_oshibki">Разбери гайд «%1$s»: типичные ошибки и как их диагностировать.</string>
     <string name="topic_razbor_zagolovkov_protokola_po">Разбор заголовков протокола по битам</string>
     <string name="topic_razdelov"> • разделов: %1$s</string>
-    <string name="topic_razobrat_s_nastavnikom">Разобрать с наставником</string>
     <string name="topic_razovyy_kviz_ot_ii">Разовый квиз от ИИ</string>
     <string name="topic_reshat_zadachi_etoy_temy">Решать задачи этой темы</string>
-    <string name="topic_sdelay_zadachi_slozhnee">Сделай задачи сложнее</string>
     <string name="topic_set_lomaetsya_po_etoy">Сеть ломается по этой теме — чините через CLI</string>
     <string name="topic_sgenerirovat_zadachi_i_nachat">Сгенерировать задачи и начать</string>
     <string name="topic_shag_iz">Шаг %1$s из %2$s • %3$s</string>
@@ -834,14 +817,11 @@
     <string name="topic_smeshannye_zadachi_porog_75" formatted="false">Смешанные задачи • порог 75%</string>
     <string name="topic_soderzhanie">Содержание</string>
     <string name="topic_sohranyatsya_v_bank_etoy">Сохранятся в банк этой темы и попадут в практику</string>
-    <string name="topic_sozday_2_zadachi_po">Создай 2 задачи по теме %1$s на уровень выше моего через create_question.</string>
     <string name="topic_spravochnyy_vid_redaktirovanie_i">Справочный вид, редактирование и углубление уроков</string>
-    <string name="topic_sprosit_ii_pro_etot">Спросить ИИ про этот шаг</string>
     <string name="topic_svobodnaya_praktika">Свободная практика</string>
     <string name="topic_svoe">Своё • %1$s</string>
     <string name="topic_tema_na">Тема на %1$s</string>
     <string name="topic_tema_proydena_polnostyu_mozhno">Тема пройдена полностью — можно повторять любые шаги</string>
-    <string name="topic_tipichnye_oshibki_v_prode">Типичные ошибки в проде</string>
     <string name="topic_uglubit_urok_s_ii">Углубить урок с ИИ</string>
     <string name="topic_uluchshit_opisanie_s_ii">Улучшить описание с ИИ</string>
     <string name="topic_urok">+ Урок</string>
@@ -851,7 +831,6 @@
     <string name="topic_uroven">%1$s • уровень %2$s</string>
     <string name="topic_v_teme_zadach_auto">Задач в теме: %1$s • AUTO держит ~70%% успеха</string>
     <string name="topic_verno_iz_reyting">верно %1$s из %2$s • рейтинг %3$s</string>
-    <string name="topic_voprosy_kak_na_sobesedovanii">Вопросы как на собеседовании</string>
     <string name="topic_vstroennoe">Встроенное</string>
     <string name="topic_zhivoy_incident">Живой инцидент</string>
     <string name="topology_node_config_inspector_dobavit_parametr">Добавить параметр</string>
@@ -967,7 +946,6 @@
     <string name="tracks_moy_trek">Мой трек: %1$s</string>
     <string name="tracks_nazhmite_chtoby_nachat_trenirovku">Нажмите, чтобы начать тренировку по категории</string>
     <string name="tracks_net_tem_s_takim">Нет тем с таким статусом</string>
-    <string name="tracks_nindeks_100_sm_2">\nИндекс %1$s/100 • SM-2 %2$s%% • охват %3$s%%</string>
     <string name="tracks_novaya">+ Новая</string>
     <string name="tracks_novaya_tema">Новая тема</string>
     <string name="tracks_novye">Новые</string>
@@ -1108,7 +1086,6 @@
     <string name="studio_undo_replace">Вернуть прежнюю схему</string>
     <string name="ai_http_not_allowed">адрес начинается с http://, а приложение подключается только по https://. Для локального сервера (Ollama, LM Studio) включите HTTPS или поставьте перед ним прокси с сертификатом.</string>
     <string name="err_bad_json">Неверный JSON</string>
-    <string name="topic_interview_request">Задай мне 3 вопроса по теме «%1$s» уровня %2$s, по одному, и оценивай ответы.</string>
     <string name="horizon_ask_more">Расскажи подробнее про «%1$s» для сетевого инженера.</string>
     <string name="builder_title">Конструктор пакета</string>
     <string name="builder_subtitle">Соберите заголовки по слоям</string>

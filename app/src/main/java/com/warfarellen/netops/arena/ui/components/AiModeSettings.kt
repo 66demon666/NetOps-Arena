@@ -42,6 +42,7 @@ import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.AiDepth
 import com.warfarellen.netops.arena.data.ai.AiModel
+import com.warfarellen.netops.arena.data.ai.AiSampling
 import com.warfarellen.netops.arena.data.ai.ReasoningSupport
 import com.warfarellen.netops.arena.ui.AiModelActions
 import kotlin.math.roundToInt
@@ -143,7 +144,7 @@ internal fun AiModeSettingsContent(activities: List<AiActivity>, settings: AiMod
     }
 }
 
-/** The model, thinking and depth of one activity: the same controls in the sheet of a mode and in the AI settings. */
+/** The model, thinking, sampling parameters and depth of one activity: the same controls in the sheet of a mode and in the AI settings. */
 @Composable
 internal fun AiActivityControls(selected: AiActivity, settings: AiModeSettings) {
     val models = settings.config.models
@@ -164,6 +165,10 @@ internal fun AiActivityControls(selected: AiActivity, settings: AiModeSettings) 
             reasoning = settings.config.effortFor(selected),
             onChange = { settings.actions.setEffort(selected, it) }
         )
+        val effort = settings.config.effortFor(selected).at(settings.config.depthFor(selected))
+        AiSamplingCard(model.modelName, ReasoningSupport.of(model.modelName).fit(effort), settings.config.samplings[selected]) {
+            settings.actions.setSampling(selected, it)
+        }
         DepthCard(selected, settings.config.depthFor(selected)) { settings.actions.setDepth(selected, it) }
         ConnectionCheck(selected, model, settings)
     }
@@ -227,10 +232,10 @@ private fun DepthCard(activity: AiActivity, current: AiDepth, onDepth: (AiDepth)
 @Composable
 private fun ConnectionCheck(activity: AiActivity, model: AiModel, settings: AiModeSettings) {
     val config = settings.config
-    val asUsed = model.copy(reasoning = config.effortFor(activity).at(config.depthFor(activity)))
-    var tested by remember { mutableStateOf<AiModel?>(null) }
+    val asUsed = model.copy(reasoning = config.effortFor(activity).at(config.depthFor(activity))) to config.samplings[activity]
+    var tested by remember { mutableStateOf<Pair<AiModel, AiSampling>?>(null) }
     OutlinedButton(
-        onClick = { tested = asUsed; settings.actions.test(asUsed) },
+        onClick = { tested = asUsed; settings.actions.test(asUsed.first, asUsed.second) },
         enabled = !settings.isTesting,
         modifier = Modifier.fillMaxWidth().testTag("ai_mode_test")
     ) {

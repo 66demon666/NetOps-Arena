@@ -235,3 +235,15 @@ data class AiCallEntity(
     /** What the player would read about the failure; empty when there was none. */
     val error: String
 )
+
+/** An answer of a model kept for later: a live incident, a talk, an explanation. [kind] is the name of an ArchiveKind. */
+@Entity(tableName = "ai_archive", primaryKeys = ["kind", "id"])
+data class AiArchiveEntity(val kind: String, val id: String, val title: String, val payload: String, val isDone: Boolean, val updatedAtMillis: Long)
+
+/** How good the player finds a generation, from 1 to 10. [runId] is the one of its requests in [AiCallEntity]. */
+@Entity(tableName = "ai_ratings")
+data class AiRatingEntity(@PrimaryKey val runId: String, val score: Int, val ratedAtMillis: Long)
+
+/** Which generation wrote an item, so that it can be rated where it is read. */
+@Entity(tableName = "ai_results")
+data class AiResultEntity(@PrimaryKey val itemId: String, val runId: String)
