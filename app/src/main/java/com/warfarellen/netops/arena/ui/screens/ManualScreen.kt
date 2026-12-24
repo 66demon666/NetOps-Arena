@@ -129,14 +129,18 @@ fun ManualScreen(
     initialTab: Int = 0,
     /** Opens straight on the reader page of this article; [onReaderExit] then leaves the whole screen instead of showing the list. */
     initialReaderId: String? = null,
-    onReaderExit: (() -> Unit)? = null
+    onReaderExit: (() -> Unit)? = null,
+    /** Opens an article from the list as a full-screen page; without it the reader replaces the list in place. */
+    onOpenArticle: ((String) -> Unit)? = null
 ) {
     // Tabs: 0 = Теория, 1 = Гайды, 2 = CIDR, 3 = Заметки
-    var selectedTab by remember { mutableIntStateOf(initialTab) }
+    // The tab, search and filter are saveable: the list leaves the screen while an article is open full screen.
+    var selectedTab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(initialTab) }
     var theorySubFilter by remember { mutableStateOf<ManualSection?>(null) }
     var highlightedArticleId by remember { mutableStateOf<String?>(null) }
 
     var readerId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialReaderId) }
+    val openArticle: (String) -> Unit = onOpenArticle ?: { readerId = it }
     var showArticleEditor by remember { mutableStateOf(false) }
     var editingArticle by remember { mutableStateOf<ManualArticle?>(null) }
 
@@ -249,7 +253,7 @@ fun ManualScreen(
                     theorySubFilter = theorySubFilter,
                     onTheorySubFilterChange = { theorySubFilter = it },
                     highlightedArticleId = highlightedArticleId,
-                    onOpenArticle = { readerId = it },
+                    onOpenArticle = openArticle,
                     onRestoreAllArticles = onRestoreAllArticles
                 )
                 1 -> ArticlesBrowserTab(
@@ -258,7 +262,7 @@ fun ManualScreen(
                     theorySubFilter = null,
                     onTheorySubFilterChange = {},
                     highlightedArticleId = highlightedArticleId,
-                    onOpenArticle = { readerId = it },
+                    onOpenArticle = openArticle,
                     onRestoreAllArticles = onRestoreAllArticles
                 )
                 else -> CidrCalculatorTab(
@@ -498,8 +502,8 @@ private fun ArticlesBrowserTab(
     onOpenArticle: (String) -> Unit,
     onRestoreAllArticles: () -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
-    var selectedCategoryId by remember { mutableStateOf<String?>(null) }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var selectedCategoryId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
 
     val baseSectionArticles = remember(uiState.manualArticles, isTheoryMode) {

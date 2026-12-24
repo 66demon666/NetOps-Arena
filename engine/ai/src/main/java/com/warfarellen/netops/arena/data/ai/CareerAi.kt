@@ -106,7 +106,7 @@ class CareerAi(private val complete: suspend (AiConfig, system: String, prompt: 
 
         /** Every third time somebody new comes with work. What is wanted is fixed by the template, the story is the model's. */
         private fun offers(s: CareerState, random: Random): String =
-            if (s.jobs.count { !it.isTaken } >= CareerEngine.MAX_OFFERS || random.nextInt(3) != 0) ""
+            if (s.jobs.count { !it.isTaken } >= CareerEngine.MAX_OFFERS || random.nextInt(300) >= 100 - (s["city"]?.get(Stat.SATURATION) ?: 0)) ""
             else JobPlan.all.filter { p -> p.level <= CareerEngine.jobLevel(s) && s.jobs.none { it.plan == p.id } }.shuffled(random).take(4).joinToString("; ") { p ->
                 "${p.id} (usual pay ${p.pay}): ${p.title}. ${p.text}" + if (p.goals.isEmpty()) "" else " Wanted: ${p.goals.joinToString { it.text }}. Places on the map: ${p.site!!.nodes.joinToString { it.name }}"
             }

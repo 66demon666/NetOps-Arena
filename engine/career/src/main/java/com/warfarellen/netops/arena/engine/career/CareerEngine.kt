@@ -175,7 +175,7 @@ class CareerEngine(bank: EventBank? = null) {
         val (s0, random) = roll(state)
         var s = s0.copy(nextEventAt = later(s0, random))
         // Work comes by itself too: more often to those who are spoken well of.
-        if (!isNight(s.time) && !isInstead && s.usedEvents.isNotEmpty() && s.jobs.count { !it.isTaken } < MAX_OFFERS && random.nextInt(100) < (if (s.hasContract) 12 else 35) + reputation(s) / 4 + if (Firm(s).works("my_phone")) 15 else 0) return offered(s, null, out, random)
+        if (!isNight(s.time) && !isInstead && s.usedEvents.isNotEmpty() && s.jobs.count { !it.isTaken } < MAX_OFFERS && random.nextInt(100) < ((if (s.hasContract) 8 else 25) + reputation(s) / 4 + if (Firm(s).works("my_phone")) 20 else 0) * free(s) / 100) return offered(s, null, out, random)
         val recent = s.usedEvents.takeLast(10).toSet()
         // At night there is nobody around: only things that break by themselves. The very first event comes at any hour.
         val isNight = isNight(s.time) && s.usedEvents.isNotEmpty()
@@ -211,7 +211,11 @@ class CareerEngine(bank: EventBank? = null) {
     }
 
     /** An hour of ads, calls and messages. Known and sociable people find more. */
-    fun searchChance(s: CareerState): Int = (40 + reputation(s) / 2 + (s["me"]?.get(Stat.SOFT) ?: 0) / 2 + if (Firm(s).works("my_router")) 10 else 0).coerceIn(10, 95)
+    fun searchChance(s: CareerState): Int = ((25 + reputation(s) / 3 + (s["me"]?.get(Stat.SOFT) ?: 0) / 4) * free(s) / 100).coerceIn(5, 75)
+
+    /** Every job done leaves less work in town. It grows back in time, and sellers look for it farther away. */
+    fun saturation(s: CareerState): Int = s["city"]?.get(Stat.SATURATION) ?: 0
+    private fun free(s: CareerState): Int = 100 - saturation(s)
     fun canSearch(s: CareerState): Boolean = s.isRunning && s.jobs.count { !it.isTaken } < MAX_OFFERS && ((s["me"]?.get(Stat.HOURS) ?: 0) > 0 || (s["me"]?.get(Stat.ENERGY) ?: 0) > OVERTIME_ENERGY)
 
     fun search(state: CareerState): Tick {
@@ -241,9 +245,12 @@ class CareerEngine(bank: EventBank? = null) {
     fun finish(state: CareerState, id: Int, net: Net): Tick {
         val job = state.jobs.firstOrNull { it.id == id && it.isTaken && it.worker == null && it.of.kind == JobPlan.Kind.MAP } ?: return Tick(state, emptyList())
         if (!state.isRunning) return Tick(state, emptyList())
-        if (checkJob(state, job, net).all { it.second }) return paid(state, job, job.payNow, 2 + job.of.level - job.tries.coerceAtMost(2), if (job.tries == 0) 5 else if (job.tries == 1) 4 else 3)
+        if (checkJob(state, job, net).all { it.second }) {
+            val seen = Growth.triesSeen(state, job)
+            return paid(state, job, job.payAfter(seen), 2 + job.of.level - seen.coerceAtMost(2), if (seen == 0) 5 else if (seen == 1) 4 else 3)
+        }
         val out = mutableListOf<Happening>()
-        val s = apply(state.copy(jobs = state.jobs.map { if (it.id == id) it.copy(tries = it.tries + 1) else it }), if (Firm(state).works("my_lab")) Effect.Change("me", Stat.HOURS, 0) else hourOfWork(state), 0).first
+        val s = apply(state.copy(jobs = state.jobs.map { if (it.id == id) it.copy(tries = it.tries + 1) else it }), if (job.tries == 0 && Firm(state).works("my_lab")) Effect.Change("me", Stat.HOURS, 0) else hourOfWork(state), 0).first
         return Tick(checkEnd(s, out), out)
     }
 
@@ -275,7 +282,7 @@ class CareerEngine(bank: EventBank? = null) {
             // Advice is work with a person as much as with a network.
             val teaches = if (job.of.kind == JobPlan.Kind.MAP) listOf(Stat.TECH to 1 + job.of.level) else listOf(Stat.TECH to job.of.level, Stat.SOFT to 1 + job.of.level)
             val wear = Gear.neededFor(job.of).filter { Growth.works(s, it.id) }.map { Effect.Change(it.id, Stat.CONDITION, -GEAR_WEAR) }
-            (listOf(Effect.Change("company", Stat.MONEY, Growth.pay(s, job.of, money)), Effect.Change("city", Stat.TRUST, trust)) + wear +
+            (listOf(Effect.Change("company", Stat.MONEY, Growth.pay(s, job.of, money)), Effect.Change("city", Stat.TRUST, trust), Effect.Change("city", Stat.SATURATION, JOB_SATURATION)) + wear +
                 if (isGood) teaches.map { (stat, n) -> Effect.Change("me", stat, n) } + Effect.Practise(Field.of(job.of), Growth.points(s, job.of)) else emptyList())
                 .forEach { e -> apply(s, e, log).let { (n, w) -> s = n; shown += w } }
             (if (isGood) s.copy(facts = s.facts + "done:${job.of.id}") else s) to shown
@@ -302,7 +309,7 @@ class CareerEngine(bank: EventBank? = null) {
         // Easy work teaches nothing to those who are good already.
         val isHard = job.of.level * 25 + 10 >= worker[Stat.SKILL]
         listOf(
-            Effect.Change("company", Stat.MONEY, if (isGood) (job.pay * WORKER_SHARE / 100).coerceAtLeast(1) else 0), Effect.Change("city", Stat.TRUST, if (isGood) 1 + job.of.level else -4),
+            Effect.Change("company", Stat.MONEY, if (isGood) (job.pay * WORKER_SHARE / 100).coerceAtLeast(1) else 0), Effect.Change("city", Stat.TRUST, if (isGood) 1 + job.of.level else -4), Effect.Change("city", Stat.SATURATION, JOB_SATURATION),
             Effect.Change(worker.id, Stat.SKILL, if (isHard) 1 else 0), Effect.Change(worker.id, Stat.STRESS, if (isGood) 5 else 10)
         ).forEach { e -> apply(s, e, logId).let { (n, w) -> s = n; shown += w } }
         s = s.copy(log = (s.log + LogEntry(logId, s.time, s.day, LogEntry.Kind.JOB, job.title, "${worker.name} · ${job.client}", shown = shown)).takeLast(MAX_LOG))
@@ -344,7 +351,7 @@ class CareerEngine(bank: EventBank? = null) {
         if (state.open.any { it.eventId == id && it.who == who } || !event.needs.all { it.holds(state) }) return state
         val (s, random) = roll(state)
         val person = who?.takeIf { s.has(it) } ?: event.with?.let { k -> victim(s, k, random) ?: return s }
-        val open = OpenEvent(s.nextId, id, s.time, due(s.time, event.hours), person, cause)
+        val open = OpenEvent(s.nextId, id, s.time, due(s.time, event.hours * if (Firm(s).works("my_monitor") && (event.from == "monitor" || event.onArrival.any { it is Effect.Break })) 1.5 else 1.0), person, cause)
         var next = s.copy(open = s.open + open, nextId = s.nextId + 1, usedEvents = s.usedEvents + id,
             incidents = (s.incidents + Incident(open.uid, s.lastWall, text(s, event.title, person), source)).takeLast(MAX_INCIDENTS))
         event.onArrival.forEach { e -> runCatching { apply(next, bind(e, person), open.uid) }.onSuccess { next = it.first } }
@@ -431,7 +438,7 @@ class CareerEngine(bank: EventBank? = null) {
         if (check(state, work, plan).all { it.second }) return decide(apply(state.copy(net = plan), Effect.Practise(Field.of(work.goals), 4), uid).first, uid, index, isDone = true).let { it.copy(state = settled(it.state)) }
         val hour = if ((state["me"]?.get(Stat.HOURS) ?: 0) > 0) Effect.Change("me", Stat.HOURS, -1) else Effect.Change("me", Stat.ENERGY, -OVERTIME_ENERGY)
         var s = state.copy(open = state.open.map { if (it.uid == uid) it.copy(tries = it.tries + 1) else it })
-        listOf(hour, Effect.Change("users", Stat.TRUST, -FAILED_TRUST)).forEach { s = apply(s, it, uid).first }
+        listOf(hour, Effect.Change("users", Stat.TRUST, -mistakeCost(state))).forEach { s = apply(s, it, uid).first }
         val out = mutableListOf<Happening>()
         return Tick(checkEnd(s, out), out)
     }
@@ -862,6 +869,9 @@ class CareerEngine(bank: EventBank? = null) {
         return Tick(checkEnd(s, out), out)
     }
 
+    /** With a copy of the settings at hand a wrong step is taken back before people notice it. */
+    fun mistakeCost(s: CareerState): Int = if (Firm(s).works("my_backup")) 0 else FAILED_TRUST
+
     /** The player repairs what they think is broken. A wrong guess costs an hour and some trust, as any failed work. */
     fun repair(state: CareerState, uid: Int, index: Int, kind: FaultKind, at: String): Tick {
         val fault = fault(state, uid) ?: return Tick(state, emptyList())
@@ -870,7 +880,7 @@ class CareerEngine(bank: EventBank? = null) {
         var s = state.copy(open = state.open.map { if (it.uid == uid) it.copy(tries = it.tries + 1) else it })
         // It may have been another breakdown, one that somebody else complains about.
         s.faults.firstOrNull { it.kind == kind && it.at == at }?.let { other -> s = s.copy(faults = s.faults - other, open = s.open.filter { it.uid != other.ticket }, planned = if (other.ticket == null) s.planned - s.planned.filter { it.eventId == "net_fault" }.take(1).toSet() else s.planned) }
-        listOf(hourOfWork(s), Effect.Change("users", Stat.TRUST, -FAILED_TRUST)).forEach { s = apply(s, it, uid).first }
+        listOf(hourOfWork(s), Effect.Change("users", Stat.TRUST, -mistakeCost(state))).forEach { s = apply(s, it, uid).first }
         val out = mutableListOf<Happening>()
         return Tick(checkEnd(s, out), out)
     }
@@ -919,10 +929,10 @@ class CareerEngine(bank: EventBank? = null) {
         val e = state[id] ?: return Tick(state, emptyList())
         if (!canCare(state, id)) return Tick(state, emptyList())
         val effect = if (e.kind == EntityKind.DEVICE) Effect.Change(id, Stat.CONDITION, 20) else Effect.Change(id, Stat.QUALITY, 12)
-        return step(state, title, careHours(e)) { s, log -> apply(s.copy(talks = s.talks + (id to s.day)), effect, log) }
+        return step(state, title, careHours(state, e)) { s, log -> apply(s.copy(talks = s.talks + (id to s.day)), effect, log) }
     }
 
-    fun careHours(e: Entity): Int = if (e.kind == EntityKind.DEVICE) 2 else 1
+    fun careHours(s: CareerState, e: Entity): Int = if (e.kind == EntityKind.DEVICE && !Firm(s).works("my_monitor")) 2 else 1
 
     /** A supplier who trusts the player sells cheaper and brings sooner. */
     fun orderPrice(s: CareerState): Int = (22 * (s["supplier1"]?.get(Stat.PRICE) ?: 100) / 100.0 * (1.2 - (s["supplier1"]?.get(Stat.TRUST) ?: 50) / 250.0)).toInt()
@@ -1014,8 +1024,7 @@ class CareerEngine(bank: EventBank? = null) {
         }
         val firm = Firm(s)
         change("company", Stat.MONEY, firm.day.sumOf { it.second })
-        if (firm.works("my_lab")) change("me", Stat.TECH, 1)
-        val isWatched = firm.works("my_monitor")
+        change("city", Stat.SATURATION, -(4 + saturation(s) / 6 + (firm.power(Dept.SALES) * 10).toInt()).coerceAtMost(saturation(s)))
         // An untreated virus goes on spreading along the wiring of today.
         if (s.infected.isNotEmpty()) {
             change("users", Stat.TRUST, -3)
@@ -1027,7 +1036,7 @@ class CareerEngine(bank: EventBank? = null) {
         if (reputation(s) > 50) change("city", Stat.TRUST, -1)
         if (s.hasContract) change("users", Stat.TRUST, if (s["users"]!![Stat.TRUST] > 30) -2 else -1)
         if (s.hasContract) change("boss", Stat.TRUST, if (s["boss"]!![Stat.TRUST] > 30) -3 else -1)
-        s.of(EntityKind.DEVICE).forEach { change(it.id, Stat.CONDITION, (if (it[Stat.LOAD] > 80) -4 else -2) / if (isWatched) 2 else 1) }
+        s.of(EntityKind.DEVICE).forEach { change(it.id, Stat.CONDITION, if (it[Stat.LOAD] > 80) -4 else -2) }
         s.of(EntityKind.OWN).forEach { change(it.id, Stat.CONDITION, -2) }
         if (s.hasContract) s.entities.filter { !it.isUp && it.kind != EntityKind.OWN }.forEach { _ -> change("users", Stat.TRUST, -6) }
         // People without a network do not wait silently.
@@ -1068,7 +1077,7 @@ class CareerEngine(bank: EventBank? = null) {
         val (rolled, random) = roll(state)
         var s = rolled
         // The sellers go round their clients in the evening, so the offers are there in the morning.
-        repeat(if (firm.head(Dept.SALES) != null) 2 else 1) { if (sales > 0 && random.nextInt(100) < 25 + sales * 50) s = offered(s, null, out, random) }
+        repeat(if (firm.head(Dept.SALES) != null) 2 else 1) { if (sales > 0 && random.nextInt(100) < (25 + sales * 50) * free(s) / 100) s = offered(s, null, out, random) }
         if (firm.head(Dept.SALES) != null && random.nextInt(100) < 30) runCatching { apply(s, Effect.Candidate("any"), 0) }.onSuccess { s = it.first }
         if (firm.head(Dept.INSTALL) != null) s.jobs.filter { !it.isTaken }.sortedByDescending { it.pay }.forEach { j ->
             freeFitters(s).filter { it[Stat.STRESS] < 70 && workerChance(s, it, j.of) >= 50 }.maxByOrNull { workerChance(s, it, j.of) }?.let { w -> s = delegate(s, j.id, w.id).state }
@@ -1127,6 +1136,7 @@ class CareerEngine(bank: EventBank? = null) {
         private val OFFICE = setOf("boss", "users", "router1", "switch1", "wifi1", "server1", "isp1", "supplier1")
         const val MAX_OFFERS = 4
         const val GEAR_WEAR = 6
+        const val JOB_SATURATION = 10
         private const val MAX_REVIEWS = 40
         /** Things that come in a day by themselves, and together with the consequences of decisions. */
         const val DAY_EVENTS = 3

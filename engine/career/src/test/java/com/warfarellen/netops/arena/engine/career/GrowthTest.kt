@@ -91,6 +91,18 @@ class GrowthTest {
     }
 
     @Test
+    fun `every job done leaves less work in town, and time brings it back`() {
+        val s = start()
+        val full = s.act("city.saturation+30", "city.saturation+30")
+        assertTrue(engine.searchChance(full) < engine.searchChance(s) / 2 + 1)
+        val job = s.act("offer:flower_shop").let { n -> engine.take(n, n.jobs.last().id).state }
+        val done = job.jobs.last().let { j -> engine.finish(job, j.id, j.of.solution.fold(j.of.start) { net, c -> net.with(c, job.at(j)) }).state }
+        assertEquals(CareerEngine.JOB_SATURATION, engine.saturation(done))
+        val later = engine.tick(full, full.lastWall + 3 * DAY, 0).state
+        assertTrue(engine.saturation(later) in 1 until 40)
+    }
+
+    @Test
     fun `an older game keeps what it has reached and can go on`() {
         val o = JSONObject(CareerCodec.encode(start().with("me", Stat.TECH, 58).with("city", Stat.TRUST, 80).copy(jobsDone = 9)))
         listOf("grade", "fame", "fields", "practice", "reviews").forEach { o.remove(it) }
