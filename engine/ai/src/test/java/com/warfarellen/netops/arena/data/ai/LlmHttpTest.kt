@@ -1,6 +1,9 @@
 package com.warfarellen.netops.arena.data.ai
 
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -13,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.net.InetSocketAddress
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LlmHttpTest {
@@ -86,5 +90,41 @@ class LlmHttpTest {
         assertTrue(LlmHttp.isRetryable(502))
         assertTrue(!LlmHttp.isRetryable(501))
         assertTrue(!LlmHttp.isRetryable(400))
+    }
+
+    @Test
+    fun `a bad certificate is not asked about again`() = runTest {
+        val (c, calls) = client({ null }, onIo = { javax.net.ssl.SSLHandshakeException("x").apply { initCause(java.security.cert.CertificateException("x")) } })
+        assertTrue(runCatching { LlmHttp(c, 3, 1L, { }).execute(req) }.exceptionOrNull() is IOException)
+        assertEquals(1, calls())
+    }
+
+    @Test
+    fun `keys do not follow a redirect to another server`() = runBlocking {
+        val seen = java.util.concurrent.LinkedBlockingQueue<List<String?>>()
+        val names = listOf("Authorization", "x-goog-api-key", "x-api-key", "anthropic-version")
+        fun server(handle: (HttpExchange) -> Unit) = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { x -> x.use { seen += names.map(x.requestHeaders::getFirst); handle(x) } }
+            start()
+        }
+        val other = server { it.sendResponseHeaders(200, -1) }
+        val home = server { x ->
+            val target = if (x.requestURI.path == "/away") "http://localhost:${other.address.port}/" else "/done"
+            if (x.requestURI.path != "/done") x.responseHeaders.add("Location", target)
+            x.sendResponseHeaders(if (x.requestURI.path == "/done") 200 else 307, -1)
+        }
+        try {
+            suspend fun ask(path: String): List<String?> {
+                seen.clear()
+                val request = Request.Builder().url("http://127.0.0.1:${home.address.port}$path").apply { names.forEach { addHeader(it, "v") } }.build()
+                assertEquals(200, LlmHttp().execute(request).code)
+                return seen.last()
+            }
+            assertEquals(listOf(null, null, null, "v"), ask("/away"))
+            assertEquals("the same server still gets them", List(4) { "v" }, ask("/here"))
+        } finally {
+            home.stop(0)
+            other.stop(0)
+        }
     }
 }

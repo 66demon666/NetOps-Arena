@@ -519,7 +519,9 @@ class NetOpsViewModel(
 
     fun cacheQuestionToBank(question: ChallengeQuestion) {
         val prefs = uiState.value.aiCachePrefs
-        val focusHint = activeSessionFlow.value?.domainLabel.orEmpty()
+        // The answer as it is now: the player may move on or close the session while the task is being saved.
+        val before = activeSessionFlow.value
+        val focusHint = before?.domainLabel.orEmpty()
         viewModelScope.launch {
             val saved = repository.cacheSingleQuestionManually(
                 question = question,
@@ -536,10 +538,12 @@ class NetOpsViewModel(
                     session.copy(questions = updatedQuestions)
                 }
             }
-            val currentSession = activeSessionFlow.value
-            if (currentSession != null && currentSession.isRevealed && currentSession.currentQuestion?.id == saved.id) {
+            // The second one covers an answer given while the task was being saved.
+            val answered = before?.takeIf { it.isRevealed && it.currentQuestion?.id == question.id }
+                ?: activeSessionFlow.value?.takeIf { it.isRevealed && it.currentQuestion?.id == saved.id }
+            if (answered != null) {
                 // The rating already moved when the answer was given; only the review schedule is new.
-                repository.recordAnswer(saved, currentSession.lastAnswerCorrect, countsForSkill = false)
+                repository.recordAnswer(saved, answered.lastAnswerCorrect, countsForSkill = false)
             }
         }
     }
@@ -3009,7 +3013,9 @@ class NetOpsViewModel(
             val questions = repository.buildQuestionSet(
                 mode = if (isArchitect) GameMode.TOPOLOGY_LAB else GameMode.HARDCORE_LAB,
                 difficulty = diff,
-                count = if (isArchitect) 3 else 8
+                count = if (isArchitect) 3 else 8,
+                // Without it the lab mode picks only the hardest tasks, whatever the level is.
+                exactLevel = if (isArchitect) null else level.taskDifficulty
             )
             if (questions.isEmpty()) return@launch
             val firstTopo = questions.first().let(::openingGraph)
@@ -3242,13 +3248,50 @@ class NetOpsViewModel(
         else -> QuizDifficulty.L3_SENIOR
     }
 
+    private val assistantConfirmFlow = MutableStateFlow<com.warfarellen.netops.arena.ui.coach.AssistantConfirm?>(null)
+    /** An action that destroys the player's data and waits for a yes. */
+    val assistantConfirm: StateFlow<com.warfarellen.netops.arena.ui.coach.AssistantConfirm?> = assistantConfirmFlow
+
+    fun answerAssistantConfirm(yes: Boolean) {
+        val pending = assistantConfirmFlow.value ?: return
+        assistantConfirmFlow.value = null
+        if (yes) runAssistantAction(pending.messageId, pending.actionIndex, confirmed = true)
+    }
+
+    /**
+     * What an action would delete or overwrite, in the app's own words: the label of the button is written by the
+     * model and may say something else. Null when nothing is lost, or when the action would fail anyway.
+     */
+    private fun lossOf(action: com.warfarellen.netops.arena.data.ai.AssistantAction, state: NetOpsUiState): String? = when (action.tool) {
+        "delete_question" -> state.allEditableQuestions.firstOrNull { it.id == action.args.optString("question_id") }?.let { q ->
+            AppText.get(if (repository.isBuiltInQuestion(q.id)) R.string.assistant_confirm_hide_question else R.string.assistant_confirm_delete_question, q.title)
+        }
+        "edit_lesson_section" -> {
+            val title = action.args.optString("section_title").trim()
+            lessonForEdit(state, action.args.optString("topic_id"))
+                ?.takeIf { lesson -> lesson.sections.any { it.title.equals(title, ignoreCase = true) } }
+                ?.let { AppText.get(R.string.assistant_confirm_replace_section, title, it.title) }
+        }
+        "set_about_me" -> if (aboutMe.value.isBlank()) null else AppText.get(R.string.assistant_confirm_about_me)
+        else -> null
+    }
+
+    private fun lessonForEdit(state: NetOpsUiState, topicId: String) =
+        state.manualArticles.filter { it.topicId == topicId }.maxByOrNull { it.sections.size }
+
     /** Executes one assistant tool call after the user tapped its button. */
-    fun runAssistantAction(messageId: Long, actionIndex: Int) {
+    fun runAssistantAction(messageId: Long, actionIndex: Int) = runAssistantAction(messageId, actionIndex, confirmed = false)
+
+    private fun runAssistantAction(messageId: Long, actionIndex: Int, confirmed: Boolean) {
         val msg = assistantFlow.value.messages.firstOrNull { it.id == messageId } ?: return
         val action = msg.actions.getOrNull(actionIndex) ?: return
         if (actionIndex in msg.appliedActions) return
         val args = action.args
         val state = uiState.value
+        if (!confirmed) lossOf(action, state)?.let { text ->
+            assistantConfirmFlow.value = com.warfarellen.netops.arena.ui.coach.AssistantConfirm(messageId, actionIndex, text)
+            return
+        }
         val outcome: String? = runCatching {
             when (action.tool) {
                 "open_topic" -> {
@@ -3367,7 +3410,7 @@ class NetOpsViewModel(
                     val topic = args.optString("topic_id")
                     val title = args.optString("section_title").trim()
                     val body = args.optString("body").trim()
-                    val lesson = state.manualArticles.filter { it.topicId == topic }.maxByOrNull { it.sections.size }
+                    val lesson = lessonForEdit(state, topic)
                         ?: error(AppText.get(R.string.net_ops_view_model_tema_ne_naydena, topic))
                     if (title.isBlank() || body.isBlank()) error(AppText.get(R.string.assistant_section_empty))
                     val has = lesson.sections.any { it.title.equals(title, ignoreCase = true) }

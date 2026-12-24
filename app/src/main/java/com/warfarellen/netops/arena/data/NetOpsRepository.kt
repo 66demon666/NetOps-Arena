@@ -658,31 +658,31 @@ class NetOpsRepository(
     private fun normalizeTitleKey(title: String): String =
         title.trim().lowercase(Locale.ROOT).replace(WHITESPACE, " ")
 
+    /** Null when the text names no topic: the rating of a topic must not move because of a task about something else. */
     private fun resolveBestTopic(
         question: ChallengeQuestion,
         focusHint: String,
         mergedTopics: List<TopicNode>,
         trackCategoryIds: Set<String> = emptySet()
     ): TopicNode? {
-        if (mergedTopics.isEmpty()) return null
         val existingExact = mergedTopics.firstOrNull { it.id == question.topicId }
         if (existingExact != null) return existingExact
 
         val haystack = "${focusHint.lowercase(Locale.ROOT)} ${question.title.lowercase(Locale.ROOT)} ${question.scenario.lowercase(Locale.ROOT)}"
-        val byKeyword = mergedTopics.maxByOrNull { topic ->
+        return mergedTopics.mapNotNull { topic ->
             var score = 0
-            if (topic.domain == question.domain) score += 3
-            // Ties go to the player's track so generated tasks land in the chosen specialization.
-            if (topic.categoryId in trackCategoryIds) score += 2
             val shortLow = topic.shortLabel.lowercase(Locale.ROOT)
             val titleLow = topic.titleRu.lowercase(Locale.ROOT)
             if (shortLow.length >= 3 && shortLow in haystack) score += 6
             titleLow.split(" ", "/", "-", "(", ")").forEach { token ->
                 if (token.length >= 4 && token in haystack) score += 2
             }
-            score
-        }
-        return byKeyword ?: mergedTopics.firstOrNull { it.domain == question.domain } ?: mergedTopics.firstOrNull()
+            if (score == 0) return@mapNotNull null
+            if (topic.domain == question.domain) score += 3
+            // Ties go to the player's track so generated tasks land in the chosen specialization.
+            if (topic.categoryId in trackCategoryIds) score += 2
+            topic to score
+        }.maxByOrNull { it.second }?.first
     }
 
     /**
@@ -729,7 +729,9 @@ class NetOpsRepository(
     /** Titles of tasks the player already has for a topic (or overall), passed to the model to avoid repeats. */
     suspend fun knownTaskTitles(topicId: String?, limit: Int = 30): List<String> = withContext(Dispatchers.IO) {
         val custom = dao.getCustomQuestionsOnce().filter { !it.isDeleted && (topicId == null || it.topicId == topicId) }.map { it.title }
-        val builtIn = ChallengeBank.allQuestions.filter { topicId != null && it.topicId == topicId }.map { it.title }
+        // Overall there are far more built-in tasks than fit, so every request names other ones.
+        val builtIn = (if (topicId == null) ChallengeBank.allQuestions.shuffled() else ChallengeBank.allQuestions.filter { it.topicId == topicId })
+            .map { it.title }
         (custom.reversed() + builtIn).distinct().take(limit)
     }
 
@@ -1213,6 +1215,8 @@ class NetOpsRepository(
         dao.upsertCustomQuestions(listOf(questionToEntity(question, isDeleted = false)))
     }
 
+    fun isBuiltInQuestion(questionId: String): Boolean = questionId in builtInQuestionIds
+
     suspend fun deleteOrHideQuestion(questionId: String) = atomic {
         snapshotBefore(ContentKind.QUESTION, questionId, "Удаление")
         val builtIn = builtInQuestionById[questionId]
@@ -1447,7 +1451,7 @@ class NetOpsRepository(
     ) = atomic {
         val now = System.currentTimeMillis()
         val existing = dao.getQuestionProgressOnce(question.id)
-        // Repeating a task ahead of its schedule is allowed but neither raises the rating nor delays the review further.
+        // Repeating a task ahead of its schedule is allowed but neither raises the rating nor moves the review.
         val isDue = existing == null || existing.attempts == 0 || !existing.lastResultCorrect || now >= existing.nextReviewAtMillis
         if (countsForSkill) {
             val weight = AdaptiveSkill.gainWeight(solvedBefore = (existing?.correctCount ?: 0) > 0, isReviewDue = isDue, hintUsed = hintUsed)
@@ -1466,7 +1470,7 @@ class NetOpsRepository(
                 attempts = base.attempts + 1,
                 correctCount = base.correctCount + if (isCorrect) 1 else 0,
                 lastResultCorrect = isCorrect,
-                nextReviewAtMillis = now + engines.quiz.nextReviewIntervalMillis(isCorrect, streak),
+                nextReviewAtMillis = if (isCorrect && !isDue) base.nextReviewAtMillis else now + engines.quiz.nextReviewIntervalMillis(isCorrect, streak),
                 correctStreak = streak
             )
         )

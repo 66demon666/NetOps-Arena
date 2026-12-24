@@ -8,6 +8,7 @@ import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.local.NetOpsDatabase
+import com.warfarellen.netops.arena.data.local.TopologyLayoutStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -27,13 +28,14 @@ class NewerBackupException : Exception("Backup was made by a newer version")
 
 /**
  * Saves everything the user has (progress, own and AI-made content, settings) to one file and loads it back.
- * The file is a zip with the database itself and the settings as JSON, so a backup from an older version goes
+ * The file is a zip with the database itself, the settings and the places of topology nodes as JSON, so a backup from an older version goes
  * through the regular Room migrations. The API key is never written to it.
  */
 class AppBackup(
     private val context: Context,
     private val db: NetOpsDatabase,
-    private val settings: AiConfigStore
+    private val settings: AiConfigStore,
+    private val layouts: TopologyLayoutStore = TopologyLayoutStore.shared(context)
 ) {
 
     suspend fun export(out: OutputStream) = withContext(Dispatchers.IO) {
@@ -48,6 +50,9 @@ class AppBackup(
                 }
                 zip.putNextEntry(ZipEntry(SETTINGS))
                 zip.write(settingsJson.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry(TOPOLOGY))
+                zip.write(layouts.export().toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
         }
@@ -65,18 +70,32 @@ class AppBackup(
             if (!dbFile.exists() || !settingsFile.exists()) throw InvalidBackupException()
             val settingsJson = settingsFile.readText()
             invalidOnError { JSONObject(settingsJson) }
+            // Copies made before the layouts were added do not have it; the current ones then stay.
+            val applyLayouts = File(dir, TOPOLOGY).takeIf { it.exists() }?.let { invalidOnError { layouts.prepareImport(it.readText()) } }
             checkDatabase(dbFile)
 
             val source = NetOpsDatabase.open(context, dbFile.absolutePath)
             try {
                 val from = invalidOnError { source.openHelper.writableDatabase }
-                db.withTransaction { copyTables(from, db.openHelper.writableDatabase) }
+                db.withTransaction {
+                    copyTables(from, db.openHelper.writableDatabase)
+                    // Inside the transaction: if the settings cannot be stored, the old data comes back too.
+                    importSettings(settingsJson)
+                }
             } finally {
                 source.close()
             }
-            settings.importSettings(settingsJson)
+            applyLayouts?.invoke()
             context.getSharedPreferences("netops_ui", Context.MODE_PRIVATE).edit().putBoolean("welcome_seen", true).commit()
         }
+    }
+
+    private suspend fun importSettings(json: String) = try {
+        settings.importSettings(json)
+    } catch (e: IllegalArgumentException) {
+        throw InvalidBackupException(e)
+    } catch (e: ClassCastException) {
+        throw InvalidBackupException(e)
     }
 
     /** Copies the file and its write-ahead log while a write lock keeps both unchanged. */
@@ -164,6 +183,7 @@ class AppBackup(
         const val DB = "netops_arena.db"
         const val DB_WAL = "netops_arena.db-wal"
         const val SETTINGS = "settings.json"
-        val ENTRIES = setOf(DB, DB_WAL, SETTINGS)
+        const val TOPOLOGY = "topology.json"
+        val ENTRIES = setOf(DB, DB_WAL, SETTINGS, TOPOLOGY)
     }
 }

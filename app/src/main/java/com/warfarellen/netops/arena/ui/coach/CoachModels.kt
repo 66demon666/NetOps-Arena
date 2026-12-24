@@ -50,6 +50,10 @@ data class AssistantUiState(
     val sheetOpen: Boolean = false
 )
 
+/** The assistant's action waits for a yes; [text] says what will be lost. */
+@Immutable
+data class AssistantConfirm(val messageId: Long, val actionIndex: Int, val text: String)
+
 @Immutable
 data class DesignReviewUiState(
     val isRunning: Boolean = false,
