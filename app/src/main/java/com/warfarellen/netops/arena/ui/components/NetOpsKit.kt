@@ -145,24 +145,9 @@ fun ScreenTopBar(
                     )
                 }
             }
-            val askAi = LocalAskAi.current
-            if (actions != null || askAi != null) {
+            if (actions != null || LocalAskAi.current != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (askAi != null) {
-                        androidx.compose.material3.FilledTonalButton(
-                            onClick = askAi,
-                            modifier = Modifier.testTag("ask_ai_button"),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
-                        ) {
-                            androidx.compose.material3.Icon(
-                                androidx.compose.material.icons.Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.size(6.dp))
-                            Text(com.warfarellen.netops.arena.ui.text.AppText.get(com.warfarellen.netops.arena.R.string.header_ai_label))
-                        }
-                    }
+                    AskAiButton(compact = actions != null)
                     if (actions != null) actions()
                 }
             }
@@ -170,16 +155,40 @@ fun ScreenTopBar(
     }
 }
 
-/** Large title block for tab roots; scrolls away with content to give the list the full height. */
-/** Opens the AI mentor from any tab header; null hides the button. */
+/** Opens the assistant over the current page, nothing is sent; null hides the button. */
 val LocalAskAi = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/** The one button that opens the assistant with the current page as its context. [compact] is for bars with other actions. */
+@Composable
+fun AskAiButton(modifier: Modifier = Modifier, compact: Boolean = true) {
+    val open = LocalAskAi.current ?: return
+    val icon = androidx.compose.material.icons.Icons.Rounded.AutoAwesome
+    if (compact) {
+        androidx.compose.material3.FilledTonalIconButton(onClick = open, modifier = modifier.testTag("ask_ai_button")) {
+            Icon(icon, contentDescription = stringResource(R.string.ask_assistant_here), modifier = Modifier.size(20.dp))
+        }
+    } else {
+        androidx.compose.material3.FilledTonalButton(
+            onClick = open,
+            modifier = modifier.testTag("ask_ai_button"),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(6.dp))
+            Text(stringResource(R.string.header_ai_label))
+        }
+    }
+}
+
+/** Large title block for tab roots; scrolls away with content to give the list the full height. */
 @Composable
 fun TabRootHeader(
     title: String,
     modifier: Modifier = Modifier,
     eyebrow: String? = null,
     subtitle: String? = null,
+    /** False on the assistant's own page. */
+    showAskAi: Boolean = true,
     actions: (@Composable RowScope.() -> Unit)? = null
 ) {
     Column(
@@ -207,8 +216,9 @@ fun TabRootHeader(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (actions != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (showAskAi) AskAiButton(compact = actions != null)
+                if (actions != null) actions()
             }
         }
         if (!subtitle.isNullOrBlank()) {

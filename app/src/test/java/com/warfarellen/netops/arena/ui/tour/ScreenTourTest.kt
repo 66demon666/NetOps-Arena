@@ -289,6 +289,8 @@ class ScreenTourTest {
         settle()
         rule.runOnIdle { vm.openCourseStep(topicId!!, "art_tour_deep#0") }
         shot("30c_course_step")
+        rule.runOnIdle { vm.openCourseStep(topicId!!, "$topicId#final") }
+        shot("30h_topic_end")
         rule.runOnIdle { vm.closeCourseStep() }
         // Built-in step with a packet diagram (1-bit field), italics and wrapped list items; then the full-screen reader.
         rule.runOnIdle { vm.openCourseStep("top_vlan_stp", "course_top_vlan_stp#1"); vm.openTopicPage("top_vlan_stp") }

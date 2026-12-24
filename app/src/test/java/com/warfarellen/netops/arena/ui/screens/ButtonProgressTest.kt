@@ -137,7 +137,7 @@ class ButtonProgressTest {
         show {
             CourseStepScreen(
                 topicTitle = "OSPF", course = TopicCourse("t", listOf(step)), step = step, aiConfigured = true,
-                onBack = {}, onOpenStep = {}, onAsk = {}, gen = gen,
+                onBack = {}, onOpenStep = {}, gen = gen,
                 onCheck = { gen = TopicGenUiState("t", isRunning = true, message = "…") }
             )
         }
