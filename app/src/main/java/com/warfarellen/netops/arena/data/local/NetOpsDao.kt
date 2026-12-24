@@ -231,4 +231,21 @@ interface NetOpsDao {
 
     @Query("DELETE FROM career_games")
     suspend fun clearCareer()
+
+    // ==================== AI SPENDING ====================
+    @Query("SELECT * FROM ai_calls WHERE startedAtMillis >= :fromMillis")
+    fun observeAiCalls(fromMillis: Long): Flow<List<AiCallEntity>>
+
+    @Insert
+    suspend fun insertAiCall(call: AiCallEntity)
+
+    /** Fills in the cost where it was unknown; the prices are in dollars per million tokens. */
+    @Query(
+        "UPDATE ai_calls SET costUsd = ((inputTokens - cachedTokens) * :input + cachedTokens * :cached + outputTokens * :output) / 1000000.0 " +
+            "WHERE host = :host AND model = :model AND isCounted = 1 AND costUsd IS NULL"
+    )
+    suspend fun priceAiCalls(host: String, model: String, input: Double, cached: Double, output: Double)
+
+    @Query("DELETE FROM ai_calls")
+    suspend fun clearAiCalls()
 }

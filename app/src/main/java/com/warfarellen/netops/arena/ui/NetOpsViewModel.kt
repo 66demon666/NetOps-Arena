@@ -23,6 +23,7 @@ import com.warfarellen.netops.arena.data.ai.AiPrompt
 import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.AiDepth
 import com.warfarellen.netops.arena.data.ai.AiErrors
+import com.warfarellen.netops.arena.data.ai.AiRun
 import com.warfarellen.netops.arena.data.ai.CategoryReviewResult
 import com.warfarellen.netops.arena.data.ai.CategoryReviewStep
 import com.warfarellen.netops.arena.data.ai.CategorySeries
@@ -148,7 +149,8 @@ class NetOpsViewModel(
 
     private fun launchAi(kind: AiRequest, block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
         aiJobs[kind]?.cancel()
-        aiJobs[kind] = viewModelScope.launch(block = block)
+        // Everything the model is asked for in this block is one generation in the log.
+        aiJobs[kind] = viewModelScope.launch(AiRun(java.util.UUID.randomUUID().toString()), block = block)
     }
 
     private fun cancelAi(kind: AiRequest) {
@@ -1885,6 +1887,9 @@ class NetOpsViewModel(
 
     // ==================== LIVE NETWORK AI ====================
 
+    /** The log of requests to models, the spending and the balance of the keys. */
+    val aiUsage = com.warfarellen.netops.arena.ui.usage.AiUsageController(viewModelScope, repository, aiConfigStore, engines.ai.llm) { uiState.value.aiConfig }
+
     /** What the AI settings screen can do with the saved models. */
     val aiModelActions = AiModelActions(
         save = { viewModelScope.launch { aiConfigStore.saveModel(it) } },
@@ -1905,7 +1910,7 @@ class NetOpsViewModel(
 
     /** Checks a connection without saving it. */
     fun testAiConnection(config: AiConfig) {
-        viewModelScope.launch {
+        viewModelScope.launch(AiRun(java.util.UUID.randomUUID().toString(), AppText.get(R.string.ai_usage_connection_check))) {
             if (config.baseUrl.trim().startsWith("http://", ignoreCase = true)) {
                 aiTestStatusFlow.value = false to AppText.get(R.string.ai_test_error, AppText.get(R.string.ai_http_not_allowed))
                 return@launch

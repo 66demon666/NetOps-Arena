@@ -13,5 +13,11 @@ sealed interface AiSettingsPage {
     /** Prompts of one mode; null = all of them. */
     data class Prompts(val activity: AiActivity?) : AiSettingsPage
 
+    /** Spending, balance and the log of generations. */
+    data object Usage : AiSettingsPage
+
+    /** The requests of one generation from the log. */
+    data class UsageRun(val runId: String) : AiSettingsPage
+
     data class Prompt(val prompt: AiPrompt) : AiSettingsPage
 }

@@ -158,7 +158,15 @@ class NetOpsDatabaseMigrationTest {
         migrated.query("SELECT COUNT(*) FROM skill_evidence").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
 
+    @Test
+    fun migrate16To17_addsAiCalls() {
+        helper.createDatabase(DB17, 16).close()
+        val migrated = helper.runMigrationsAndValidate(DB17, 17, true, NetOpsDatabase.MIGRATION_16_17)
+        migrated.query("SELECT COUNT(*) FROM ai_calls").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
+
     private companion object {
+        const val DB17 = "migration-test-17.db"
         const val DB16 = "migration-test-16.db"
         const val DB15 = "migration-test-15.db"
         const val DB14 = "migration-test-14.db"

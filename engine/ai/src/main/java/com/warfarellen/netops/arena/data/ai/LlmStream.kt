@@ -39,6 +39,10 @@ internal class StreamText(
     override var overload: String? = null
         private set
 
+    /** Tokens reported so far. */
+    var usage: TokenUsage? = null
+        private set
+
     /** True when the server really answered with a stream; some ignore the request and send an ordinary reply. */
     var received = false
         private set
@@ -49,6 +53,7 @@ internal class StreamText(
         finish = ""
         error = null
         overload = null
+        usage = null
         received = false
         lastSent = clock() - intervalMs
     }
@@ -60,6 +65,7 @@ internal class StreamText(
             error = AiErrors.inBody(format.name, json)
             if (it.optInt("code") in 500..599 || it.optInt("code") == 429 || it.optString("type") == "overloaded_error") overload = data
         }
+        TokenUsage.of(json, format)?.let { usage = usage?.merge(it) ?: it }
         val delta = when (format) {
             Format.GEMINI -> geminiDelta(json)
             Format.OPENAI -> openAiDelta(json)

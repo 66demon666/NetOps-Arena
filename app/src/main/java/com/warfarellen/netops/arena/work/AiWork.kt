@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.work
 
+import com.warfarellen.netops.arena.data.ai.AiRun
 import com.warfarellen.netops.arena.data.ai.LiveLesson
 import com.warfarellen.netops.arena.data.ai.QuotaWait
 import kotlinx.coroutines.CancellationException
@@ -149,7 +150,7 @@ class AiWork(
             val left = if (seconds > 0) waiting.incrementAndGet() else waiting.decrementAndGet()
             if (seconds > 0 || left == 0) change(id) { it.copy(waitSeconds = seconds) }
         }
-        val job = scope.launch(quotaWait) {
+        val job = scope.launch(quotaWait + AiRun(id, title)) {
             var completed = false
             try {
                 handle.block()
