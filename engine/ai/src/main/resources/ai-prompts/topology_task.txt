@@ -6,7 +6,7 @@ value fixed_level: заполнено, если выбран определён�
 value junior: заполнено для уровня Junior
 value middle: заполнено для уровня Middle
 value senior: заполнено для уровня Senior
-value with_solution: заполнено, если приложение само проверит решение (глубина «Стандарт» и «Глубоко»)
+value with_solution: заполнено, только если приложение само не нашло решения и просит показать его
 ---
 Design an interactive practical task on building/configuring a network topology (TOPOLOGY_BUILD) for this topic/brief: "{{request}}".
 Difficulty level: {{level}}.

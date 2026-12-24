@@ -355,22 +355,28 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
 
     /**
      * DEEP: an independent low-temperature fact check of one section (commands, timers, RFC numbers, header
-     * fields). The corrected text replaces the original only if it is a plausible full rewrite; any failure keeps the original.
+     * fields). The model names the wrong fragments and what to put there; a failure keeps the original.
      */
     private suspend fun reviewSection(config: AiConfig, lessonTitle: String, section: LessonSection): LessonSection {
         val prompt = AiPrompt.LESSON_REVIEW.text("lesson" to lessonTitle, "section" to section.title, "text" to section.body)
         val raw = client.completeJson(config, AiPrompt.LESSON_SYSTEM.text(), listOf(SimTurnMessage("user", prompt)), temperature = 0.1).getOrNull()
             ?: return section
-        val body = runCatching { JSONObject(raw).optString("body").trim() }.getOrDefault("")
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return section
+        // The whole text comes back when the player's own version of the prompt asks for it.
+        val body = json.optString("body").trim().ifEmpty { corrected(section.body, json.optJSONArray("fixes").toObjects()) }
         return if (isPlausibleRewrite(section.body, body)) section.copy(body = body) else section
     }
 
     private suspend fun checkSources(config: AiConfig, lessonTitle: String, candidates: List<String>): List<String> {
-        if (candidates.isEmpty()) return emptyList()
-        val prompt = AiPrompt.LESSON_SOURCES.text("lesson" to lessonTitle, "candidates" to candidates.joinToString("\n") { "- $it" })
-        return client.completeJson(config, AiPrompt.LESSON_SYSTEM.text(), listOf(SimTurnMessage("user", prompt)), temperature = 0.1)
+        val checks = candidates.map(RfcIndex::check)
+        val known = checks.filterIsInstance<RfcIndex.Check.Right>().map { it.source }
+        val unknown = checks.filterIsInstance<RfcIndex.Check.Unknown>().map { it.source }
+        if (unknown.isEmpty()) return known.distinct()
+        val prompt = AiPrompt.LESSON_SOURCES.text("lesson" to lessonTitle, "candidates" to unknown.joinToString("\n") { "- $it" })
+        val checked = client.completeJson(config.withoutThinking(), AiPrompt.LESSON_SYSTEM.text(), listOf(SimTurnMessage("user", prompt)), temperature = 0.1)
             .mapCatching { JSONObject(it).optJSONArray("sources").toStrings() }
-            .getOrDefault(candidates)
+            .getOrElse { candidates.filter { c -> RfcIndex.check(c) is RfcIndex.Check.Unknown } }
+        return (known + checked).distinct()
     }
 
     private suspend fun <T> catching(block: suspend () -> T): Result<T> = try {
@@ -379,6 +385,15 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
         throw e
     } catch (e: Exception) {
         Result.failure(e)
+    }
+
+    /** [text] with every "wrong" fragment replaced by its "right". A fragment that is not there exactly once is left alone. */
+    internal fun corrected(text: String, fixes: List<JSONObject>): String = fixes.fold(text) { now, fix ->
+        val wrong = fix.optString("wrong").trim()
+        // Models lose line breaks and double spaces when they copy.
+        val found = if (wrong.isEmpty()) emptyList() else
+            wrong.split(Regex("\\s+")).joinToString("\\s+") { Regex.escape(it) }.toRegex().findAll(now).take(2).toList()
+        found.singleOrNull()?.takeIf { fix.has("right") }?.let { now.replaceRange(it.range, fix.optString("right").trim()) } ?: now
     }
 
     internal fun isPlausibleRewrite(original: String, rewritten: String): Boolean =

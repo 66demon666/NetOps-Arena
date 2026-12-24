@@ -22,7 +22,7 @@ Create a NEW category in the "category" block with a Latin id (for example "{{ne
 {{else}}
 Use the existing category categoryId = "{{category_id}}" ({{category_title}}). Omit the "category" block in the JSON or set it to null.
 {{/if}}
-Include a step-by-step diagram of the processes inside a switch/router "anatomyEmbed" (use strictly the componentIds from the catalog: {{blocks}}).
+Only if the topic is about how a frame or a packet is processed INSIDE a switch or a router (forwarding, tables, queues, ACL, encapsulation in hardware), include a step-by-step diagram "anatomyEmbed" (use strictly the componentIds from the catalog: {{blocks}}). For any other topic (protocol exchanges, services, design, automation, end hosts) omit "anatomyEmbed".
 Write 4 to 8 deep questions for the module. Choose the task types yourself from EXACT_INPUT, MATCH_PAIRS and ORDERED_SEQUENCE, and the sizes (number of pairs, steps, accepted answers) are up to you. Only two conditions are mandatory: the questions must test understanding (not rote constants), and at least one of them must be a diagnostic analysis of a real artefact (CLI, tcpdump, hex, log).
 The EXACT_INPUT answer must not appear in the statement; expectedAnswers lists every reasonable spelling of one answer.
 {{course_context}}

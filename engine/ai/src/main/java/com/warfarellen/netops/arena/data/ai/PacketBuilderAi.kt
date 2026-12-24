@@ -41,9 +41,9 @@ class PacketBuilderAi(private val client: LiveNetworkSimulatorClient) {
         return Result.failure(failure ?: IllegalStateException("No answer"))
     }
 
-    /** [hint]: a nudge without the answer; otherwise a full explanation of the mistakes (only for a finished or given-up attempt). */
-    suspend fun coach(config: AiConfig, scenario: PacketScenario, progress: PacketBuilderProgress, hint: Boolean): Result<String> {
-        val prompt = coachPrompt(scenario, progress, hint)
+    /** A full explanation of the mistakes, only for a finished or given-up attempt. Hints need no model, see [com.warfarellen.netops.arena.model.PacketHint]. */
+    suspend fun coach(config: AiConfig, scenario: PacketScenario, progress: PacketBuilderProgress): Result<String> {
+        val prompt = coachPrompt(scenario, progress)
         return AiStages.retrying(attempts = 2) {
             client.completeJson(config, AiPrompt.PACKET_COACH_SYSTEM.text(), listOf(SimTurnMessage("user", prompt)), temperature = 0.4)
                 .parsing { raw -> JSONObject(raw).optString("text").trim().ifBlank { throw AiErrors.empty() } }
@@ -71,11 +71,10 @@ class PacketBuilderAi(private val client: LiveNetworkSimulatorClient) {
         }
 
         /** What the model is told about the attempt: the task, the player's packet and the code's verdicts. */
-        fun coachPrompt(s: PacketScenario, p: PacketBuilderProgress, hint: Boolean): String {
+        fun coachPrompt(s: PacketScenario, p: PacketBuilderProgress): String {
             val task = "${s.titleRu}. ${s.taskRu}"
             val spec = s.spec.joinToString("\n") { "- $it" }.ifEmpty { "-" }
-            return if (hint) AiPrompt.PACKET_HINT.text("task" to task, "spec" to spec, "attempt" to attempt(s, p))
-            else AiPrompt.PACKET_REVIEW.text("task" to task, "spec" to spec, "attempt" to attempt(s, p), "solution" to solution(s))
+            return AiPrompt.PACKET_REVIEW.text("task" to task, "spec" to spec, "attempt" to attempt(s, p), "solution" to solution(s))
         }
 
         private fun attempt(s: PacketScenario, p: PacketBuilderProgress): String = buildList {

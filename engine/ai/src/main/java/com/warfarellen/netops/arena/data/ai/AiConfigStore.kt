@@ -96,6 +96,12 @@ data class AiConfig(
         reasoning = model.reasoning
     )
 
+    /**
+     * For requests that only sort or describe what they are shown. A server that is not in the table keeps its setting:
+     * it may refuse another one.
+     */
+    fun withoutThinking(): AiConfig = if (reasoningSupport.isKnown) copy(reasoning = AiReasoning(enabled = false)) else this
+
     fun depthFor(activity: AiActivity): AiDepth = depth[activity]
 
     val isConfigured: Boolean
