@@ -262,10 +262,14 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         }
         var showWork by remember { mutableStateOf(false) }
         // While the player types, the strip would only take space from the keyboard's neighbour.
-        val showWorkBar = work.isNotEmpty() && WindowInsets.ime.getBottom(LocalDensity.current) == 0
+        val isTyping = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val showWorkBar = work.isNotEmpty() && !isTyping
+        val podcast by com.warfarellen.netops.arena.podcast.PodcastController.state.collectAsStateWithLifecycle()
+        val showPlayer = podcast.isActive && !isTyping
+        com.warfarellen.netops.arena.ui.screens.PodcastHost(viewModel.listenRequests)
         val bottomInset = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
         Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).then(if (showWorkBar) Modifier.consumeWindowInsets(bottomInset) else Modifier)) {
+        Box(Modifier.weight(1f).then(if (showWorkBar || showPlayer) Modifier.consumeWindowInsets(bottomInset) else Modifier)) {
         when {
             !uiState.isLoaded -> com.warfarellen.netops.arena.ui.components.LoadingPage()
             aiSettingsPages.isNotEmpty() -> {
@@ -571,6 +575,11 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         }
 
         }
+        if (showPlayer) {
+            com.warfarellen.netops.arena.ui.screens.PodcastMiniPlayer(
+                podcast, insets = if (showWorkBar) Modifier else Modifier.windowInsetsPadding(bottomInset)
+            )
+        }
         if (showWorkBar) {
             BackgroundWorkBar(
                 items = work, canOpen = canOpenWork, actions = workActions, onShowAll = { showWork = true },
@@ -815,7 +824,8 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.
             onBack = viewModel::closeCourseStep,
             onOpenStep = { viewModel.openCourseStep(topicId, it.key) },
             onCheck = { viewModel.startCourseCheck(topicId, openStep) },
-            gen = coach.topicGen.takeIf { it.topicId == topicId }
+            gen = coach.topicGen.takeIf { it.topicId == topicId },
+            onListen = { viewModel.listenToTopic(topicId, fromKey = openStep.key) }
         )
         return
     }
@@ -847,6 +857,7 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.
         onDeepenLesson = { art -> viewModel.deepenLesson(art) },
         course = course,
         onOpenStep = { step -> viewModel.openCourseStep(topicId, step.key) },
+        onListen = { viewModel.listenToTopic(topicId, fromKey = course.current?.key) },
         isGeneratingQuiz = uiState.isGeneratingAiQuiz,
         quizError = uiState.aiQuizError
     )
@@ -1061,7 +1072,8 @@ private fun NetOpsMainShell(
                                 onOpenTopic = viewModel::openTopicPage,
                                 onEnsureAiHorizon = { viewModel.ensureAiHorizon() },
                                 onRefreshHorizon = { viewModel.ensureAiHorizon(force = true) },
-                                onManagePlan = viewModel::openCurriculumManager
+                                onManagePlan = viewModel::openCurriculumManager,
+                                onListen = viewModel::listenOnTheGo
                             )
                         }
                         composable(TopDestination.LEARN.route) {
@@ -1309,6 +1321,7 @@ private fun ManualTab(
         initialTab = initialTab,
         initialReaderId = initialReaderId,
         onReaderExit = onReaderExit,
-        onOpenArticle = viewModel::openArticle
+        onOpenArticle = viewModel::openArticle,
+        onListenToArticle = viewModel::listenToArticle
     )
 }

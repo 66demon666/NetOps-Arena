@@ -3482,6 +3482,15 @@ class NetOpsViewModel(
                     val goal = args.optInt("tasks", 40)
                     setWeeklyGoal(goal); AppText.get(R.string.net_ops_view_model_nedelnaya_cel_zadach, goal)
                 }
+                "start_podcast" -> {
+                    val id = args.optString("topic_id")
+                    if (id.isBlank()) listenOnTheGo(args.optInt("minutes", 20).coerceIn(5, 90))
+                    else {
+                        if (state.topicMastery.none { it.topic.id == id }) error(AppText.get(R.string.podcast_empty))
+                        listenToTopic(id)
+                    }
+                    null
+                }
                 "open_tab" -> {
                     val tab = when (args.optString("tab").uppercase()) {
                         "LEARN" -> "learn"; "LAB" -> "lab"; "ASSISTANT" -> "assistant"; else -> "today"
@@ -4634,6 +4643,56 @@ class NetOpsViewModel(
 
     fun applySpecializationGuess() {
         specializationGuess.value?.let { setSpecialization(it.specialization) }
+    }
+
+    // ---------------- Theory read aloud ----------------
+
+    private val _listenRequests = kotlinx.coroutines.channels.Channel<com.warfarellen.netops.arena.ui.screens.ListenRequest>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    val listenRequests: kotlinx.coroutines.flow.Flow<com.warfarellen.netops.arena.ui.screens.ListenRequest> = _listenRequests.receiveAsFlow()
+
+    init {
+        // The podcast outlives the activity, so the callback keeps only the repository, not this ViewModel.
+        val store = repository
+        com.warfarellen.netops.arena.podcast.PodcastController.onEpisodeFinished = { episode ->
+            if (episode.isCourseStep) kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { store.markStepRead(episode.key, episode.topicId) }
+        }
+    }
+
+    private fun listen(build: () -> com.warfarellen.netops.arena.ui.screens.ListenRequest) {
+        launchOpening { _listenRequests.send(withContext(Dispatchers.Default) { build() }) }
+    }
+
+    /** The whole course of a topic, starting from one step. */
+    fun listenToTopic(topicId: String, fromKey: String? = null) {
+        val topic = uiState.value.topicMastery.firstOrNull { it.topic.id == topicId }?.topic ?: return
+        val articles = uiState.value.manualArticles
+        val progress = lessonProgress.value
+        listen {
+            val episodes = com.warfarellen.netops.arena.podcast.PodcastPlaylist.forTopic(
+                com.warfarellen.netops.arena.podcast.PodcastPlaylist.TopicRef(topic.id, topic.titleRu), articles.filter { it.topicId == topicId }, progress
+            )
+            com.warfarellen.netops.arena.ui.screens.ListenRequest(episodes, episodes.indexOfFirst { it.key == fromKey }.coerceAtLeast(0))
+        }
+    }
+
+    fun listenToArticle(article: ManualArticle) = listen {
+        com.warfarellen.netops.arena.ui.screens.ListenRequest(com.warfarellen.netops.arena.podcast.PodcastPlaylist.forArticle(article))
+    }
+
+    /** Unread steps of the plan's topics, then of the track, then of the rest, for about [minutes]. */
+    fun listenOnTheGo(minutes: Int) {
+        val state = uiState.value
+        val coach = coachState.value
+        val progress = lessonProgress.value
+        fun ref(topic: com.warfarellen.netops.arena.model.TopicNode) = com.warfarellen.netops.arena.podcast.PodcastPlaylist.TopicRef(topic.id, topic.titleRu)
+        val topics = state.topicMastery.map { it.topic }
+        val plan = coach.plan.mapNotNull { item -> topics.firstOrNull { it.id == item.topicId } }.map(::ref)
+        val others = topics.sortedWith(compareBy({ it.categoryId !in coach.trackCategoryIds }, { it.tier })).map(::ref)
+        listen {
+            com.warfarellen.netops.arena.ui.screens.ListenRequest(
+                com.warfarellen.netops.arena.podcast.PodcastPlaylist.commute(plan, others, state.manualArticles, progress, minutes)
+            )
+        }
     }
 }
 

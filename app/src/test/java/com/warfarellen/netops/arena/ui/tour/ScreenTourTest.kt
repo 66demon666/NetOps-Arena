@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -87,6 +88,7 @@ class ScreenTourTest {
 
     @After
     fun tearDown() {
+        com.warfarellen.netops.arena.podcast.PodcastController.stop()
         db.close()
         Dispatchers.resetMain()
     }
@@ -134,6 +136,45 @@ class ScreenTourTest {
         rule.onNodeWithTag("manual_article_reader").assertDoesNotExist()
         rule.onNodeWithTag("manual_tab_guides").assertIsSelected()
         rule.onNodeWithTag("manual_search_input").assertTextContains(guide.title)
+    }
+
+    private fun waitForPlayer() {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (!com.warfarellen.netops.arena.podcast.PodcastController.state.value.isActive && System.currentTimeMillis() < deadline) settle(300)
+        settle()
+        rule.onNodeWithTag("podcast_player").assertExists()
+    }
+
+    /** The player stays at the bottom of every page and its button works as pause on the page being read. */
+    @Test
+    fun theoryReadAloud() {
+        shot("70_today")
+        val topic = vm.uiState.value.topicMastery.first { t -> vm.uiState.value.manualArticles.any { it.topicId == t.topic.id && it.sections.isNotEmpty() } }.topic
+        rule.runOnIdle { vm.openTopicPage(topic.id) }
+        shot("71_topic_listen")
+        val step = com.warfarellen.netops.arena.ui.coach.CourseBuilder
+            .build(topic.id, vm.uiState.value.manualArticles, emptyMap(), emptyMap()).steps.first { !it.isIntro }
+        rule.runOnIdle { vm.openCourseStep(topic.id, step.key) }
+        settle()
+        rule.onNodeWithTag("step_listen").performClick()
+        waitForPlayer()
+        shot("72_step_player")
+        rule.onNodeWithTag("podcast_player").performTouchInput { click(androidx.compose.ui.geometry.Offset(40f, 40f)) }
+        settle()
+        rule.onNodeWithTag("podcast_details").assertExists()
+        shot("73_player_details")
+        rule.onNodeWithTag("step_listen").performClick()
+        settle()
+        org.junit.Assert.assertFalse(com.warfarellen.netops.arena.podcast.PodcastController.state.value.isPlaying)
+        rule.runOnIdle { vm.closeCourseStep(); vm.closeTopicPage() }
+        settle()
+        rule.onNodeWithTag("podcast_player").assertExists()
+        shot("74_today_player")
+        rule.onNodeWithTag("podcast_close").performClick()
+        settle()
+        rule.onNodeWithTag("podcast_player").assertDoesNotExist()
+        rule.runOnIdle { vm.listenOnTheGo(20) }
+        waitForPlayer()
     }
 
     @Test

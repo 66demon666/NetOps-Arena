@@ -112,6 +112,8 @@ fun TodayScreen(
     onEnsureAiHorizon: () -> Unit = {},
     onRefreshHorizon: () -> Unit = {},
     onManagePlan: () -> Unit = {},
+    /** Reads theory of the plan aloud for the given number of minutes. */
+    onListen: (Int) -> Unit = {}
 ) {
     androidx.compose.runtime.LaunchedEffect(uiState.aiConfig.isConfigured) { onEnsureAiHorizon() }
     var showGoalDialog by remember { mutableStateOf(false) }
@@ -195,6 +197,7 @@ fun TodayScreen(
                 }
             }
         }
+        item(key = "podcast") { ListenOnTheGoCard(onListen, Modifier.gutter()) }
         item(key = "horizon") {
             HorizonCardView(
                 coach = coach,
@@ -536,6 +539,33 @@ fun HorizonScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Unread lessons of the plan read aloud for the chosen time. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ListenOnTheGoCard(onListen: (Int) -> Unit, modifier: Modifier = Modifier) {
+    ListGroup(modifier.testTag("podcast_card")) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Headphones, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.podcast_commute_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.podcast_commute_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(10, 20, 30, 45).forEach { minutes ->
+                    androidx.compose.material3.AssistChip(
+                        onClick = { onListen(minutes) },
+                        label = { Text(stringResource(R.string.podcast_minutes, minutes)) },
+                        modifier = Modifier.testTag("podcast_start_$minutes")
+                    )
                 }
             }
         }
