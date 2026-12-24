@@ -12,6 +12,7 @@ import com.warfarellen.netops.arena.data.ai.activity
 import com.warfarellen.netops.arena.data.content.DialogBank
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.Talk
+import com.warfarellen.netops.arena.model.ClientKind
 import com.warfarellen.netops.arena.model.DialogCodec
 import com.warfarellen.netops.arena.model.DialogPlan
 import com.warfarellen.netops.arena.model.DialogResult
@@ -22,6 +23,7 @@ import com.warfarellen.netops.arena.model.EngineerLevel
 import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.model.InterviewTrack
 import com.warfarellen.netops.arena.model.Skill
+import com.warfarellen.netops.arena.model.TicketOption
 import com.warfarellen.netops.arena.ui.text.AiErrorText
 import com.warfarellen.netops.arena.ui.text.AppText
 import com.warfarellen.netops.arena.work.AiTask
@@ -40,7 +42,7 @@ data class DialogShelf(val custom: List<DialogPlan> = emptyList(), val best: Map
 @Immutable
 data class DialogUiState(
     /** Who the player wants to talk to. */
-    val role: DialogRole = DialogRole.NOVICE,
+    val role: DialogRole = DialogRole.CLIENT,
     val shelves: Map<DialogRole, DialogShelf> = emptyMap(),
     /** Subject to start with, set when the page is opened from a lesson; [lesson] is the text of that lesson. */
     val topic: String = "",
@@ -51,7 +53,7 @@ data class DialogUiState(
     val preparing: Set<DialogRole> = emptySet(),
     val run: DialogRun? = null,
     val isReplying: Boolean = false,
-    /** The talk is over: the novice solves the problems, the assessor reads the answers. */
+    /** The talk is over: the client lives on for a week, the assessor reads the answers. */
     val isFinishing: Boolean = false,
     val result: DialogResult? = null,
     val proof: Evidence? = null,
@@ -92,7 +94,7 @@ class DialogController(
     private val shelves = DialogRole.prepared.associateWith { role ->
         val codec = DialogCodec(role)
         DuelShelf(
-            store, if (role == DialogRole.NOVICE) "explain" else "interview", codec::encodeAll, codec::decodeAll, DialogPlan::id,
+            store, if (role == DialogRole.CLIENT) "support" else "interview", codec::encodeAll, codec::decodeAll, DialogPlan::id,
             read = { (state.value.shelves[role] ?: DialogShelf()).let { it.custom to it.best } },
             write = { custom, best -> state.update { it.copy(shelves = it.shelves + (role to DialogShelf(custom, best))) } }
         )
@@ -109,47 +111,47 @@ class DialogController(
     fun setChoices(on: Boolean) = state.update { it.copy(prefersChoices = on) }
     fun delete(plan: DialogPlan) { scope.launch { shelves.getValue(plan.role).remove(plan.id) } }
 
-    /** Offers the topic of a lesson to the novice. A talk that is still going on is not thrown away. */
+    /** Offers the topic of a lesson as the subject of a new ticket. A talk that is still going on is not thrown away. */
     fun offer(topic: String, lesson: String) {
         val s = state.value
-        if (DialogRole.NOVICE in s.preparing || (s.run?.hasAnswers == true && s.result == null)) return
+        if (DialogRole.CLIENT in s.preparing || (s.run?.hasAnswers == true && s.result == null)) return
         close()
-        state.update { it.copy(role = DialogRole.NOVICE, topic = topic, lesson = lesson, error = null) }
+        state.update { it.copy(role = DialogRole.CLIENT, topic = topic, lesson = lesson, error = null) }
     }
 
     /** [subject] is a topic or the text of a vacancy; when it is blank the model decides. */
-    fun generate(role: DialogRole, subject: String, level: EngineerLevel, track: InterviewTrack = InterviewTrack.GENERAL) {
+    fun generate(role: DialogRole, subject: String, level: EngineerLevel, track: InterviewTrack = InterviewTrack.GENERAL, client: ClientKind? = null) {
         val s = state.value
         val config = aiConfig(role)
         if (role in s.preparing) return
         if (!config.isConfigured) return fail(R.string.ai_mode_no_model)
-        val isNovice = role == DialogRole.NOVICE
-        val name = subject.trim().take(if (isNovice) 200 else 4000)
+        val isClient = role == DialogRole.CLIENT
+        val name = subject.trim().take(if (isClient) 200 else 4000)
         // A changed topic has nothing to do with the lesson the page was opened from.
-        val lesson = s.lesson.takeIf { isNovice && name == s.topic && name.isNotEmpty() }.orEmpty()
-        val known = if (isNovice) s.plans(role).map { "${it.title} (${it.about})" }.take(30) else s.plans(role).filter { it.track == track }.flatMap { p -> p.topics.map { it.question } }.take(20)
-        state.update { it.copy(preparing = it.preparing + role, error = null).let { n -> if (isNovice) n.copy(topic = name, lesson = lesson) else n } }
+        val lesson = s.lesson.takeIf { isClient && name == s.topic && name.isNotEmpty() }.orEmpty()
+        val known = if (isClient) s.plans(role).map { "${it.title} (${it.about})" }.take(30) else s.plans(role).filter { it.track == track }.flatMap { p -> p.topics.map { it.question } }.take(20)
+        state.update { it.copy(preparing = it.preparing + role, error = null).let { n -> if (isClient) n.copy(topic = name, lesson = lesson) else n } }
         val here = stillHere()
-        val firstStep = AppText.get(if (isNovice) R.string.explain_step_tasks else R.string.interview_step_plan)
+        val firstStep = AppText.get(if (isClient) R.string.support_step_plan else R.string.interview_step_plan)
         val id = work.start(
-            if (isNovice) AiTask.EXPLAIN else AiTask.INTERVIEW,
-            if (isNovice) AppText.get(R.string.explain_work, name.take(60).ifBlank { AppText.get(R.string.lie_any_topic) }) else AppText.get(R.string.interview_work, level.titleRu),
+            if (isClient) AiTask.EXPLAIN else AiTask.INTERVIEW,
+            if (isClient) AppText.get(R.string.support_work, name.take(60).ifBlank { AppText.get(R.string.lie_any_topic) }) else AppText.get(R.string.interview_work, level.titleRu),
             firstStep, onStopped = { state.update { it.copy(preparing = it.preparing - role) } }
         ) {
-            ai.prepare(config, DialogRequest(role, level.titleRu, name, lesson, track, known)) { step ->
-                step(if (step == DialogAi.Step.PLAN) firstStep else AppText.get(R.string.explain_step_check), step.ordinal, if (isNovice) DialogAi.Step.entries.size else 1)
+            ai.prepare(config, DialogRequest(role, level.titleRu, name, lesson, track, known, client)) { step ->
+                step(if (step == DialogAi.Step.PLAN) firstStep else AppText.get(R.string.support_step_check), step.ordinal, if (isClient) DialogAi.Step.entries.size else 1)
             }.onSuccess { written ->
-                val plan = written.copy(id = "${if (isNovice) "exp" else "int"}_ai_${System.currentTimeMillis()}", level = level.taskDifficulty)
+                val plan = written.copy(id = "${if (isClient) "sup" else "int"}_ai_${System.currentTimeMillis()}", level = level.taskDifficulty)
                 shelves.getValue(role).add(plan)
                 state.update { it.copy(preparing = it.preparing - role) }
-                if (here(this) && state.value.run == null) open(plan) else ready(if (isNovice) AppText.get(R.string.explain_ready, plan.title) else AppText.get(R.string.interview_ready), "")
+                if (here(this) && state.value.run == null) open(plan) else ready(if (isClient) AppText.get(R.string.support_ready, plan.title) else AppText.get(R.string.interview_ready), "")
             }.onFailure { e ->
                 val text = AiErrorText.of(e)
                 state.update { it.copy(preparing = it.preparing - role, error = text) }
                 failed(text)
             }
         }
-        onStarted(id) { generate(role, name, level, track) }
+        onStarted(id) { generate(role, name, level, track, client) }
     }
 
     fun open(plan: DialogPlan) {
@@ -173,6 +175,12 @@ class DialogController(
         val s = state.value
         val current = s.run?.plan?.id
         nextCase(s.plans.map { it.id }, s.shelf.best, current)?.let { id -> s.plans.first { it.id == id } }?.let(::open) ?: close()
+    }
+
+    /** A ready line about the ticket. */
+    fun pick(option: TicketOption) {
+        val run = state.value.run ?: return
+        state.update { it.copy(run = run.pick(option, AppText.get(R.string.support_too_early))) }
     }
 
     /** A ready line. */
@@ -221,7 +229,7 @@ class DialogController(
         if (run.isByChoice || !run.hasAnswers) {
             val result = when {
                 run.isByChoice -> run.choiceResult()
-                run.plan.role == DialogRole.NOVICE -> DialogResult.ofExam(run.plan, listOf(emptyList()))
+                run.plan.role == DialogRole.CLIENT -> DialogResult.ofExam(run, emptyList())
                 else -> DialogResult(emptyList(), AppText.get(R.string.interview_silent))
             }
             scope.launch { show(run, result) }
@@ -263,15 +271,18 @@ class DialogController(
         if (state.value.result != null) return
         val plan = run.plan
         val percent = r.percent(plan)
-        val total = plan.topics.size
+        val ticket = plan.ticket
+        val isFixed = ticket != null && r.ticket?.isFixed(ticket) == true
+        // Fixing the problem is one more thing to pass besides the topics.
+        val total = plan.topics.size + if (ticket == null) 0 else 1
+        val passed = r.good.size + if (isFixed) 1 else 0
         val proof = if (percent < DuelBest.PASS) null else {
             val isOwnWords = !run.isByChoice
             val now = System.currentTimeMillis()
             when (plan.role) {
-                DialogRole.NOVICE -> Evidence(
-                    "explain:${plan.id}", Evidence.Mode.EXPLAIN, skillsOf(plan), plan.title,
-                    AppText.get(if (isOwnWords) R.string.proof_explain else R.string.proof_explain_choice, plan.character.ifBlank { AppText.get(R.string.explain_novice) }, r.good.size, total),
-                    Evidence.points(plan.level, isOwnWords), now
+                DialogRole.CLIENT -> Evidence(
+                    "support:${plan.id}", Evidence.Mode.EXPLAIN, skillsOf(plan) + listOfNotNull(Skill.EXPLAINING.takeIf { r.good.isNotEmpty() }), plan.title,
+                    AppText.get(if (isOwnWords) R.string.proof_support else R.string.proof_support_choice, plan.character, r.good.size, plan.topics.size), Evidence.points(plan.level, isOwnWords), now
                 )
                 DialogRole.INTERVIEWER -> r.good.map { plan.topics[it] }.let { good ->
                     Evidence(
@@ -283,7 +294,7 @@ class DialogController(
             }
         }
         state.update { it.copy(isFinishing = false, result = r, proof = proof) }
-        val company = award(plan, proof, r.good.size, total, ((System.currentTimeMillis() - startedAt) / 1000).toInt())
+        val company = award(plan, proof, passed, total, ((System.currentTimeMillis() - startedAt) / 1000).toInt())
         state.update { if (it.result === r) it.copy(company = company) else it }
         shelves.getValue(plan.role).score(plan.id, percent)
     }
@@ -299,8 +310,8 @@ class DialogController(
     private fun DialogUiState.reset() = DialogUiState(role, shelves, topic, lesson, prefersChoices, preparing)
 
     companion object {
-        /** The id of a built-in lesson names its topic too. */
-        internal fun skillsOf(plan: DialogPlan): Set<Skill> = Skill.of("${plan.title} ${plan.about} ${plan.lessonId.orEmpty()}".replace('_', ' ')) + Skill.EXPLAINING
+        /** The id of a built-in lesson names its topic too. A ticket is passed only when its problem is found and fixed. */
+        internal fun skillsOf(plan: DialogPlan): Set<Skill> = Skill.of("${plan.title} ${plan.about} ${plan.lessonId.orEmpty()}".replace('_', ' ')) + listOfNotNull(Skill.DIAGNOSTICS.takeIf { plan.ticket != null })
         internal fun skillsOf(topic: DialogTopic): Set<Skill> = Skill.of("${topic.title} ${topic.question} ${topic.points.joinToString(" ")}")
     }
 }

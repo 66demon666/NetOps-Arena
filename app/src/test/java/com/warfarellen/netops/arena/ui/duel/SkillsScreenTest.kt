@@ -65,7 +65,7 @@ class SkillsScreenTest {
     @Test
     fun `every built-in case proves something about networks`() {
         fun Set<Skill>.isEmpty() = none { !it.isPersonal }
-        val without = DialogBank.novice.filter { DialogController.skillsOf(it).isEmpty() }.map { it.id + " " + it.lessonId } + LieBank.tasks.filter { LieController.skillsOf(it).isEmpty() }.map { it.id + " " + it.topicId } +
+        val without = DialogBank.clients.filter { DialogController.skillsOf(it).isEmpty() }.map { it.id + " " + it.lessonId } + LieBank.tasks.filter { LieController.skillsOf(it).isEmpty() }.map { it.id + " " + it.topicId } +
             // Questions about people prove no technical skill, but every interview has technical ones.
             DialogBank.interviews.filter { p -> p.topics.count { DialogController.skillsOf(it).isEmpty() } > 2 }.map { it.title }
         assertEquals(emptyList<String>(), without)

@@ -318,11 +318,11 @@
     <string name="career_tool_services">Службы маршрутизатора</string>
     <string name="career_gain_title">В вашей компании</string>
     <string name="career_gain_offer">О собеседовании могут узнать. Чем это обернётся, станет видно позже.</string>
-    <string name="career_gain_taught">Вы объяснили: %1$s</string>
+    <string name="career_gain_taught">Вы помогли клиенту: %1$s</string>
     <string name="career_gain_caught">Вы нашли ошибку: %1$s</string>
     <string name="career_gain_hired">Вы прошли собеседование: %1$s</string>
-    <string name="career_teach">Научить теме</string>
-    <string name="career_teach_note">Понятное объяснение поднимет умение. Считается раз в день, каждая тема один раз.</string>
+    <string name="career_teach">Разобрать обращение вместе</string>
+    <string name="career_teach_note">Решённое обращение в техподдержку поднимет умение. Считается раз в день, каждое обращение один раз.</string>
     <string name="career_check_supplier">Проверить обещания</string>
     <string name="career_check_note">Найденная ошибка снизит цены: того, кто разбирается, труднее обмануть. Раз в день.</string>
     <string name="career_go_interview">Сходить на собеседование</string>
@@ -372,8 +372,8 @@
     <string name="career_growth_text">Постоянный договор предлагают тем, о ком слышали хорошее.</string>
     <string name="career_growth_jobs">Сделано заказов: %1$d из %2$d</string>
     <string name="career_growth_trust">Репутация: %1$d из %2$d</string>
-    <string name="career_help_town">Объяснить соседям тему</string>
-    <string name="career_help_town_note">Понятное объяснение поднимет репутацию. Считается раз в день, каждая тема один раз.</string>
+    <string name="career_help_town">Помочь соседям с интернетом</string>
+    <string name="career_help_town_note">Решённое обращение поднимет репутацию. Считается раз в день, каждое обращение один раз.</string>
     <string name="career_note_offer">новый заказ</string>
     <string name="career_note_offer_title">Предлагают работу</string>
     <string name="career_note_contract">постоянный договор</string>

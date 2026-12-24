@@ -65,7 +65,13 @@ fun TalkChat(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item(key = "header") { header() }
-            itemsIndexed(lines, key = { i, _ -> i }) { _, line -> Bubble(line) }
+            itemsIndexed(lines, key = { i, _ -> i }) { _, line ->
+                if (line.notes.isEmpty()) Bubble(line)
+                else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Bubble(line)
+                    TicketNotes(line.notes)
+                }
+            }
             item(key = "state") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (isWaiting) {

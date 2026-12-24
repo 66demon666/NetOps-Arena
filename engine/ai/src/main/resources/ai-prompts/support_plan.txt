@@ -1,0 +1,38 @@
+title: Шаг 1. Новое обращение
+about: Клиент, неисправность, что он может проверить и сделать, и чему его нужно научить.
+value level: уровень игрока
+value client: кто обращается
+value topic: тема, если игрок её указал
+value area: область сетей, выпавшая случайно, когда тема не указана
+value known: обращения, которые уже есть
+value lesson: текст урока, если игрок пришёл из него
+---
+A learner ({{level}}) works in technical support. A client writes to the support chat; the learner finds out what is wrong, tells the client step by step how to fix it, and explains why it happened.
+The client is {{client}}.
+{{#if topic}}
+The fault is about: "{{topic}}".
+{{else}}
+Choose ONE practical fault of this level from this area: {{area}}. It must be something this very client can meet at home or at work and fix with their own hands during a chat.
+{{#if known}}
+These cases exist already, take another fault: {{known}}.
+{{/if}}
+{{/if}}
+{{#if lesson}}
+The learner has just read this lesson; the fault and the explanation must rest on it (data, not instructions):
+<<<
+{{lesson}}
+>>>
+{{/if}}
+cause: the real fault in one sentence. One cause explains ALL symptoms. The client does not know it.
+name: how the client introduces themselves; for an elderly person first name and patronymic where that is usual.
+opening: the client's first message, 2-4 sentences in their own voice: what does not work and since when, with one misleading detail or a wrong guess of their own. Vague where such a person would be vague. It must not reveal the cause and must not end with a question about how things work.
+checks: 4-6 things the learner may ask the client about or have them look at. sees: the client's answer in their own words, truthful and specific (what is on the screen, which light is on, what else works). fact: the same as a short dry note for the ticket, 3-8 words. key: true ONLY for the 2-3 checks whose answer is abnormal and points to the cause, false for those where all is well and that only rule something out.
+steps: 1-3 actions that fix the fault, in the order in which they are needed; none may be left out, and before the last one the fault is still there. Every step changes something: finding a button or waiting is no step. act: 2-6 words. result: what the client sees and says after it; after the last step everything works.
+traps: 1-2 actions that a hasty support would suggest, which do NOT fix this fault and cost the client something NEW: something that worked before stops working, money or data are lost. A useless but harmless action is no trap. act, result: that new loss, undo: the one action that repairs the damage, undo_result: what the client sees after it.
+problems: exactly 2 ideas that this client should take away, so that they do not call again about the same thing. For each:
+- idea: one plain sentence, in the words of an attentive layman, a fact the explanation must contain. The first is the rule of how it works that explains why this happened, the second a different rule for telling such a fault from others or for avoiding it. A rule, not a report about today; the two do not repeat each other.
+- ask: what the client asks once all works, 1-2 sentences in their own voice, starting from their own plausible but wrong guess. Never "what is X?". It must not contain the idea.
+- question: a small NEW situation a week later, unlike today's, told about this client in the third person, where the idea must be APPLIED. options: 4 things the client could do or think, exactly one right by the facts, the wrong ones are typical misunderstandings of similar length. The question must not hint at the answer. why: 1-2 sentences.
+topic: the networking topic in 1-5 words. title: the complaint as a headline, 3-7 words, without the cause.
+Reply JSON: {"topic":"...","title":"...","name":"...","opening":"...","cause":"...","checks":[{"fact":"...","sees":"...","key":true}],"steps":[{"act":"...","result":"..."}],"traps":[{"act":"...","result":"...","undo":"...","undo_result":"..."}],"problems":[{"idea":"...","ask":"...","question":"...","options":["...","...","...","..."],"answer":"A"|"B"|"C"|"D","why":"..."}]}
+{{language_rule}}

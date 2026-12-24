@@ -41,7 +41,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AssistChip
@@ -642,12 +642,12 @@ fun CourseStepScreen(
                         Spacer(Modifier.height(12.dp))
                         androidx.compose.material3.OutlinedButton(
                             onClick = onExplain,
-                            modifier = Modifier.fillMaxWidth().testTag("step_explain_to_novice"),
+                            modifier = Modifier.fillMaxWidth().testTag("step_support_ticket"),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Icon(Icons.Rounded.RecordVoiceOver, null, Modifier.size(18.dp))
+                            Icon(Icons.Rounded.SupportAgent, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.explain_from_lesson))
+                            Text(stringResource(R.string.support_from_lesson))
                         }
                     }
                 }

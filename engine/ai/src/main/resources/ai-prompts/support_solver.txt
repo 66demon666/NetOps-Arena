@@ -1,0 +1,11 @@
+title: Шаг 2. Проверка обращения
+about: Если проверяющий нашёл ошибку или выбрал другой ответ, обращение пишется заново.
+value case: жалоба, причина, проверки и действия
+value problems: задачи с вариантами ответа
+---
+1. Check a case of technical support:
+{{case}}
+ok is false only for a real mistake of fact or logic: the cause does not explain a symptom or an answer of the client, the steps in this order would not fix it, a step before the last one alone would already fix everything, or a trap would in fact fix the fault. Style does not matter. problem: the mistake in one sentence, else empty.
+2. Solve these problems. If no option or more than one option is right, choose NONE.
+{{problems}}
+Reply JSON: {"ok":true,"problem":"","answers":[{"number":1,"thinking":"one sentence","choice":"A"|"B"|"C"|"D"|"NONE"}]} with one entry per problem.

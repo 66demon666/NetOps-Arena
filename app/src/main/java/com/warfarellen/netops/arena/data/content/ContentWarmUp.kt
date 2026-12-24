@@ -27,7 +27,7 @@ object ContentWarmUp {
         scope.launch {
             AiPrompt.loadAll()
             listOf(EventBank.builtIn, JobPlan.all, Net.nodes, Firm.catalog, Firm.people)
-            listOf(DialogBank.novice, DialogBank.interviews, PacketBuilderBank.scenarios, LieBank.tasks, ProtocolTraceBank.traces)
+            listOf(DialogBank.clients, DialogBank.interviews, PacketBuilderBank.scenarios, LieBank.tasks, ProtocolTraceBank.traces)
         }
     }
 }
