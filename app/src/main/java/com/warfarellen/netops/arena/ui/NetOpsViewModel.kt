@@ -2,6 +2,7 @@ package com.warfarellen.netops.arena.ui
 
 import com.warfarellen.netops.arena.R
 
+import com.warfarellen.netops.arena.ui.components.titleRes
 import com.warfarellen.netops.arena.ui.text.AiErrorText
 import com.warfarellen.netops.arena.ui.text.AppText
 
@@ -1915,10 +1916,11 @@ class NetOpsViewModel(
         makeDefault = { viewModelScope.launch { aiConfigStore.setDefaultModel(it) } },
         assign = { activity, id -> viewModelScope.launch { aiConfigStore.setModelFor(activity, id) } },
         setDepth = ::setAiDepth,
+        setSampling = { activity, sampling -> viewModelScope.launch { aiConfigStore.setSampling(activity, sampling) } },
         setEffort = { activity, effort -> viewModelScope.launch { aiConfigStore.setEffort(activity, effort) } },
         setPrompt = { prompt, text -> viewModelScope.launch { aiConfigStore.setPrompt(prompt, text) } },
         resetPrompts = { viewModelScope.launch { aiConfigStore.resetPrompts() } },
-        test = { testAiConnection(uiState.value.aiConfig.with(it)) },
+        test = { model, sampling -> testAiConnection(uiState.value.aiConfig.with(model).copy(sampling = sampling)) },
         loadNames = { loadAiModels(uiState.value.aiConfig.with(it)) }
     )
 
@@ -1943,7 +1945,12 @@ class NetOpsViewModel(
                         replaced -> R.string.ai_reasoning_replaced
                         else -> null
                     }
-                    "OK: $msg" + (note?.let { "\n" + AppText.get(it) } ?: "")
+                    val refused = engines.ai.llm.refusedSampling(config).map { AppText.get(it.titleRes()) }
+                    listOfNotNull(
+                        "OK: $msg",
+                        note?.let { AppText.get(it) },
+                        refused.takeIf { it.isNotEmpty() }?.let { AppText.get(R.string.ai_sampling_refused, it.joinToString(", ")) }
+                    ).joinToString("\n")
                 },
                 onFailure = { err -> AppText.get(R.string.ai_test_error, AiErrorText.withDetails(err)) }
             )

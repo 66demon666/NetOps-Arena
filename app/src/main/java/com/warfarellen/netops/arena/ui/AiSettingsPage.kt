@@ -16,6 +16,9 @@ sealed interface AiSettingsPage {
     /** Spending, balance and the log of generations. */
     data object Usage : AiSettingsPage
 
+    /** How fast the models answered. */
+    data object Speed : AiSettingsPage
+
     /** The requests of one generation from the log. */
     data class UsageRun(val runId: String) : AiSettingsPage
 

@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -73,7 +75,7 @@ private fun price(value: Double): String = "$" + java.math.BigDecimal(value.toSt
 /** 1234567 as "1 234 567", with spaces that do not break the line. */
 internal fun count(value: Long): String = "%,d".format(Locale.ROOT, value).replace(',', '\u00A0')
 
-private fun moment(millis: Long): String = SimpleDateFormat("d MMM, HH:mm", RUSSIAN).format(Date(millis))
+internal fun moment(millis: Long): String = SimpleDateFormat("d MMM, HH:mm", RUSSIAN).format(Date(millis))
 
 @Composable
 private fun activityTitle(activity: AiActivity?): String = stringResource(activity?.titleRes() ?: R.string.ai_usage_other)
@@ -90,14 +92,14 @@ private fun Cost(text: String) = Text(text, style = MaterialTheme.typography.lab
 
 /** The page connected to [controller]; the balance is asked for each time the page opens. */
 @Composable
-fun AiUsageRoute(controller: AiUsageController, onOpenRun: (String) -> Unit) {
+fun AiUsageRoute(controller: AiUsageController, onOpenSpeed: () -> Unit, onOpenRun: (String) -> Unit) {
     val report by controller.report.collectAsStateWithLifecycle()
     val period by controller.period.collectAsStateWithLifecycle()
     val balances by controller.balances.collectAsStateWithLifecycle()
     LaunchedEffect(controller) { controller.refreshBalances() }
     AiUsagePage(
         report, period, balances, onPeriod = controller::setPeriod, onRefresh = controller::refreshBalances,
-        onPrice = controller::setPrice, onClear = controller::clearLog, onOpenRun = onOpenRun
+        onPrice = controller::setPrice, onClear = controller::clearLog, onOpenRun = onOpenRun, onOpenSpeed = onOpenSpeed
     )
 }
 
@@ -116,7 +118,8 @@ internal fun AiUsagePage(
     onRefresh: () -> Unit,
     onPrice: (host: String, model: String, AiPrice?) -> Unit,
     onClear: () -> Unit,
-    onOpenRun: (String) -> Unit
+    onOpenRun: (String) -> Unit,
+    onOpenSpeed: () -> Unit = {}
 ) {
     var pricing by remember { mutableStateOf<AiModelUsage?>(null) }
     var askClear by remember { mutableStateOf(false) }
@@ -126,22 +129,23 @@ internal fun AiUsagePage(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "balance") { Balances(balances, onRefresh) }
-        item(key = "period") {
-            val titles = listOf(R.string.ai_usage_today, R.string.ai_usage_week, R.string.ai_usage_month, R.string.ai_usage_all)
-            FilterDropdown(
-                label = stringResource(R.string.ai_usage_period),
-                options = titles.map { stringResource(it) },
-                selectedIndex = period.ordinal,
-                onSelect = { onPeriod(AiUsagePeriod.entries[it]) },
-                tags = AiUsagePeriod.entries.map { "ai_usage_period_${it.name}" },
-                tag = "ai_usage_period"
-            )
-        }
+        item(key = "period") { PeriodFilter(period, onPeriod) }
         when {
             report == null -> item(key = "loading") { BusySpinner() }
             report.runs.isEmpty() -> item(key = "empty") { Text(stringResource(R.string.ai_usage_empty), style = MaterialTheme.typography.bodyMedium) }
             else -> {
                 item(key = "totals") { Totals(report.totals) }
+                item(key = "speed") {
+                    ListGroup {
+                        ListRow(
+                            stringResource(R.string.ai_speed_title),
+                            subtitle = stringResource(R.string.ai_speed_subtitle),
+                            icon = Icons.Rounded.Speed,
+                            tag = "ai_usage_speed",
+                            onClick = onOpenSpeed
+                        )
+                    }
+                }
                 item(key = "activities") { Activities(report.byActivity) }
                 item(key = "models") { Models(report.byModel, onEdit = { pricing = it }) }
                 item(key = "log") { SectionTitle(stringResource(R.string.ai_usage_log)) }
@@ -173,6 +177,19 @@ internal fun AiUsagePage(
             dismissButton = { TextButton(onClick = { askClear = false }) { Text(stringResource(R.string.manual_anatomy_embed_section_otmena)) } }
         )
     }
+}
+
+@Composable
+internal fun PeriodFilter(period: AiUsagePeriod, onPeriod: (AiUsagePeriod) -> Unit) {
+    val titles = listOf(R.string.ai_usage_today, R.string.ai_usage_week, R.string.ai_usage_month, R.string.ai_usage_all)
+    FilterDropdown(
+        label = stringResource(R.string.ai_usage_period),
+        options = titles.map { stringResource(it) },
+        selectedIndex = period.ordinal,
+        onSelect = { onPeriod(AiUsagePeriod.entries[it]) },
+        tags = AiUsagePeriod.entries.map { "ai_usage_period_${it.name}" },
+        tag = "ai_usage_period"
+    )
 }
 
 @Composable
