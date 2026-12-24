@@ -233,7 +233,7 @@ class AiWork(
     private fun save() = synchronized(journal) { journal.write(encode(itemsFlow.value)) }
 
     companion object {
-        private const val MAX_FINISHED = 10
+        private const val MAX_FINISHED = 20
 
         fun encode(items: List<AiWorkItem>): String = JSONArray().apply {
             items.forEach {

@@ -32,7 +32,7 @@ object AssistantTools {
         "generate_topic_tasks", "set_specialization", "deepen_lesson", "generate_curriculum",
         "set_about_me", "set_track_category", "set_auto_specialization",
         "set_auto_tasks_with_lessons", "generate_studio_topology", "create_packet_task",
-        "create_protocol_trace", "edit_lesson_section", "delete_question", "bookmark_question"
+        "create_protocol_trace", "edit_lesson_section", "delete_question", "bookmark_question", "set_ai_settings"
     )
 
     fun systemPrompt(playerContext: String, screenContext: String, withLookups: Boolean = false): String = AiPrompt.ASSISTANT_SYSTEM.text(
@@ -66,10 +66,16 @@ class AssistantAgent(private val client: LiveNetworkSimulatorClient) {
         val deep = lookups != null && config.depthFor(AiActivity.ASSISTANT) == AiDepth.DEEP
         val system = AssistantTools.systemPrompt(playerContext, screenContext, withLookups = deep)
         var messages = trimChat(history)
-        repeat(if (deep) MAX_LOOKUP_ROUNDS else 0) {
+        var knowsSettings = false
+        // The settings are too long to send with every message, so they can be asked for at any depth.
+        repeat(if (deep) MAX_LOOKUP_ROUNDS else if (lookups != null) 1 else 0) {
             val raw = client.completeJson(config, system, messages).getOrElse { return Result.failure(it) }
-            val requested = parseLookups(raw)
-            if (requested.isEmpty()) return runCatching { parse(raw) }
+            val requested = parseLookups(raw).filter { deep || it.first == SETTINGS_LOOKUP }.ifEmpty {
+                // Small models propose settings without looking at the saved models, so the facts come unasked.
+                val isBlind = !knowsSettings && runCatching { parse(raw) }.getOrNull()?.actions.orEmpty().any { it.tool in SETTINGS_TOOLS }
+                if (isBlind) listOf(SETTINGS_LOOKUP to JSONObject()) else return runCatching { parse(raw) }
+            }
+            knowsSettings = knowsSettings || requested.any { it.first == SETTINGS_LOOKUP }
             val answers = StringBuilder()
             for ((tool, args) in requested) {
                 val text = runCatching { lookups!!.lookup(tool, args) }.getOrElse { "error: ${it.message}" }
@@ -84,6 +90,8 @@ class AssistantAgent(private val client: LiveNetworkSimulatorClient) {
     companion object {
         private const val MAX_CHAT_MESSAGES = 16
         private const val MAX_LOOKUP_ROUNDS = 2
+        private const val SETTINGS_LOOKUP = "get_settings"
+        private val SETTINGS_TOOLS = setOf("set_ai_settings", "open_ai_settings", SETTINGS_LOOKUP)
         private val LOOKUP_TOOLS = setOf(
             "get_current_task", "get_topic_stats", "list_recent_mistakes",
             "get_lesson", "search_reference", "search_questions", "cidr_calc", "get_studio_diagram", "get_settings",

@@ -812,6 +812,7 @@ class NetOpsRepository(
 
         if (entitiesToUpsert.isNotEmpty()) {
             dao.upsertCustomQuestions(entitiesToUpsert)
+            entitiesToUpsert.forEach { linkAiResult(it.id) }
         }
         upgraded
     }
@@ -1038,12 +1039,14 @@ class NetOpsRepository(
             dao.upsertCustomQuestions(
                 newQuestions.map { packQuestionToEntity(it, pack.article) }
             )
+            newQuestions.forEach { linkAiResult(it.id) }
         }
         pack.article?.let { art ->
             // An article for a built-in lesson is added next to it instead of replacing it.
             val articleId = if (art.id in builtInArticleIds) "${art.id}_import" else art.id
             snapshotBefore(ContentKind.ARTICLE, articleId, origin)
             dao.upsertCustomArticle(packArticleToEntity(art, articleId))
+            linkAiResult(articleId)
         }
         newQuestions.size
     }
@@ -1243,6 +1246,7 @@ class NetOpsRepository(
     suspend fun saveEditedQuestion(question: ChallengeQuestion) = atomic {
         snapshotBefore(ContentKind.QUESTION, question.id, originOf(question.sourceLabel))
         dao.upsertCustomQuestions(listOf(questionToEntity(question, isDeleted = false)))
+        linkAiResult(question.id)
     }
 
     fun isBuiltInQuestion(questionId: String): Boolean = questionId in builtInQuestionIds
@@ -1277,6 +1281,7 @@ class NetOpsRepository(
     suspend fun saveManualArticle(article: ManualArticle) = atomic {
         snapshotBefore(ContentKind.ARTICLE, article.id, originOf(article.sourceLabel))
         dao.upsertCustomArticle(articleToEntity(article, isDeleted = false))
+        linkAiResult(article.id)
     }
 
     suspend fun deleteOrHideArticle(articleId: String) = atomic {
@@ -1357,6 +1362,7 @@ class NetOpsRepository(
                 isDeleted = false
             )
         )
+        linkAiResult(cleanId)
     }
 
     suspend fun deleteOrHideProtocol(protocolId: String) = withContext(Dispatchers.IO) {
@@ -1412,6 +1418,7 @@ class NetOpsRepository(
                 isDeleted = false
             )
         )
+        linkAiResult(cleanId)
     }
 
     suspend fun deleteOrHideAnatomyScenario(
@@ -1462,6 +1469,7 @@ class NetOpsRepository(
                 updatedAtMillis = System.currentTimeMillis()
             )
         )
+        linkAiResult(cleanId)
     }
 
     suspend fun deleteSavedTopology(id: String) = withContext(Dispatchers.IO) {
@@ -1792,7 +1800,26 @@ class NetOpsRepository(
     suspend fun priceAiCalls(host: String, model: String, price: com.warfarellen.netops.arena.data.ai.AiPrice) =
         dao.priceAiCalls(host, model, price.input, price.cached, price.output)
 
-    suspend fun clearAiCalls() = dao.clearAiCalls()
+    /** The ratings and the links to the results mean nothing without the requests, so they go too. */
+    suspend fun clearAiCalls() = atomic {
+        dao.clearAiCalls()
+        dao.clearAiRatings()
+        dao.clearAiResults()
+    }
+
+    val aiRatings: Flow<List<com.warfarellen.netops.arena.data.local.AiRatingEntity>> = dao.observeAiRatings()
+    val aiResults: Flow<List<com.warfarellen.netops.arena.data.local.AiResultEntity>> = dao.observeAiResults()
+
+    suspend fun rateAiRun(runId: String, score: Int) =
+        dao.rateAiRun(com.warfarellen.netops.arena.data.local.AiRatingEntity(runId, score.coerceIn(1, 10), System.currentTimeMillis()))
+
+    val aiArchive: AiArchive = RoomAiArchive(dao)
+
+    /** Remembers which generation made [itemId]. Outside of a generation it does nothing: the player's own edits keep the link. */
+    suspend fun linkAiResult(itemId: String) {
+        val run = kotlin.coroutines.coroutineContext[com.warfarellen.netops.arena.data.ai.AiRun] ?: return
+        dao.linkAiResult(com.warfarellen.netops.arena.data.local.AiResultEntity(itemId, run.id))
+    }
 
     suspend fun resetAllProgress() = atomic {
         dao.clearQuestionProgress()

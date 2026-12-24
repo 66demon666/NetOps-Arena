@@ -137,7 +137,9 @@ data class LiveSimSessionState(
     val awardedXp: Int = 0,
     /** Graph as the model last described it: player edits since then are sent with the next command. */
     val aiTopologyGraph: TopologyGraph? = null,
-    val startedAtMillis: Long = System.currentTimeMillis()
+    val startedAtMillis: Long = System.currentTimeMillis(),
+    /** Names the incident in the archive and all its requests in the log of generations. */
+    val id: String = java.util.UUID.randomUUID().toString()
 )
 
 @Immutable

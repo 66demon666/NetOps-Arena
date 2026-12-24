@@ -305,6 +305,7 @@ private fun ChatBubble(msg: ChatMessage, busyAction: Int?, onRunAction: (Int) ->
                     )
                 }
             }
+            if (!mine) com.warfarellen.netops.arena.ui.components.RateResult(com.warfarellen.netops.arena.ui.components.AiRatings.chat(msg.id))
             msg.actions.forEachIndexed { idx, action ->
                 val applied = idx in msg.appliedActions
                 val deletes = action.tool == "delete_question"

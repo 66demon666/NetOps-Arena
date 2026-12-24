@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import com.warfarellen.netops.arena.data.ai.AiActivity
+import com.warfarellen.netops.arena.data.ai.AiPriceEdits
 import com.warfarellen.netops.arena.data.local.AiCallEntity
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
 import org.junit.Assert.assertEquals
@@ -50,9 +51,12 @@ class AiSpeedPageTest {
         call(AiActivity.QUIZ, "deepseek-flash", 90_000, 0), call(null, "deepseek-flash", 1_000, 3)
     )
 
+    private val scores = mapOf("r1" to 9, "r2" to 8, "r4" to 7, "r5" to 6, "r6" to 5, "r7" to 8, "r9" to 9)
+    private val quality = AiUsageReport.of(log, AiPriceEdits(), scores).quality
+
     private fun show(log: List<AiCallEntity>, dark: Boolean = true) = rule.setContent {
         NetOpsArenaTheme(darkTheme = dark, dynamicColor = false) {
-            Surface(Modifier.fillMaxSize()) { AiSpeedPage(AiSpeedReport.of(log), AiUsagePeriod.MONTH, onPeriod = {}) }
+            Surface(Modifier.fillMaxSize()) { AiSpeedPage(AiSpeedReport.of(log), AiUsagePeriod.MONTH, onPeriod = {}, quality = quality) }
         }
     }
 
@@ -118,5 +122,19 @@ class AiSpeedPageTest {
     fun `without answers the page says so`() {
         show(log.takeLast(1))
         rule.onNodeWithTag("ai_speed_models").assertDoesNotExist()
+    }
+
+    @Test
+    fun `ratings are compared with the tokens they took`() {
+        val lesson = quality.byActivity.single { it.first == AiActivity.LESSON }.second
+        assertEquals("more points for a token come first", listOf("deepseek-v4-pro", "gemini-3.5-flash-lite"), lesson.map { it.model.model })
+        assertEquals("(9 + 8) points for 3000 + 4000 tokens", 17_000.0 / 7_000, lesson.first().pointsPerThousand!!, 1e-9)
+        assertEquals(2 to 8.5, lesson.first().rated to lesson.first().averageScore)
+        assertEquals("only rated generations count", 7, quality.byModel.sumOf { it.rated })
+        show(log)
+        scrollTo("ai_quality_models")
+        shot("quality-models")
+        scrollTo("ai_quality_modes")
+        shot("quality-modes")
     }
 }

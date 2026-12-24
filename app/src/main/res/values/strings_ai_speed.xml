@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ai_speed_title">Скорость генерации</string>
-    <string name="ai_speed_subtitle">Графики: какая модель, в каком режиме и как долго отвечает</string>
+    <string name="ai_speed_title">Скорость и качество генерации</string>
+    <string name="ai_speed_subtitle">Графики: как быстро отвечают модели и как вы оценили их ответы</string>
     <string name="ai_speed_mode">Режим</string>
     <string name="ai_speed_all_modes">Все режимы</string>
     <string name="ai_speed_empty">За этот период нет успешных ответов, по которым можно посчитать скорость.</string>

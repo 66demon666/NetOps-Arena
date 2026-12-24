@@ -329,6 +329,7 @@ private fun Verdict(task: LieTask, run: LieRun, state: LieUiState, onNext: () ->
         }
         Part(R.string.lie_proof, task.proof)
         Part(R.string.lie_cost, task.cost)
+        com.warfarellen.netops.arena.ui.components.RateResult(task.id)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = { task.topicId?.let(onOpenTopic) ?: onRetry() }, modifier = Modifier.weight(1f).testTag("lie_after")

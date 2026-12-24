@@ -187,6 +187,7 @@ private fun WorkRow(item: AiWorkItem, canOpen: Boolean, actions: BackgroundWorkA
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (item.isRunning) WorkProgress(item, Modifier.fillMaxWidth().padding(vertical = 4.dp))
+        if (item.state == AiWorkState.READY) RateGeneration(item.id)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (item.isRunning) {
                 if (item.hasText) {

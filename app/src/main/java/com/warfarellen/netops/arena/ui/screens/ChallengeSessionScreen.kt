@@ -1497,6 +1497,12 @@ private fun SessionSummaryContent(
             )
         }
 
+        // Built-in tasks have no generation; tasks of several generations cannot be rated together.
+        val runs = com.warfarellen.netops.arena.ui.components.LocalAiRatings.current.runs
+        session.questions.mapNotNull { runs[it.id] }.distinct().singleOrNull()?.let {
+            Spacer(Modifier.height(12.dp))
+            com.warfarellen.netops.arena.ui.components.RateGeneration(it)
+        }
         Spacer(Modifier.height(28.dp))
 
         Button(

@@ -877,6 +877,7 @@ private fun ManualArticleReader(
                     }
 
                     Spacer(Modifier.height(12.dp))
+                    com.warfarellen.netops.arena.ui.components.RateResult(article.id)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)

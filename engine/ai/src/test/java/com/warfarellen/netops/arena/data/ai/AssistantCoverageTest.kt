@@ -19,7 +19,7 @@ class AssistantCoverageTest {
         listOf(
             "open_protocol_stepper", "create_protocol_trace", "open_packet_builder", "create_packet_task",
             "open_article", "edit_lesson_section", "delete_question", "bookmark_question",
-            "set_ai_depth", "set_cache_mode", "set_callsign", "start_due_review", "open_lab", "open_profile", "open_ai_settings"
+            "set_ai_settings", "set_cache_mode", "set_callsign", "start_due_review", "open_lab", "open_profile", "open_ai_settings"
         ).forEach { assertTrue("$it missing from the catalog", it in catalog) }
     }
 

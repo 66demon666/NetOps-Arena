@@ -1,5 +1,7 @@
 package com.warfarellen.netops.arena.ui.components
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,7 +17,7 @@ fun AssistantConfirmDialog(text: String, onAnswer: (yes: Boolean) -> Unit) {
     AlertDialog(
         onDismissRequest = { onAnswer(false) },
         title = { Text(stringResource(R.string.assistant_confirm_title)) },
-        text = { Text(text) },
+        text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = {
             TextButton(onClick = { onAnswer(true) }, modifier = Modifier.testTag("assistant_confirm_yes")) {
                 Text(stringResource(R.string.assistant_confirm_yes))

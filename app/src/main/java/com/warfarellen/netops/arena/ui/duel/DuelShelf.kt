@@ -64,5 +64,5 @@ internal class DuelShelf<T>(
         isLoaded = true
     }
 
-    private companion object { const val MAX = 30 }
+    private companion object { const val MAX = 60 }
 }

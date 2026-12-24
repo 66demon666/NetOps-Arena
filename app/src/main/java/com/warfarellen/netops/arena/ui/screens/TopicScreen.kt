@@ -620,6 +620,7 @@ fun CourseStepScreen(
                         com.warfarellen.netops.arena.ui.components.MarkdownLiteText(step.body)
                     }
                 }
+                step.articleId?.let { id -> item { com.warfarellen.netops.arena.ui.components.RateResult(id) } }
                 if (step.isPassed && !step.isIntro) {
                     item {
                         Spacer(Modifier.height(16.dp))

@@ -13,7 +13,12 @@ import androidx.lifecycle.viewModelScope
 import com.warfarellen.netops.arena.data.NetOpsRepository
 import com.warfarellen.netops.arena.data.ai.LessonWriter
 import com.warfarellen.netops.arena.data.ai.LiveLesson
+import com.warfarellen.netops.arena.data.ArchiveKind
 import com.warfarellen.netops.arena.data.ai.AiCacheMode
+import com.warfarellen.netops.arena.data.ai.AiSettingsPlan
+import com.warfarellen.netops.arena.data.ai.AiSettingsReport
+import com.warfarellen.netops.arena.ui.components.AiRatings
+import com.warfarellen.netops.arena.ui.text.AiSettingsText
 import com.warfarellen.netops.arena.data.ai.AiCachePrefs
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.model.LevelPolicy
@@ -152,10 +157,12 @@ class NetOpsViewModel(
     private enum class AiRequest { LIVE_SIM, ASSISTANT, DESIGN_REVIEW, PACKET_COACH, STEPPER_COACH }
     private val aiJobs = HashMap<AiRequest, kotlinx.coroutines.Job>()
 
-    private fun launchAi(kind: AiRequest, block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
+    /** Everything the model is asked for in [block] belongs to the generation [run] in the log. */
+    private fun launchAi(
+        kind: AiRequest, run: AiRun = AiRun(java.util.UUID.randomUUID().toString()), block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit
+    ) {
         aiJobs[kind]?.cancel()
-        // Everything the model is asked for in this block is one generation in the log.
-        aiJobs[kind] = viewModelScope.launch(AiRun(java.util.UUID.randomUUID().toString()), block = block)
+        aiJobs[kind] = viewModelScope.launch(run, block = block)
     }
 
     private val openingFlow = MutableStateFlow(0)
@@ -1521,7 +1528,13 @@ class NetOpsViewModel(
             }
         }
         // An incomplete course can still be continued after a look at it.
-        if (!item.canResume && !item.isRunning) background.work.dismiss(id)
+        when {
+            item.canResume || item.isRunning -> Unit
+            // The draft was paid for: closing its editor without saving must not lose it.
+            item.task == AiTask.ARTICLE -> articleDraftWork = id
+            item.task == AiTask.QUESTION -> questionDraftWork = id
+            else -> background.work.dismiss(id)
+        }
     }
 
     /** Opens the results asked for from notifications; runs while the app is on screen. */
@@ -1568,10 +1581,23 @@ class NetOpsViewModel(
     /** The editors report what they edit, so that a late draft never lands in the editor of another item. */
     fun onArticleEditorShown(shown: Boolean, articleId: String?, topicId: String?) {
         openArticleEditor = if (shown) OpenEditor(articleId, topicId) else null
+        if (!shown) articleDraftWork = null
     }
 
     fun onQuestionEditorShown(shown: Boolean, questionId: String?) {
         openQuestionEditor = if (shown) OpenEditor(questionId, null) else null
+        if (!shown) questionDraftWork = null
+    }
+
+    /** The finished works whose drafts are in the editors now. A draft leaves the list only when it is saved or dismissed there. */
+    private var articleDraftWork: String? = null
+    private var questionDraftWork: String? = null
+
+    /** Saving a draft finishes its work; the saved item then belongs to that generation. */
+    private suspend fun saveDraft(workId: String?, save: suspend () -> Unit) {
+        if (workId == null || background.work.items.value.none { it.id == workId }) return save()
+        withContext(AiRun(workId)) { save() }
+        background.work.dismiss(workId)
     }
 
     private fun shortUid(): String = java.util.UUID.randomUUID().toString().take(6)
@@ -2061,13 +2087,14 @@ class NetOpsViewModel(
         }
 
         val playerContext = buildPlayerProgressSummary(state)
-        liveSimFlow.value = LiveSimSessionState(
+        val started = LiveSimSessionState(
             difficulty = concreteDifficulty(difficulty),
             focusLabel = focusLabel,
             isLoading = true
         )
+        liveSimFlow.value = started
 
-        launchAi(AiRequest.LIVE_SIM) {
+        launchAi(AiRequest.LIVE_SIM, incidentRun(started)) {
             val res = engines.ai.startIncidentSimulation(
                 config = config,
                 difficulty = concreteDifficulty(difficulty),
@@ -2099,8 +2126,10 @@ class NetOpsViewModel(
                         ),
                         isLoading = false,
                         // A fresh incident is never already solved, whatever the model says.
-                        incidentResolved = false
+                        incidentResolved = false,
+                        id = started.id
                     )
+                    keepIncident()
                 },
                 onFailure = { err ->
                     liveSimFlow.update {
@@ -2135,7 +2164,7 @@ class NetOpsViewModel(
 
         liveSimFlow.update { it?.copy(isLoading = true, errorMessage = null) }
 
-        launchAi(AiRequest.LIVE_SIM) {
+        launchAi(AiRequest.LIVE_SIM, incidentRun(currentSim)) {
             val baseAction = if (requestFinalPostMortem) {
                 AppText.get(R.string.net_ops_view_model_zavershit_tiket_i_vydat)
             } else {
@@ -2218,6 +2247,7 @@ class NetOpsViewModel(
                             awardedXp = xpAwarded
                         )
                     }
+                    keepIncident()
                 },
                 onFailure = { err ->
                     liveSimFlow.update {
@@ -2247,8 +2277,34 @@ class NetOpsViewModel(
 
     fun closeLiveSim() {
         cancelAi(AiRequest.LIVE_SIM)
+        // The diagram may have been edited since the last answer.
+        keepIncident()
         liveSimFlow.value = null
     }
+
+    private val incidentCodec by lazy { LiveSimCodec(engines.topology) }
+
+    /** All commands of one incident are one generation in the log, also when it is continued later. */
+    private fun incidentRun(sim: LiveSimSessionState) = AiRun(sim.id, AppText.get(R.string.archive_incident_run, sim.focusLabel))
+
+    /** The incidents the player can go on with or look at again without a new request. */
+    val savedIncidents = repository.aiArchive.items(ArchiveKind.INCIDENT).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private fun keepIncident() {
+        val sim = liveSimFlow.value?.takeIf { it.logEntries.isNotEmpty() } ?: return
+        viewModelScope.launch(Dispatchers.Default) {
+            repository.aiArchive.save(ArchiveKind.INCIDENT, sim.id, sim.incidentTitle, incidentCodec.encode(sim), isDone = sim.incidentResolved || sim.postMortemVerdict.isNotBlank())
+        }
+    }
+
+    fun openSavedIncident(id: String) {
+        launchOpening {
+            val sim = repository.aiArchive.read(ArchiveKind.INCIDENT, id)?.let { withContext(Dispatchers.Default) { incidentCodec.decode(it) } } ?: return@launchOpening
+            if (liveSimFlow.value == null) liveSimFlow.value = sim
+        }
+    }
+
+    fun deleteSavedIncident(id: String) { viewModelScope.launch { repository.aiArchive.delete(ArchiveKind.INCIDENT, id) } }
 
     // ==================== TOPOLOGY STUDIO (PLAYER & EXTERNAL AI) ====================
 
@@ -2310,7 +2366,10 @@ class NetOpsViewModel(
         ) {
             val res = engines.ai.generateTopologyGraph(config, clean)
             res.fold(
-                onSuccess = { graph ->
+                onSuccess = { written ->
+                    // Models like to reuse ids: a new scheme must not replace a saved one.
+                    val graph = written.copy(id = "topo_ai_${shortUid()}")
+                    repository.saveTopology(graph, sourceLabel = AppText.get(R.string.archive_ai_scheme))
                     studioStateFlow.update {
                         it.copy(
                             graph = graph,
@@ -2637,8 +2696,9 @@ class NetOpsViewModel(
 
     fun saveManualArticle(article: ManualArticle) {
         val isNewLesson = uiState.value.manualArticles.none { it.id == article.id }
+        val draftWork = articleDraftWork
         viewModelScope.launch {
-            repository.saveManualArticle(article)
+            saveDraft(draftWork) { repository.saveManualArticle(article) }
             // A new lesson bound to a topic brings its own practice tasks (when AI is available).
             val topicId = article.topicId
             if (isNewLesson && topicId != null && uiState.value.aiConfig.isConfigured && autoTasksWithLessons.value) {
@@ -2720,8 +2780,9 @@ class NetOpsViewModel(
                         id = draft.id.takeIf { it != "draft" } ?: "art_${java.util.UUID.randomUUID().toString().take(8)}",
                         topicId = draft.topicId ?: editor?.topicId
                     )
-                    // With the app minimised the draft is kept as well: the system may close the editor before the player returns.
-                    readyUnless(editorWaits && background.isAppVisible, AppText.get(R.string.work_draft_ready) + failedSectionsNote(), repository.encodeArticle(kept).toString())
+                    // Kept in the list even when the editor shows it, until it is saved.
+                    ready(AppText.get(R.string.work_draft_ready) + failedSectionsNote(), repository.encodeArticle(kept).toString())
+                    if (editorWaits) articleDraftWork = id
                 },
                 onFailure = { err ->
                     val text = AiErrorText.of(err)
@@ -2807,8 +2868,9 @@ class NetOpsViewModel(
     }
 
     fun saveEditedQuestion(question: ChallengeQuestion) {
+        val draftWork = questionDraftWork
         viewModelScope.launch {
-            repository.saveEditedQuestion(question)
+            saveDraft(draftWork) { repository.saveEditedQuestion(question) }
             quizEditorFlow.update { it.copy(aiDraft = null, aiError = null) }
         }
     }
@@ -2868,9 +2930,8 @@ class NetOpsViewModel(
                 onSuccess = { draft ->
                     val editorWaits = !isCleared && editor != null && openQuestionEditor == editor
                     quizEditorFlow.update { it.copy(isAiGenerating = false, aiError = null, aiDraft = draft.takeIf { editorWaits }) }
-                    readyUnless(
-                        editorWaits && background.isAppVisible, AppText.get(R.string.work_draft_ready), repository.encodeQuestions(listOf(draft)).toString()
-                    )
+                    ready(AppText.get(R.string.work_draft_ready), repository.encodeQuestions(listOf(draft)).toString())
+                    if (editorWaits) questionDraftWork = id
                 },
                 onFailure = { err ->
                     val text = AiErrorText.of(err)
@@ -2901,7 +2962,8 @@ class NetOpsViewModel(
     private val labAiFlow = background.labAi
     private val revisionsFlow = MutableStateFlow<Pair<String, List<com.warfarellen.netops.arena.ui.coach.RevisionUi>>?>(null)
     private var screenContextLabel: String = AppText.get(R.string.main_activity_segodnya)
-    private var chatIds = 0L
+    /** From the clock: after the chat is cleared, a new message must not get the rating of an old one. */
+    private var chatIds = System.currentTimeMillis()
 
     init {
         // The assistant chat survives restarts: restore it, then save every change of the messages.
@@ -2910,7 +2972,7 @@ class NetOpsViewModel(
                 com.warfarellen.netops.arena.ui.coach.AiResultCodec.decodeChat(aiConfigStore.readCache(com.warfarellen.netops.arena.ui.coach.AiResultCodec.CHAT))
             }
             if (restored.isNotEmpty() && assistantFlow.value.messages.isEmpty()) {
-                chatIds = restored.maxOf { it.id }
+                chatIds = maxOf(chatIds, restored.maxOf { it.id })
                 assistantFlow.update { it.copy(messages = restored) }
             }
             assistantFlow.map { it.messages }.distinctUntilChanged().drop(1).collect { msgs ->
@@ -3249,10 +3311,12 @@ class NetOpsViewModel(
         val screen = screenForAssistant()
         launchAi(AiRequest.ASSISTANT) {
             val result = assistantAgent.reply(config, history, context, screen, assistantLookups())
+            val replyId = ++chatIds
+            if (result.isSuccess) repository.linkAiResult(AiRatings.chat(replyId))
             assistantFlow.update { st ->
                 val msg = result.fold(
-                    onSuccess = { com.warfarellen.netops.arena.ui.coach.ChatMessage(++chatIds, false, it.text.ifBlank { AppText.get(R.string.net_ops_view_model_gotovo) }, it.actions) },
-                    onFailure = { com.warfarellen.netops.arena.ui.coach.ChatMessage(++chatIds, false, AppText.get(R.string.net_ops_view_model_oshibka_ii, AiErrorText.of(it)), isError = true) }
+                    onSuccess = { com.warfarellen.netops.arena.ui.coach.ChatMessage(replyId, false, it.text.ifBlank { AppText.get(R.string.net_ops_view_model_gotovo) }, it.actions) },
+                    onFailure = { com.warfarellen.netops.arena.ui.coach.ChatMessage(replyId, false, AppText.get(R.string.net_ops_view_model_oshibka_ii, AiErrorText.of(it)), isError = true) }
                 )
                 st.copy(messages = st.messages + msg, isThinking = false)
             }
@@ -3324,14 +3388,17 @@ class NetOpsViewModel(
                 if (key == null) "nothing to hint: no unsolved task or incident is open"
                 else HintLadder.instruction(HintLadder.next(hintLadder, key))
             }
-            "get_settings" -> {
-                val c = state.aiConfig
-                "depth: " + com.warfarellen.netops.arena.data.ai.AiActivity.entries.joinToString(", ") { "${it.name}=${c.depth[it].name}" } +
-                    "; models: " + AiActivity.entries.joinToString(", ") { "${it.name}=${c.forActivity(it).modelName}" } +
-                    "; thinking: " + AiActivity.entries.joinToString(", ") { "${it.name}=${c.effortFor(it).encode()}" } +
-                    "; cache mode: ${state.aiCachePrefs.cacheMode.name}"
-            }
+            "get_settings" -> AiSettingsReport.text(state.aiConfig, state.aiCachePrefs.cacheMode, ratingsForAssistant())
             else -> "unknown lookup"
+        }
+    }
+
+    private suspend fun ratingsForAssistant(): List<String> {
+        val calls = repository.aiCallsSince(com.warfarellen.netops.arena.ui.usage.AiUsagePeriod.MONTH.startMillis(System.currentTimeMillis())).first()
+        val scores = repository.aiRatings.first().associate { it.runId to it.score }
+        val quality = com.warfarellen.netops.arena.ui.usage.AiUsageReport.of(calls, com.warfarellen.netops.arena.data.ai.AiPriceEdits(), scores).quality
+        return quality.byActivity.flatMap { (mode, stats) ->
+            stats.map { "${mode.name}, ${it.model.model}: average ${"%.1f".format(java.util.Locale.ROOT, it.averageScore)} of 10 (${it.rated} ratings), usually ${it.typicalTokens} tokens" }
         }
     }
 
@@ -3378,6 +3445,8 @@ class NetOpsViewModel(
                 ?.takeIf { lesson -> lesson.sections.any { it.title.equals(title, ignoreCase = true) } }
                 ?.let { AppText.get(R.string.assistant_confirm_replace_section, title, it.title) }
         }
+        // Nothing is lost here, but the button says too little about a change of several modes.
+        "set_ai_settings" -> AiSettingsPlan.of(action.args, state.aiConfig).takeIf { it.changes.isNotEmpty() }?.let { AiSettingsText.of(it, state.aiConfig) }
         "set_about_me" -> if (aboutMe.value.isBlank()) null else AppText.get(R.string.assistant_confirm_about_me)
         else -> null
     }
@@ -3398,6 +3467,7 @@ class NetOpsViewModel(
             assistantConfirmFlow.value = com.warfarellen.netops.arena.ui.coach.AssistantConfirm(messageId, actionIndex, text)
             return
         }
+        var undo: com.warfarellen.netops.arena.data.ai.AssistantAction? = null
         val outcome: String? = runCatching {
             when (action.tool) {
                 "open_topic" -> {
@@ -3546,6 +3616,16 @@ class NetOpsViewModel(
                     toggleBookmark(q)
                     AppText.get(R.string.assistant_bookmark_toggled)
                 }
+                "set_ai_settings" -> {
+                    val plan = AiSettingsPlan.of(args, state.aiConfig)
+                    if (plan.changes.isEmpty()) error(AiSettingsText.nothing(plan))
+                    undo = com.warfarellen.netops.arena.data.ai.AssistantAction(
+                        "set_ai_settings", AppText.get(R.string.assistant_settings_undo), AiSettingsPlan.restoring(state.aiConfig, plan.changes.keys)
+                    )
+                    viewModelScope.launch { aiConfigStore.apply(plan) }
+                    AppText.get(R.string.assistant_settings_done, AiSettingsText.of(plan, state.aiConfig))
+                }
+                // Buttons of older chats.
                 "set_ai_depth" -> {
                     val activity = com.warfarellen.netops.arena.data.ai.AiActivity.entries.firstOrNull { it.name == args.optString("activity").uppercase() }
                         ?: error(args.optString("activity"))
@@ -3642,7 +3722,7 @@ class NetOpsViewModel(
                 sheetOpen = st.sheetOpen && !navigates,
                 messages = st.messages.map {
                     if (it.id == messageId) it.copy(appliedActions = it.appliedActions + actionIndex) else it
-                } + listOfNotNull(outcome?.let { com.warfarellen.netops.arena.ui.coach.ChatMessage(++chatIds, false, "✓ $it") })
+                } + listOfNotNull(outcome?.let { com.warfarellen.netops.arena.ui.coach.ChatMessage(++chatIds, false, "✓ $it", listOfNotNull(undo)) })
             )
         }
     }
@@ -3851,7 +3931,7 @@ class NetOpsViewModel(
     val evidence: kotlinx.coroutines.flow.Flow<List<com.warfarellen.netops.arena.model.Evidence>> = repository.evidence
 
     val lie = com.warfarellen.netops.arena.ui.duel.LieController(
-        scope = viewModelScope, state = background.lie, work = background.work, store = aiConfigStore,
+        scope = viewModelScope, state = background.lie, work = background.work, store = aiConfigStore, onWritten = repository::linkAiResult,
         ai = com.warfarellen.netops.arena.data.ai.LieAi(engines.ai.llm), config = { uiState.value.aiConfig },
         stillHere = ::stillHere, onStarted = { id, retry -> id.orRetry(retry) },
         award = { task, proof, won, seconds ->
@@ -3870,7 +3950,7 @@ class NetOpsViewModel(
 
     /** The technical support and the interview are modes of their own on one engine. */
     private fun dialogMode(state: MutableStateFlow<com.warfarellen.netops.arena.ui.duel.DialogUiState>, title: Int) = com.warfarellen.netops.arena.ui.duel.DialogController(
-        scope = viewModelScope, state = state, work = background.work, store = aiConfigStore,
+        scope = viewModelScope, state = state, work = background.work, store = aiConfigStore, archive = repository.aiArchive,
         ai = com.warfarellen.netops.arena.data.ai.DialogAi(engines.ai.llm), config = { uiState.value.aiConfig },
         stillHere = ::stillHere, onStarted = { id, retry -> id.orRetry(retry) },
         award = { plan, proof, passed, total, seconds ->
@@ -3929,6 +4009,7 @@ class NetOpsViewModel(
         ) {
             packetBuilderAi.generateScenario(config, request, labLevel())
                 .onSuccess { s ->
+                    repository.linkAiResult(s.id)
                     val list = (listOf(s) + packetAiFlow.value.custom).take(MAX_CUSTOM_PACKET_TASKS)
                     aiConfigStore.writeCache(PACKET_SCENARIOS_CACHE, withContext(Dispatchers.Default) { com.warfarellen.netops.arena.model.PacketScenarioCodec.encodeAll(list) })
                     packetAiFlow.value = packetAiFlow.value.copy(
@@ -3941,6 +4022,17 @@ class NetOpsViewModel(
                     failed(generationError(it))
                 }
         }.orRetry { generatePacketScenario(request, openAfter) }
+    }
+
+    /**
+     * The saved explanation of exactly the same [subject], or a new one from [ask]. [isRepeated]: the player already
+     * sees the saved one and asks again, so they want another.
+     */
+    private suspend fun explained(kind: String, subject: String, title: String, isRepeated: Boolean, ask: suspend () -> Result<String>): Result<String> {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(subject.toByteArray())
+        val key = "$kind:" + digest.take(16).joinToString("") { "%02x".format(it) }
+        if (!isRepeated) repository.aiArchive.read(ArchiveKind.EXPLANATION, key)?.let { return Result.success(it) }
+        return ask().onSuccess { repository.aiArchive.save(ArchiveKind.EXPLANATION, key, title, it) }
     }
 
     /** The next press gives the next hint, so that one hard place does not hide the others. */
@@ -3958,9 +4050,10 @@ class NetOpsViewModel(
             packetAiFlow.value = packetAiFlow.value.copy(error = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya))
             return
         }
+        val isRepeated = packetAiFlow.value.coachText != null
         packetAiFlow.value = packetAiFlow.value.copy(isCoaching = true, error = null, coachText = null)
         launchAi(AiRequest.PACKET_COACH) {
-            packetBuilderAi.coach(config, scenario, progress)
+            explained("packet", "$scenario|$progress", scenario.titleRu, isRepeated) { packetBuilderAi.coach(config, scenario, progress) }
                 .onSuccess { packetAiFlow.value = packetAiFlow.value.copy(isCoaching = false, coachText = it) }
                 .onFailure {
                     packetAiFlow.value = packetAiFlow.value.copy(isCoaching = false, error = AppText.get(R.string.net_ops_view_model_oshibka_ii, AiErrorText.of(it)))
@@ -4015,6 +4108,7 @@ class NetOpsViewModel(
         ) {
             protocolTraceAi.generateTrace(config, request, labLevel())
                 .onSuccess { t ->
+                    repository.linkAiResult(t.id)
                     val list = (listOf(t) + stepperAiFlow.value.custom).take(MAX_CUSTOM_TRACES)
                     aiConfigStore.writeCache(PROTOCOL_TRACES_CACHE, withContext(Dispatchers.Default) { com.warfarellen.netops.arena.model.ProtocolTraceCodec.encodeAll(list) })
                     stepperAiFlow.value = stepperAiFlow.value.copy(
@@ -4035,9 +4129,10 @@ class NetOpsViewModel(
             stepperAiFlow.value = stepperAiFlow.value.copy(error = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya))
             return
         }
+        val isRepeated = stepperAiFlow.value.coachText != null
         stepperAiFlow.value = stepperAiFlow.value.copy(isCoaching = true, error = null, coachText = null)
         launchAi(AiRequest.STEPPER_COACH) {
-            protocolTraceAi.explain(config, trace, progress, question)
+            explained("protocol", "$trace|$progress|${question.trim()}", trace.titleRu, isRepeated) { protocolTraceAi.explain(config, trace, progress, question) }
                 .onSuccess { stepperAiFlow.value = stepperAiFlow.value.copy(isCoaching = false, coachText = it) }
                 .onFailure {
                     stepperAiFlow.value = stepperAiFlow.value.copy(isCoaching = false, error = AppText.get(R.string.net_ops_view_model_oshibka_ii, AiErrorText.of(it)))
@@ -4115,10 +4210,10 @@ class NetOpsViewModel(
             val graphJson = engines.topology.exportJson(graph)
             val level = coachState.value.skillLevel.titleRu
             // The same scheme with the same requirements gets the cached verdict instead of a new paid call.
-            val key = com.warfarellen.netops.arena.ui.coach.AiResultCodec.reviewKey(graphJson, requirements, level)
+            val key = com.warfarellen.netops.arena.ui.coach.AiResultCodec.reviewKey(engines.topology.exportJson(graph.withoutLayout()), requirements, level)
             val store = aiConfigStore.readCache(com.warfarellen.netops.arena.ui.coach.AiResultCodec.REVIEWS)
             com.warfarellen.netops.arena.ui.coach.AiResultCodec.findReview(store, key)?.let { cached ->
-                designReviewFlow.value = com.warfarellen.netops.arena.ui.coach.DesignReviewUiState(review = cached)
+                designReviewFlow.value = com.warfarellen.netops.arena.ui.coach.DesignReviewUiState(review = cached, resultId = AiRatings.review(key))
                 return@launchAi
             }
             engines.ai.llm.reviewTopologyDesign(
@@ -4131,7 +4226,8 @@ class NetOpsViewModel(
                     com.warfarellen.netops.arena.ui.coach.AiResultCodec.REVIEWS,
                     com.warfarellen.netops.arena.ui.coach.AiResultCodec.putReview(aiConfigStore.readCache(com.warfarellen.netops.arena.ui.coach.AiResultCodec.REVIEWS), key, it)
                 )
-                designReviewFlow.value = com.warfarellen.netops.arena.ui.coach.DesignReviewUiState(review = it)
+                repository.linkAiResult(AiRatings.review(key))
+                designReviewFlow.value = com.warfarellen.netops.arena.ui.coach.DesignReviewUiState(review = it, resultId = AiRatings.review(key))
             }.onFailure {
                 designReviewFlow.value = com.warfarellen.netops.arena.ui.coach.DesignReviewUiState(error = AppText.get(R.string.net_ops_view_model_oshibka_ii, AiErrorText.of(it)))
             }
@@ -4540,6 +4636,10 @@ class NetOpsViewModel(
         )
     }.getOrNull()
 
+    /** The cards of earlier days and the ones that were replaced. */
+    val horizonArchive: StateFlow<List<com.warfarellen.netops.arena.data.content.HorizonCard>> = repository.aiArchive.texts(ArchiveKind.HORIZON)
+        .map { list -> list.mapNotNull(::parseHorizonCard) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     /** Builds today's personalised card with AI when a key is set; builtin cards stay as the fallback. */
     fun ensureAiHorizon(force: Boolean = false) {
         val state = uiState.value
@@ -4547,7 +4647,7 @@ class NetOpsViewModel(
         val coach = coachState.value
         if (!force && coach.horizonFromAi) return
         horizonLoadingFlow.value = true
-        viewModelScope.launch {
+        viewModelScope.launch(AiRun(java.util.UUID.randomUUID().toString(), AppText.get(R.string.today_krugozor_dnya))) {
             val today = repository.currentEpochDay()
             val history = aiConfigStore.horizonCacheFlow.first().third
             val user = AiPrompt.HORIZON.text(
@@ -4564,7 +4664,11 @@ class NetOpsViewModel(
                 listOf(com.warfarellen.netops.arena.data.ai.SimTurnMessage("user", user)),
                 temperature = 0.9
             ).onSuccess { json ->
-                parseHorizonCard(json)?.let { card -> aiConfigStore.saveHorizon(today, json, card.title) }
+                parseHorizonCard(json)?.let { card ->
+                    aiConfigStore.saveHorizon(today, json, card.title)
+                    repository.aiArchive.save(ArchiveKind.HORIZON, card.id, card.title, json)
+                    repository.linkAiResult(card.id)
+                }
             }
             horizonLoadingFlow.value = false
         }
@@ -4706,6 +4810,6 @@ sealed interface NavRequest {
 private const val PACKET_SCENARIOS_CACHE = "packet_scenarios"
 /** Below this many tasks of a level a practice session is too short: offer to create more. */
 private const val MIN_LEVEL_TASKS = 3
-private const val MAX_CUSTOM_PACKET_TASKS = 30
+private const val MAX_CUSTOM_PACKET_TASKS = 60
 private const val PROTOCOL_TRACES_CACHE = "protocol_traces"
-private const val MAX_CUSTOM_TRACES = 20
+private const val MAX_CUSTOM_TRACES = 60

@@ -307,6 +307,26 @@ class AiConfigStore(
         }
     }
 
+    /** All changes of the assistant at once, so that a half of them can never be applied alone. */
+    suspend fun apply(plan: AiSettingsPlan) {
+        context.aiDataStore.edit { prefs ->
+            var models = readModels(prefs)
+            var depth = AiDepthPrefs.decode(prefs[Keys.DEPTH])
+            var efforts = AiEffortPrefs.decode(prefs[Keys.EFFORT_BY_ACTIVITY])
+            var samplings = AiSamplingPrefs.decode(prefs[Keys.SAMPLING_BY_ACTIVITY])
+            plan.changes.forEach { (activity, setup) ->
+                models = models.assign(activity, setup.modelId)
+                depth = depth.with(activity, setup.depth)
+                efforts = efforts.with(activity, setup.thinking)
+                samplings = samplings.with(activity, setup.sampling)
+            }
+            writeModels(prefs, models)
+            prefs[Keys.DEPTH] = depth.encode()
+            prefs[Keys.EFFORT_BY_ACTIVITY] = efforts.encode()
+            prefs[Keys.SAMPLING_BY_ACTIVITY] = samplings.encode()
+        }
+    }
+
     /** null returns the prompt to the standard text. */
     suspend fun setPrompt(prompt: AiPrompt, text: String?) {
         context.aiDataStore.edit { prefs ->

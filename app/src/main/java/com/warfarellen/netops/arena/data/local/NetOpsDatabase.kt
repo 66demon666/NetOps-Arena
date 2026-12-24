@@ -24,7 +24,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LessonProgressEntity::class,
         CareerGameEntity::class,
         SkillEvidenceEntity::class,
-        AiCallEntity::class
+        AiCallEntity::class,
+        AiRatingEntity::class,
+        AiResultEntity::class,
+        AiArchiveEntity::class
     ],
     version = NetOpsDatabase.VERSION,
     exportSchema = true
@@ -325,8 +328,19 @@ abstract class NetOpsDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS ai_ratings (runId TEXT NOT NULL PRIMARY KEY, score INTEGER NOT NULL, ratedAtMillis INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS ai_results (itemId TEXT NOT NULL PRIMARY KEY, runId TEXT NOT NULL)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS ai_archive (kind TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, payload TEXT NOT NULL, " +
+                        "isDone INTEGER NOT NULL, updatedAtMillis INTEGER NOT NULL, PRIMARY KEY(kind, id))"
+                )
+            }
+        }
+
         /** Version of the schema this build uses; must match the @Database annotation. */
-        const val VERSION = 17
+        const val VERSION = 18
 
         private val ALL_MIGRATIONS = arrayOf(
             MIGRATION_1_2,
@@ -344,7 +358,8 @@ abstract class NetOpsDatabase : RoomDatabase() {
             MIGRATION_13_14,
             MIGRATION_14_15,
             MIGRATION_15_16,
-            MIGRATION_16_17
+            MIGRATION_16_17,
+            MIGRATION_17_18
         )
 
         fun getInstance(context: Context): NetOpsDatabase {

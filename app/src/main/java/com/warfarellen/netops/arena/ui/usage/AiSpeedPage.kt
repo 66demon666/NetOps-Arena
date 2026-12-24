@@ -80,11 +80,11 @@ private fun rate(tokensPerSecond: Double): String = stringResource(R.string.ai_s
 fun AiSpeedRoute(controller: AiUsageController) {
     val report by controller.report.collectAsStateWithLifecycle()
     val period by controller.period.collectAsStateWithLifecycle()
-    AiSpeedPage(report?.speed, period, controller::setPeriod)
+    AiSpeedPage(report?.speed, period, controller::setPeriod, report?.quality ?: AiQualityReport())
 }
 
 @Composable
-internal fun AiSpeedPage(all: AiSpeedReport?, period: AiUsagePeriod, onPeriod: (AiUsagePeriod) -> Unit) {
+internal fun AiSpeedPage(all: AiSpeedReport?, period: AiUsagePeriod, onPeriod: (AiUsagePeriod) -> Unit, quality: AiQualityReport = AiQualityReport()) {
     var chosen by rememberSaveable { mutableStateOf<AiActivity?>(null) }
     val modes = all?.byActivity.orEmpty().map { it.first }
     // The chosen mode may have no requests in another period.
@@ -114,6 +114,9 @@ internal fun AiSpeedPage(all: AiSpeedReport?, period: AiUsagePeriod, onPeriod: (
                 tag = "ai_speed_mode"
             )
         }
+        if (mode == null) item(key = "scores") { ScoreByModel(quality, report) }
+        val scored = quality.byActivity.filter { mode == null || it.first == mode }
+        if (scored.isNotEmpty()) item(key = "score_per_token") { ScorePerTokens(scored, report) }
         item(key = "models") { SpeedByModel(report) }
         item(key = "dots") { TimeAndSize(report) }
         item(key = "modes") { TimeByMode(report) }
@@ -177,6 +180,59 @@ private fun TimeByMode(report: AiSpeedReport) = PlainCard(Modifier.testTag("ai_s
         }
     }
 }
+
+@Composable
+private fun ScoreByModel(quality: AiQualityReport, report: AiSpeedReport) = PlainCard(Modifier.testTag("ai_quality_models")) {
+    Text(stringResource(R.string.ai_quality_by_model), style = MaterialTheme.typography.titleSmall)
+    if (quality.byModel.isEmpty()) {
+        Note(stringResource(R.string.ai_quality_none))
+        return@PlainCard
+    }
+    Note(stringResource(R.string.ai_quality_by_model_caption))
+    quality.byModel.forEach { stat ->
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(labelOf(stat.model, report), style = MaterialTheme.typography.bodyMedium)
+            Bar((stat.averageScore / 10).toFloat(), score(stat.averageScore), MaterialTheme.colorScheme.primary)
+            val tokens = count(stat.typicalTokens)
+            Note(
+                if (stat.typicalCostUsd == null) stringResource(R.string.ai_quality_model_row, tokens, stat.rated)
+                else stringResource(R.string.ai_quality_model_row_cost, tokens, stat.rated, money(stat.typicalCostUsd))
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScorePerTokens(modes: List<Pair<AiActivity, List<QualityStat>>>, report: AiSpeedReport) = PlainCard(Modifier.testTag("ai_quality_modes")) {
+    Text(stringResource(R.string.ai_quality_per_tokens), style = MaterialTheme.typography.titleSmall)
+    Note(stringResource(R.string.ai_quality_per_tokens_caption))
+    modes.forEach { (mode, stats) ->
+        // Each mode has its own scale: a course spends a hundred times more than a chat reply.
+        val best = stats.maxOf { it.pointsPerThousand ?: 0.0 }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(mode.titleRes()), style = MaterialTheme.typography.titleSmall)
+            stats.forEach { stat ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(labelOf(stat.model, report), style = MaterialTheme.typography.bodyMedium)
+                    stat.pointsPerThousand?.let {
+                        Bar((it / best).toFloat(), stringResource(R.string.ai_quality_points, small(it)), MaterialTheme.colorScheme.primary)
+                    }
+                    val tokens = count(stat.typicalTokens)
+                    Note(
+                        if (stat.typicalCostUsd == null) stringResource(R.string.ai_quality_mode_row, score(stat.averageScore), tokens, stat.rated)
+                        else stringResource(R.string.ai_quality_mode_row_cost, score(stat.averageScore), tokens, stat.rated, money(stat.typicalCostUsd))
+                    )
+                }
+            }
+        }
+    }
+    Note(stringResource(R.string.ai_quality_about))
+}
+
+private fun score(value: Double): String = "%.1f".format(Locale("ru"), value)
+
+/** A long course gives hundredths of a point per thousand tokens. */
+private fun small(value: Double): String = (if (value >= 1) "%.1f" else if (value >= 0.01) "%.2f" else "%.4f").format(Locale("ru"), value)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

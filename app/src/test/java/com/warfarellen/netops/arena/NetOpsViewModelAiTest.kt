@@ -27,7 +27,16 @@ import com.warfarellen.netops.arena.ui.screens.PlannedLesson
 import com.warfarellen.netops.arena.data.ai.CategorySyllabus
 import com.warfarellen.netops.arena.data.ai.CategoryReviewStep
 import com.warfarellen.netops.arena.data.ai.CategoryReviewResult
+import com.warfarellen.netops.arena.data.ArchiveKind
 import com.warfarellen.netops.arena.data.ai.AiActivity
+import com.warfarellen.netops.arena.data.ai.AiDepth
+import com.warfarellen.netops.arena.data.ai.AssistantAction
+import com.warfarellen.netops.arena.data.ai.setupOf
+import com.warfarellen.netops.arena.ui.coach.AiResultCodec
+import com.warfarellen.netops.arena.ui.coach.ChatMessage
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
+import org.json.JSONObject
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.ai.AiModel
 import com.warfarellen.netops.arena.data.ai.AiProvider
@@ -354,8 +363,57 @@ class NetOpsViewModelAiTest {
 
         vm.onArticleEditorShown(true, null, null)
         vm.generateOrEditArticleWithAi("OSPF", null, ManualSection.GUIDE, NetworkDomain.ROUTING_L3, "ROUTING_L3", false)
-        assertEquals("Draft", awaitState { it.articleEditorAiDraft != null }.articleEditorAiDraft!!.title)
-        awaitWork { it.isEmpty() }
+        val shown = awaitState { it.articleEditorAiDraft != null }.articleEditorAiDraft!!
+        assertEquals("Draft", shown.title)
+        val paid = awaitWork { list -> list.size == 2 && list.all { it.state == AiWorkState.READY } }.first { it.id != item.id }
+        vm.saveManualArticle(shown)
+        assertEquals("only the saved draft leaves the list", listOf(item.id), awaitWork { it.size == 1 }.map { it.id })
+        val made = runBlocking { withTimeout(15_000) { repository.aiResults.first { it.isNotEmpty() } } }.single()
+        assertEquals("the lesson can be rated", shown.id to paid.id, made.itemId to made.runId)
+    }
+
+    private val step = SimStepPayload("BGP is down", "alert", "boot", "", emptyList(), null, listOf("show ip bgp"), false, "", "{}")
+
+    @Test
+    fun `an incident can be closed and continued without a new request`() {
+        ai.incident.complete(Result.success(step))
+        vm.startLiveSimulation(QuizDifficulty.L1_NOC, "BGP")
+        val sim = awaitState { it.liveSimSession?.logEntries?.isNotEmpty() == true }.liveSimSession!!
+        val saved = runBlocking { withTimeout(15_000) { repository.aiArchive.items(ArchiveKind.INCIDENT).first { it.isNotEmpty() } } }.single()
+        assertEquals("BGP is down", saved.title)
+        assertFalse(saved.isDone)
+        vm.closeLiveSim()
+        awaitState { it.liveSimSession == null }
+        vm.openSavedIncident(saved.id)
+        val again = awaitState { it.liveSimSession != null }.liveSimSession!!
+        assertEquals(sim.copy(startedAtMillis = 0), again.copy(startedAtMillis = 0))
+        vm.closeLiveSim()
+        vm.deleteSavedIncident(saved.id)
+        runBlocking { withTimeout(15_000) { repository.aiArchive.items(ArchiveKind.INCIDENT).first { it.isEmpty() } } }
+    }
+
+    @Test
+    fun `the assistant changes the settings after a yes and can bring them back`() {
+        val args = JSONObject("""{"changes":[{"activities":["ALL"],"except":["LESSON","CURRICULUM"],"depth":"FAST"},{"activities":["LESSON","CURRICULUM"],"depth":"DEEP"}]}""")
+        val chat = listOf(ChatMessage(5, false, "Готово", listOf(AssistantAction("set_ai_settings", "Настроить", args))))
+        vm.viewModelScope.cancel()
+        runBlocking { store.writeCache(AiResultCodec.CHAT, AiResultCodec.encodeChat(chat)) }
+        vm = NetOpsViewModel(repository, store, NetOpsEngines(ai = ai), background)
+        val before = awaitState { it.aiConfig.apiKey == "key" }.aiConfig
+        fun awaitChat(size: Int) = runBlocking { withTimeout(15_000) { vm.coachState.first { it.assistant.messages.size == size } } }.assistant.messages
+        awaitChat(1)
+        vm.runAssistantAction(5, 0)
+        val text = vm.assistantConfirm.value!!.text
+        assertTrue(text, "Уроки, статьи" in text && "→" in text && "key" !in text)
+        assertEquals("nothing changes before a yes", before, vm.uiState.value.aiConfig)
+        vm.answerAssistantConfirm(true)
+        awaitState { it.aiConfig.depthFor(AiActivity.QUIZ) == AiDepth.FAST && it.aiConfig.depthFor(AiActivity.LESSON) == AiDepth.DEEP }
+        val undo = awaitChat(2).last()
+        vm.runAssistantAction(undo.id, 0)
+        vm.answerAssistantConfirm(true)
+        val after = awaitState { it.aiConfig.depthFor(AiActivity.QUIZ) != AiDepth.FAST }.aiConfig
+        AiActivity.entries.forEach { assertEquals(before.setupOf(it), after.setupOf(it)) }
+        runBlocking { store.writeCache(AiResultCodec.CHAT, "") }
     }
 
     @Test

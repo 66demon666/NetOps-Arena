@@ -58,8 +58,12 @@ data class AiUsageRun(
     val activity: AiActivity?,
     val startedAtMillis: Long,
     val totals: AiUsageTotals,
-    val calls: List<AiCallEntity>
-)
+    val calls: List<AiCallEntity>,
+    /** The player's rating from 1 to 10; null when there is none. */
+    val score: Int? = null
+) {
+    val tokens: Long get() = totals.input + totals.output
+}
 
 data class AiModelUsage(
     val host: String,
@@ -78,24 +82,29 @@ data class AiUsageReport(
     val byModel: List<AiModelUsage>,
     /** The newest first. */
     val runs: List<AiUsageRun>,
-    val speed: AiSpeedReport
+    val speed: AiSpeedReport,
+    val quality: AiQualityReport
 ) {
     companion object {
-        fun of(calls: List<AiCallEntity>, prices: AiPriceEdits): AiUsageReport = AiUsageReport(
-            totals = AiUsageTotals.of(calls),
-            byActivity = calls.groupBy { it.kind }.map { (kind, list) -> kind to AiUsageTotals.of(list) }.sortedWith(bySpending { it.second }),
-            byModel = calls.groupBy { it.host to it.model }.map { (key, list) ->
-                val (host, model) = key
-                val edited = prices[host, model]
-                AiModelUsage(host, model, AiUsageTotals.of(list), edited ?: AiPrices.standard(host, model), edited != null, list.any { it.isCostReported })
-            }.sortedWith(bySpending { it.totals }),
-            runs = calls.groupBy { it.runId }.map { (id, list) ->
+        fun of(calls: List<AiCallEntity>, prices: AiPriceEdits, scores: Map<String, Int> = emptyMap()): AiUsageReport {
+            val runs = calls.groupBy { it.runId }.map { (id, list) ->
                 val sorted = list.sortedBy { it.startedAtMillis }
                 val first = sorted.first()
-                AiUsageRun(id, first.title, first.kind, first.startedAtMillis, AiUsageTotals.of(list), sorted)
-            }.sortedByDescending { it.startedAtMillis },
-            speed = AiSpeedReport.of(calls)
-        )
+                AiUsageRun(id, first.title, first.kind, first.startedAtMillis, AiUsageTotals.of(list), sorted, scores[id])
+            }.sortedByDescending { it.startedAtMillis }
+            return AiUsageReport(
+                totals = AiUsageTotals.of(calls),
+                byActivity = calls.groupBy { it.kind }.map { (kind, list) -> kind to AiUsageTotals.of(list) }.sortedWith(bySpending { it.second }),
+                byModel = calls.groupBy { it.host to it.model }.map { (key, list) ->
+                    val (host, model) = key
+                    val edited = prices[host, model]
+                    AiModelUsage(host, model, AiUsageTotals.of(list), edited ?: AiPrices.standard(host, model), edited != null, list.any { it.isCostReported })
+                }.sortedWith(bySpending { it.totals }),
+                runs = runs,
+                speed = AiSpeedReport.of(calls),
+                quality = AiQualityReport.of(runs)
+            )
+        }
 
         private fun <T> bySpending(totals: (T) -> AiUsageTotals): Comparator<T> =
             compareByDescending<T> { totals(it).costUsd ?: 0.0 }.thenByDescending { totals(it).input + totals(it).output }

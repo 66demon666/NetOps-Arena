@@ -820,6 +820,7 @@ private fun DesignReviewSection(
                 Text(stringResource(R.string.topology_studio_chto_uluchshit), style = MaterialTheme.typography.titleSmall)
                 r.improvements.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
             }
+            state.resultId?.let { com.warfarellen.netops.arena.ui.components.RateResult(it) }
             TextButton(onClick = onClear) { Text(stringResource(R.string.topology_studio_skryt_revyu)) }
         }
     }

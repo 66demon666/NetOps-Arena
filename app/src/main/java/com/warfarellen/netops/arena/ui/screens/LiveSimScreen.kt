@@ -109,7 +109,10 @@ fun LiveSimLobbyScreen(
     onStartAiTopologyChallenge: (requirementsPrompt: String, difficulty: QuizDifficulty, buildFromScratch: Boolean) -> Unit = { _, _, _ -> },
     onSaveAiCachePrefs: (AiCachePrefs) -> Unit = {},
     onClearAiCache: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    incidents: List<com.warfarellen.netops.arena.data.ArchivedItem> = emptyList(),
+    onOpenIncident: (String) -> Unit = {},
+    onDeleteIncident: (String) -> Unit = {}
 ) {
     val savedConfig = uiState.aiConfig
     val focusPresets = remember {
@@ -145,6 +148,13 @@ fun LiveSimLobbyScreen(
                 onClick = onOpenAiSettings,
                 trailing = { Text(stringResource(R.string.ai_mode_add_model), color = MaterialTheme.colorScheme.tertiary) }
             )
+        }
+
+        if (incidents.isNotEmpty()) item(key = "sim_saved", contentType = "saved") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.warfarellen.netops.arena.ui.components.SectionTitle(stringResource(R.string.archive_incidents), caption = stringResource(R.string.archive_incidents_caption))
+                com.warfarellen.netops.arena.ui.components.ArchiveList(incidents, onOpenIncident, onDeleteIncident)
+            }
         }
 
         // Configurable AI Cache Card
@@ -591,6 +601,8 @@ fun LiveNetworkSessionOverlay(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Spacer(Modifier.height(12.dp))
+                                    com.warfarellen.netops.arena.ui.components.RateGeneration(sim.id)
+                                    Spacer(Modifier.height(8.dp))
                                     Button(
                                         onClick = onRestart,
                                         modifier = Modifier.fillMaxWidth()

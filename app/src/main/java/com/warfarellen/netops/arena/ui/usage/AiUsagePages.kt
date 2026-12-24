@@ -46,6 +46,7 @@ import com.warfarellen.netops.arena.ui.components.ListRow
 import com.warfarellen.netops.arena.ui.components.MetricCell
 import com.warfarellen.netops.arena.ui.components.Note
 import com.warfarellen.netops.arena.ui.components.PlainCard
+import com.warfarellen.netops.arena.ui.components.RateGeneration
 import com.warfarellen.netops.arena.ui.components.SectionTitle
 import com.warfarellen.netops.arena.ui.components.titleRes
 import java.text.SimpleDateFormat
@@ -293,6 +294,7 @@ private fun RunRow(run: AiUsageRun, onOpen: (String) -> Unit) {
         run.title.ifBlank { activityTitle(run.activity) },
         subtitle = listOfNotNull(
             stringResource(R.string.ai_usage_row, moment(run.startedAtMillis), count(run.totals.input + run.totals.output), run.totals.requests),
+            run.score?.let { stringResource(R.string.ai_usage_row_score, it) },
             stringResource(R.string.ai_usage_problems, problems).takeIf { problems > 0 },
             stringResource(R.string.ai_usage_call_stopped).lowercase().takeIf { stopped }
         ).joinToString(" · "),
@@ -320,6 +322,7 @@ internal fun AiUsageRunPage(report: AiUsageReport, runId: String) {
                 Note(activityTitle(run.activity) + " · " + moment(run.startedAtMillis))
             }
         }
+        item(key = "rating") { RateGeneration(run.id) }
         item(key = "totals") { Totals(run.totals) }
         itemsIndexed(run.calls, key = { _, call -> call.id }) { _, call -> CallCard(call) }
     }

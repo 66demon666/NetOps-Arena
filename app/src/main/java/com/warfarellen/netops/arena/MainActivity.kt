@@ -243,7 +243,8 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
               isTesting = uiState.isTestingAi,
               testStatus = uiState.aiTestStatus
           ),
-          com.warfarellen.netops.arena.ui.components.LocalAskAi provides openAssistant
+          com.warfarellen.netops.arena.ui.components.LocalAskAi provides openAssistant,
+          com.warfarellen.netops.arena.ui.components.LocalAiRatings provides viewModel.aiUsage.ratings.collectAsStateWithLifecycle().value
       ) {
       Box(Modifier.fillMaxSize()) {
         val activeSession = uiState.activeSession
@@ -521,7 +522,8 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     coach = coach,
                     onAsk = { viewModel.askAssistant(it, openSheet = true) },
                     onOpenTopic = { id -> viewModel.closeHorizon(); viewModel.openTopicPage(id) },
-                    onClose = viewModel::closeHorizon
+                    onClose = viewModel::closeHorizon,
+                    written = viewModel.horizonArchive.collectAsStateWithLifecycle().value
                 )
             }
             viewModel.articleReaderId.collectAsStateWithLifecycle().value?.takeIf { id -> uiState.manualArticles.any { it.id == id } } != null -> {
@@ -1143,7 +1145,10 @@ private fun NetOpsMainShell(
                                     onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,
                                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                                     onClearAiCache = viewModel::clearAiCachedQuestions,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    incidents = viewModel.savedIncidents.collectAsStateWithLifecycle().value,
+                                    onOpenIncident = viewModel::openSavedIncident,
+                                    onDeleteIncident = viewModel::deleteSavedIncident
                                 )
                             }
                         }
