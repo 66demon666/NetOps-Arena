@@ -17,6 +17,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.warfarellen.netops.arena.data.AiArchive
 import com.warfarellen.netops.arena.data.ArchiveKind
 import com.warfarellen.netops.arena.data.ArchivedItem
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
@@ -123,8 +124,12 @@ class DialogScreenTest {
         override fun items(kind: ArchiveKind) = combine(saved, isOpen) { all, open -> all.takeIf { open }?.values?.map { it.first } }.takeWhile { it != null }.filterNotNull()
         override fun texts(kind: ArchiveKind) = saved.map { all -> all.values.map { it.second } }
         override suspend fun read(kind: ArchiveKind, id: String) = saved.value[id]?.second
-        override suspend fun save(kind: ArchiveKind, id: String, title: String, payload: String, isDone: Boolean) =
+        /** While it is set, a save waits for it. */
+        var slow: CompletableDeferred<Unit>? = null
+        override suspend fun save(kind: ArchiveKind, id: String, title: String, payload: String, isDone: Boolean) {
+            slow?.await()
             saved.update { it + (id to (ArchivedItem(id, title, isDone, 1_798_300_000_000L) to payload)) }
+        }
         override suspend fun delete(kind: ArchiveKind, id: String) = saved.update { it - id }
     }
 
@@ -396,5 +401,27 @@ class DialogScreenTest {
         rule.runOnIdle { controller.close(); controller.forget(item.id) }
         rule.waitForIdle()
         assertTrue(state.value.talks.isEmpty())
+    }
+
+    @Test
+    fun `leaving a talk does not stop its saving, and a deleted talk stays deleted`() {
+        val written = client.copy(id = "mine")
+        show(written)
+        replies = { Result.success("""{"checks":["C1"],"remark":"Тёмная."}""") }
+        fun talkAndLeave(): String {
+            rule.runOnIdle { controller.open(written) }
+            archive.slow = CompletableDeferred()
+            say("Какие лампочки горят?")
+            return state.value.talkId.also { rule.runOnIdle { controller.close() } }
+        }
+        val kept = talkAndLeave()
+        archive.slow!!.complete(Unit)
+        rule.waitForIdle()
+        assertEquals(setOf(kept), archive.saved.value.keys)
+        val deleted = talkAndLeave()
+        rule.runOnIdle { controller.forget(deleted) }
+        archive.slow!!.complete(Unit)
+        rule.waitForIdle()
+        assertEquals(setOf(kept), archive.saved.value.keys)
     }
 }

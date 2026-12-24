@@ -39,6 +39,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.util.UUID
 
@@ -125,12 +127,17 @@ class DialogController(
     private fun ask(plan: DialogPlan, block: suspend CoroutineScope.() -> Unit): Job =
         scope.launch(AiRun(state.value.talkId.ifBlank { UUID.randomUUID().toString() }, AppText.get(R.string.archive_talk_run, plan.title.ifBlank { plan.character })), block = block)
 
-    /** After every answer of the model, so that a closed app loses nothing that was paid for. */
-    private suspend fun keep(run: DialogRun, result: DialogResult? = null) {
+    /** Saving, opening and deleting go one after another: a slow save must not bring a deleted talk or an older state back. */
+    private val archiveOrder = Mutex()
+
+    /** After every answer of the model. Closing the talk cancels its request, but not the saving of what was paid for. */
+    private fun keep(run: DialogRun, result: DialogResult? = null) {
         val id = state.value.talkId
         if (codec == null || run.isByChoice || !run.hasAnswers || id.isBlank()) return
         val payload = JSONObject().put("planId", run.plan.id).put("plan", codec.encodeAll(listOf(run.plan))).put("run", DialogRunCodec.encode(run, result))
-        archive.save(kind, id, run.plan.title.ifBlank { run.plan.character }, payload.toString(), isDone = result != null)
+        scope.launch {
+            archiveOrder.withLock { archive.save(kind, id, run.plan.title.ifBlank { run.plan.character }, payload.toString(), isDone = result != null) }
+        }
     }
 
     /** Goes on with a saved talk or shows its result again. */
@@ -138,7 +145,7 @@ class DialogController(
         val codec = codec ?: return
         request?.cancel()
         request = scope.launch {
-            val saved = archive.read(kind, id)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return@launch
+            val saved = archiveOrder.withLock { archive.read(kind, id) }?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return@launch
             // The plan may have been deleted from the list since then.
             val plan = state.value.plans.firstOrNull { it.id == saved.optString("planId") } ?: codec.decodeAll(saved.optString("plan")).firstOrNull() ?: return@launch
             val (run, result) = DialogRunCodec.decode(plan, saved.optString("run")) ?: return@launch
@@ -147,7 +154,7 @@ class DialogController(
         }
     }
 
-    fun forget(id: String) { scope.launch { archive.delete(kind, id) } }
+    fun forget(id: String) { scope.launch { archiveOrder.withLock { archive.delete(kind, id) } } }
 
     fun setChoices(on: Boolean) = state.update { it.copy(prefersChoices = on) }
     fun delete(plan: DialogPlan) { scope.launch { shelf?.remove(plan.id) } }
