@@ -134,8 +134,7 @@ enum class TopologyToolMode {
 /** Everything the gesture loop needs; re-created on every composition and read via rememberUpdatedState. */
 private class TopologyGestureInputs(
     val boxes: List<NodeBox>,
-    val geoms: List<LinkGeom>,
-    val chipTouch: Size,
+    val hitAt: (Offset) -> TopologyHit,
     val editable: Boolean,
     val onTap: (TopologyHit) -> Unit,
     val onDragStart: (String) -> Unit,
@@ -152,6 +151,8 @@ fun InteractiveTopologyCanvas(
     allowAddLink: Boolean = true,
     allowToggleLink: Boolean = true,
     allowDeleteLink: Boolean = true,
+    /** Links the player may not remove show no cross in the delete mode. */
+    isLinkDeletable: (linkId: String) -> Boolean = { true },
     allowDeleteNode: Boolean = false,
     allowToggleNodeStatus: Boolean = false,
     externalSelectedNodeId: String? = null,
@@ -423,11 +424,18 @@ fun InteractiveTopologyCanvas(
             if (gridOn) TopologyGrid.points.map { Offset(it.x * widthPx, it.y * heightPx) } else emptyList()
         }
 
+        val isDeleting = editable && toolMode == TopologyToolMode.DELETE_ITEMS
+        val deletable = if (isDeleting && allowDeleteLink) geoms.filter { isLinkDeletable(it.link.id) } else emptyList()
+        val crossRadius = with(density) { 12.dp.toPx() }
+        val lineReach = with(density) { 18.dp.toPx() }
+
         val gestureInputs = rememberUpdatedState(
             TopologyGestureInputs(
                 boxes = boxes,
-                geoms = geoms,
-                chipTouch = chipTouch,
+                hitAt = { p ->
+                    if (isDeleting) hitTestForDelete(p, boxes, deletable, crossRadius * 1.5f, lineReach)
+                    else hitTest(p, boxes, geoms, chipTouch)
+                },
                 editable = editable,
                 onTap = { hit ->
                     when (hit) {
@@ -519,7 +527,7 @@ fun InteractiveTopologyCanvas(
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             val inputs = gestureInputs.value
-                            val hit = hitTest(down.position, inputs.boxes, inputs.geoms, inputs.chipTouch)
+                            val hit = inputs.hitAt(down.position)
                             val nodeHit = hit as? TopologyHit.Node
 
                             if (nodeHit != null && inputs.editable) {
@@ -580,6 +588,7 @@ fun InteractiveTopologyCanvas(
                 if (showPorts) {
                     for (g in geoms) drawLinkPorts(g, boxById, textMeasurer, nodeScale)
                 }
+                for (g in deletable) drawDeleteCross(g.mid, crossRadius)
             }
         }
     }
@@ -648,6 +657,16 @@ private fun DrawScope.drawChevron(at: Offset, angle: Float, color: Color, size: 
         lineTo(p2.x, p2.y)
     }
     drawPath(path, color, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+/** Marks a link that a tap removes; drawn above everything, so a short link is not lost under the devices. */
+private fun DrawScope.drawDeleteCross(at: Offset, radius: Float) {
+    drawCircle(ChipBg, radius = radius + 2.dp.toPx(), center = at)
+    drawCircle(CrimsonError, radius = radius, center = at)
+    val d = radius * 0.4f
+    val stroke = 2.4.dp.toPx()
+    drawLine(ChipBg, Offset(at.x - d, at.y - d), Offset(at.x + d, at.y + d), stroke, StrokeCap.Round)
+    drawLine(ChipBg, Offset(at.x - d, at.y + d), Offset(at.x + d, at.y - d), stroke, StrokeCap.Round)
 }
 
 private fun DrawScope.drawLinkPulses(g: LinkGeom, phase: Float, nodeById: Map<String, TopologyNodeSpec>) {

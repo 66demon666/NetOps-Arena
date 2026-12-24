@@ -1,6 +1,9 @@
 package com.warfarellen.netops.arena.ui.components
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -125,5 +128,29 @@ class InteractiveTopologyCanvasGestureTest {
         rule.onNodeWithTag("topo_tool_grid").performClick()
         drag()
         assertTrue(moves.last().let { it.second to it.third } !in points)
+    }
+
+    @Test
+    fun `the delete tool removes a link by its line and leaves a protected one`() {
+        val deleted = mutableListOf<String>()
+        var isDeletable by mutableStateOf(true)
+        rule.setContent {
+            NetOpsArenaTheme(darkTheme = true, dynamicColor = false) {
+                InteractiveTopologyCanvas(graph = graph, isLinkDeletable = { isDeletable }, onDeleteLink = { deleted += it })
+            }
+        }
+        rule.onNodeWithTag("topo_tool_delete").performClick()
+        val surface = rule.onNodeWithTag("topo_surface")
+        val at = TopologyGrid.place(graph.nodes).values.toList()
+        fun tapLine() {
+            surface.performTouchInput { click(Offset(width * 0.4f, height * (at[0].y + at[1].y) / 2)) }
+            rule.waitForIdle()
+        }
+        tapLine()
+        assertEquals(listOf("l1"), deleted)
+        isDeletable = false
+        rule.waitForIdle()
+        tapLine()
+        assertEquals(1, deleted.size)
     }
 }
