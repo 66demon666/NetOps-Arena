@@ -1259,6 +1259,7 @@ private fun ManualTab(
         showHeader = false,
         initialTab = initialTab,
         initialReaderId = initialReaderId,
-        onReaderExit = onReaderExit
+        onReaderExit = onReaderExit,
+        onOpenArticle = viewModel::openArticle
     )
 }

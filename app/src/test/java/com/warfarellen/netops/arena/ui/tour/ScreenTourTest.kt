@@ -8,6 +8,8 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -103,6 +105,28 @@ class ScreenTourTest {
     private fun tab(route: String) {
         rule.onNodeWithTag("nav_$route").performClick()
         settle()
+    }
+
+    @Test
+    fun referenceArticleOpensFullScreenAndReturnsToTheSameList() {
+        tab("learn")
+        rule.onNodeWithTag("learn_tab_manual").performClick()
+        settle()
+        rule.onNodeWithTag("manual_tab_guides").performClick()
+        settle()
+        val guide = vm.uiState.value.manualArticles.first { it.section == com.warfarellen.netops.arena.model.ManualSection.GUIDE }
+        rule.onNodeWithTag("manual_search_input").performTextInput(guide.title)
+        settle()
+        shot("32_reference_list")
+        rule.onNode(androidx.compose.ui.test.hasText(guide.title) and androidx.compose.ui.test.hasSetTextAction().not()).performClick()
+        shot("33_reference_article")
+        rule.onNodeWithTag("manual_article_reader").assertExists()
+        rule.onNodeWithTag("nav_learn").assertDoesNotExist()
+        rule.onNodeWithTag("manual_reader_back").performClick()
+        settle()
+        rule.onNodeWithTag("manual_article_reader").assertDoesNotExist()
+        rule.onNodeWithTag("manual_tab_guides").assertIsSelected()
+        rule.onNodeWithTag("manual_search_input").assertTextContains(guide.title)
     }
 
     @Test
