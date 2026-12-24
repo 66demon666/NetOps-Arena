@@ -180,7 +180,7 @@ private fun DevicesTab(state: CareerState, game: CareerGame, isEnabled: Boolean,
         if (order != null) Text(stringResource(R.string.career_order_waits, dateTime(game.wallOf(state, order.at))), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
         if (state.isRunning) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (engine.canCare(state, e.id)) OutlinedButton(onClick = { run { care(e.id, careTitle) } }, enabled = isEnabled, modifier = Modifier.testTag("career_care_${e.id}")) {
-                Text(stringResource(if (isDevice) R.string.career_care else R.string.career_press, engine.careHours(e)))
+                Text(stringResource(if (isDevice) R.string.career_care else R.string.career_press, engine.careHours(state, e)))
             }
             if (isDevice && order == null) OutlinedButton(onClick = { run { order(e.id, orderTitle) } }, enabled = isEnabled && engine.canOrder(state, e.id), modifier = Modifier.testTag("career_order_${e.id}")) {
                 Text(stringResource(R.string.career_order, engine.orderPrice(state)))
