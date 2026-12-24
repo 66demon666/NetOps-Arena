@@ -149,7 +149,8 @@ fun ProfileScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.net_ops_kit_nazad))
                         }
-                    }
+                    },
+                    trailingActions = { com.warfarellen.netops.arena.ui.components.AskAiButton() }
                 )
             }
 

@@ -2,5 +2,4 @@
 <resources>
     <string name="topic_tab_theory">Теория</string>
     <string name="topic_tab_practice">Практика</string>
-    <string name="topic_tab_ai">Спросить ИИ</string>
 </resources>

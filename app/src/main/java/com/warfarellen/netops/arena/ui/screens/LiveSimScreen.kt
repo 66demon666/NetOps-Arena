@@ -409,6 +409,7 @@ fun LiveNetworkSessionOverlay(
                                 maxLines = 1
                             )
                         }
+                        com.warfarellen.netops.arena.ui.components.AskAiButton()
                         if (!sim.incidentResolved) {
                             OutlinedButton(
                                 onClick = { finishing = true; onRequestPostMortem() },

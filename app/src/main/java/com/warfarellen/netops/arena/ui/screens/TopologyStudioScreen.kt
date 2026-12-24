@@ -745,6 +745,7 @@ private fun BoxHeaderWrapper(
             }
         },
         trailingActions = {
+            com.warfarellen.netops.arena.ui.components.AskAiButton()
             com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.TOPOLOGY, com.warfarellen.netops.arena.data.ai.AiActivity.DESIGN_REVIEW)
             IconButton(
                 onClick = onSave,

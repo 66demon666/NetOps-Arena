@@ -2927,16 +2927,17 @@ class NetOpsViewModel(
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.warfarellen.netops.arena.ui.coach.CoachState())
 
-    fun setScreenContext(label: String) {
+    /** Names the open page for the assistant; [snapshot] is what the page shows. */
+    fun setScreenContext(label: String, snapshot: String? = null) {
         screenContextLabel = label
-        screenSnapshot = null
+        screenSnapshot = snapshot
     }
 
     /** What the open screen shows right now (spoiler-free); the assistant gets it with every request. Null clears it. */
     @Volatile private var screenSnapshot: String? = null
     fun setScreenSnapshot(text: String?) { screenSnapshot = text }
 
-    private fun screenForAssistant(): String {
+    internal fun screenForAssistant(): String {
         val task = uiState.value.activeSession?.currentQuestion
         return AiPrompt.ASSISTANT_SCREEN.text(
             "screen" to screenContextLabel,
@@ -3779,12 +3780,6 @@ class NetOpsViewModel(
             proof?.let { gainInCareer(it) }
         }
     )
-
-    /** Opens the technical support with the topic of a lesson and the text the player has just read. */
-    fun explainLesson(topic: String, lesson: String) {
-        support.offer(topic, lesson)
-        navigateInShell("lab/explain")
-    }
 
     /** Talks with the people of the career game. The game itself takes the result, so there is nothing to award here. */
     val careerTalk = com.warfarellen.netops.arena.ui.duel.DialogController(

@@ -60,7 +60,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -242,22 +242,19 @@ fun DeviceAnatomyScreen(
                             }
                         }
 
-                        IconButton(
-                            onClick = {
-                                editingExistingScenario = null
-                                showScenarioEditor = true
-                            },
-                            modifier = Modifier.testTag("anatomy_add_scenario_btn")
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.device_anatomy_dobavit_scenariy))
-                        }
+                        com.warfarellen.netops.arena.ui.components.AskAiButton()
                         com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.LESSON)
                         var aiMenu by remember { mutableStateOf(false) }
                         Box {
                             IconButton(onClick = { aiMenu = true }, modifier = Modifier.testTag("anatomy_ai_menu")) {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.device_anatomy_ii_i_istoriya))
+                                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.device_anatomy_ii_i_istoriya))
                             }
                             DropdownMenu(expanded = aiMenu, onDismissRequest = { aiMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.device_anatomy_dobavit_scenariy)) },
+                                    onClick = { aiMenu = false; editingExistingScenario = null; showScenarioEditor = true },
+                                    modifier = Modifier.testTag("anatomy_add_scenario_btn")
+                                )
                                 DropdownMenuItem(text = { Text(stringResource(R.string.device_anatomy_novyy_scenariy_s_ii)) }, onClick = { aiMenu = false; aiMode = 0 })
                                 if (scenario != null) {
                                     DropdownMenuItem(text = { Text(stringResource(R.string.device_anatomy_uluchshit_tekuschiy_s_ii)) }, onClick = { aiMenu = false; aiMode = 1 })

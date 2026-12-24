@@ -44,9 +44,8 @@ data class DialogUiState(
     /** Who the player talks to in this mode; it never changes. */
     val role: DialogRole,
     val shelf: DialogShelf = DialogShelf(),
-    /** Subject to start with, set when the page is opened from a lesson; [lesson] is the text of that lesson. */
+    /** Subject of the last ticket that was asked for. */
     val topic: String = "",
-    val lesson: String = "",
     /** The player asked to choose ready lines although a model is available. */
     val prefersChoices: Boolean = false,
     /** A model is writing a talk. */
@@ -106,14 +105,6 @@ class DialogController(
     fun setChoices(on: Boolean) = state.update { it.copy(prefersChoices = on) }
     fun delete(plan: DialogPlan) { scope.launch { shelf?.remove(plan.id) } }
 
-    /** Offers the topic of a lesson as the subject of a new ticket. A talk that is still going on is not thrown away. */
-    fun offer(topic: String, lesson: String) {
-        val s = state.value
-        if (s.isPreparing || (s.run?.hasAnswers == true && s.result == null)) return
-        close()
-        state.update { it.copy(topic = topic, lesson = lesson, error = null) }
-    }
-
     /** [subject] is a topic or the text of a vacancy; when it is blank the model decides. */
     fun generate(subject: String, level: EngineerLevel, track: InterviewTrack = InterviewTrack.GENERAL, client: ClientKind? = null) {
         val s = state.value
@@ -121,10 +112,8 @@ class DialogController(
         if (s.isPreparing) return
         if (!config.isConfigured) return fail(R.string.ai_mode_no_model)
         val name = subject.trim().take(if (isClient) 200 else 4000)
-        // A changed topic has nothing to do with the lesson the page was opened from.
-        val lesson = s.lesson.takeIf { isClient && name == s.topic && name.isNotEmpty() }.orEmpty()
         val known = if (isClient) s.plans.map { "${it.title} (${it.about})" }.take(30) else s.plans.filter { it.track == track }.flatMap { p -> p.topics.map { it.question } }.take(20)
-        state.update { it.copy(isPreparing = true, error = null).let { n -> if (isClient) n.copy(topic = name, lesson = lesson) else n } }
+        state.update { it.copy(isPreparing = true, error = null).let { n -> if (isClient) n.copy(topic = name) else n } }
         val here = stillHere()
         val firstStep = AppText.get(if (isClient) R.string.support_step_plan else R.string.interview_step_plan)
         val id = work.start(
@@ -132,7 +121,7 @@ class DialogController(
             if (isClient) AppText.get(R.string.support_work, name.take(60).ifBlank { AppText.get(R.string.lie_any_topic) }) else AppText.get(R.string.interview_work, level.titleRu),
             firstStep, onStopped = { state.update { it.copy(isPreparing = false) } }
         ) {
-            ai.prepare(config, DialogRequest(role, level.titleRu, name, lesson, track, known, client)) { step ->
+            ai.prepare(config, DialogRequest(role, level.titleRu, name, track = track, known = known, client = client)) { step ->
                 step(if (step == DialogAi.Step.PLAN) firstStep else AppText.get(R.string.support_step_check), step.ordinal, if (isClient) DialogAi.Step.entries.size else 1)
             }.onSuccess { written ->
                 val plan = written.copy(id = "${if (isClient) "sup" else "int"}_ai_${System.currentTimeMillis()}", level = level.taskDifficulty)
@@ -303,7 +292,7 @@ class DialogController(
         state.update { it.reset() }
     }
 
-    private fun DialogUiState.reset() = DialogUiState(role, shelf, topic, lesson, prefersChoices, isPreparing)
+    private fun DialogUiState.reset() = DialogUiState(role, shelf, topic, prefersChoices, isPreparing)
 
     companion object {
         /** The id of a built-in lesson names its topic too. A ticket is passed only when its problem is found and fixed. */
