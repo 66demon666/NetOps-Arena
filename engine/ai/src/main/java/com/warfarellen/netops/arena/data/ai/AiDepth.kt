@@ -2,7 +2,9 @@ package com.warfarellen.netops.arena.data.ai
 
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** Kinds of AI work; each has its own model, thinking and depth, set on the screen of that mode. */
 enum class AiActivity { LESSON, QUIZ, TOPOLOGY, INCIDENT, ASSISTANT, DESIGN_REVIEW, CURRICULUM, LIE, EXPLAIN, INTERVIEW, CAREER }
@@ -51,7 +53,8 @@ object AiStages {
         var last: Result<T>? = null
         for (i in 0 until attempts) {
             val result = try {
-                block(last?.exceptionOrNull())
+                // Answers are parsed and checked in the block, which is too much for the thread of the screens.
+                withContext(Dispatchers.Default) { block(last?.exceptionOrNull()) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

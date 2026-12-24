@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -71,7 +72,11 @@ class AiSettingsScreenTest {
         rule.waitForIdle()
     }
 
+    /** The list of prompts is read and searched in the background. */
+    private fun waitFor(tag: String) = rule.waitUntil(5_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+
     private fun openPrompt(prompt: AiPrompt) {
+        waitFor("ai_prompts_list")
         rule.onNodeWithTag("ai_prompts_list").performScrollToNode(hasTestTag("ai_prompt_${prompt.name}"))
         click("ai_prompt_${prompt.name}")
     }
@@ -84,7 +89,7 @@ class AiSettingsScreenTest {
         click("ai_settings_QUIZ", scroll = true)
         rule.onNodeWithTag("ai_depth_slider_QUIZ").assertExists()
         click("ai_settings_mode_prompts", scroll = true)
-        rule.onNodeWithTag("ai_prompt_QUIZ_SYSTEM").assertExists()
+        waitFor("ai_prompt_QUIZ_SYSTEM")
         rule.onNodeWithTag("ai_prompt_LESSON_SYSTEM").assertDoesNotExist()
         click("ai_connection_back"); click("ai_connection_back")
         rule.onNodeWithTag("ai_models_card").assertExists()
@@ -116,7 +121,10 @@ class AiSettingsScreenTest {
         val p = AiPrompt.LIE_DISPUTE
         pages = listOf(AiSettingsPage.Prompts(null))
         show()
+        waitFor("ai_prompts_search")
         rule.onNodeWithTag("ai_prompts_search").performTextInput(p.title)
+        // The search leaves only what was found.
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("ai_prompt_LESSON_SYSTEM").fetchSemanticsNodes().isEmpty() }
         openPrompt(p)
         rule.onNodeWithTag("ai_prompt_save").assertIsNotEnabled()
 

@@ -255,7 +255,7 @@ class CareerScreenTest {
         wait("career_dispute_BLAMED").performClick()
         wait("career_dispute_input").performTextInput("Я пожалел его")
         rule.onNodeWithTag("career_dispute_send").performClick()
-        rule.waitUntil(10_000) { talkState.value.review!!.findings.any { it.verdict != null } }
+        rule.waitUntil(10_000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS); talkState.value.review!!.findings.any { it.verdict != null } }
         rule.waitForIdle(); shot("career_talk_marks")
         rule.onNodeWithTag("career_talk_accept").performClick()
         wait("career_entry"); shot("career_talk_result")

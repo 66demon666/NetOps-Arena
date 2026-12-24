@@ -6,6 +6,8 @@ import com.warfarellen.netops.arena.model.ProtocolTraceCodec
 import com.warfarellen.netops.arena.model.ProtocolTraceGuard
 import com.warfarellen.netops.arena.model.TraceFault
 import com.warfarellen.netops.arena.model.TraceGuide
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** What is open in the protocol debugger: the run ([fault] null = normal) and how many of its messages have been delivered. */
@@ -47,7 +49,9 @@ class ProtocolTraceAi(private val client: LiveNetworkSimulatorClient) {
 
     /** A new trace with its reference. A failed reference does not lose the trace: it can be requested again with [writeGuide]. */
     suspend fun generateTrace(config: AiConfig, request: String, levelTitle: String): Result<ProtocolTrace> =
-        generateExchange(config, request, levelTitle).map { t -> t.copy(guide = writeGuide(config, t).getOrDefault(TraceGuide())) }
+        withContext(Dispatchers.Default) {
+            generateExchange(config, request, levelTitle).map { t -> t.copy(guide = askGuide(config, t).getOrDefault(TraceGuide())) }
+        }
 
     private suspend fun generateExchange(config: AiConfig, request: String, levelTitle: String): Result<ProtocolTrace> {
         var problems: List<String> = emptyList()
@@ -65,7 +69,9 @@ class ProtocolTraceAi(private val client: LiveNetworkSimulatorClient) {
     }
 
     /** The state machine and timers for [trace]; an incomplete answer is asked for once more, then used as it is. */
-    suspend fun writeGuide(config: AiConfig, trace: ProtocolTrace): Result<TraceGuide> {
+    suspend fun writeGuide(config: AiConfig, trace: ProtocolTrace): Result<TraceGuide> = withContext(Dispatchers.Default) { askGuide(config, trace) }
+
+    private suspend fun askGuide(config: AiConfig, trace: ProtocolTrace): Result<TraceGuide> {
         var best = TraceGuide()
         var problems: List<String> = emptyList()
         var failure: Throwable? = null

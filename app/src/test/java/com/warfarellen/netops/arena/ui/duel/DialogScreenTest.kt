@@ -152,7 +152,7 @@ class DialogScreenTest {
             )
         }
         tap("dialog_finish")
-        rule.waitUntil(5000) { awards.isNotEmpty() }
+        rule.waitUntil(5000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS); awards.isNotEmpty() }
         rule.waitForIdle()
         assertEquals(listOf(0 to 1), awards)
         shot("dialog_novice_result")
@@ -172,7 +172,7 @@ class DialogScreenTest {
         assertEquals("the question is not repeated", 1, state.value.run!!.topic)
         replies = { Result.success("""{"topics":[{"number":1,"score":3,"points":[{"point":1,"state":"SAID","quote":"Делил сеть на отделы"},{"point":2,"state":"PARTLY","quote":"Попадёт в native VLAN"}],"good":"Есть опыт с транками.","missing":"Не сказано про список VLAN на транке.","better":"Назвал бы разрешённые VLAN и native VLAN."},{"number":2,"score":0},{"number":3,"score":0},{"number":4,"score":0},{"number":5,"score":0}],"summary":"Основы есть, ответам не хватает деталей.","advice":["Повторить транки"]}""") }
         repeat(interview.topics.size - 1) { tap("dialog_skip") }
-        rule.waitUntil(5000) { awards.isNotEmpty() }
+        rule.waitUntil(5000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS); awards.isNotEmpty() }
         rule.waitForIdle()
         assertEquals(listOf(0 to 1), awards)
         assertEquals(listOf("Делил сеть на отделы, между коммутаторами настраивал транк.", "Попадёт в native VLAN, поэтому её лучше сменить."), state.value.run!!.exchanges(0).map { it.answer })
@@ -275,8 +275,7 @@ class DialogScreenTest {
         rule.onNodeWithTag("talk_input").performTextInput("мой текст")
         rule.onNodeWithTag("talk_send").performClick()
         // The repeat after a failure waits on the main looper, whose clock stands still in tests.
-        org.robolectric.shadows.ShadowLooper.idleMainLooper(5, java.util.concurrent.TimeUnit.SECONDS)
-        rule.waitUntil(5000) { state.value.error != null }
+        rule.waitUntil(5000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS); state.value.error != null }
         rule.waitForIdle()
         rule.onNodeWithTag("talk_input").assertTextContains("мой текст")
         assertEquals(false, state.value.run!!.hasAnswers)

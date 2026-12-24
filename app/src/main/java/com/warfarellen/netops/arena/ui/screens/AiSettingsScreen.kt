@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -50,12 +51,15 @@ import com.warfarellen.netops.arena.ui.components.AiModelsCard
 import com.warfarellen.netops.arena.ui.components.ListDivider
 import com.warfarellen.netops.arena.ui.components.ListGroup
 import com.warfarellen.netops.arena.ui.components.ListRow
+import com.warfarellen.netops.arena.ui.components.LoadingPage
 import com.warfarellen.netops.arena.ui.components.LocalAiModeSettings
 import com.warfarellen.netops.arena.ui.components.Note
 import com.warfarellen.netops.arena.ui.components.ScreenTopBar
 import com.warfarellen.netops.arena.ui.components.SectionTitle
 import com.warfarellen.netops.arena.ui.components.reasoningChoiceText
 import com.warfarellen.netops.arena.ui.components.titleRes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Everything about AI in one place: models with keys, the settings of every mode and all prompts. */
 @Composable
@@ -203,19 +207,28 @@ private fun ModePage(activity: AiActivity, settings: AiModeSettings, onOpen: (Ai
     }
 }
 
+/** The prompts of a page by mode; the shared rules also work in every mode, so they are listed with its prompts. */
+private fun findPrompts(activity: AiActivity?, search: String, edits: AiPromptEdits): List<Pair<AiActivity?, List<AiPrompt>>> =
+    AiPrompt.entries.filter { p ->
+        (activity == null || p.activity == activity || p.activity == null) && (search.isBlank() ||
+            listOf(p.title, p.about, edits[p]?.text ?: p.defaultText).any { it.contains(search.trim(), ignoreCase = true) })
+    }.groupBy { it.activity }.toList()
+
 @Composable
 private fun PromptsPage(activity: AiActivity?, settings: AiModeSettings, onOpen: (AiSettingsPage) -> Unit) {
     val edits = settings.config.prompts
     var search by rememberSaveable { mutableStateOf("") }
     var askReset by remember { mutableStateOf(false) }
-    val groups = remember(activity, search, edits) {
-        val found = AiPrompt.entries.filter { p ->
-            // The shared rules also work in every mode, so they are listed with its prompts.
-            (activity == null || p.activity == activity || p.activity == null) && (search.isBlank() ||
-                listOf(p.title, p.about, edits[p]?.text ?: p.defaultText).any { it.contains(search.trim(), ignoreCase = true) })
+    val groups by produceState(
+        // A page the player comes back to is there at once, so that it keeps its scroll.
+        initialValue = remember { if (AiPrompt.isLoaded) findPrompts(activity, search, edits) else null }, activity, search, edits
+    ) {
+        value = withContext(Dispatchers.Default) {
+            AiPrompt.loadAll()
+            findPrompts(activity, search, edits)
         }
-        found.groupBy { it.activity }.toList()
     }
+    val shown = groups ?: return LoadingPage()
     LazyColumn(
         Modifier.fillMaxSize().imePadding().testTag("ai_prompts_list"),
         contentPadding = PaddingValues(16.dp),
@@ -230,8 +243,8 @@ private fun PromptsPage(activity: AiActivity?, settings: AiModeSettings, onOpen:
                 modifier = Modifier.fillMaxWidth().testTag("ai_prompts_search")
             )
         }
-        if (groups.isEmpty()) item(key = "nothing") { Text(stringResource(R.string.ai_prompts_nothing), style = MaterialTheme.typography.bodyMedium) }
-        items(groups, key = { (group, _) -> group?.name ?: "shared" }) { (group, prompts) ->
+        if (shown.isEmpty()) item(key = "nothing") { Text(stringResource(R.string.ai_prompts_nothing), style = MaterialTheme.typography.bodyMedium) }
+        items(shown, key = { (group, _) -> group?.name ?: "shared" }) { (group, prompts) ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(stringResource(group?.titleRes() ?: R.string.ai_prompts_shared))
                 ListGroup {

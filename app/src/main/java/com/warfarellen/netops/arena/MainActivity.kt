@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.warfarellen.netops.arena.data.content.ContentWarmUp.start()
         com.warfarellen.netops.arena.ui.text.AppText.init(this)
         if (savedInstanceState == null) openWorkFrom(intent)
         enableEdgeToEdge()
@@ -264,6 +265,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).then(if (showWorkBar) Modifier.consumeWindowInsets(bottomInset) else Modifier)) {
         when {
+            !uiState.isLoaded -> com.warfarellen.netops.arena.ui.components.LoadingPage()
             aiSettingsPages.isNotEmpty() -> {
                 com.warfarellen.netops.arena.ui.screens.AiSettingsScreen(
                     pages = aiSettingsPages,
@@ -548,6 +550,8 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         }
 
         // Global layers available over any screen.
+        val isOpening by viewModel.isOpening.collectAsStateWithLifecycle()
+        com.warfarellen.netops.arena.ui.components.OpeningBar(isOpening)
         if (showWork && work.isNotEmpty()) {
             BackgroundWorkSheet(
                 items = work, canOpen = canOpenWork,

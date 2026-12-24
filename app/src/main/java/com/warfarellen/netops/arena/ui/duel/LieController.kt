@@ -22,6 +22,7 @@ import com.warfarellen.netops.arena.ui.text.AppText
 import com.warfarellen.netops.arena.work.AiTask
 import com.warfarellen.netops.arena.work.AiWork
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 @Immutable
 data class LieUiState(
@@ -78,7 +80,7 @@ class LieController(
     }
 
     private suspend fun readSaved() {
-        val saved = LieTaskCodec.decodeAll(store.readCache(TASKS))
+        val saved = withContext(Dispatchers.Default) { LieTaskCodec.decodeAll(store.readCache(TASKS)) }
         val won = store.readCache(WON).split(',').filter { it.isNotBlank() }.toSet()
         state.update { s -> s.copy(custom = (s.custom + saved).distinctBy { it.id }, won = s.won + won) }
     }
@@ -87,7 +89,7 @@ class LieController(
         // The list on disk must not be replaced by one that was never read.
         if (!isLoaded) { isLoaded = true; readSaved() }
         state.update(change)
-        store.writeCache(TASKS, LieTaskCodec.encodeAll(state.value.custom))
+        store.writeCache(TASKS, withContext(Dispatchers.Default) { LieTaskCodec.encodeAll(state.value.custom) })
         store.writeCache(WON, state.value.won.joinToString(","))
     }
 

@@ -124,7 +124,7 @@ class LieScreenTest {
         rule.onNodeWithTag("lie_verdict").assertExists()
         rule.onNodeWithTag("lie_next").performScrollTo().assertIsEnabled()
         shot("lie_verdict")
-        rule.waitUntil(5000) { awards.isNotEmpty() }
+        rule.waitUntil(5000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS); awards.isNotEmpty() }
         assertEquals(listOf(1 to true), awards)
     }
 
@@ -152,7 +152,7 @@ class LieScreenTest {
         reply = """{"grade":"RIGHT","comment":"Да"}"""
         show(withAi = true)
         accuse(task.lieIndex, "MAC шлюза")
-        rule.waitUntil(5000) { awards.isNotEmpty() }
+        rule.waitUntil(5000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS); awards.isNotEmpty() }
         assertEquals(listOf(2 to true), awards)
         assertEquals("Да", state.value.review?.comment)
     }
@@ -163,7 +163,7 @@ class LieScreenTest {
         show(withAi = true)
         accuse(0, "это неверно")
         rule.onNodeWithTag("lie_dispute_0").performScrollTo().performClick()
-        rule.waitUntil(5000) { awards.isNotEmpty() }
+        rule.waitUntil(5000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS); awards.isNotEmpty() }
         assertTrue(state.value.run!!.disputeWon)
         assertEquals(1 to true, awards.single())
     }

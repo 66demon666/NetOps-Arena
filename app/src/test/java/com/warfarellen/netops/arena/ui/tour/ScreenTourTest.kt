@@ -70,6 +70,9 @@ class ScreenTourTest {
         vm = NetOpsViewModel(NetOpsRepository(db.netOpsDao(), engines), AiConfigStore(ctx), engines, background)
         rule.mainClock.autoAdvance = false
         rule.setContent { NetOpsApp(vm) }
+        // The content is read in the background; the loading page stays till then.
+        val deadline = System.currentTimeMillis() + 20_000
+        while (!vm.uiState.value.isLoaded && System.currentTimeMillis() < deadline) settle(300)
         settle()
     }
 

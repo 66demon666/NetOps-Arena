@@ -5,6 +5,8 @@ import com.warfarellen.netops.arena.model.PacketBuilder
 import com.warfarellen.netops.arena.model.PacketScenario
 import com.warfarellen.netops.arena.model.PacketScenarioCodec
 import com.warfarellen.netops.arena.model.PacketScenarioGuard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** The player's state in the packet builder, as sent to the coach. Verdicts are computed by [PacketBuilder], never by the model. */
@@ -20,7 +22,10 @@ data class PacketBuilderProgress(
  */
 class PacketBuilderAi(private val client: LiveNetworkSimulatorClient) {
 
-    suspend fun generateScenario(config: AiConfig, request: String, levelTitle: String): Result<PacketScenario> {
+    suspend fun generateScenario(config: AiConfig, request: String, levelTitle: String): Result<PacketScenario> =
+        withContext(Dispatchers.Default) { generate(config, request, levelTitle) }
+
+    private suspend fun generate(config: AiConfig, request: String, levelTitle: String): Result<PacketScenario> {
         var problems: List<String> = emptyList()
         var failure: Throwable? = null
         repeat(2) {

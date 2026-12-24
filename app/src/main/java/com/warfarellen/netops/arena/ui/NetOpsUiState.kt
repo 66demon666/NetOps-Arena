@@ -142,6 +142,8 @@ data class LiveSimSessionState(
 
 @Immutable
 data class NetOpsUiState(
+    /** False until the content and the saved progress are read; the values below are placeholders till then. */
+    val isLoaded: Boolean = false,
     val profile: EngineerProfileEntity = EngineerProfileEntity(),
     val rank: EngineerRank = EngineerRank.fromXp(0),
     val categories: List<CategoryInfo> = emptyList(),

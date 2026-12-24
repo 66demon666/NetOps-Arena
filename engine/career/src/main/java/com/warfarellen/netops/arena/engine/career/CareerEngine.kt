@@ -17,7 +17,9 @@ data class Tick(val state: CareerState, val happenings: List<Happening>)
 class Refused(message: String) : Exception(message)
 
 /** Rules of the career game. Pure: the same state, clock and choices always give the same game. */
-class CareerEngine(private val bank: EventBank = EventBank.builtIn) {
+class CareerEngine(bank: EventBank? = null) {
+    /** Read at the first move, not when the screen creates the game: the events are a large file. */
+    private val bank: EventBank by lazy { bank ?: EventBank.builtIn }
 
     /** One person, some savings and a town that knows nothing about them. */
     fun start(seed: Long, wall: Long, zone: Long = 0, aiShare: Int = 0, from: Start = Start.TECH): CareerState {

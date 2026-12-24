@@ -1,6 +1,7 @@
 package com.warfarellen.netops.arena.data.ai
 
 import androidx.compose.runtime.Immutable
+import java.util.concurrent.ConcurrentHashMap
 
 /** How hard a thinking model works on one answer, from the cheapest level to the most expensive one. */
 enum class ReasoningEffort { LOW, MEDIUM, HIGH, XHIGH, MAX }
@@ -122,7 +123,12 @@ data class ReasoningSupport(
          * Looks the model up by its id; ids with a vendor prefix ("anthropic/claude-sonnet-5.6") work too.
          * Levels per model follow the provider docs as of December 2026.
          */
-        fun of(modelName: String): ReasoningSupport {
+        fun of(modelName: String): ReasoningSupport = known.getOrPut(modelName) { find(modelName) }
+
+        /** The settings list asks for every mode at each redraw. */
+        private val known = ConcurrentHashMap<String, ReasoningSupport>()
+
+        private fun find(modelName: String): ReasoningSupport {
             val id = modelName.trim().lowercase().substringAfterLast('/').substringBefore(':').replace('.', '-')
             CLAUDE.find(id)?.let { return claude(it.groupValues[1], version(it, 2)) }
             GPT.find(id)?.let { return gpt(id, version(it, 1)) }
