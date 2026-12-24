@@ -169,10 +169,6 @@ class ScreenTourTest {
         tab("today")
         rule.mainClock.autoAdvance = true
         rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
-            .performScrollToNode(androidx.compose.ui.test.hasTestTag("today_more_toggle"))
-        rule.onNodeWithTag("today_more_toggle").performClick()
-        rule.waitForIdle()
-        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
             .performScrollToNode(androidx.compose.ui.test.hasTestTag("horizon_open_all"))
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
