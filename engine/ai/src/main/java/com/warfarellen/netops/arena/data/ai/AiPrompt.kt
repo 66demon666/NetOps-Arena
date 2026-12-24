@@ -45,6 +45,7 @@ enum class AiPrompt(val activity: AiActivity?) {
     LEVEL_REPLACE(AiActivity.QUIZ),
     QUIZ_SOLVER_SYSTEM(AiActivity.QUIZ),
     QUIZ_SOLVER(AiActivity.QUIZ),
+    QUIZ_SOLVER_SET(AiActivity.QUIZ),
     QUIZ_CRITIC_SYSTEM(AiActivity.QUIZ),
     QUIZ_CRITIC(AiActivity.QUIZ),
     QUESTION_SYSTEM(AiActivity.QUIZ),
@@ -60,6 +61,7 @@ enum class AiPrompt(val activity: AiActivity?) {
 
     INCIDENT_SYSTEM(AiActivity.INCIDENT),
     INCIDENT_START(AiActivity.INCIDENT),
+    INCIDENT_FORMAT(AiActivity.INCIDENT),
     INCIDENT_STEP(AiActivity.INCIDENT),
     INCIDENT_DIAGRAM(AiActivity.INCIDENT),
     INCIDENT_REPORT(AiActivity.INCIDENT),
@@ -127,7 +129,6 @@ enum class AiPrompt(val activity: AiActivity?) {
     PACKET_TASK_SYSTEM(AiActivity.QUIZ),
     PACKET_TASK(AiActivity.QUIZ),
     PACKET_COACH_SYSTEM(AiActivity.ASSISTANT),
-    PACKET_HINT(AiActivity.ASSISTANT),
     PACKET_REVIEW(AiActivity.ASSISTANT),
 
     ABOUT_PLAYER(null),

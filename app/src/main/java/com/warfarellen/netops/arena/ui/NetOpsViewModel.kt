@@ -2026,6 +2026,15 @@ class NetOpsViewModel(
         val currentSim = liveSimFlow.value ?: return
         if (currentSim.isLoading) return
 
+        val isDiagramEdited = currentSim.topologyGraph.let { it != null && it.withoutLayout() != currentSim.aiTopologyGraph?.withoutLayout() }
+        if (!requestFinalPostMortem && !isDiagramEdited) {
+            engines.ai.repeatedStep(currentSim.conversationHistory, cleanCmd)?.let { known ->
+                val entry = SimLogEntry(System.currentTimeMillis(), cleanCmd, known.terminalOutput, AppText.get(R.string.live_sim_same_output))
+                liveSimFlow.update { it?.copy(logEntries = it.logEntries + entry, errorMessage = null) }
+                return
+            }
+        }
+
         val state = uiState.value
         val config = state.aiConfig.forActivity(AiActivity.INCIDENT)
         val playerContext = buildPlayerProgressSummary(state)
@@ -2040,7 +2049,7 @@ class NetOpsViewModel(
             }
             // The model only knows the scheme it drew: tell it what the engineer changed on the canvas.
             val edited = currentSim.topologyGraph
-            val actionText = if (edited != null && edited.withoutLayout() != currentSim.aiTopologyGraph?.withoutLayout()) {
+            val actionText = if (edited != null && isDiagramEdited) {
                 AiPrompt.INCIDENT_DIAGRAM.text("action" to baseAction, "diagram" to engines.topology.exportJson(edited))
             } else baseAction
             val res = engines.ai.stepSimulation(
@@ -2050,7 +2059,9 @@ class NetOpsViewModel(
                 playerContextSummary = playerContext,
                 history = currentSim.conversationHistory,
                 commandOrAction = actionText,
-                requestFinalPostMortem = requestFinalPostMortem
+                requestFinalPostMortem = requestFinalPostMortem,
+                graph = edited,
+                hops = currentSim.topologyHops
             )
 
             res.fold(
@@ -2095,7 +2106,7 @@ class NetOpsViewModel(
 
                     liveSimFlow.update { sim ->
                         sim?.copy(
-                            incidentTitle = payload.incidentTitle,
+                            incidentTitle = payload.incidentTitle.ifBlank { sim.incidentTitle },
                             alertSummary = payload.alertSummary.ifBlank { sim.alertSummary },
                             topologyHops = payload.topologyHops.ifEmpty { sim.topologyHops },
                             topologyGraph = payload.topologyGraph?.at(sim.topologyGraph?.positions().orEmpty()) ?: sim.topologyGraph,
@@ -3834,8 +3845,16 @@ class NetOpsViewModel(
         }.orRetry { generatePacketScenario(request, openAfter) }
     }
 
-    /** [hint] true: a nudge without the answer; false: an explanation with the reference solution. */
+    /** The next press gives the next hint, so that one hard place does not hide the others. */
+    private var packetHintsGiven = 0
+
+    /** [hint] true: a nudge without the answer, made by the app; false: an explanation of the model with the reference solution. */
     fun coachPacket(scenario: com.warfarellen.netops.arena.model.PacketScenario, progress: com.warfarellen.netops.arena.data.ai.PacketBuilderProgress, hint: Boolean) {
+        if (hint) {
+            val hints = com.warfarellen.netops.arena.model.PacketHint.all(scenario, progress.chosenLayerIds, progress.orderLocked, progress.answers)
+            packetAiFlow.update { it.copy(coachText = PacketHintText.of(hints[packetHintsGiven++ % hints.size]), error = null) }
+            return
+        }
         val config = uiState.value.aiConfig.forActivity(AiActivity.ASSISTANT)
         if (!config.isConfigured) {
             packetAiFlow.value = packetAiFlow.value.copy(error = AppText.get(R.string.net_ops_view_model_nuzhen_api_klyuch_laboratoriya))
@@ -3843,7 +3862,7 @@ class NetOpsViewModel(
         }
         packetAiFlow.value = packetAiFlow.value.copy(isCoaching = true, error = null, coachText = null)
         launchAi(AiRequest.PACKET_COACH) {
-            packetBuilderAi.coach(config, scenario, progress, hint)
+            packetBuilderAi.coach(config, scenario, progress)
                 .onSuccess { packetAiFlow.value = packetAiFlow.value.copy(isCoaching = false, coachText = it) }
                 .onFailure {
                     packetAiFlow.value = packetAiFlow.value.copy(isCoaching = false, error = AppText.get(R.string.net_ops_view_model_oshibka_ii, AiErrorText.of(it)))
@@ -3852,6 +3871,7 @@ class NetOpsViewModel(
     }
 
     fun clearPacketCoach() {
+        packetHintsGiven = 0
         packetAiFlow.value = packetAiFlow.value.copy(coachText = null, error = null)
     }
 

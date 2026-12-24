@@ -22,6 +22,7 @@ import com.warfarellen.netops.arena.model.ManualSection
 import com.warfarellen.netops.arena.model.NetworkDomain
 import com.warfarellen.netops.arena.model.QuizDifficulty
 import com.warfarellen.netops.arena.model.TopologyGraph
+import com.warfarellen.netops.arena.model.TopologyHop
 
 /**
  * Modular contract for LLM-driven network simulation, dynamic quiz generation,
@@ -47,8 +48,13 @@ interface AiEngineContract {
         playerContextSummary: String,
         history: List<SimTurnMessage>,
         commandOrAction: String,
-        requestFinalPostMortem: Boolean = false
+        requestFinalPostMortem: Boolean = false,
+        graph: TopologyGraph? = null,
+        hops: List<TopologyHop> = emptyList()
     ): Result<SimStepPayload>
+
+    /** See [LiveNetworkSimulatorClient.repeatedStep]. */
+    fun repeatedStep(history: List<SimTurnMessage>, command: String): SimStepPayload?
 
     suspend fun generateAiQuizSession(
         config: AiConfig,
@@ -176,7 +182,9 @@ class ModularAiEngine(
         playerContextSummary: String,
         history: List<SimTurnMessage>,
         commandOrAction: String,
-        requestFinalPostMortem: Boolean
+        requestFinalPostMortem: Boolean,
+        graph: TopologyGraph?,
+        hops: List<TopologyHop>
     ): Result<SimStepPayload> = client.stepSimulation(
         config = config,
         difficulty = difficulty,
@@ -184,8 +192,12 @@ class ModularAiEngine(
         playerContextSummary = playerContextSummary,
         history = history,
         commandOrAction = commandOrAction,
-        requestFinalPostMortem = requestFinalPostMortem
+        requestFinalPostMortem = requestFinalPostMortem,
+        graph = graph,
+        hops = hops
     )
+
+    override fun repeatedStep(history: List<SimTurnMessage>, command: String): SimStepPayload? = client.repeatedStep(history, command)
 
     override suspend fun generateAiQuizSession(
         config: AiConfig,

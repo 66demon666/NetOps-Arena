@@ -93,12 +93,15 @@ class LiveNetworkSimulatorClient internal constructor(
 
     internal companion object {
         /** Keep the opening scenario plus the most recent turns; cost and latency stay bounded. */
-        const val MAX_HISTORY_MESSAGES = 16
+        const val MAX_HISTORY_MESSAGES = 32
+        /** Old turns leave together: a start that moves with every command would never be found in the provider's cache. */
+        private const val HISTORY_BLOCK = 16
 
         fun trimHistory(history: List<SimTurnMessage>): List<SimTurnMessage> {
             if (history.size <= MAX_HISTORY_MESSAGES) return history
             // Keep the opening request AND the first model reply: it carries the incident's fixed "hiddenState".
-            return history.take(2) + history.takeLast(MAX_HISTORY_MESSAGES - 2)
+            val extra = history.size - MAX_HISTORY_MESSAGES
+            return history.take(2) + history.drop(2 + (extra + HISTORY_BLOCK - 1) / HISTORY_BLOCK * HISTORY_BLOCK)
         }
 
         /** True when the engineer actually changed something (config command or canvas edit), in history or now. */
@@ -128,8 +131,8 @@ class LiveNetworkSimulatorClient internal constructor(
 
         /**
          * Shrinks the simulator history before it is sent. The opening reply (it holds hiddenState and the first
-         * diagram) and the latest reply stay whole; older replies lose their diagrams, and only the newest
-         * diagram edited by the engineer is kept.
+         * diagram) and the latest reply stay whole; older replies lose their diagrams if they have any, and only the
+         * newest diagram edited by the engineer is kept.
          */
         fun compactHistory(history: List<SimTurnMessage>): List<SimTurnMessage> {
             val firstReply = history.indexOfFirst { it.role == "model" }
@@ -137,7 +140,7 @@ class LiveNetworkSimulatorClient internal constructor(
             val lastDiagram = history.indexOfLast { it.role == "user" && it.rawText.contains(DIAGRAM_NOTE) }
             return history.mapIndexed { i, msg ->
                 when {
-                    msg.role == "model" && i != firstReply && i != lastReply -> msg.copy(rawText = compactReply(msg.rawText))
+                    msg.role == "model" && i != firstReply && i != lastReply && "\"topologyGraph\"" in msg.rawText -> msg.copy(rawText = compactReply(msg.rawText))
                     msg.role == "user" && i != lastDiagram && msg.rawText.contains(DIAGRAM_NOTE) ->
                         msg.copy(rawText = msg.rawText.substringBefore(DIAGRAM_NOTE) + "$DIAGRAM_NOTE, a newer version follows]")
                     else -> msg
@@ -341,16 +344,25 @@ class LiveNetworkSimulatorClient internal constructor(
         playerContextSummary: String,
         history: List<SimTurnMessage>,
         commandOrAction: String,
-        requestFinalPostMortem: Boolean = false
+        requestFinalPostMortem: Boolean = false,
+        graph: TopologyGraph? = null,
+        hops: List<TopologyHop> = emptyList()
     ): Result<SimStepPayload> = withContext(Dispatchers.IO) {
-        val systemPrompt = buildSystemPrompt(difficulty, focusLabel, playerContextSummary)
-        val instructionSuffix = if (requestFinalPostMortem) AiPrompt.INCIDENT_REPORT.text() else AiPrompt.INCIDENT_STEP.text("action" to commandOrAction)
+        // The rules stay in the system prompt and the message is the bare command, so each request starts exactly like the last one.
+        val systemPrompt = buildSystemPrompt(difficulty, focusLabel, playerContextSummary) + "\n\n" + AiPrompt.INCIDENT_FORMAT.text()
+        val recent = trimHistory(history)
+        val leftOut = history.drop(2).dropLast((recent.size - 2).coerceAtLeast(0))
+        val diagram = graph?.takeIf { leftOut.isNotEmpty() }?.let(topologyEngine::exportJson)
+        val message = AiPrompt.INCIDENT_STEP.text(
+            "action" to if (requestFinalPostMortem) AiPrompt.INCIDENT_REPORT.text() else commandOrAction,
+            "earlier" to IncidentMemory.changes(leftOut).ifEmpty { "- none" }, "diagram" to diagram
+        )
 
-        val fullHistory = compactHistory(trimHistory(history)) + SimTurnMessage("user", instructionSuffix)
+        val fullHistory = compactHistory(recent) + SimTurnMessage("user", message)
         askAndParse(config, systemPrompt, fullHistory) { raw ->
             // Bare terminal output is still an answer to a command; broken JSON must not be shown as one.
             if ('{' in raw) JSONObject(raw)
-            Result.success(parseSimPayload(raw, fallbackTitle = "Live network"))
+            Result.success(withChanges(parseSimPayload(raw, fallbackTitle = ""), graph, hops))
         }
             .map { payload ->
                 // The model must not declare victory for a network the engineer never touched.
@@ -367,7 +379,26 @@ class LiveNetworkSimulatorClient internal constructor(
                     if (fixed == false) Result.success(payload.copy(incidentResolved = false)) else result
                 } else result
             }
+            .map { payload ->
+                if (!payload.incidentResolved || requestFinalPostMortem) payload
+                else payload.copy(
+                    topologyGraph = payload.topologyGraph?.let(IncidentMemory::healthy),
+                    topologyHops = payload.topologyHops.map { it.copy(status = HopStatus.OK) }
+                )
+            }
     }
+
+    /** A reply names only what is different; the rest of the diagram is the one the app has. */
+    private fun withChanges(payload: SimStepPayload, graph: TopologyGraph?, hops: List<TopologyHop>): SimStepPayload {
+        if (payload.topologyGraph != null || graph == null) return payload
+        val changes = runCatching { JSONObject(ModelJson.clean(payload.rawModelText)).optJSONObject("changes") }.getOrNull()
+        val now = IncidentMemory.apply(topologyEngine, graph, changes)
+        return payload.copy(topologyGraph = now, topologyHops = payload.topologyHops.ifEmpty { IncidentMemory.follow(hops, graph, now) })
+    }
+
+    /** The answer to a read command that was already given and is still true; no request is made. Null: ask the model. */
+    fun repeatedStep(history: List<SimTurnMessage>, command: String): SimStepPayload? =
+        IncidentMemory.repeatedReply(history, command)?.let { parseSimPayload(it, fallbackTitle = "") }
 
     /** True/false from the judge, null when it could not decide (then the simulator's own verdict stands). */
     internal suspend fun judgeResolution(
@@ -489,7 +520,7 @@ class LiveNetworkSimulatorClient internal constructor(
         if (items.isEmpty()) return emptyMap()
         // Repeated once: without a verdict an easy task would be stored under the requested level.
         repeat(2) {
-            val raw = callLlm(config, AiPrompt.LEVEL_JUDGE_SYSTEM.text(), listOf(SimTurnMessage("user", LevelJudge.prompt(items))), temperature = VERIFY_TEMPERATURE)
+            val raw = callLlm(config.withoutThinking(), AiPrompt.LEVEL_JUDGE_SYSTEM.text(), listOf(SimTurnMessage("user", LevelJudge.prompt(items))), temperature = VERIFY_TEMPERATURE)
             val verdicts = LevelJudge.parse(raw.getOrNull().orEmpty(), items.size)
             if (verdicts.isNotEmpty()) return verdicts
         }
@@ -500,18 +531,32 @@ class LiveNetworkSimulatorClient internal constructor(
      * Second pass: an independent solver answers each checkable task WITHOUT seeing the key (exact answers,
      * step order, pairs, faulty hop). A task whose independent solution disagrees is dropped (the key is probably wrong).
      * If the verifier itself fails (network, parse), the task is kept, so verification never blocks generation.
-     * Throws only when every task was rejected.
+     * Throws only when every task was rejected. Several tasks are solved in one request; what its reply left out is asked again one by one.
      */
     internal suspend fun verifyQuestions(config: AiConfig, questions: List<ChallengeQuestion>): List<ChallengeQuestion> {
+        val solvable = questions.filter(QuizSolver::canSolve)
+        val together = if (solvable.size > 1) solveTogether(config, solvable) else emptyMap()
         val gate = Semaphore(VERIFY_PARALLELISM)
         val accepted = coroutineScope {
-            questions.map { q -> async { gate.withPermit { isAnswerConfirmed(config, q) } } }.awaitAll()
+            questions.map { q -> async { together[q.id] ?: gate.withPermit { isAnswerConfirmed(config, q) } } }.awaitAll()
         }
         val kept = questions.filterIndexed { i, _ -> accepted[i] }
         if (kept.isEmpty() && questions.isNotEmpty()) {
             throw AiException(AiErrorKind.REJECTED, "Answer verification rejected every task (the independent solution did not match).")
         }
         return kept
+    }
+
+    /** Whether the solver agrees with the key, by task id; tasks without a readable answer are absent. */
+    private suspend fun solveTogether(config: AiConfig, tasks: List<ChallengeQuestion>): Map<String, Boolean> {
+        val rights = tasks.map { it.matchPairs.indices.shuffled() }
+        val prompt = AiPrompt.QUIZ_SOLVER_SET.text(
+            "tasks" to tasks.mapIndexed { i, q -> "=== TASK ${i + 1} ===\n${QuizSolver.userPrompt(q, rights[i])}" }.joinToString("\n\n")
+        )
+        val raw = callLlm(config, AiPrompt.QUIZ_SOLVER_SYSTEM.text(), listOf(SimTurnMessage("user", prompt)), temperature = VERIFY_TEMPERATURE)
+            .getOrNull() ?: return emptyMap()
+        return QuizSolver.parseSet(runCatching { ModelJson.clean(raw) }.getOrDefault(""), tasks.size)
+            .entries.associate { (i, answer) -> tasks[i].id to QuizSolver.agrees(tasks[i], answer, rights[i]) }
     }
 
     private suspend fun isAnswerConfirmed(config: AiConfig, q: ChallengeQuestion): Boolean {
@@ -559,7 +604,8 @@ class LiveNetworkSimulatorClient internal constructor(
         val sys = AiPrompt.TOPOLOGY_TASK_SYSTEM.text()
 
         val checkSolution = config.depthFor(AiActivity.TOPOLOGY) != AiDepth.FAST
-        val fullPrompt = AiPrompt.TOPOLOGY_TASK.text(
+        // The app looks for a solution itself; the model draws one only after that search has failed, as it is almost half of its reply.
+        fun taskPrompt(withSolution: Boolean) = AiPrompt.TOPOLOGY_TASK.text(
             "request" to cleanPrompt,
             "level" to when (difficulty) {
                 QuizDifficulty.L1_NOC -> "L1 (basic NOC)"
@@ -572,8 +618,9 @@ class LiveNetworkSimulatorClient internal constructor(
             "junior" to (difficulty == QuizDifficulty.L1_NOC),
             "middle" to (difficulty == QuizDifficulty.L2_MIDDLE),
             "senior" to (difficulty == QuizDifficulty.L3_SENIOR),
-            "with_solution" to checkSolution
+            "with_solution" to withSolution
         )
+        val fullPrompt = taskPrompt(withSolution = false)
         val parse = { raw: String ->
             parseAiTopologyChallenge(
                 raw = raw,
@@ -604,15 +651,15 @@ class LiveNetworkSimulatorClient internal constructor(
                             if (attempt == 0) return@fold task
                             break
                         }
-                        // The engine, not the model, decides whether the task can be solved: the model's own solution must pass the objective.
-                        problems = solvabilityProblems(answer, q).orEmpty()
+                        // The engine, not the model, decides whether the task can be solved.
+                        problems = unsolvedChecks(answer, q)
                         val levelProblem = q.topologyObjective?.let { o -> requested?.let { TopologyLevel.problem(o, it) } }
                         if (problems.isEmpty()) {
                             if (levelProblem == null) return@fold task
                             best = task // Solvable, only of another level: kept with its real level if no repair succeeds.
                         }
                         if (attempt == TOPOLOGY_REPAIRS) break
-                        val repairPrompt = fullPrompt + "\n\n" + AiPrompt.TOPOLOGY_REPAIR.text(
+                        val repairPrompt = taskPrompt(withSolution = problems.isNotEmpty()) + "\n\n" + AiPrompt.TOPOLOGY_REPAIR.text(
                             "answer" to answer.take(12000), "failed_checks" to problems.joinToString("; "), "level_problem" to levelProblem
                         )
                         answer = callLlm(config, sys, listOf(SimTurnMessage("user", repairPrompt)), temperature = DEFAULT_TEMPERATURE).getOrNull() ?: break
@@ -621,6 +668,14 @@ class LiveNetworkSimulatorClient internal constructor(
                 },
                 onFailure = { Result.failure(it) }
             )
+    }
+
+    /** Empty when the task has a solution: one found by the app or, failing that, the one the model has drawn. */
+    internal fun unsolvedChecks(raw: String, q: ChallengeQuestion): List<String> {
+        val objective = q.topologyObjective ?: return emptyList()
+        val start = q.topologyGraph ?: return emptyList()
+        if (com.warfarellen.netops.arena.engine.topology.TopologySolver(topologyEngine).solve(start, objective) != null) return emptyList()
+        return solvabilityProblems(raw, q) ?: topologyEngine.evaluateObjective(start, objective).failedChecks.ifEmpty { listOf("no solution was found") }
     }
 
     /** Failed objective checks of the model's own solution; null when the reply carries no solution (nothing to verify). */

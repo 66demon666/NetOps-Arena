@@ -1,6 +1,7 @@
 title: Проверка раздела целиком
 value title: название раздела
 value lessons: уроки с теорией и задачами
+value some_checked: заполнено при повторной проверке: уроки без замечаний показаны кратко
 ---
 Check the whole course "{{title}}". Lessons are numbered in study order; task 2.3 is task 3 of lesson 2.
 Report only real problems, not matters of taste:
@@ -8,6 +9,9 @@ Report only real problems, not matters of taste:
 - "badTasks": the answer key is wrong or contradicts the statement, the task cannot be solved from its statement plus the theory, or the statement gives the answer away.
 - "theory": the theory of a lesson is factually wrong, contradicts another lesson, does not match the lesson title, or mostly repeats the theory of another lesson (report the later one). A short reminder of an earlier lesson is fine.
 - "order": numbers of all lessons in the right study order: a lesson comes after the lessons it relies on. Keep the current order unless it is clearly wrong.
+{{#if some_checked}}
+Lessons marked [CHECKED] have passed this check already and are shown briefly, only for comparison: report nothing about them.
+{{/if}}
 Empty lists mean the course is fine. "why" is one short sentence saying exactly what is wrong.
 JSON format:
 {"order":[1,2,3],"duplicates":[{"task":"3.2","sameAs":"1.4","why":"..."}],"badTasks":[{"task":"2.1","why":"..."}],"theory":[{"lesson":2,"why":"..."}]}

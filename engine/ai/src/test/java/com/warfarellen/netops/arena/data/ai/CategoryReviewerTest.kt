@@ -55,6 +55,8 @@ class CategoryReviewerTest {
         assertEquals(1, r.duplicates)
         assertEquals(1, r.newTasks)
         assertEquals(3, s.prompts.size)
+        assertTrue("the first check reads everything", "[CHECKED]" !in s.prompts[0])
+        assertTrue("then a lesson without remarks is only a reminder", "LESSON 1 [CHECKED]" in s.prompts[2] && "LESSON 2:" in s.prompts[2])
     }
 
     @Test

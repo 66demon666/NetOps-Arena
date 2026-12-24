@@ -34,6 +34,14 @@ object QuizSolver {
         )
     }
 
+    /** Answers to a set of tasks, by index of the task. An answer without any of the known fields does not count. */
+    fun parseSet(raw: String, count: Int): Map<Int, String> {
+        val list = runCatching { JSONObject(raw) }.getOrNull()?.optJSONArray("answers") ?: return emptyMap()
+        return (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+            .filter { o -> o.optInt("task") in 1..count && listOf("answer", "order", "pairs", "faultHop").any { !o.isNull(it) } }
+            .associate { it.optInt("task") - 1 to it.toString() }
+    }
+
     /** True when the solver's [raw] reply agrees with the key of [q]. [rightsOrder] is the order of rights shown to the solver. */
     fun agrees(q: ChallengeQuestion, raw: String, rightsOrder: List<Int> = q.matchPairs.indices.toList()): Boolean {
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return false

@@ -200,7 +200,8 @@ class AiReasoningTest {
             assertEquals("enabled", it.getJSONObject("thinking").getString("type"))
             assertEquals("max", it.getString("reasoning_effort"))
         }
-        body(AiReasoning()).let { assertFalse(it.has("thinking") || it.has("reasoning_effort")) }
+        // Left alone it would think at "high".
+        assertEquals("low", body(AiReasoning()).getString("reasoning_effort"))
     }
 
     @Test
