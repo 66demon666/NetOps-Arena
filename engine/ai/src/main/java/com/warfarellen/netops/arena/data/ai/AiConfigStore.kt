@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -73,12 +74,14 @@ data class AiConfig(
     val models: AiModels = AiModels(),
     val efforts: AiEffortPrefs = AiEffortPrefs(),
     /** For the settings screens; requests take the edited prompts from [AiPromptEdits.current]. */
-    val prompts: AiPromptEdits = AiPromptEdits()
+    val prompts: AiPromptEdits = AiPromptEdits(),
+    /** What the requests are for; set by [forActivity] and written to the log of generations. */
+    val activity: AiActivity? = null
 ) {
     /** The same settings with the model and the thinking the player chose for this kind of work. */
     fun forActivity(activity: AiActivity): AiConfig {
         val config = models.forActivity(activity)?.let(::with) ?: this
-        return config.copy(reasoning = effortFor(activity).at(depthFor(activity)))
+        return config.copy(reasoning = effortFor(activity).at(depthFor(activity)), activity = activity)
     }
 
     /** The thinking chosen for the activity; until something is chosen there, the one saved with its model. */
@@ -138,6 +141,7 @@ class AiConfigStore(
         val EFFORT_BY_ACTIVITY = stringPreferencesKey("ai_effort_by_activity")
         val REASONING = stringPreferencesKey("ai_reasoning")
         val PROMPT_EDITS = stringPreferencesKey("ai_prompt_edits")
+        val PRICES = stringPreferencesKey("model_prices")
         val DARK_THEME = booleanPreferencesKey("ui_dark_theme")
         val DYNAMIC_COLOR = booleanPreferencesKey("ui_dynamic_color")
         val CACHE_MODE = stringPreferencesKey("ai_cache_mode")
@@ -291,6 +295,14 @@ class AiConfigStore(
         context.aiDataStore.edit { prefs ->
             prefs[Keys.PROMPT_EDITS] = AiPromptEdits.decode(prefs[Keys.PROMPT_EDITS]).with(prompt, text).encode()
         }
+    }
+
+    /** Prices typed in by the player, for the log of generations. */
+    val pricesFlow: Flow<AiPriceEdits> = context.aiDataStore.data.map { it[Keys.PRICES] }.distinctUntilChanged().map(AiPriceEdits::decode)
+
+    /** null returns the model to the price the app knows. */
+    suspend fun setPrice(host: String, model: String, price: AiPrice?) {
+        context.aiDataStore.edit { it[Keys.PRICES] = AiPriceEdits.decode(it[Keys.PRICES]).with(host, model, price).encode() }
     }
 
     suspend fun resetPrompts() {

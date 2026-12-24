@@ -23,6 +23,7 @@ import com.warfarellen.netops.arena.data.ai.AiPrompt
 import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.AiDepth
 import com.warfarellen.netops.arena.data.ai.AiErrors
+import com.warfarellen.netops.arena.data.ai.AiRun
 import com.warfarellen.netops.arena.data.ai.CategoryReviewResult
 import com.warfarellen.netops.arena.data.ai.CategoryReviewStep
 import com.warfarellen.netops.arena.data.ai.CategorySeries
@@ -148,7 +149,19 @@ class NetOpsViewModel(
 
     private fun launchAi(kind: AiRequest, block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
         aiJobs[kind]?.cancel()
-        aiJobs[kind] = viewModelScope.launch(block = block)
+        // Everything the model is asked for in this block is one generation in the log.
+        aiJobs[kind] = viewModelScope.launch(AiRun(java.util.UUID.randomUUID().toString()), block = block)
+    }
+
+    private val openingFlow = MutableStateFlow(0)
+    private var sessionStart: kotlinx.coroutines.Job? = null
+
+    /** Something the player asked for is being read or prepared: a session, an imported course, a saved scheme. */
+    val isOpening: StateFlow<Boolean> = openingFlow.map { it > 0 }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    private fun launchOpening(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) = viewModelScope.launch {
+        openingFlow.update { it + 1 }
+        try { block() } finally { openingFlow.update { it - 1 } }
     }
 
     private fun cancelAi(kind: AiRequest) {
@@ -475,7 +488,8 @@ class NetOpsViewModel(
             isQuizManagerOpen = ctrl.aiStudio.quizEditor.isOpen,
             isAiEditingQuestion = ctrl.aiStudio.quizEditor.isAiGenerating,
             quizEditorAiError = ctrl.aiStudio.quizEditor.aiError,
-            quizEditorAiDraft = ctrl.aiStudio.quizEditor.aiDraft
+            quizEditorAiDraft = ctrl.aiStudio.quizEditor.aiDraft,
+            isLoaded = true
         )
     }
         .flowOn(Dispatchers.Default)
@@ -552,7 +566,9 @@ class NetOpsViewModel(
         }
 
         val stateSnap = uiState.value
-        viewModelScope.launch {
+        // A second tap while the tasks are being picked must not start a second session.
+        if (sessionStart?.isActive == true) return
+        sessionStart = launchOpening {
             val count = when {
                 focusTopicId != null -> 4
                 mode == GameMode.SUBNET_BLITZ -> 6
@@ -1490,7 +1506,7 @@ class NetOpsViewModel(
             curriculumNote(AppText.get(R.string.net_ops_view_model_vstavte_json_otvet_ot))
             return
         }
-        viewModelScope.launch {
+        launchOpening {
             val res = withContext(Dispatchers.Default) {
                 engines.ai.parseCurriculumPackJson(
                     rawText = rawJson,
@@ -1885,6 +1901,9 @@ class NetOpsViewModel(
 
     // ==================== LIVE NETWORK AI ====================
 
+    /** The log of requests to models, the spending and the balance of the keys. */
+    val aiUsage = com.warfarellen.netops.arena.ui.usage.AiUsageController(viewModelScope, repository, aiConfigStore, engines.ai.llm) { uiState.value.aiConfig }
+
     /** What the AI settings screen can do with the saved models. */
     val aiModelActions = AiModelActions(
         save = { viewModelScope.launch { aiConfigStore.saveModel(it) } },
@@ -1905,7 +1924,7 @@ class NetOpsViewModel(
 
     /** Checks a connection without saving it. */
     fun testAiConnection(config: AiConfig) {
-        viewModelScope.launch {
+        viewModelScope.launch(AiRun(java.util.UUID.randomUUID().toString(), AppText.get(R.string.ai_usage_connection_check))) {
             if (config.baseUrl.trim().startsWith("http://", ignoreCase = true)) {
                 aiTestStatusFlow.value = false to AppText.get(R.string.ai_test_error, AppText.get(R.string.ai_http_not_allowed))
                 return@launch
@@ -2207,7 +2226,7 @@ class NetOpsViewModel(
     }
 
     fun importStudioTopologyJson(rawJson: String) {
-        viewModelScope.launch {
+        launchOpening {
             val res = withContext(Dispatchers.Default) {
                 engines.topology.fromJson(rawJson, fallbackTitle = AppText.get(R.string.net_ops_view_model_import_ai))
             }
@@ -2232,7 +2251,7 @@ class NetOpsViewModel(
     }
 
     fun saveStudioTopology(graph: TopologyGraph) {
-        viewModelScope.launch {
+        launchOpening {
             val withId = if (graph.id == "studio_default") {
                 graph.copy(id = "topo_${java.util.UUID.randomUUID().toString().take(8)}")
             } else {
@@ -2249,7 +2268,7 @@ class NetOpsViewModel(
     }
 
     fun loadSavedTopology(entity: SavedTopologyEntity) {
-        viewModelScope.launch {
+        launchOpening {
             val res = withContext(Dispatchers.Default) {
                 engines.topology.fromPlacedJson(entity.graphJson)?.let { Result.success(it) }
                     ?: engines.topology.fromJson(entity.graphJson, fallbackTitle = entity.title)
@@ -2778,13 +2797,16 @@ class NetOpsViewModel(
     init {
         // The assistant chat survives restarts: restore it, then save every change of the messages.
         viewModelScope.launch {
-            val restored = com.warfarellen.netops.arena.ui.coach.AiResultCodec.decodeChat(aiConfigStore.readCache(com.warfarellen.netops.arena.ui.coach.AiResultCodec.CHAT))
+            val restored = withContext(Dispatchers.Default) {
+                com.warfarellen.netops.arena.ui.coach.AiResultCodec.decodeChat(aiConfigStore.readCache(com.warfarellen.netops.arena.ui.coach.AiResultCodec.CHAT))
+            }
             if (restored.isNotEmpty() && assistantFlow.value.messages.isEmpty()) {
                 chatIds = restored.maxOf { it.id }
                 assistantFlow.update { it.copy(messages = restored) }
             }
             assistantFlow.map { it.messages }.distinctUntilChanged().drop(1).collect { msgs ->
-                aiConfigStore.writeCache(com.warfarellen.netops.arena.ui.coach.AiResultCodec.CHAT, com.warfarellen.netops.arena.ui.coach.AiResultCodec.encodeChat(msgs))
+                val json = withContext(Dispatchers.Default) { com.warfarellen.netops.arena.ui.coach.AiResultCodec.encodeChat(msgs) }
+                aiConfigStore.writeCache(com.warfarellen.netops.arena.ui.coach.AiResultCodec.CHAT, json)
             }
         }
     }
@@ -3731,7 +3753,7 @@ class NetOpsViewModel(
         if (packetScenariosLoaded) return
         packetScenariosLoaded = true
         viewModelScope.launch {
-            val saved = com.warfarellen.netops.arena.model.PacketScenarioCodec.decodeAll(aiConfigStore.readCache(PACKET_SCENARIOS_CACHE))
+            val saved = withContext(Dispatchers.Default) { com.warfarellen.netops.arena.model.PacketScenarioCodec.decodeAll(aiConfigStore.readCache(PACKET_SCENARIOS_CACHE)) }
             packetAiFlow.value = packetAiFlow.value.copy(custom = (saved + packetAiFlow.value.custom).distinctBy { it.id })
         }
     }
@@ -3753,7 +3775,7 @@ class NetOpsViewModel(
             packetBuilderAi.generateScenario(config, request, labLevel())
                 .onSuccess { s ->
                     val list = (listOf(s) + packetAiFlow.value.custom).take(MAX_CUSTOM_PACKET_TASKS)
-                    aiConfigStore.writeCache(PACKET_SCENARIOS_CACHE, com.warfarellen.netops.arena.model.PacketScenarioCodec.encodeAll(list))
+                    aiConfigStore.writeCache(PACKET_SCENARIOS_CACHE, withContext(Dispatchers.Default) { com.warfarellen.netops.arena.model.PacketScenarioCodec.encodeAll(list) })
                     packetAiFlow.value = packetAiFlow.value.copy(
                         custom = list, isGenerating = false,
                         openScenarioId = if (openAfter) s.id else packetAiFlow.value.openScenarioId
@@ -3794,7 +3816,7 @@ class NetOpsViewModel(
     fun deletePacketScenario(id: String) {
         val list = packetAiFlow.value.custom.filterNot { it.id == id }
         packetAiFlow.value = packetAiFlow.value.copy(custom = list)
-        viewModelScope.launch { aiConfigStore.writeCache(PACKET_SCENARIOS_CACHE, com.warfarellen.netops.arena.model.PacketScenarioCodec.encodeAll(list)) }
+        viewModelScope.launch { aiConfigStore.writeCache(PACKET_SCENARIOS_CACHE, withContext(Dispatchers.Default) { com.warfarellen.netops.arena.model.PacketScenarioCodec.encodeAll(list) }) }
     }
 
     // ---------------- Protocol debugger + AI ----------------
@@ -3808,7 +3830,7 @@ class NetOpsViewModel(
         if (stepperTracesLoaded) return
         stepperTracesLoaded = true
         viewModelScope.launch {
-            val saved = com.warfarellen.netops.arena.model.ProtocolTraceCodec.decodeAll(aiConfigStore.readCache(PROTOCOL_TRACES_CACHE))
+            val saved = withContext(Dispatchers.Default) { com.warfarellen.netops.arena.model.ProtocolTraceCodec.decodeAll(aiConfigStore.readCache(PROTOCOL_TRACES_CACHE)) }
             stepperAiFlow.value = stepperAiFlow.value.copy(custom = (saved + stepperAiFlow.value.custom).distinctBy { it.id })
         }
     }
@@ -3830,7 +3852,7 @@ class NetOpsViewModel(
             protocolTraceAi.generateTrace(config, request, labLevel())
                 .onSuccess { t ->
                     val list = (listOf(t) + stepperAiFlow.value.custom).take(MAX_CUSTOM_TRACES)
-                    aiConfigStore.writeCache(PROTOCOL_TRACES_CACHE, com.warfarellen.netops.arena.model.ProtocolTraceCodec.encodeAll(list))
+                    aiConfigStore.writeCache(PROTOCOL_TRACES_CACHE, withContext(Dispatchers.Default) { com.warfarellen.netops.arena.model.ProtocolTraceCodec.encodeAll(list) })
                     stepperAiFlow.value = stepperAiFlow.value.copy(
                         custom = list, isGenerating = false,
                         openTraceId = if (openAfter) t.id else stepperAiFlow.value.openTraceId
@@ -3876,7 +3898,7 @@ class NetOpsViewModel(
             protocolTraceAi.writeGuide(config, trace)
                 .onSuccess { guide ->
                     val list = stepperAiFlow.value.custom.map { if (it.id == trace.id) it.copy(guide = guide) else it }
-                    aiConfigStore.writeCache(PROTOCOL_TRACES_CACHE, com.warfarellen.netops.arena.model.ProtocolTraceCodec.encodeAll(list))
+                    aiConfigStore.writeCache(PROTOCOL_TRACES_CACHE, withContext(Dispatchers.Default) { com.warfarellen.netops.arena.model.ProtocolTraceCodec.encodeAll(list) })
                     stepperAiFlow.value = stepperAiFlow.value.copy(custom = list, isWritingGuide = false)
                     readyUnless(here(this), trace.titleRu, trace.id)
                 }.onFailure {
@@ -3899,7 +3921,7 @@ class NetOpsViewModel(
     fun deleteProtocolTrace(id: String) {
         val list = stepperAiFlow.value.custom.filterNot { it.id == id }
         stepperAiFlow.value = stepperAiFlow.value.copy(custom = list)
-        viewModelScope.launch { aiConfigStore.writeCache(PROTOCOL_TRACES_CACHE, com.warfarellen.netops.arena.model.ProtocolTraceCodec.encodeAll(list)) }
+        viewModelScope.launch { aiConfigStore.writeCache(PROTOCOL_TRACES_CACHE, withContext(Dispatchers.Default) { com.warfarellen.netops.arena.model.ProtocolTraceCodec.encodeAll(list) }) }
     }
 
     /** Opens a trace in the debugger (built-in or the player's own); run: "normal" or a fault id / 1-based number. */

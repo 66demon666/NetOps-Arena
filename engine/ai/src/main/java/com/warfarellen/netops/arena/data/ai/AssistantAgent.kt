@@ -1,5 +1,7 @@
 package com.warfarellen.netops.arena.data.ai
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -52,6 +54,14 @@ class AssistantAgent(private val client: LiveNetworkSimulatorClient) {
         playerContext: String,
         screenContext: String,
         lookups: LookupProvider? = null
+    ): Result<AssistantReply> = withContext(Dispatchers.Default) { ask(config, history, playerContext, screenContext, lookups) }
+
+    private suspend fun ask(
+        config: AiConfig,
+        history: List<SimTurnMessage>,
+        playerContext: String,
+        screenContext: String,
+        lookups: LookupProvider?
     ): Result<AssistantReply> {
         val deep = lookups != null && config.depthFor(AiActivity.ASSISTANT) == AiDepth.DEEP
         val system = AssistantTools.systemPrompt(playerContext, screenContext, withLookups = deep)

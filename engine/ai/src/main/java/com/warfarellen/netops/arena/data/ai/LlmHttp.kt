@@ -22,11 +22,14 @@ import kotlin.coroutines.resumeWithException
  *    `Retry-After` support; client errors (4xx) are returned immediately.
  */
 internal class LlmHttp(
-    private val client: OkHttpClient = sharedClient,
+    custom: OkHttpClient? = null,
     private val maxAttempts: Int = 3,
     private val baseDelayMs: Long = 700L,
     private val sleeper: suspend (Long) -> Unit = { delay(it) }
 ) {
+    /** Made at the first request: building it takes long, and the app creates its engines while it starts. */
+    private val client: OkHttpClient by lazy { custom ?: sharedClient }
+
     data class Reply(val code: Int, val body: String) {
         val isSuccessful: Boolean get() = code in 200..299
     }

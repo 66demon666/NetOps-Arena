@@ -2,8 +2,10 @@ package com.warfarellen.netops.arena.ui.duel
 
 import androidx.compose.runtime.Immutable
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** The best result of a case in percent of the maximum. */
 @Immutable
@@ -45,13 +47,13 @@ internal class DuelShelf<T>(
         readOnce()
         val (items, best) = read().let { (i, b) -> step(i, b) }
         write(items, best)
-        store.writeCache("${name}_cases", encode(items))
+        store.writeCache("${name}_cases", withContext(Dispatchers.Default) { encode(items) })
         store.writeCache("${name}_best", best.entries.joinToString(",") { "${it.key}:${it.value.percent}" })
     }
 
     private suspend fun readOnce() {
         if (isLoaded) return
-        val items = decode(store.readCache("${name}_cases"))
+        val items = withContext(Dispatchers.Default) { decode(store.readCache("${name}_cases")) }
         val best = store.readCache("${name}_best").split(',').mapNotNull { e ->
             val p = e.split(':')
             // Older versions wrote a third number.

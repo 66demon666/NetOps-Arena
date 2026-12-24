@@ -3,6 +3,8 @@ package com.warfarellen.netops.arena.data.ai
 import com.warfarellen.netops.arena.model.LieTask
 import com.warfarellen.netops.arena.model.LieTaskGuard
 import com.warfarellen.netops.arena.model.SubnetEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -23,7 +25,10 @@ class LieAi(private val complete: suspend (AiConfig, system: String, prompt: Str
         client.completeJson(config, system, listOf(SimTurnMessage("user", prompt)), temperature = temperature)
     })
 
-    suspend fun generate(config: AiConfig, topic: String, levelTitle: String, level: Int, onStep: (Step) -> Unit = {}): Result<LieTask> {
+    suspend fun generate(config: AiConfig, topic: String, levelTitle: String, level: Int, onStep: (Step) -> Unit = {}): Result<LieTask> =
+        withContext(Dispatchers.Default) { write(config, topic, levelTitle, level, onStep) }
+
+    private suspend fun write(config: AiConfig, topic: String, levelTitle: String, level: Int, onStep: (Step) -> Unit): Result<LieTask> {
         var problems: List<String> = emptyList()
         var failure: Throwable? = null
         val rounds = 3

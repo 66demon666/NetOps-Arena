@@ -23,7 +23,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ContentRevisionEntity::class,
         LessonProgressEntity::class,
         CareerGameEntity::class,
-        SkillEvidenceEntity::class
+        SkillEvidenceEntity::class,
+        AiCallEntity::class
     ],
     version = NetOpsDatabase.VERSION,
     exportSchema = true
@@ -296,8 +297,36 @@ abstract class NetOpsDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS ai_calls (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        runId TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        activity TEXT NOT NULL,
+                        host TEXT NOT NULL,
+                        model TEXT NOT NULL,
+                        startedAtMillis INTEGER NOT NULL,
+                        durationMs INTEGER NOT NULL,
+                        isCounted INTEGER NOT NULL,
+                        inputTokens INTEGER NOT NULL,
+                        cachedTokens INTEGER NOT NULL,
+                        outputTokens INTEGER NOT NULL,
+                        reasoningTokens INTEGER NOT NULL,
+                        costUsd REAL,
+                        isCostReported INTEGER NOT NULL,
+                        isStopped INTEGER NOT NULL,
+                        error TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         /** Version of the schema this build uses; must match the @Database annotation. */
-        const val VERSION = 16
+        const val VERSION = 17
 
         private val ALL_MIGRATIONS = arrayOf(
             MIGRATION_1_2,
@@ -314,7 +343,8 @@ abstract class NetOpsDatabase : RoomDatabase() {
             MIGRATION_12_13,
             MIGRATION_13_14,
             MIGRATION_14_15,
-            MIGRATION_15_16
+            MIGRATION_15_16,
+            MIGRATION_16_17
         )
 
         fun getInstance(context: Context): NetOpsDatabase {

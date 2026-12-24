@@ -67,20 +67,22 @@ class NetOpsRepository(
     private val dao: NetOpsDao,
     private val engines: NetOpsEngines = NetOpsEngines()
 ) {
+    // Lazy: the app creates the repository while it starts, and these read every built-in lesson. See ContentWarmUp.
     val builtInCategoryIds: Set<String> = NetworkDomain.entries.map { it.name }.toSet()
-    val builtInTopicIds: Set<String> = TopicMapBank.topics.map { it.id }.toSet()
-    val builtInQuestionIds: Set<String> = ChallengeBank.allQuestions.map { it.id }.toSet()
-    private val builtInQuestionById: Map<String, ChallengeQuestion> = ChallengeBank.allQuestions.associateBy { it.id }
-    private val allBuiltInArticles: List<ManualArticle> =
+    val builtInTopicIds: Set<String> by lazy { TopicMapBank.topics.map { it.id }.toSet() }
+    val builtInQuestionIds: Set<String> get() = builtInQuestionById.keys
+    private val builtInQuestionById: Map<String, ChallengeQuestion> by lazy { ChallengeBank.allQuestions.associateBy { it.id } }
+    private val allBuiltInArticles: List<ManualArticle> by lazy {
         TheoryBank.articles + FieldManualBank.articles +
             com.warfarellen.netops.arena.data.content.course.CourseBank.articles
-    val builtInArticleIds: Set<String> = allBuiltInArticles.map { it.id }.toSet()
-    private val builtInArticleById: Map<String, ManualArticle> = allBuiltInArticles.associateBy { it.id }
-    val builtInProtocolIds: Set<String> = ProtocolHeaderBank.protocols.map { it.id }.toSet()
-    private val builtInProtocolById: Map<String, ProtocolBlueprint> = ProtocolHeaderBank.protocols.associateBy { it.id }
-    val builtInAnatomyScenarioIds: Set<String> = engines.anatomy.getAllArchitectures()
-        .flatMap { arch -> arch.scenarios.map { it.id } }
-        .toSet()
+    }
+    val builtInArticleIds: Set<String> get() = builtInArticleById.keys
+    private val builtInArticleById: Map<String, ManualArticle> by lazy { allBuiltInArticles.associateBy { it.id } }
+    val builtInProtocolIds: Set<String> get() = builtInProtocolById.keys
+    private val builtInProtocolById: Map<String, ProtocolBlueprint> by lazy { ProtocolHeaderBank.protocols.associateBy { it.id } }
+    val builtInAnatomyScenarioIds: Set<String> by lazy {
+        engines.anatomy.getAllArchitectures().flatMap { arch -> arch.scenarios.map { it.id } }.toSet()
+    }
 
     val profileFlow: Flow<EngineerProfileEntity> = dao.observeProfile().map {
         it ?: EngineerProfileEntity()
@@ -1747,6 +1749,16 @@ class NetOpsRepository(
     suspend fun deleteNote(noteId: Long) = withContext(Dispatchers.IO) {
         dao.deleteNoteById(noteId)
     }
+
+    // ==================== AI SPENDING ====================
+    fun aiCallsSince(fromMillis: Long): Flow<List<com.warfarellen.netops.arena.data.local.AiCallEntity>> = dao.observeAiCalls(fromMillis)
+
+    suspend fun logAiCall(call: com.warfarellen.netops.arena.data.local.AiCallEntity) = dao.insertAiCall(call)
+
+    suspend fun priceAiCalls(host: String, model: String, price: com.warfarellen.netops.arena.data.ai.AiPrice) =
+        dao.priceAiCalls(host, model, price.input, price.cached, price.output)
+
+    suspend fun clearAiCalls() = dao.clearAiCalls()
 
     suspend fun resetAllProgress() = atomic {
         dao.clearQuestionProgress()

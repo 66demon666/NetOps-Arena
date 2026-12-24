@@ -70,6 +70,9 @@ class ScreenTourTest {
         vm = NetOpsViewModel(NetOpsRepository(db.netOpsDao(), engines), AiConfigStore(ctx), engines, background)
         rule.mainClock.autoAdvance = false
         rule.setContent { NetOpsApp(vm) }
+        // The content is read in the background; the loading page stays till then.
+        val deadline = System.currentTimeMillis() + 20_000
+        while (!vm.uiState.value.isLoaded && System.currentTimeMillis() < deadline) settle(300)
         settle()
     }
 
@@ -168,10 +171,6 @@ class ScreenTourTest {
         tab("lab"); shot("03_lab")
         tab("today")
         rule.mainClock.autoAdvance = true
-        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
-            .performScrollToNode(androidx.compose.ui.test.hasTestTag("today_more_toggle"))
-        rule.onNodeWithTag("today_more_toggle").performClick()
-        rule.waitForIdle()
         rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0]
             .performScrollToNode(androidx.compose.ui.test.hasTestTag("horizon_open_all"))
         rule.waitForIdle()

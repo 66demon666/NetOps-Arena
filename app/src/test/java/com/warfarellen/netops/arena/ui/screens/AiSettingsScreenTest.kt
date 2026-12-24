@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -30,6 +31,7 @@ import com.warfarellen.netops.arena.ui.components.AiModeSettings
 import com.warfarellen.netops.arena.ui.components.LocalAiModeSettings
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -70,7 +72,11 @@ class AiSettingsScreenTest {
         rule.waitForIdle()
     }
 
+    /** The list of prompts is read and searched in the background. */
+    private fun waitFor(tag: String) = rule.waitUntil(5_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+
     private fun openPrompt(prompt: AiPrompt) {
+        waitFor("ai_prompts_list")
         rule.onNodeWithTag("ai_prompts_list").performScrollToNode(hasTestTag("ai_prompt_${prompt.name}"))
         click("ai_prompt_${prompt.name}")
     }
@@ -83,10 +89,31 @@ class AiSettingsScreenTest {
         click("ai_settings_QUIZ", scroll = true)
         rule.onNodeWithTag("ai_depth_slider_QUIZ").assertExists()
         click("ai_settings_mode_prompts", scroll = true)
-        rule.onNodeWithTag("ai_prompt_QUIZ_SYSTEM").assertExists()
+        waitFor("ai_prompt_QUIZ_SYSTEM")
         rule.onNodeWithTag("ai_prompt_LESSON_SYSTEM").assertDoesNotExist()
         click("ai_connection_back"); click("ai_connection_back")
         rule.onNodeWithTag("ai_models_card").assertExists()
+    }
+
+    /**
+     * A page that got the reused layout of the previous one took taps but was never drawn on a phone, so the app looked
+     * frozen. Drawing off screen does not show it, therefore the reuse itself is checked.
+     */
+    @Test
+    fun `a page never reuses the layout of the page before it`() {
+        show()
+        fun layout() = rule.onNodeWithTag("ai_connection_screen").fetchSemanticsNode().layoutInfo
+        var last = layout()
+        fun open(tag: String, scroll: Boolean = false) {
+            click(tag, scroll)
+            assertNotSame(tag, last, layout())
+            last = layout()
+        }
+        open("ai_settings_QUIZ", scroll = true)
+        open("ai_settings_mode_prompts", scroll = true)
+        open("ai_connection_back")
+        open("ai_connection_back")
+        open("ai_settings_prompts", scroll = true)
     }
 
     @Test
@@ -94,7 +121,10 @@ class AiSettingsScreenTest {
         val p = AiPrompt.LIE_DISPUTE
         pages = listOf(AiSettingsPage.Prompts(null))
         show()
+        waitFor("ai_prompts_search")
         rule.onNodeWithTag("ai_prompts_search").performTextInput(p.title)
+        // The search leaves only what was found.
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("ai_prompt_LESSON_SYSTEM").fetchSemanticsNodes().isEmpty() }
         openPrompt(p)
         rule.onNodeWithTag("ai_prompt_save").assertIsNotEnabled()
 

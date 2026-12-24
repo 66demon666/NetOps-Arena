@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.warfarellen.netops.arena.data.content.ContentWarmUp.start()
         com.warfarellen.netops.arena.ui.text.AppText.init(this)
         if (savedInstanceState == null) openWorkFrom(intent)
         enableEdgeToEdge()
@@ -264,12 +265,20 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).then(if (showWorkBar) Modifier.consumeWindowInsets(bottomInset) else Modifier)) {
         when {
+            !uiState.isLoaded -> com.warfarellen.netops.arena.ui.components.LoadingPage()
             aiSettingsPages.isNotEmpty() -> {
                 com.warfarellen.netops.arena.ui.screens.AiSettingsScreen(
                     pages = aiSettingsPages,
                     names = viewModel.modelList.collectAsStateWithLifecycle().value,
                     onOpen = viewModel::openAiSettings,
-                    onBack = viewModel::backInAiSettings
+                    onBack = viewModel::backInAiSettings,
+                    usage = { page ->
+                        if (page is com.warfarellen.netops.arena.ui.AiSettingsPage.UsageRun) {
+                            com.warfarellen.netops.arena.ui.usage.AiUsageRunRoute(viewModel.aiUsage, page.runId)
+                        } else com.warfarellen.netops.arena.ui.usage.AiUsageRoute(viewModel.aiUsage) {
+                            viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.UsageRun(it))
+                        }
+                    }
                 )
             }
             uiState.isProfileOpen -> {
@@ -294,6 +303,10 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                         // The model page replaces the profile on screen; coming back must land on the same tab.
                         viewModel.openProfile(PROFILE_SETTINGS_SECTION)
                         viewModel.openAiSettings()
+                    },
+                    onOpenAiUsage = {
+                        viewModel.openProfile(PROFILE_SETTINGS_SECTION)
+                        viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.Usage)
                     },
                     achievements = achievements,
                     aboutMe = aboutMe,
@@ -537,6 +550,8 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         }
 
         // Global layers available over any screen.
+        val isOpening by viewModel.isOpening.collectAsStateWithLifecycle()
+        com.warfarellen.netops.arena.ui.components.OpeningBar(isOpening)
         if (showWork && work.isNotEmpty()) {
             BackgroundWorkSheet(
                 items = work, canOpen = canOpenWork,

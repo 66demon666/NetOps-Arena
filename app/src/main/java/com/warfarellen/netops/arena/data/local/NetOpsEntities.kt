@@ -206,3 +206,32 @@ data class CareerGameEntity(
     val gamesStarted: Int = 0,
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
+
+/** One request to a model: what it cost and which generation it belongs to. Neither the texts nor the key are kept. */
+@Entity(tableName = "ai_calls")
+data class AiCallEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    /** All requests of one generation have the same one. */
+    val runId: String,
+    /** Empty when the name of the activity says enough. */
+    val title: String,
+    /** The name of an AiActivity, or empty. */
+    val activity: String,
+    val host: String,
+    val model: String,
+    val startedAtMillis: Long,
+    val durationMs: Long,
+    /** False when the service did not report the tokens. */
+    val isCounted: Boolean,
+    val inputTokens: Int,
+    val cachedTokens: Int,
+    val outputTokens: Int,
+    val reasoningTokens: Int,
+    /** Null when the price of the model is not known. */
+    val costUsd: Double?,
+    /** The cost came from the service and was not calculated from a price. */
+    val isCostReported: Boolean,
+    val isStopped: Boolean,
+    /** What the player would read about the failure; empty when there was none. */
+    val error: String
+)

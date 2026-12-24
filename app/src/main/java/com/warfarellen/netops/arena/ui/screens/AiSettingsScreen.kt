@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -25,7 +26,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -48,16 +51,26 @@ import com.warfarellen.netops.arena.ui.components.AiModelsCard
 import com.warfarellen.netops.arena.ui.components.ListDivider
 import com.warfarellen.netops.arena.ui.components.ListGroup
 import com.warfarellen.netops.arena.ui.components.ListRow
+import com.warfarellen.netops.arena.ui.components.LoadingPage
 import com.warfarellen.netops.arena.ui.components.LocalAiModeSettings
 import com.warfarellen.netops.arena.ui.components.Note
 import com.warfarellen.netops.arena.ui.components.ScreenTopBar
 import com.warfarellen.netops.arena.ui.components.SectionTitle
 import com.warfarellen.netops.arena.ui.components.reasoningChoiceText
 import com.warfarellen.netops.arena.ui.components.titleRes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Everything about AI in one place: models with keys, the settings of every mode and all prompts. */
 @Composable
-fun AiSettingsScreen(pages: List<AiSettingsPage>, names: ModelListUi, onOpen: (AiSettingsPage) -> Unit, onBack: () -> Unit) {
+fun AiSettingsScreen(
+    pages: List<AiSettingsPage>,
+    names: ModelListUi,
+    onOpen: (AiSettingsPage) -> Unit,
+    onBack: () -> Unit,
+    /** Content of [AiSettingsPage.Usage] and [AiSettingsPage.UsageRun], which have their own data. */
+    usage: @Composable (AiSettingsPage) -> Unit = {}
+) {
     val settings = LocalAiModeSettings.current?.copy(
         onOpenAll = { onOpen(AiSettingsPage.Main) }
     ) ?: return
@@ -73,23 +86,28 @@ fun AiSettingsScreen(pages: List<AiSettingsPage>, names: ModelListUi, onOpen: (A
         kept.clear()
         kept += keys
     }
-    states.SaveableStateProvider(keys.last()) {
-        if (page is AiSettingsPage.Prompt) {
-            val prompt = page.prompt
-            AiPromptEditor(prompt, settings.config.prompts, onSave = { settings.actions.setPrompt(prompt, it) }, onBack = onBack)
-        } else {
-            Scaffold(
-                modifier = Modifier.fillMaxSize().testTag("ai_connection_screen"),
-                containerColor = MaterialTheme.colorScheme.background,
-                contentWindowInsets = WindowInsets.safeDrawing
-            ) { inner ->
-                Column(Modifier.fillMaxSize().padding(inner)) {
-                    ScreenTopBar(title = pageTitle(page), onBack = onBack, backTag = "ai_connection_back", applyStatusBarInsets = false)
-                    when (page) {
-                        AiSettingsPage.Main -> MainPage(settings, names, onOpen)
-                        is AiSettingsPage.Mode -> ModePage(page.activity, settings, onOpen)
-                        is AiSettingsPage.Prompts -> PromptsPage(page.activity, settings, onOpen)
-                        is AiSettingsPage.Prompt -> Unit
+    // SaveableStateProvider alone reuses the layout of the previous page for the next one. On a phone the reused
+    // layout was never drawn again: the page opened and took taps while the screen showed the old one.
+    key(keys.last()) {
+        states.SaveableStateProvider(keys.last()) {
+            if (page is AiSettingsPage.Prompt) {
+                val prompt = page.prompt
+                AiPromptEditor(prompt, settings.config.prompts, onSave = { settings.actions.setPrompt(prompt, it) }, onBack = onBack)
+            } else {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize().testTag("ai_connection_screen"),
+                    containerColor = MaterialTheme.colorScheme.background,
+                    contentWindowInsets = WindowInsets.safeDrawing
+                ) { inner ->
+                    Column(Modifier.fillMaxSize().padding(inner)) {
+                        ScreenTopBar(title = pageTitle(page), onBack = onBack, backTag = "ai_connection_back", applyStatusBarInsets = false)
+                        when (page) {
+                            AiSettingsPage.Main -> MainPage(settings, names, onOpen)
+                            is AiSettingsPage.Mode -> ModePage(page.activity, settings, onOpen)
+                            is AiSettingsPage.Prompts -> PromptsPage(page.activity, settings, onOpen)
+                            AiSettingsPage.Usage, is AiSettingsPage.UsageRun -> usage(page)
+                            is AiSettingsPage.Prompt -> Unit
+                        }
                     }
                 }
             }
@@ -101,6 +119,8 @@ fun AiSettingsScreen(pages: List<AiSettingsPage>, names: ModelListUi, onOpen: (A
 private fun pageTitle(page: AiSettingsPage): String = when (page) {
     is AiSettingsPage.Mode -> stringResource(page.activity.titleRes())
     is AiSettingsPage.Prompts -> stringResource(R.string.ai_prompts_title)
+    AiSettingsPage.Usage -> stringResource(R.string.ai_usage_title)
+    is AiSettingsPage.UsageRun -> stringResource(R.string.ai_usage_run_title)
     else -> stringResource(R.string.ai_settings_title)
 }
 
@@ -116,6 +136,15 @@ private fun PageColumn(content: @Composable () -> Unit) {
 private fun MainPage(settings: AiModeSettings, names: ModelListUi, onOpen: (AiSettingsPage) -> Unit) = PageColumn {
     val config = settings.config
     AiModelsCard(config.models, settings.actions, names, settings.isTesting, settings.testStatus)
+    ListGroup {
+        ListRow(
+            stringResource(R.string.ai_usage_title),
+            subtitle = stringResource(R.string.ai_usage_subtitle),
+            icon = Icons.Rounded.Payments,
+            tag = "ai_settings_usage",
+            onClick = { onOpen(AiSettingsPage.Usage) }
+        )
+    }
     SectionTitle(stringResource(R.string.ai_settings_modes), caption = stringResource(R.string.ai_settings_modes_caption))
     ListGroup {
         AiActivity.entries.forEachIndexed { i, activity ->
@@ -178,19 +207,28 @@ private fun ModePage(activity: AiActivity, settings: AiModeSettings, onOpen: (Ai
     }
 }
 
+/** The prompts of a page by mode; the shared rules also work in every mode, so they are listed with its prompts. */
+private fun findPrompts(activity: AiActivity?, search: String, edits: AiPromptEdits): List<Pair<AiActivity?, List<AiPrompt>>> =
+    AiPrompt.entries.filter { p ->
+        (activity == null || p.activity == activity || p.activity == null) && (search.isBlank() ||
+            listOf(p.title, p.about, edits[p]?.text ?: p.defaultText).any { it.contains(search.trim(), ignoreCase = true) })
+    }.groupBy { it.activity }.toList()
+
 @Composable
 private fun PromptsPage(activity: AiActivity?, settings: AiModeSettings, onOpen: (AiSettingsPage) -> Unit) {
     val edits = settings.config.prompts
     var search by rememberSaveable { mutableStateOf("") }
     var askReset by remember { mutableStateOf(false) }
-    val groups = remember(activity, search, edits) {
-        val found = AiPrompt.entries.filter { p ->
-            // The shared rules also work in every mode, so they are listed with its prompts.
-            (activity == null || p.activity == activity || p.activity == null) && (search.isBlank() ||
-                listOf(p.title, p.about, edits[p]?.text ?: p.defaultText).any { it.contains(search.trim(), ignoreCase = true) })
+    val groups by produceState(
+        // A page the player comes back to is there at once, so that it keeps its scroll.
+        initialValue = remember { if (AiPrompt.isLoaded) findPrompts(activity, search, edits) else null }, activity, search, edits
+    ) {
+        value = withContext(Dispatchers.Default) {
+            AiPrompt.loadAll()
+            findPrompts(activity, search, edits)
         }
-        found.groupBy { it.activity }.toList()
     }
+    val shown = groups ?: return LoadingPage()
     LazyColumn(
         Modifier.fillMaxSize().imePadding().testTag("ai_prompts_list"),
         contentPadding = PaddingValues(16.dp),
@@ -205,8 +243,8 @@ private fun PromptsPage(activity: AiActivity?, settings: AiModeSettings, onOpen:
                 modifier = Modifier.fillMaxWidth().testTag("ai_prompts_search")
             )
         }
-        if (groups.isEmpty()) item(key = "nothing") { Text(stringResource(R.string.ai_prompts_nothing), style = MaterialTheme.typography.bodyMedium) }
-        items(groups, key = { (group, _) -> group?.name ?: "shared" }) { (group, prompts) ->
+        if (shown.isEmpty()) item(key = "nothing") { Text(stringResource(R.string.ai_prompts_nothing), style = MaterialTheme.typography.bodyMedium) }
+        items(shown, key = { (group, _) -> group?.name ?: "shared" }) { (group, prompts) ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(stringResource(group?.titleRes() ?: R.string.ai_prompts_shared))
                 ListGroup {

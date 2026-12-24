@@ -5,11 +5,13 @@ import com.warfarellen.netops.arena.model.ManualArticle
 import com.warfarellen.netops.arena.model.ManualSection
 import com.warfarellen.netops.arena.model.NetworkDomain
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -372,7 +374,7 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
     }
 
     private suspend fun <T> catching(block: suspend () -> T): Result<T> = try {
-        Result.success(block())
+        Result.success(withContext(Dispatchers.Default) { block() })
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

@@ -217,6 +217,18 @@ enum class AiPrompt(val activity: AiActivity?) {
         private const val VALUE = "value "
         private val lastValues = ConcurrentHashMap<AiPrompt, Map<String, String>>()
         private val compiled = ConcurrentHashMap<String, PromptTemplate>()
+
+        /** Whether all texts are in memory; until then a list of prompts would read a file per row. */
+        @Volatile
+        var isLoaded: Boolean = false
+            private set
+
+        /** Reads all texts; slow, so never on the thread of the screens. */
+        fun loadAll() {
+            if (isLoaded) return
+            entries.forEach { it.source }
+            isLoaded = true
+        }
     }
 }
 

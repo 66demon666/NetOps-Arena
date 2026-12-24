@@ -100,7 +100,9 @@ enum class AiService(
             return entries.firstOrNull { it.provider == provider && hostOf(it.baseUrl) == host }
         }
 
-        private fun hostOf(url: String): String = url.trim().toHttpUrlOrNull()?.host.orEmpty()
+        fun byHost(host: String): AiService? = entries.firstOrNull { hostOf(it.baseUrl) == host }
+
+        internal fun hostOf(url: String): String = url.trim().toHttpUrlOrNull()?.host.orEmpty()
     }
 }
 

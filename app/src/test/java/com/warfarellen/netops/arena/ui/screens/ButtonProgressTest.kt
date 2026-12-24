@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.warfarellen.netops.arena.engine.subnet.ModularSubnetEngine
@@ -113,6 +114,20 @@ class ButtonProgressTest {
         state = state.copy(isGeneratingAiQuiz = true)
         rule.waitForIdle()
         assertBusy("plan_daily", true)
+    }
+
+    @Test
+    fun horizonFactIsOpenOnToday() {
+        val coach = CoachState()
+        show {
+            TodayScreen(
+                uiState = NetOpsUiState(), coach = coach, onRunPlanItem = {}, onStartExam = {},
+                onSelectDifficulty = {}, onSetWeeklyGoal = {}, onOpenHorizon = {}, onAskAssistant = {},
+                onOpenProfile = {}, onToggleTheme = {}, subnetEngine = ModularSubnetEngine(), onOpenTopic = {}
+            )
+        }
+        scrollTo("horizon_card")
+        rule.onNodeWithText(coach.horizonCard.summary).assertExists()
     }
 
     @Test
