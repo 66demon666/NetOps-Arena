@@ -77,7 +77,8 @@ data class AiUsageReport(
     val byActivity: List<Pair<AiActivity?, AiUsageTotals>>,
     val byModel: List<AiModelUsage>,
     /** The newest first. */
-    val runs: List<AiUsageRun>
+    val runs: List<AiUsageRun>,
+    val speed: AiSpeedReport
 ) {
     companion object {
         fun of(calls: List<AiCallEntity>, prices: AiPriceEdits): AiUsageReport = AiUsageReport(
@@ -92,7 +93,8 @@ data class AiUsageReport(
                 val sorted = list.sortedBy { it.startedAtMillis }
                 val first = sorted.first()
                 AiUsageRun(id, first.title, first.kind, first.startedAtMillis, AiUsageTotals.of(list), sorted)
-            }.sortedByDescending { it.startedAtMillis }
+            }.sortedByDescending { it.startedAtMillis },
+            speed = AiSpeedReport.of(calls)
         )
 
         private fun <T> bySpending(totals: (T) -> AiUsageTotals): Comparator<T> =

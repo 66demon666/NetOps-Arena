@@ -57,6 +57,7 @@ import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiModel
 import com.warfarellen.netops.arena.data.ai.AiModelTier
 import com.warfarellen.netops.arena.data.ai.AiModels
+import com.warfarellen.netops.arena.data.ai.AiSampling
 import com.warfarellen.netops.arena.data.ai.AiProvider
 import com.warfarellen.netops.arena.data.ai.AiService
 import com.warfarellen.netops.arena.data.ai.ReasoningChoice
@@ -270,7 +271,7 @@ private fun AiModelForm(
         Note(stringResource(R.string.ai_mode_where))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
-                onClick = { tested = draft; actions.test(draft) },
+                onClick = { tested = draft; actions.test(draft, AiSampling()) },
                 enabled = !isTesting && isReady,
                 modifier = Modifier.weight(1f).testTag("test_ai_connection_button")
             ) {

@@ -278,7 +278,12 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     usage = { page ->
                         if (page is com.warfarellen.netops.arena.ui.AiSettingsPage.UsageRun) {
                             com.warfarellen.netops.arena.ui.usage.AiUsageRunRoute(viewModel.aiUsage, page.runId)
-                        } else com.warfarellen.netops.arena.ui.usage.AiUsageRoute(viewModel.aiUsage) {
+                        } else if (page == com.warfarellen.netops.arena.ui.AiSettingsPage.Speed) {
+                            com.warfarellen.netops.arena.ui.usage.AiSpeedRoute(viewModel.aiUsage)
+                        } else com.warfarellen.netops.arena.ui.usage.AiUsageRoute(
+                            viewModel.aiUsage,
+                            onOpenSpeed = { viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.Speed) }
+                        ) {
                             viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.UsageRun(it))
                         }
                     }

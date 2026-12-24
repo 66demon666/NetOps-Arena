@@ -110,20 +110,19 @@ class LiveNetworkSimulatorClient internal constructor(
 
         /** Fields of a simulator reply that matter for the next turn; diagrams and suggestions are redrawn every time. */
         private val COMPACT_FIELDS = listOf("incidentTitle", "alertSummary", "terminalOutput", "networkEventNote", "topology", "incidentResolved", "hiddenState")
-        private const val FIELD_TEMPERATURE = "temperature"
         private const val FIELD_RESPONSE_FORMAT = "response_format"
         private const val FIELD_STREAM = "stream"
         private const val FIELD_MAX_TOKENS = "max_tokens"
         /** Without it most services leave the token count out of a streamed reply. */
         private const val FIELD_STREAM_OPTIONS = "stream_options"
-        private val OPTIONAL_FIELDS = listOf(FIELD_TEMPERATURE, FIELD_RESPONSE_FORMAT, FIELD_STREAM, FIELD_MAX_TOKENS)
+        private val OPTIONAL_FIELDS = SamplingParam.entries.map { it.field } + listOf(FIELD_RESPONSE_FORMAT, FIELD_STREAM, FIELD_MAX_TOKENS)
         private const val DEEPSEEK_MAX_TOKENS = 65_536
         private const val ANTHROPIC_HOST = "api.anthropic.com"
         private const val DEEPSEEK_HOST = "api.deepseek.com"
         /** Every region and workspace of Alibaba Model Studio has its own subdomain. */
         private const val QWEN_CLOUD_DOMAIN = ".aliyuncs.com"
-        /** Kimi and MiniMax serve one temperature only and refuse any other. */
-        private val FIXED_TEMPERATURE_HOSTS = setOf("api.moonshot.ai", "api.moonshot.cn", "api.minimax.io", "api.minimaxi.com")
+        /** Kimi and MiniMax have fixed sampling parameters and refuse other values. */
+        private val FIXED_SAMPLING_HOSTS = setOf("api.moonshot.ai", "api.moonshot.cn", "api.minimax.io", "api.minimaxi.com")
         private const val ANTHROPIC_VERSION = "2023-06-01"
         /** Thinking tokens count towards this limit, so it leaves room for both the thoughts and a long lesson. */
         private const val ANTHROPIC_MAX_TOKENS = 32_000
@@ -1659,6 +1658,19 @@ class LiveNetworkSimulatorClient internal constructor(
         return acceptedReasoning[reasoningKey(config, asked)] ?: asked
     }
 
+    private fun chatUrl(config: AiConfig): String {
+        val base = config.baseUrl.trim().trimEnd('/')
+        return if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
+    }
+
+    private fun endpointKey(config: AiConfig) = "${chatUrl(config)}|${config.modelName.trim()}"
+
+    /** Parameters set by the player that the server refused, so requests go without them. */
+    fun refusedSampling(config: AiConfig): Set<SamplingParam> {
+        val refused = refusedFields[endpointKey(config)].orEmpty()
+        return config.sampling.values.keys.filter { it.field in refused }.toSet()
+    }
+
     /** True if thinking is switched off for the model, but its last answer still reported thoughts. */
     fun ignoresThinkingOff(config: AiConfig): Boolean =
         reasoningKey(config, ReasoningChoice.Off) in thoughtWhenOff
@@ -1820,7 +1832,10 @@ class LiveNetworkSimulatorClient internal constructor(
                 .put(
                     "generationConfig",
                     JSONObject()
-                        .put("temperature", temperature)
+                        .apply {
+                            config.sampling.forRequest(SamplingSupport.of(config.modelName, choice), temperature)
+                                .forEach { (param, value) -> put(param.geminiField, value) }
+                        }
                         .put("responseMimeType", "application/json")
                         .putOpt("thinkingConfig", geminiThinking(config.reasoningSupport, choice))
                 )
@@ -1854,8 +1869,7 @@ class LiveNetworkSimulatorClient internal constructor(
         meter: Meter
     ): Result<String> {
         return try {
-            val rawBase = config.baseUrl.trim().trimEnd('/')
-            val url = if (rawBase.endsWith("/chat/completions")) rawBase else "$rawBase/chat/completions"
+            val url = chatUrl(config)
 
             val stream = onText?.let { StreamText(StreamText.Format.OPENAI, it) }
 
@@ -1882,7 +1896,8 @@ class LiveNetworkSimulatorClient internal constructor(
                 val streams = stream != null && FIELD_STREAM !in skip
                 if (streams) payload.put(FIELD_STREAM, true)
                 if (streams && FIELD_STREAM_OPTIONS !in skip) payload.put(FIELD_STREAM_OPTIONS, JSONObject().put("include_usage", true))
-                if (FIELD_TEMPERATURE !in skip) payload.put(FIELD_TEMPERATURE, temperature)
+                config.sampling.forRequest(SamplingSupport.of(resolvedModel, choice), temperature)
+                    .forEach { (param, value) -> if (param.field !in skip) payload.put(param.field, value) }
                 if (wantsJson && FIELD_RESPONSE_FORMAT !in skip) {
                     payload.put(FIELD_RESPONSE_FORMAT, JSONObject().put("type", "json_object"))
                 }
@@ -1912,10 +1927,10 @@ class LiveNetworkSimulatorClient internal constructor(
                 return http.execute(reqBuilder.build(), patient, stream.takeIf { streams })
             }
 
-            // Reasoning models refuse a custom temperature and some servers do not know JSON mode:
+            // Models the app does not know may refuse a custom temperature and some servers do not know JSON mode:
             // drop exactly the field the error names and remember it.
-            val endpoint = "$url|$resolvedModel"
-            var skip = refusedFields[endpoint] ?: if (hostOf(config) in FIXED_TEMPERATURE_HOSTS) setOf(FIELD_TEMPERATURE) else emptySet()
+            val endpoint = endpointKey(config)
+            var skip = refusedFields[endpoint] ?: if (hostOf(config) in FIXED_SAMPLING_HOSTS) SamplingParam.entries.map { it.field }.toSet() else emptySet()
             val reply = withReasoning(config) { choice, patient ->
                 var answer = send(skip, choice, patient)
                 while (answer.code == 400 || answer.code == 422) {

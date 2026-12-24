@@ -131,7 +131,7 @@ data class ReasoningSupport(
         private val known = ConcurrentHashMap<String, ReasoningSupport>()
 
         private fun find(modelName: String): ReasoningSupport {
-            val id = modelName.trim().lowercase().substringAfterLast('/').substringBefore(':').replace('.', '-')
+            val id = idOf(modelName)
             CLAUDE.find(id)?.let { return claude(it.groupValues[1], version(it, 2)) }
             GPT.find(id)?.let { return gpt(id, version(it, 1)) }
             GEMINI.find(id)?.let { return gemini(id, version(it, 1)) }
@@ -162,6 +162,10 @@ data class ReasoningSupport(
                 else -> UNKNOWN
             }
         }
+
+        /** "Anthropic/Claude-Sonnet-5.6:batch" → "claude-sonnet-5-6". */
+        internal fun idOf(modelName: String): String =
+            modelName.trim().lowercase().substringAfterLast('/').substringBefore(':').replace('.', '-')
 
         /** 5.6 → 506. */
         private fun version(match: MatchResult, group: Int): Int =
