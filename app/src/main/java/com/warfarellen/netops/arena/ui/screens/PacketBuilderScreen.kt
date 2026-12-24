@@ -360,7 +360,7 @@ private fun BuilderRun(
             item {
                 PacketCanvas(
                     chosen, byId, colors, orderCheck,
-                    cells = if (orderLocked) PacketCells(answers, verdicts, selected) { selected = it } else null,
+                    cells = if (orderLocked) PacketCells(answers, verdicts, selected, editable = !done, viewport.height.toInt()) { selected = it } else null,
                     drag = drag, onDrop = ::drop,
                     onMove = { id, slot -> edit(PacketBuilder.place(chosen, id, slot)) },
                     onRemove = { edit(chosen - it) }

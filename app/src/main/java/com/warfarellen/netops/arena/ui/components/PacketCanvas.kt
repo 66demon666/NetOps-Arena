@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,10 +58,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -211,6 +215,10 @@ class PacketCells(
     /** Cell key -> right or wrong, only for values that were checked and not changed since. */
     val verdicts: Map<String, Boolean>,
     val selected: String?,
+    /** False once the packet is sent: the cells can still be opened to read about them. */
+    val editable: Boolean,
+    /** Height of the visible part of the packet: when it changes, the selected cell is brought back into view. */
+    val viewHeight: Int,
     val onSelect: (String) -> Unit
 )
 
@@ -388,7 +396,7 @@ private fun HeaderGrid(layer: BuilderLayer, color: Color, cells: PacketCells) {
                         val key = PacketBuilder.fieldKey(layer.id, cell.id)
                         EditCell(
                             cell.name, cells.values[key], cell.default, needed = cell.field != null, cells.verdicts[key],
-                            cells.selected == key, color, m.testTag("builder_cell_${layer.id}_${cell.id}")
+                            cells.selected == key, cells.editable, cells.viewHeight, color, m.testTag("builder_cell_${layer.id}_${cell.id}")
                         ) { cells.onSelect(key) }
                     }
                 }
@@ -415,13 +423,14 @@ private fun GridCell(name: String, color: Color, modifier: Modifier, maxLines: I
 }
 
 /**
- * An editable cell. One that must get a value is dashed until it has one. A cell with a usual value ([default]) looks
- * the same whether the task changes it or not: finding out which ones to change is the learner's job.
+ * An editable cell looks like an input box with a pencil, so it can't be taken for a fixed one ([GridCell], flat).
+ * One that must get a value is dashed until it has one. A cell with a usual value ([default]) looks the same whether
+ * the task changes it or not: finding out which ones to change is the learner's job.
  */
 @Composable
 private fun EditCell(
     name: String, value: String?, default: String, needed: Boolean, verdict: Boolean?, selected: Boolean,
-    color: Color, modifier: Modifier, onClick: () -> Unit
+    editable: Boolean, viewHeight: Int, color: Color, modifier: Modifier, onClick: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val shown = value ?: default
@@ -432,25 +441,31 @@ private fun EditCell(
         verdict == false -> scheme.error
         selected -> scheme.onSurface
         missing || changed -> color
-        else -> Color.Transparent
+        else -> color.copy(alpha = 0.6f)
     }
-    val bg = when {
-        selected -> tint(color, 0.45f)
-        missing || changed || verdict != null -> scheme.surfaceContainerLowest
-        else -> tint(color, 0.22f)
-    }
-    val fg = readableOn(bg, if (missing || changed || selected) scheme.onSurface else scheme.onSurfaceVariant)
+    val lineWidth = if (selected || changed || verdict != null) 2.dp else 1.dp
+    val bg = if (selected) tint(color, 0.45f) else scheme.surfaceContainerLowest
+    val fg = readableOn(bg, scheme.onSurface)
     val state = listOfNotNull(
         shown.ifEmpty { stringResource(R.string.builder_cell_empty) },
         when (verdict) { true -> stringResource(R.string.builder_cell_right); false -> stringResource(R.string.builder_cell_wrong); null -> null }
     ).joinToString()
     val shape = RoundedCornerShape(6.dp)
     val intoView = remember { BringIntoViewRequester() }
-    LaunchedEffect(selected) { if (selected) intoView.bringIntoView() }
+    LaunchedEffect(selected, viewHeight) { if (selected) intoView.bringIntoView() }
+    val pencil = rememberVectorPainter(Icons.Rounded.Edit)
     Column(
         modifier.bringIntoViewRequester(intoView)
             .heightIn(min = 44.dp).clip(shape).background(bg)
-            .then(if (missing && !selected && verdict == null) Modifier.dashedBorder(line, 2.dp, 6.dp) else Modifier.border(2.dp, line, shape))
+            .then(if (missing && !selected && verdict == null) Modifier.dashedBorder(line, 2.dp, 6.dp) else Modifier.border(lineWidth, line, shape))
+            // Drawn, not laid out: in a narrow cell it must not take the room of the label.
+            .drawBehind {
+                if (!editable) return@drawBehind
+                val side = 9.dp.toPx()
+                translate(size.width - side - 3.dp.toPx(), size.height - side - 3.dp.toPx()) {
+                    with(pencil) { draw(Size(side, side), alpha = 0.8f, colorFilter = ColorFilter.tint(if (selected) fg else color)) }
+                }
+            }
             .clickable(onClick = onClick)
             .semantics { this.selected = selected; stateDescription = state }
             .padding(horizontal = 3.dp, vertical = 4.dp),
