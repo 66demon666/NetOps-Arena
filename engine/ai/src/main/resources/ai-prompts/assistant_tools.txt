@@ -15,6 +15,7 @@ create_topic {"category_id": string, "title": string, "short_label": string, "ti
 set_weekly_goal {"tasks": number} - change the weekly goal (solved tasks).
 generate_topic_tasks {"topic_id": string, "count": 1-8, "level"?: level, "start"?: boolean} - generate and save tasks strictly on the topic (and start at once if start=true).
 set_specialization {"specialization": "GENERALIST"|"LOW_LEVEL"|"ROUTING"|"DATACENTER_CLOUD"|"SECURITY"|"APPLICATION"} - change the player's specialization.
+start_podcast {"topic_id"?: string, "minutes"?: number} - read theory aloud with the phone's voice: the course of one topic, or unread lessons of the plan for N minutes.
 open_tab {"tab": "TODAY"|"LEARN"|"LAB"|"ASSISTANT"} - switch to a tab.
 open_profile {} - open the profile (achievements, "About me", specialization, AI cache).
 open_curriculum_manager {} - open curriculum and track management.

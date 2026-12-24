@@ -116,7 +116,8 @@ fun TopicScreen(
     course: com.warfarellen.netops.arena.ui.coach.TopicCourse = com.warfarellen.netops.arena.ui.coach.TopicCourse(topic.topic.id, emptyList()),
     onOpenStep: (com.warfarellen.netops.arena.ui.coach.CourseStep) -> Unit = {},
     isGeneratingQuiz: Boolean = false,
-    quizError: String? = null
+    quizError: String? = null,
+    onListen: () -> Unit = {}
 ) {
     val gen = coach.topicGen.takeIf { it.topicId == topic.topic.id }
     BackHandler { onBack() }
@@ -242,7 +243,7 @@ fun TopicScreen(
                 if (topicTab == 0) {
                 if (course.steps.isNotEmpty()) {
                     item(key = "course") {
-                        CourseBlock(course = course, onOpenStep = onOpenStep)
+                        CourseBlock(course = course, onOpenStep = onOpenStep, onListen = onListen)
                     }
                 }
                 item(key = "theory_title") {
@@ -492,7 +493,8 @@ private fun LessonCard(
 @Composable
 private fun CourseBlock(
     course: com.warfarellen.netops.arena.ui.coach.TopicCourse,
-    onOpenStep: (com.warfarellen.netops.arena.ui.coach.CourseStep) -> Unit
+    onOpenStep: (com.warfarellen.netops.arena.ui.coach.CourseStep) -> Unit,
+    onListen: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("topic_course")) {
         SectionTitle(
@@ -528,6 +530,15 @@ private fun CourseBlock(
                 Spacer(Modifier.width(8.dp))
                 Text(if (course.passedCount == 0) stringResource(R.string.topic_nachat, cur.title) else stringResource(R.string.topic_prodolzhit, cur.title), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+        androidx.compose.material3.OutlinedButton(
+            onClick = onListen,
+            modifier = Modifier.fillMaxWidth().testTag("topic_listen"),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Icon(Icons.Rounded.Headphones, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.podcast_listen_topic))
         }
         ListGroup {
             course.steps.forEachIndexed { i, step ->
@@ -571,7 +582,8 @@ fun CourseStepScreen(
     onCheck: () -> Unit,
     onAsk: (String) -> Unit,
     gen: com.warfarellen.netops.arena.ui.coach.TopicGenUiState? = null,
-    onExplain: () -> Unit = {}
+    onExplain: () -> Unit = {},
+    onListen: () -> Unit = {}
 ) {
     BackHandler { onBack() }
     // Without own tasks the check is written by AI first: the button waits, a failure is shown above it.
@@ -589,6 +601,7 @@ fun CourseStepScreen(
                 onBack = onBack,
                 backTag = "step_back"
             ) {
+                if (!step.isFinal) ListenButton(isThisPage = { it.key == step.key }, onListen = onListen, tag = "step_listen")
                 com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.LESSON)
                 IconButton(onClick = { onAsk(AppText.get(R.string.topic_obyasni_podrobnee_shag_temy, step.title, topicTitle)) }) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.topic_sprosit_ii_pro_etot))
