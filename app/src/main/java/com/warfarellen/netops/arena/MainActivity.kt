@@ -306,10 +306,6 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onToggleTheme = viewModel::toggleTheme,
                     onToggleDynamicColor = viewModel::toggleDynamicColor,
                     onResetProgress = viewModel::resetProgress,
-                    onOpenRecommendedTopic = { topicId ->
-                        viewModel.closeProfile()
-                        viewModel.openTopicPage(topicId)
-                    },
                     onSaveAiCachePrefs = viewModel::saveAiCachePrefs,
                     onClearAiCache = viewModel::clearAiCachedQuestions,
                     onOpenQuestionBank = { viewModel.closeProfile(); viewModel.openQuizManager() },
@@ -332,6 +328,18 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     careerCard = {
                         val context = LocalContext.current
                         com.warfarellen.netops.arena.ui.career.CareerProfileCard(remember { CareerGame.shared(context) })
+                    },
+                    skillMap = {
+                        com.warfarellen.netops.arena.ui.duel.SkillMapSection(
+                            viewModel.skillMap.collectAsStateWithLifecycle().value,
+                            remember(viewModel) {
+                                com.warfarellen.netops.arena.ui.duel.SkillActions(
+                                    onOpenMode = { viewModel.closeProfile(); viewModel.openPracticeMode(it) },
+                                    onPractice = { viewModel.closeProfile(); viewModel.startTopicPractice(it) },
+                                    onDiagnose = { viewModel.closeProfile(); viewModel.startSession(GameMode.INCIDENT_LAB) }
+                                )
+                            }
+                        )
                     },
                     backupCard = { com.warfarellen.netops.arena.ui.components.BackupCard() },
                     onClose = viewModel::closeProfile,
@@ -1206,10 +1214,17 @@ private fun NetOpsMainShell(
                             }
                         }
                         composable("lab/skills") {
-                            val evidence by viewModel.evidence.collectAsStateWithLifecycle(initialValue = emptyList())
-                            com.warfarellen.netops.arena.ui.duel.SkillsScreen(evidence, onExit = { navController.popBackStack() }) { mode ->
-                                navController.navigate("lab/" + mode.name.lowercase())
-                            }
+                            com.warfarellen.netops.arena.ui.duel.SkillsScreen(
+                                viewModel.skillMap.collectAsStateWithLifecycle().value,
+                                onExit = { navController.popBackStack() },
+                                remember(viewModel) {
+                                    com.warfarellen.netops.arena.ui.duel.SkillActions(
+                                        onOpenMode = viewModel::openPracticeMode,
+                                        onPractice = { viewModel.startTopicPractice(it) },
+                                        onDiagnose = { viewModel.startSession(GameMode.INCIDENT_LAB) }
+                                    )
+                                }
+                            )
                         }
                         composable("lab/cidr") {
                             Column(Modifier.fillMaxSize()) {

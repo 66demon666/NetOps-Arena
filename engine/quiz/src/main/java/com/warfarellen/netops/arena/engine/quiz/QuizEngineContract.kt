@@ -2,7 +2,6 @@ package com.warfarellen.netops.arena.engine.quiz
 
 import com.warfarellen.netops.arena.model.CategoryInfo
 import com.warfarellen.netops.arena.model.ChallengeQuestion
-import com.warfarellen.netops.arena.model.CompetencyProfile
 import com.warfarellen.netops.arena.model.DomainMastery
 import com.warfarellen.netops.arena.model.GameMode
 import com.warfarellen.netops.arena.model.NetworkDomain
@@ -13,7 +12,7 @@ import com.warfarellen.netops.arena.model.TopicProgressRecord
 
 /**
  * Modular contract for interactive quiz evaluation, SM-2 spaced repetition,
- * prioritized question scheduling, XP scoring, and deepened competency analytics.
+ * prioritized question scheduling, XP scoring, and mastery of sections and topics.
  */
 interface QuizEngineContract {
     fun normalizeAnswer(raw: String): String
@@ -64,15 +63,4 @@ interface QuizEngineContract {
         progressById: Map<String, TopicProgressRecord>,
         nowMillis: Long = System.currentTimeMillis()
     ): List<TopicMasteryState>
-
-    fun computeCompetencyProfile(
-        categories: List<CategoryInfo>,
-        topics: List<TopicNode>,
-        allQuestions: List<ChallengeQuestion>,
-        progressById: Map<String, TopicProgressRecord>,
-        profileXp: Int,
-        nowMillis: Long = System.currentTimeMillis(),
-        precomputedDomains: List<DomainMastery>? = null,
-        precomputedTopics: List<TopicMasteryState>? = null
-    ): CompetencyProfile
 }

@@ -1,9 +1,6 @@
 package com.warfarellen.netops.arena.engine.visualization
 
 import com.warfarellen.netops.arena.model.TopologyHop
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 class ModularVisualizationEngine : VisualizationEngineContract {
 
@@ -66,22 +63,6 @@ class ModularVisualizationEngine : VisualizationEngineContract {
             }
             val ny = if (row == 0) 0.28f else 0.74f
             PathTraceNodeLayout(index = idx, nx = nx, ny = ny, row = row, hop = hop)
-        }
-    }
-
-    override fun computeRadarVertices(labels: List<String>, ratios: List<Float>): List<RadarAxisVertex> {
-        if (labels.isEmpty()) return emptyList()
-        val count = labels.size
-        return labels.mapIndexed { i, label ->
-            val angle = (-PI / 2.0) + (2.0 * PI * i / count)
-            val ratio = (ratios.getOrNull(i) ?: 0f).coerceIn(0f, 1f)
-            RadarAxisVertex(
-                index = i,
-                ux = cos(angle).toFloat(),
-                uy = sin(angle).toFloat(),
-                label = label,
-                valueRatio = ratio
-            )
         }
     }
 }

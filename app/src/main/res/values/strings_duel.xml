@@ -200,15 +200,31 @@
     <string name="proof_fault">%1$s: причина найдена не с первого ремонта, проверок: %2$d</string>
     <string name="proof_chapter">Глава пройдена, решений принято: %1$d из %2$d</string>
     <string name="skills_title">Карта умений</string>
-    <string name="skills_row">Что вы уже подтвердили делом и чем именно</string>
-    <string name="skills_intro">Умение подтверждает только сделанное: понятое объяснение, найденная ошибка, пройденное собеседование, починенная сеть. Повтор того же случая ничего не добавляет.</string>
+    <string name="skills_row">Ваш уровень по темам и что его тянет вниз</string>
     <string name="skills_topics">Знания</string>
     <string name="skills_people">Как вы работаете</string>
-    <string name="skills_step_0">Пока нечем подтвердить</string>
+    <string name="skills_step_0">Не подтверждено</string>
     <string name="skills_step_1">Есть первое подтверждение</string>
     <string name="skills_step_2">Подтверждено</string>
     <string name="skills_step_3">Уверенно</string>
-    <string name="skills_count">%1$s, случаев: %2$d</string>
     <string name="skills_how">Чем подтвердить</string>
+    <string name="skills_few_data">Мало данных</string>
+    <string name="skills_answers">Ответов %1$d из %2$d</string>
+    <string name="skills_topics_started">Начато тем: %1$d из %2$d</string>
+    <string name="skills_tasks">Решено задач: %1$d</string>
+    <plurals name="skills_proofs">
+        <item quantity="one">%1$d подтверждение делом</item>
+        <item quantity="few">%1$d подтверждения делом</item>
+        <item quantity="many">%1$d подтверждений делом</item>
+        <item quantity="other">%1$d подтверждения делом</item>
+    </plurals>
+    <string name="skills_gaps">Что тянет вниз</string>
+    <string name="skills_gap_mistakes">Есть ошибки</string>
+    <string name="skills_gap_low">Слабее остальных тем</string>
+    <string name="skills_gap_review">Пора повторить</string>
+    <string name="skills_gap_new">Ещё не начата</string>
+    <string name="skills_solve">Решать задачи</string>
+    <string name="skills_diagnose">Искать неисправности</string>
+    <string name="skills_done">Подтверждено делом</string>
     <string name="proof_job">Заказ сдан: %1$s</string>
 </resources>

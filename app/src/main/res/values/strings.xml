@@ -592,7 +592,6 @@
     <string name="packet_lab_zadacha_iz">Задача %1$s из %2$s</string>
     <string name="packet_lab_zahvachennyy_fragment_tcpdump_xx">Захваченный фрагмент (tcpdump -xx)</string>
     <string name="packet_lab_zavershit_i_zabrat_xp">Завершить и забрать XP</string>
-    <string name="profile_4_inzhenernyh_osi_i">4 инженерных оси и баланс знаний</string>
     <string name="profile_analiz_tem">Анализ тем</string>
     <string name="profile_avatar_inzhenera">Аватар инженера</string>
     <string name="profile_budut_ochischeny_xp_istoriya">Будут очищены XP, история смен и прогресс по темам. Личные заметки сохранятся.</string>
@@ -602,7 +601,6 @@
     <string name="profile_dn">%1$s дн.</string>
     <string name="profile_do_sleduyuschego_ranga_xp">До следующего ранга: %1$s XP</string>
     <string name="profile_dostizheniya">Достижения</string>
-    <string name="profile_indeks_inzhenernyh_kompetenciy">Индекс инженерных компетенций</string>
     <string name="profile_inzhenernye_vehi_smeny">Инженерные вехи смены</string>
     <string name="profile_istoriya_zavershennyh_trenirovok">История завершённых тренировок</string>
     <string name="profile_izmenit_pozyvnoy">Изменить позывной</string>
@@ -611,14 +609,12 @@
     <string name="profile_kritichnyh_probelov_net">критичных пробелов нет</string>
     <string name="profile_naberite_500_xp_v">Наберите 500 XP в NetOps Arena</string>
     <string name="profile_oformlenie_material_you_3">Оформление Material You 3</string>
-    <string name="profile_ohvat_tem">Охват тем</string>
     <string name="profile_pervyy_paket_v_prodakshne">Первый пакет в продакшне</string>
     <string name="profile_poka_ne_zafiksirovany">пока не зафиксированы</string>
     <string name="profile_poslednie_smeny">Последние смены</string>
     <string name="profile_povtorit">Повторить (%1$s): </string>
     <string name="profile_pozyvnoy_inzhenera">Позывной инженера</string>
     <string name="profile_profil">Профиль</string>
-    <string name="profile_radar_kompetenciy_i_domenov">Радар компетенций и доменов</string>
     <string name="profile_reshite_pervye_5_setevyh">Решите первые 5 сетевых кейсов</string>
     <string name="profile_s">%1$s • %2$s/%3$s • %4$sс</string>
     <string name="profile_sbrosit">Сбросить</string>
@@ -627,7 +623,6 @@
     <string name="profile_seriya">Серия</string>
     <string name="profile_silnye">Сильные (%1$s): </string>
     <string name="profile_silnye_zony_i_temy">Сильные зоны и темы к повторению</string>
-    <string name="profile_sm_2_pamyat">SM-2 память</string>
     <string name="profile_svetlaya">Светлая</string>
     <string name="profile_telemetriya_i_kompetencii">Телеметрия и компетенции</string>
     <string name="profile_tema_interfeysa_i_palitra">Тема интерфейса и палитра обоев</string>
@@ -635,7 +630,6 @@
     <string name="profile_temnaya_tema_noc">Тёмная тема NOC</string>
     <string name="profile_tochnost">Точность</string>
     <string name="profile_ur_xp">Ур. %1$s • %2$s • %3$s XP</string>
-    <string name="profile_vzvesh_tochn">Взвеш. точн.</string>
     <string name="profile_zakryt_probel">Закрыть пробел: %1$s</string>
     <string name="profile_zanimaytes_3_dnya_podryad">Занимайтесь 3+ дня подряд</string>
     <string name="quiz_manager_ai_kesh">AI Кеш</string>
@@ -952,7 +946,6 @@
     <string name="tracks_moy_trek">Мой трек: %1$s</string>
     <string name="tracks_nazhmite_chtoby_nachat_trenirovku">Нажмите, чтобы начать тренировку по категории</string>
     <string name="tracks_net_tem_s_takim">Нет тем с таким статусом</string>
-    <string name="tracks_nindeks_100_sm_2">\nИндекс %1$s/100 • SM-2 %2$s%% • охват %3$s%%</string>
     <string name="tracks_novaya">+ Новая</string>
     <string name="tracks_novaya_tema">Новая тема</string>
     <string name="tracks_novye">Новые</string>

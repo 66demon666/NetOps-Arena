@@ -121,7 +121,7 @@ GitHub Actions: `CI` собирает и тестирует каждый PR (APK
 | `engine:career` | Игра «Моя компания»: правила, события, сеть, поломки, заказы ([формат событий](docs/career-events.md)) |
 | `engine:anatomy` | Архитектуры устройств, сценарии прохождения пакета, протоколы Wire Lab |
 | `engine:ai` | Клиент LLM (Gemini / OpenAI-совместимый), промпты, наставник с инструментами, генерация и проверка материалов, учёт расходов |
-| `engine:visualization` | Общие компоненты визуализаций: рамка с зумом, трассировка пути, радар компетенций |
+| `engine:visualization` | Общие компоненты визуализаций: рамка с зумом, трассировка пути |
 
 Строки интерфейса лежат в `app/src/main/res/values/strings*.xml`, встроенные уроки и задачи в
 `app/src/main/resources/builtin` ([формат](docs/builtin-content.md)). Подробная карта кода: [`PROJECT_INDEX.md`](PROJECT_INDEX.md).

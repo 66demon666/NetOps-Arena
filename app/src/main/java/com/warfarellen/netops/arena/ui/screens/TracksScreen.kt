@@ -209,10 +209,8 @@ fun TracksScreen(
 
         if (selectedSection == 0) {
             item(key = "tracks_drill", contentType = "drill") {
-                val comp = uiState.competencyProfile
                 InfoNote(
-                    text = stringResource(R.string.tracks_prokachat_slabye_i_novye, uiState.selectedDifficulty.badge) +
-                        if (comp.overallIndex > 0) stringResource(R.string.tracks_nindeks_100_sm_2, comp.overallIndex, comp.retentionScorePercent, comp.topicCoveragePercent) else "",
+                    text = stringResource(R.string.tracks_prokachat_slabye_i_novye, uiState.selectedDifficulty.badge),
                     icon = Icons.Rounded.AutoGraph,
                     accent = MaterialTheme.colorScheme.primary,
                     onClick = onStartSmartDrill,

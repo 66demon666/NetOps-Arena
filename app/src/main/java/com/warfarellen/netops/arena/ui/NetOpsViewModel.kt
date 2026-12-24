@@ -60,7 +60,6 @@ import com.warfarellen.netops.arena.engine.anatomy.PacketTraversalScenario
 import com.warfarellen.netops.arena.model.CategoryInfo
 import com.warfarellen.netops.arena.model.ChallengeQuestion
 import com.warfarellen.netops.arena.model.ChallengeType
-import com.warfarellen.netops.arena.model.CompetencyProfile
 import com.warfarellen.netops.arena.model.DomainMastery
 import com.warfarellen.netops.arena.model.EngineerRank
 import com.warfarellen.netops.arena.model.GameMode
@@ -265,7 +264,7 @@ class NetOpsViewModel(
         }
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
-    // 1b) SM-2 mastery + 4-axis competency. Recomputes when the profile or progress changes,
+    // 1b) SM-2 mastery. Recomputes when the profile or progress changes,
     //     reusing the already merged content.
     private val computedCurriculumFlow = combine(
         repository.profileFlow.distinctUntilChanged(),
@@ -309,17 +308,6 @@ class NetOpsViewModel(
             if (p.isBookmarked) bookmarks.add(p.questionId)
         }
 
-        val competency = engines.quiz.computeCompetencyProfile(
-            categories = content.categories,
-            topics = content.topics,
-            allQuestions = content.questions,
-            progressById = progressRecords,
-            profileXp = profile.xp,
-            nowMillis = now,
-            precomputedDomains = masteryList,
-            precomputedTopics = topicStates
-        )
-
         ComputedCurriculumBundle(
             profile = profile,
             rank = EngineerRank.fromXp(profile.xp),
@@ -345,8 +333,7 @@ class NetOpsViewModel(
             bookmarkedQuestionIds = bookmarks,
             dueReviewCount = dueReviews,
             unresolvedMistakeIds = progressList.filter { it.attempts > 0 && !it.lastResultCorrect }.map { it.questionId },
-            dailyCompletedToday = profile.dailyCompletedEpochDay == today,
-            competencyProfile = competency
+            dailyCompletedToday = profile.dailyCompletedEpochDay == today
         )
     }.flowOn(Dispatchers.Default)
 
@@ -483,7 +470,6 @@ class NetOpsViewModel(
             canUndoStudioReplace = ctrl.aiStudio.studio.replacedGraph != null,
             isProfileOpen = ctrl.flags.isProfileOpen,
             deviceAnatomyType = ctrl.flags.deviceAnatomyType,
-            competencyProfile = curr.competencyProfile,
             allEditableQuestions = curr.allEditableQuestions,
             hiddenBuiltInQuestionIds = curr.hiddenBuiltInQuestionIds,
             hiddenBuiltInArticleIds = curr.hiddenBuiltInArticleIds,
@@ -3937,7 +3923,6 @@ class NetOpsViewModel(
     /** The company of the career game, when there is one. Set by the activity: tests of the view model have no game. */
     var gainInCareer: suspend (com.warfarellen.netops.arena.model.Evidence) -> com.warfarellen.netops.arena.engine.career.LogEntry? = { null }
 
-    val evidence: kotlinx.coroutines.flow.Flow<List<com.warfarellen.netops.arena.model.Evidence>> = repository.evidence
 
     val lie = com.warfarellen.netops.arena.ui.duel.LieController(
         scope = viewModelScope, state = background.lie, work = background.work, store = aiConfigStore, onWritten = repository::linkAiResult,
@@ -4707,6 +4692,23 @@ class NetOpsViewModel(
         )
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** What the player can do, by the answers to tasks and by the proofs of the other modes. */
+    val skillMap: StateFlow<List<com.warfarellen.netops.arena.engine.quiz.SkillLine>> = combine(
+        uiState.map { it.topicMastery to it.allEditableQuestions }.distinctUntilChanged { a, b -> a.first === b.first && a.second === b.second },
+        repository.topicSkillsFlow, repository.progressListFlow, repository.evidence
+    ) { (topics, questions), skillRows, progress, evidence ->
+        com.warfarellen.netops.arena.engine.quiz.SkillMap.build(
+            topics,
+            skillRows.associate { it.topicId to com.warfarellen.netops.arena.model.TopicSkill(it.topicId, it.rating, it.answered, it.correct) },
+            questions, repository.toProgressRecords(progress), evidence
+        )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun openPracticeMode(mode: com.warfarellen.netops.arena.model.Evidence.Mode) {
+        _navEvents.trySend(NavRequest.Tab("lab/" + mode.name.lowercase()))
+    }
 
     val achievements: StateFlow<List<com.warfarellen.netops.arena.ui.coach.AchievementUi>> = combine(
         uiState, coachState, lessonProgress
