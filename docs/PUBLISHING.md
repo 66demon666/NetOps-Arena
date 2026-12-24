@@ -4,7 +4,7 @@
 
 | Куда | Можно ли сейчас | Что нужно |
 |---|---|---|
-| GitHub Releases | Да, это первый шаг | Свой ключ, лицензия, открытый репозиторий |
+| GitHub Releases | Да, это первый шаг | Свой ключ, открытый репозиторий |
 | F-Droid | Можно подать заявку после GitHub | То же и проверка их рецензентами |
 | Google Play | Параллельно, займёт не меньше трёх недель | Аккаунт за $25, 12 тестировщиков на 14 дней, жалоба на ответы ИИ в приложении |
 | IzzyOnDroid | Нет | [Правила](https://izzyondroid.org/docs/general/AppInclusionPolicy/) исключают код, написанный ИИ, и приложения с подключением к языковым моделям |
@@ -36,8 +36,7 @@ keytool -genkeypair -v -keystore netops-release.jks -alias netops -keyalg RSA -k
 
 ## 3. Открыть репозиторий
 
-1. Выберите лицензию: в корне должен лежать файл `LICENSE`.
-2. [Настройки репозитория](https://github.com/66demon666/NetOps-Arena/settings) → Danger Zone → Change visibility → Public.
+[Настройки репозитория](https://github.com/66demon666/NetOps-Arena/settings) → Danger Zone → Change visibility → Public. Лицензия уже выбрана: GPL-3.0, файл `LICENSE` в корне.
 
 Вместе с кодом станут видны вся история, pull request'ы и обсуждения. Поиск по истории на 23 декабря не нашёл ключей Google, OpenAI и GitHub, а файлов `.env` и личных ключей подписи в ней нет. `debug.keystore` открыт намеренно, это тестовый ключ.
 
