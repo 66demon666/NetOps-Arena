@@ -206,6 +206,22 @@ class DialogAiTest {
     }
 
     @Test
+    fun `a character may end the talk, but not without a reason`() = runTest {
+        val bye = """{"remark":"Спасибо, до свидания.","end":"ENOUGH"}"""
+        val on = """{"remark":"Ясно.","question":"","end":"NO"}"""
+        val early = ai(bye, on).reply(config, DialogRun.start(interview).say("Первый ответ"), "").getOrThrow()
+        assertTrue("too early to know enough", !early.isOver && early.ended == null)
+        val stopped = ai(bye.replace("ENOUGH", "STOPPED")).reply(config, DialogRun.start(interview).say("Я ухожу"), "").getOrThrow()
+        assertTrue(stopped.isOver && stopped.unasked.isEmpty())
+        val fixing = newRun()
+        val left = ai("""{"acts":[]}""", bye.replace("ENOUGH", "STOPPED")).reply(config, fixing.say("Приедет мастер, до свидания"), "").getOrThrow()
+        assertTrue(left.isOver && left.isFixing)
+        assertFalse(left.ticket!!.isFixed(left.plan.ticket!!))
+        val taught = ai(bye).reply(config, fixedRun().say("because"), "").getOrThrow()
+        assertEquals(DialogRun.End.ENOUGH to setOf(1), taught.ended to taught.unasked)
+    }
+
+    @Test
     fun `without patience the client leaves and no week follows`() = runTest {
         val left = generateSequence(newRun()) { it.say("blah").serve("hm", TicketTurn(isRude = true)) }.first { it.isOver }
         assertEquals(TicketNote.Kind.LEFT, left.lines.last().notes.last().kind)

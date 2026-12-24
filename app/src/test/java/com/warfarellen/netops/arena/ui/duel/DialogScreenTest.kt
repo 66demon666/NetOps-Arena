@@ -87,7 +87,7 @@ class DialogScreenTest {
         listOf("VLAN" to "Как вы разделите сеть офиса?", "OSPF" to "Почему соседи не сошлись?", "DHCP" to "Утром у части людей нет адреса. С чего начнёте?", "Поиск сбоя" to "Сайт не открывается у одного отдела. Что проверите?", "Работа с людьми" to "Вы сами уронили сеть. Что скажете?")
             .map { (title, q) -> DialogTopic(title, q, listOf("Первое", "Второе")) }
     )
-    private val state = MutableStateFlow(DialogUiState())
+    private val state = MutableStateFlow(DialogUiState(DialogRole.CLIENT))
     private val company = LogEntry(1, 0, 1, LogEntry.Kind.INFO, "", shown = listOf(Shown("Павел", Stat.TRUST, 5)))
     private val jobs = SupervisorJob()
 
@@ -104,7 +104,7 @@ class DialogScreenTest {
     private lateinit var controller: DialogController
 
     /** With [plan] its talk is going on in own words; without it the list is shown and there is no model. */
-    private fun show(plan: DialogPlan? = null, role: DialogRole? = null) {
+    private fun show(plan: DialogPlan? = null, role: DialogRole = plan?.role ?: DialogRole.CLIENT) {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         AppText.init(ctx)
         val store = AiConfigStore(ctx)
@@ -112,13 +112,13 @@ class DialogScreenTest {
         runBlocking { listOf("support", "interview").forEach { store.writeCache("${it}_best", ""); store.writeCache("${it}_cases", "") } }
         val config = if (plan != null) AiModel("m", apiKey = "k").let { AiConfig().with(it).copy(models = AiModels().save(it)) } else AiConfig()
         val scope = CoroutineScope(jobs + Dispatchers.Main.immediate)
+        state.value = DialogUiState(role, run = plan?.let { DialogRun.start(it) })
         controller = DialogController(
             scope, state, AiWork(scope), store, DialogAi { _, _, prompt, _ -> replies(prompt) }, { config },
             stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, proof, passed, _, _ -> awards += (proof?.points ?: 0) to passed; company }
         )
-        if (plan != null) state.value = DialogUiState(role = plan.role, run = DialogRun.start(plan))
         rule.setContent {
-            NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { DialogScreen(controller, role, EngineerLevel.JUNIOR, plan != null, onExit = {}, onOpenTopic = {}) } }
+            NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { DialogScreen(controller, EngineerLevel.JUNIOR, plan != null, onExit = {}, onOpenTopic = {}) } }
         }
         rule.waitForIdle()
     }
@@ -261,15 +261,20 @@ class DialogScreenTest {
     }
 
     @Test
-    fun `the character is changed on the same screen, a running talk stays`() {
-        show(role = DialogRole.INTERVIEWER)
-        assertEquals(DialogRole.INTERVIEWER, state.value.role)
-        tap("dialog_role_client")
-        assertEquals(DialogRole.CLIENT, state.value.role)
-        tap("dialog_continue")
-        rule.runOnIdle { controller.choose(DialogRole.INTERVIEWER) }
-        assertEquals(DialogRole.CLIENT, state.value.role)
-        assertTrue(state.value.run != null)
+    fun `an interviewer who has heard enough ends the talk and what was not asked does not count`() {
+        show(interview)
+        replies = { Result.success("""{"remark":"Понятно.","question":"","end":"NO"}""") }
+        repeat(2) { say("Ответ номер $it") }
+        replies = { Result.success("""{"remark":"Спасибо, мне всё ясно. Мы вам перезвоним.","question":"","end":"ENOUGH"}""") }
+        say("И на третий вопрос отвечу")
+        rule.onNodeWithTag("dialog_ended").assertExists()
+        assertTrue("the last words stay until the player goes on", state.value.run!!.isOver && !state.value.isFinishing && awards.isEmpty())
+        shot("dialog_interview_ended")
+        replies = { Result.success("""{"topics":[{"number":1,"score":4},{"number":2,"score":4},{"number":3,"score":4},{"number":4,"score":0},{"number":5,"score":0}],"summary":"Сильно."}""") }
+        tap("dialog_result_button")
+        rule.waitUntil(5000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS); awards.isNotEmpty() }
+        assertEquals(listOf(3), awards.map { it.second })
+        assertEquals(100, state.value.result!!.percent(interview))
     }
 
     @Test

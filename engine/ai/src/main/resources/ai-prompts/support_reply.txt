@@ -15,5 +15,6 @@ What has happened after it (this is all you know, nothing else has happened):
 {{now}}
 
 remark: your reply in the chat, 1-3 short sentences in your own voice, in the first person. Tell exactly what has happened, with every concrete detail given above (numbers, names, lights), in your own words. Add no other facts about the devices, no guesses about the cause, no other things you have tried. Do not ask questions about how things work. Do not repeat your earlier words. Patience left: {{patience}}; the less, the shorter and the more irritated or upset you are.
-Reply JSON: {"remark":"..."}
+end: "NO" almost always, you need the problem fixed. "STOPPED" if the support says goodbye, refuses to help, or passes you on to somebody else (a technician will come, call another number). "ENOUGH" if you decide to give up yourself: the support has long been going round in circles or does not listen to you. When you end, remark also says goodbye, in your voice.
+Reply JSON: {"end":"NO"|"ENOUGH"|"STOPPED","remark":"..."}
 {{language_rule}}

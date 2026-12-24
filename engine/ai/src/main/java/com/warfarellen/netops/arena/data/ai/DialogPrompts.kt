@@ -77,10 +77,16 @@ object DialogPrompts {
                 "talk" to transcript(run), "open_points" to open, "topic_question" to topic.question, "can_ask" to run.canFollowUp, "asked" to asked
             )
             DialogRole.INTERVIEWER -> AiPrompt.INTERVIEW_REPLY.text(
-                "level" to levelTitle, "topic" to topic.title, "talk" to transcript(run, run.topic), "open_points" to open, "is_first" to (run.followUps == 0), "can_ask" to run.canFollowUp, "asked" to asked
+                "level" to levelTitle, "topic" to topic.title, "talk" to transcript(run, run.topic), "open_points" to open, "is_first" to (run.followUps == 0), "can_ask" to run.canFollowUp, "asked" to asked,
+                "course" to course(run), "can_end" to run.canEnd(DialogRun.End.ENOUGH)
             )
             DialogRole.COLLEAGUE -> error("Has its own prompt")
         }
+    }
+
+    /** How the earlier topics went: the prompt itself shows only the talk on the current one. */
+    private fun course(run: DialogRun) = run.plan.topics.take(run.topic).withIndex().filter { (i, _) -> run.lines.any { it.topic == i } }.joinToString("\n") { (i, t) ->
+        "- ${t.title}: " + if (run.lines.none { it.isPlayer && it.topic == i }) "no answer" else "${t.points.indices.count { run.isSaid(i, it) }} of ${t.points.size} points covered"
     }
 
     private fun openPoints(run: DialogRun) =
@@ -138,7 +144,7 @@ object DialogPrompts {
 
     fun assess(run: DialogRun, levelTitle: String): String {
         val topics = run.plan.topics.mapIndexed { i, t ->
-            "TOPIC ${i + 1}: ${t.title.ifBlank { t.question }}\n" + t.points.mapIndexed { p, text -> "  ${p + 1}. $text" }.joinToString("\n")
+            "TOPIC ${i + 1}: ${t.title.ifBlank { t.question }}" + (if (i in run.unasked) " (never asked: the talk was ended earlier, so do not blame the learner for it and do not mention it)" else "") + "\n" + t.points.mapIndexed { p, text -> "  ${p + 1}. $text" }.joinToString("\n")
         }.joinToString("\n")
         return when (run.plan.role) {
             DialogRole.CLIENT -> AiPrompt.SUPPORT_REVIEW.text(
@@ -162,7 +168,7 @@ object DialogPrompts {
         val t = run.plan.ticket ?: return ""
         val s = run.ticket ?: return ""
         val lost = run.lines.flatMap { it.notes }.filter { it.kind.cost > 0 }.joinToString("; ") { it.kind.name.lowercase().replace('_', ' ') + if (it.text.isBlank()) "" else " (${it.text})" }
-        return (if (s.isFixed(t)) "the problem is fixed" else if (s.patience == 0) "the client ran out of patience and left, the problem is not fixed" else "the learner ended the talk, the problem is not fixed") +
+        return (if (s.isFixed(t)) "the problem is fixed" else if (run.ended != null) "the client ended the talk, the problem is not fixed" else if (s.patience == 0) "the client ran out of patience and left, the problem is not fixed" else "the learner ended the talk, the problem is not fixed") +
             "; the client was asked about ${s.seen.count { t.checks[it].isKey }} of ${t.checks.count { it.isKey }} decisive signs" + if (lost.isBlank()) "." else "; patience was lost on: $lost."
     }
 

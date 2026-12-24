@@ -200,6 +200,7 @@
     <string name="career_talk_intro">Говорите как в жизни. После разговора ИИ отметит, что вы сделали, а что это изменит, решает игра. Обещания запоминаются.</string>
     <string name="career_talk_placeholder">Что вы скажете?</string>
     <string name="career_talk_writing">%1$s отвечает…</string>
+    <string name="career_talk_result">Итоги разговора</string>
     <string name="career_talk_finish">Закончить разговор</string>
     <string name="career_talk_marking">ИИ разбирает разговор…</string>
     <string name="career_talk_marks">Что вы сделали в разговоре</string>

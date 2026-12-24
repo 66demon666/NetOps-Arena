@@ -3750,16 +3750,19 @@ class NetOpsViewModel(
         }
     )
 
-    /** All talks with a character: the client of the support and the interviewer. */
-    val dialog = com.warfarellen.netops.arena.ui.duel.DialogController(
-        scope = viewModelScope, state = background.dialog, work = background.work, store = aiConfigStore,
+    val support = dialogMode(background.support, R.string.explain_title)
+    val interview = dialogMode(background.interview, R.string.interview_title)
+
+    /** The technical support and the interview are modes of their own on one engine. */
+    private fun dialogMode(state: MutableStateFlow<com.warfarellen.netops.arena.ui.duel.DialogUiState>, title: Int) = com.warfarellen.netops.arena.ui.duel.DialogController(
+        scope = viewModelScope, state = state, work = background.work, store = aiConfigStore,
         ai = com.warfarellen.netops.arena.data.ai.DialogAi(engines.ai.llm), config = { uiState.value.aiConfig },
         stillHere = ::stillHere, onStarted = { id, retry -> id.orRetry(retry) },
         award = { plan, proof, passed, total, seconds ->
             proof?.let { repository.prove(it) }
             // The attempt goes to the history and keeps the streak; these modes prove skills instead of giving XP.
             repository.awardLabXp(
-                modeTitle = AppText.get(if (plan.role == com.warfarellen.netops.arena.model.DialogRole.CLIENT) R.string.explain_title else R.string.interview_title), topicLabel = plan.title, xpEarned = 0,
+                modeTitle = AppText.get(title), topicLabel = plan.title, xpEarned = 0,
                 correctCount = passed, totalCount = total, durationSec = seconds
             )
             proof?.let { gainInCareer(it) }
@@ -3768,7 +3771,7 @@ class NetOpsViewModel(
 
     /** Opens the technical support with the topic of a lesson and the text the player has just read. */
     fun explainLesson(topic: String, lesson: String) {
-        dialog.offer(topic, lesson)
+        support.offer(topic, lesson)
         navigateInShell("lab/explain")
     }
 
