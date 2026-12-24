@@ -73,7 +73,8 @@ class CareerScreenTest {
     private val engine = CareerEngine()
     private val game = CareerGame(db.netOpsDao(), now = { clock }, zone = { 0 })
 
-    @After fun close() { runBlocking { game.hold() }; db.close() }
+    /** The database stays open: the screen is still there and reads it, and an in-memory one goes away with the process. */
+    @After fun close() { runBlocking { game.hold() } }
 
     /** The game with the first big client: its network, its director, its people. */
     private fun office() = engine.apply(engine.start(5, clock), Effect.Contract, 0).first.let { s ->
