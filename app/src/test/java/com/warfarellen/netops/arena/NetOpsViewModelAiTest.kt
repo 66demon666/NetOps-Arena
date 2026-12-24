@@ -495,6 +495,7 @@ class NetOpsViewModelAiTest {
         assertEquals(1, runBlocking { db.netOpsDao().getCustomCategoriesOnce().size })
         vm.stopWork(background.work.items.value.single().id)
         runBlocking { withTimeout(15_000) { while (db.netOpsDao().getCustomCategoriesOnce().isNotEmpty()) kotlinx.coroutines.delay(20) } }
+        awaitState { !it.isGeneratingCurriculum }
         ai.lessonsBeforeHang = Int.MAX_VALUE
         vm.resumeWork(background.work.items.value.single().id)
         awaitWork { it.singleOrNull()?.state == AiWorkState.READY }

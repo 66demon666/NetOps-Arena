@@ -111,6 +111,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 
@@ -2290,21 +2291,29 @@ class NetOpsViewModel(
     /** The incidents the player can go on with or look at again without a new request. */
     val savedIncidents = repository.aiArchive.items(ArchiveKind.INCIDENT).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Saving, opening and deleting go one after another: a slow save must not bring a deleted incident or an older state back. */
+    private val incidentArchive = kotlinx.coroutines.sync.Mutex()
+
     private fun keepIncident() {
         val sim = liveSimFlow.value?.takeIf { it.logEntries.isNotEmpty() } ?: return
-        viewModelScope.launch(Dispatchers.Default) {
-            repository.aiArchive.save(ArchiveKind.INCIDENT, sim.id, sim.incidentTitle, incidentCodec.encode(sim), isDone = sim.incidentResolved || sim.postMortemVerdict.isNotBlank())
+        viewModelScope.launch {
+            incidentArchive.withLock {
+                val payload = withContext(Dispatchers.Default) { incidentCodec.encode(sim) }
+                repository.aiArchive.save(ArchiveKind.INCIDENT, sim.id, sim.incidentTitle, payload, isDone = sim.incidentResolved || sim.postMortemVerdict.isNotBlank())
+            }
         }
     }
 
     fun openSavedIncident(id: String) {
         launchOpening {
-            val sim = repository.aiArchive.read(ArchiveKind.INCIDENT, id)?.let { withContext(Dispatchers.Default) { incidentCodec.decode(it) } } ?: return@launchOpening
+            val sim = incidentArchive.withLock { repository.aiArchive.read(ArchiveKind.INCIDENT, id) }?.let { withContext(Dispatchers.Default) { incidentCodec.decode(it) } } ?: return@launchOpening
             if (liveSimFlow.value == null) liveSimFlow.value = sim
         }
     }
 
-    fun deleteSavedIncident(id: String) { viewModelScope.launch { repository.aiArchive.delete(ArchiveKind.INCIDENT, id) } }
+    fun deleteSavedIncident(id: String) {
+        viewModelScope.launch { incidentArchive.withLock { repository.aiArchive.delete(ArchiveKind.INCIDENT, id) } }
+    }
 
     // ==================== TOPOLOGY STUDIO (PLAYER & EXTERNAL AI) ====================
 
