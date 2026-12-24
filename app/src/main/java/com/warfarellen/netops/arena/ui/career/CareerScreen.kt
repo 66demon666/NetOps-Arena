@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.RunningWithErrors
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -77,6 +78,7 @@ import com.warfarellen.netops.arena.engine.career.OpenEvent
 import com.warfarellen.netops.arena.engine.career.Pressure
 import com.warfarellen.netops.arena.engine.career.Start
 import com.warfarellen.netops.arena.engine.career.Stat
+import com.warfarellen.netops.arena.engine.career.canSit
 import com.warfarellen.netops.arena.ui.components.AiModeButton
 import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.ui.components.InfoNote
@@ -109,6 +111,8 @@ private const val JOB = "job:"
 private const val BASE = "base"
 private const val BASE_WIRE = "base_wire"
 private const val TEAM = "team"
+private const val ME = "me"
+private const val EXAM = "exam"
 
 /**
  * The career game: a new game, the main page of a running one, its events and lists, and the end. [onWrite] asks a model
@@ -159,6 +163,8 @@ fun CareerScreen(game: CareerGame, talk: DialogController, onWrite: (CareerGame)
                 REBUILD -> stringResource(R.string.career_rebuild)
                 BASE, BASE_WIRE -> stringResource(R.string.career_base)
                 TEAM -> stringResource(R.string.career_team_page)
+                ME -> stringResource(R.string.career_me)
+                EXAM -> stringResource(R.string.career_exam)
                 JOBS -> stringResource(R.string.career_jobs)
                 "$JOB${page.substringAfter(JOB)}" -> stringResource(R.string.career_job)
                 DEBTS -> stringResource(R.string.career_debts)
@@ -197,6 +203,8 @@ fun CareerScreen(game: CareerGame, talk: DialogController, onWrite: (CareerGame)
             page == BASE -> BasePage(state, game) { open(BASE_WIRE) }
             page == BASE_WIRE -> BaseWirePage(state, game, back)
             page == TEAM -> TeamPage(state, game) { open(BASE) }
+            page == ME -> MePage(state, game) { open(EXAM) }
+            page == EXAM -> ExamPage(state, game, onDone = { entry -> path = (path.substringBeforeLast(' ', "") + " $ENTRY${entry.id}").trim() }, onGone = back)
             page == REBUILD -> RebuildPage(state, game) { path = NETWORK }
             page.startsWith(ENTRY) -> state.entry(page.removePrefix(ENTRY).toIntOrNull())?.let { e ->
                 EntryPage(state, e, if (newChapter) stringResource(R.string.career_new_chapter, chapterName(state.chapter)) else null, { open("$ENTRY$it") }, back)
@@ -349,6 +357,12 @@ private fun MainPage(state: CareerState, game: CareerGame, wall: Long, onOpen: (
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(stringResource(R.string.career_world))
                 ListGroup {
+                    ListRow(
+                        stringResource(R.string.career_me), icon = Icons.Rounded.School, tag = "career_me_row", onClick = { onOpen(ME) },
+                        accent = if (state.exam != null || game.engine.canSit(state)) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                        subtitle = if (state.exam != null) stringResource(R.string.career_exam_going) else if (game.engine.canSit(state)) stringResource(R.string.career_exam_ready) else stringResource(R.string.career_me_sub, state["me"]?.get(Stat.TECH) ?: 0, state["me"]?.get(Stat.SOFT) ?: 0)
+                    )
+                    ListDivider()
                     ListRow(stringResource(R.string.career_people), subtitle = stringResource(R.string.career_people_sub), icon = Icons.Rounded.Groups, tag = "career_people", onClick = { onOpen(PEOPLE) })
                     ListDivider()
                     val firm = remember(state) { Firm(state) }

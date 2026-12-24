@@ -15,6 +15,15 @@ internal fun CareerState.withOffice(): CareerState = CareerEngine().apply(this, 
     s.copy(entities = s.entities.map { if (it.id == "company") it.with(Stat.MONEY, 40).with(Stat.INCOME, 4) else if (it.id == "me") it.with(Stat.TECH, 10).with(Stat.SOFT, 10) else it })
 }
 
+/** Sits the examination and buys tools as soon as it is possible. [skill] percent of the answers are right. */
+internal fun CareerEngine.studied(state: CareerState, random: Random, skill: Int): CareerState {
+    var s = state
+    if (canSit(s)) s = (1..Growth.QUESTIONS).fold(sit(s, "x").state) { n, _ -> answerExam(n, random.nextInt(100) < skill, "x").state }
+    if (s.grade > 0) Gear.all.firstOrNull { !s.has(it.id) }?.takeIf { s.money > it.price + 15 }?.let { s = buy(s, it.id, "x").state }
+    Gear.all.filter { s.has(it.id) && !Growth.works(s, it.id) }.forEach { s = renew(s, it.id, "x").state }
+    return s
+}
+
 class JobTest {
     private val engine = CareerEngine()
     private val wall = 20_000L * DAY + 9 * HOUR
@@ -93,12 +102,13 @@ class JobTest {
 
     @Test
     fun `hard jobs come only to those who are known`() {
-        fun found(trust: Int) = (1L..60L).mapNotNull { seed ->
-            val s = start(seed).let { s -> s.copy(entities = s.entities.map { if (it.id == "city") it.with(Stat.TRUST, trust) else it }) }
+        fun found(trust: Int, grade: Int = 2) = (1L..60L).mapNotNull { seed ->
+            val s = start(seed).let { s -> s.copy(entities = s.entities.map { if (it.id == "city") it.with(Stat.TRUST, trust) else it }, grade = grade) }
             engine.search(s).state.jobs.singleOrNull()?.of?.level
         }
         assertEquals(setOf(1), found(25).toSet())
         assertEquals(setOf(1, 2, 3), found(75).toSet())
+        assertEquals("a name alone is not enough", setOf(1, 2), found(75, 1).toSet())
         assertTrue(found(75).size > found(5).size)
     }
 
@@ -115,7 +125,7 @@ class JobTest {
     }
 
     /** One player from nothing: solves [skill] percent of what they take. */
-    private fun live(seed: Long, skill: Int, from: Start, days: Int = 6): CareerState {
+    private fun live(seed: Long, skill: Int, from: Start, days: Int = 14): CareerState {
         var s = start(seed, from)
         val random = Random(seed)
         repeat(days * 24 * 2) {
@@ -126,9 +136,10 @@ class JobTest {
                 if (can.isNotEmpty()) s = engine.decide(s, o.uid, can.random(random)).state
             }
             if (!engine.isNight(s.time) && s.isRunning) {
+                s = engine.studied(s, random, skill)
                 val job = s.jobs.firstOrNull { it.isTaken }
                 when {
-                    job != null && (s["me"]!![Stat.HOURS] >= job.of.hours) -> {
+                    job != null && (s["me"]!![Stat.HOURS] >= Growth.hours(s, job.of)) -> {
                         val isRight = random.nextInt(100) < skill
                         s = if (job.of.kind == JobPlan.Kind.HELP) (1..job.of.questions).fold(s) { n, _ -> engine.answer(n, job.id, random.nextInt(100) < skill).state }.let { engine.settle(it, job.id).state }
                         else engine.finish(s, job.id, if (isRight) job.of.solution.fold(job.of.start) { n, c -> n.with(c, s.at(job)) } else job.of.start).state

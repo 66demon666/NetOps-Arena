@@ -9,9 +9,9 @@ const val MAX_CANDIDATES = 3
 const val HEAD_SKILL = 55
 const val HEAD_TRUST = 45
 
-fun CareerEngine.canBuy(s: CareerState, id: String): Boolean = s.isRunning && !s.has(id) && Firm.shop.any { it.node.id == id && it.price <= s.money } && (id == "my_router" || s.has("my_router"))
+fun CareerEngine.canBuy(s: CareerState, id: String): Boolean = s.isRunning && !s.has(id) && (Gear.of(id)?.let { it.price <= s.money } ?: (Firm.shop.any { it.node.id == id && it.price <= s.money } && (id == "my_router" || s.has("my_router"))))
 fun CareerEngine.buy(state: CareerState, id: String, title: String): Tick =
-    if (!canBuy(state, id)) Tick(state, emptyList()) else step(state, title, 1, Firm.of(id)!!.price) { s, log -> apply(s, Effect.Buy(id), log) }
+    if (!canBuy(state, id)) Tick(state, emptyList()) else step(state, title, if (Gear.of(id) != null) 0 else 1, Gear.of(id)?.price ?: Firm.of(id)!!.price) { s, log -> apply(s, Effect.Buy(id), log) }
 
 fun CareerEngine.hoursForBase(s: CareerState, net: Net): Int = (s.base.changesTo(net.within(Firm.world(s, net))).size + 1) / 2
 
@@ -27,11 +27,11 @@ fun CareerEngine.rebuildBase(state: CareerState, net: Net, title: String): Tick 
 }
 
 /** Repair or a new one in place of a worn one, for a part of the price. */
-fun CareerEngine.renewPrice(s: CareerState, id: String): Int = ((Firm.of(id)?.price ?: 0) * (if (s[id]?.isUp == false) 5 else 3) / 10).coerceAtLeast(2)
-fun CareerEngine.canRenew(s: CareerState, id: String): Boolean = s.isRunning && s[id]?.let { it.kind == EntityKind.OWN && (!it.isUp || it[Stat.CONDITION] < 80) } == true && s.money >= renewPrice(s, id)
+fun CareerEngine.renewPrice(s: CareerState, id: String): Int = ((Gear.of(id)?.price ?: Firm.of(id)?.price ?: 0) * (if (s[id]?.isUp == false) 5 else 3) / 10).coerceAtLeast(2)
+fun CareerEngine.canRenew(s: CareerState, id: String): Boolean = s.isRunning && s[id]?.let { (it.kind == EntityKind.OWN || it.kind == EntityKind.TOOL) && (!it.isUp || it[Stat.CONDITION] < 80) } == true && s.money >= renewPrice(s, id)
 fun CareerEngine.renew(state: CareerState, id: String, title: String): Tick =
     if (!canRenew(state, id)) Tick(state, emptyList()) else step(state, title, 1, renewPrice(state, id)) { s, log ->
-        val (a, up) = apply(s, Effect.Power(id, true), log)
+        val (a, up) = if (state[id]!!.isUp) s to emptyList() else apply(s, Effect.Power(id, true), log)
         val (b, fresh) = apply(a, Effect.SetTo(id, Stat.CONDITION, 100), log)
         b to up + fresh
     }

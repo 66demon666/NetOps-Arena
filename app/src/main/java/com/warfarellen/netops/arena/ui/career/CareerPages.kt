@@ -222,7 +222,7 @@ internal fun ColumnScope.EntryPage(state: CareerState, entry: LogEntry, headline
 
 /** The price and the outcome may touch the same number: the player needs their sum. */
 private fun merged(shown: List<Shown>): List<Shown> =
-    shown.groupBy { Triple(it.name, it.stat, it.note) }.map { (_, same) -> same.first().copy(delta = same.sumOf { it.delta }) }.filter { it.stat == null || it.delta != 0 }
+    shown.groupBy { Triple(it.name, it.stat, it.note) }.map { (_, same) -> same.first().copy(delta = same.sumOf { it.delta }) }.filter { it.stat == null || it.delta != 0 || it.note == Shown.Note.PRACTICE }
 
 @Composable
 private fun entryTitle(e: LogEntry): String = if (e.kind == LogEntry.Kind.DAY) stringResource(R.string.career_day_title, e.day) else e.title
@@ -253,13 +253,14 @@ internal fun statName(stat: Stat): String = stringResource(
 internal fun ShownRow(s: Shown) {
     val stat = s.stat
     val isGood = when {
+        s.note == Shown.Note.PRACTICE -> true
         stat != null -> (s.delta > 0) != (stat in goodWhenLow)
-        else -> s.note !in setOf(Shown.Note.LEFT, Shown.Note.DOWN, Shown.Note.DEBT, Shown.Note.INFECTED, Shown.Note.LATE, Shown.Note.TROUBLE)
+        else -> s.note !in setOf(Shown.Note.LEFT, Shown.Note.DOWN, Shown.Note.DEBT, Shown.Note.INFECTED, Shown.Note.LATE, Shown.Note.TROUBLE, Shown.Note.SCOLDED, Shown.Note.EXAM_FAILED)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(if (stat != null) "${s.name}, ${statName(stat)}" else s.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Text(
-            if (stat != null) (if (s.delta > 0) "+${s.delta}" else "−${-s.delta}") else stringResource(
+            if (stat != null && s.note != Shown.Note.PRACTICE) (if (s.delta > 0) "+${s.delta}" else "−${-s.delta}") else stringResource(
                 when (s.note) {
                     Shown.Note.JOINED -> R.string.career_note_joined
                     Shown.Note.LEFT -> R.string.career_note_left
@@ -286,6 +287,15 @@ internal fun ShownRow(s: Shown) {
                     Shown.Note.SALES -> R.string.career_dept_sales
                     Shown.Note.NO_DEPT -> R.string.career_dept_none
                     Shown.Note.HEAD -> R.string.career_head
+                    Shown.Note.PRACTICE -> R.string.career_note_practice
+                    Shown.Note.PRAISED -> R.string.career_note_praised
+                    Shown.Note.SCOLDED -> R.string.career_note_scolded
+                    Shown.Note.GRADE -> R.string.career_note_grade
+                    Shown.Note.EXAM_FAILED -> R.string.career_note_exam_failed
+                    Shown.Note.SWITCHING -> R.string.career_note_rank_switching
+                    Shown.Note.ROUTING -> R.string.career_note_rank_routing
+                    Shown.Note.SERVICES -> R.string.career_note_rank_services
+                    Shown.Note.SECURITY -> R.string.career_note_rank_security
                     Shown.Note.CONTRACT -> R.string.career_note_contract
                     Shown.Note.SECRET, null -> R.string.career_note_secret
                 }
