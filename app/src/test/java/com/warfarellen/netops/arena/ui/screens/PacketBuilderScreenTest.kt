@@ -1,6 +1,12 @@
 package com.warfarellen.netops.arena.ui.screens
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -20,6 +26,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.data.content.PacketBuilderBank
 import com.warfarellen.netops.arena.ui.coach.PacketAiUiState
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
@@ -139,6 +146,19 @@ class PacketBuilderScreenTest {
         cell("ip4_flags")
         tray("builder_flag_ip4_flags_DF")
         rule.onNode(hasTestTag("builder_cell_ip4_flags") and hasText("DF")).assertExists()
+    }
+
+    @Test
+    fun theSelectedCellStaysInViewWhenTheKeyboardOpens() {
+        var height by mutableStateOf(800.dp)
+        rule.setContent { Box(Modifier.height(height)) { content() } }
+        assemblePing()
+        cell("ip4_dst")
+        // The keyboard takes its room after the cell was selected.
+        height = 560.dp
+        rule.waitForIdle()
+        val node = rule.onNodeWithTag("builder_cell_ip4_dst").fetchSemanticsNode()
+        assertTrue(node.positionInRoot.y + node.size.height <= bounds("builder_tray").top + 1f)
     }
 
     @Test
