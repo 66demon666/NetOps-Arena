@@ -32,7 +32,7 @@ const val SOURCE_URL = "https://github.com/66demon666/NetOps-Arena"
 
 private enum class AboutPage { PRIVACY, LICENSES }
 
-/** Settings card with the version, the privacy policy and the third-party licences: app stores require both texts. */
+/** Settings card with the version, the privacy policy and the licences of the app and its parts: app stores require both texts. */
 @Composable
 fun AboutCard() {
     val uriHandler = LocalUriHandler.current
@@ -74,6 +74,7 @@ fun AboutCard() {
                             Text(stringResource(R.string.about_licenses_intro), style = MaterialTheme.typography.bodyMedium)
                             LicenseText(R.raw.license_apache)
                             LicenseText(R.raw.license_ofl)
+                            LicenseText(R.raw.license_gpl)
                         }
                     }
                 }

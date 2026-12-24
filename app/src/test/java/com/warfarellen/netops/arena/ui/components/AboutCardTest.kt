@@ -32,9 +32,10 @@ class AboutCardTest {
     }
 
     @Test
-    fun fontAndLibraryLicencesAreIncluded() {
+    fun allLicencesAreIncluded() {
         open("about_licenses")
         rule.onNodeWithText("Apache License", substring = true).assertExists()
+        rule.onNodeWithText("GNU GENERAL PUBLIC LICENSE", substring = true).assertExists()
         rule.onNodeWithText("Space Grotesk Project Authors", substring = true).assertExists()
     }
 }
