@@ -12,6 +12,8 @@ enum class Stat(val kinds: Set<EntityKind>, val maxStep: Int, val range: IntRang
     TECH(setOf(EntityKind.PLAYER), 10),
     SOFT(setOf(EntityKind.PLAYER), 10),
     TRUST(setOf(EntityKind.BOSS, EntityKind.USERS, EntityKind.STAFF, EntityKind.CLIENT, EntityKind.SUPPLIER, EntityKind.CITY), 30),
+    /** How much of the work in town is done already: the more, the harder it is to find the next one. */
+    SATURATION(setOf(EntityKind.CITY), 30),
     STRESS(setOf(EntityKind.STAFF), 30),
     SKILL(setOf(EntityKind.STAFF), 15),
     PRICE(setOf(EntityKind.SUPPLIER), 20, 50..200),

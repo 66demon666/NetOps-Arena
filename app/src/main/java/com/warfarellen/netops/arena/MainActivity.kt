@@ -88,7 +88,6 @@ import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.local.NetOpsDatabase
 import com.warfarellen.netops.arena.engine.NetOpsEngines
 import com.warfarellen.netops.arena.engine.anatomy.DeviceArchitectureType
-import com.warfarellen.netops.arena.model.DialogRole
 import com.warfarellen.netops.arena.model.GameMode
 import com.warfarellen.netops.arena.model.ManualSection
 import com.warfarellen.netops.arena.ui.NetOpsUiState
@@ -879,7 +878,6 @@ private fun NetOpsMainShell(
                 currentRoute == "lab/stepper" -> AppText.get(R.string.stepper_title)
                 currentRoute == "lab/builder" -> AppText.get(R.string.assistant_screen_builder)
                 currentRoute == "lab/lie" -> AppText.get(R.string.lie_title)
-                currentRoute == "lab/dialog" -> AppText.get(R.string.dialog_title)
                 currentRoute == "lab/explain" -> AppText.get(R.string.explain_title)
                 currentRoute == "lab/interview" -> AppText.get(R.string.interview_title)
                 currentRoute == "lab/skills" -> AppText.get(R.string.skills_title)
@@ -1043,7 +1041,8 @@ private fun NetOpsMainShell(
                                 onOpenPacketBuilder = { navController.navigate("lab/builder") },
                                 onOpenAnatomy = { viewModel.openDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) },
                                 onOpenLie = { navController.navigate("lab/lie") },
-                                onOpenDialog = { navController.navigate("lab/dialog") },
+                                onOpenSupport = { navController.navigate("lab/explain") },
+                                onOpenInterview = { navController.navigate("lab/interview") },
                                 onOpenSkills = { navController.navigate("lab/skills") },
                                 careerCard = {
                                     val context = LocalContext.current
@@ -1133,9 +1132,9 @@ private fun NetOpsMainShell(
                                 onOpenTopic = viewModel::openTopicPage
                             )
                         }
-                        listOf("lab/dialog" to null, "lab/explain" to DialogRole.CLIENT, "lab/interview" to DialogRole.INTERVIEWER).forEach { (route, role) ->
+                        listOf("lab/explain" to viewModel.support, "lab/interview" to viewModel.interview).forEach { (route, controller) ->
                             composable(route) {
-                                com.warfarellen.netops.arena.ui.duel.DialogScreen(viewModel.dialog, role, coach.skillLevel, uiState.aiConfig.isConfigured, onExit = { navController.popBackStack() }, onOpenTopic = viewModel::openTopicPage)
+                                com.warfarellen.netops.arena.ui.duel.DialogScreen(controller, coach.skillLevel, uiState.aiConfig.isConfigured, onExit = { navController.popBackStack() }, onOpenTopic = viewModel::openTopicPage)
                             }
                         }
                         composable("lab/skills") {
@@ -1259,6 +1258,7 @@ private fun ManualTab(
         showHeader = false,
         initialTab = initialTab,
         initialReaderId = initialReaderId,
-        onReaderExit = onReaderExit
+        onReaderExit = onReaderExit,
+        onOpenArticle = viewModel::openArticle
     )
 }

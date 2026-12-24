@@ -62,8 +62,10 @@ class LiveSimGuardsTest {
     fun trimKeepsOpeningScenarioAndHiddenState() {
         val history = (0 until 40).map { SimTurnMessage(if (it % 2 == 0) "user" else "model", "m$it") }
         val trimmed = LiveNetworkSimulatorClient.trimHistory(history)
-        assertEquals(LiveNetworkSimulatorClient.MAX_HISTORY_MESSAGES, trimmed.size)
+        assertTrue(trimmed.size in 16..LiveNetworkSimulatorClient.MAX_HISTORY_MESSAGES)
         assertEquals(listOf("m0", "m1"), trimmed.take(2).map { it.rawText })
         assertEquals("m39", trimmed.last().rawText)
+        assertEquals("the start stays the same for several commands", trimmed[2].rawText, LiveNetworkSimulatorClient.trimHistory(history + history.take(2))[2].rawText)
+        assertEquals(history.take(32), LiveNetworkSimulatorClient.trimHistory(history.take(32)))
     }
 }

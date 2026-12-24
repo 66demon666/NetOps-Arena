@@ -17,7 +17,7 @@ object Director {
 
     /** One step of the model is smaller than what the rules allow to the player's own decisions. */
     private val step = mapOf(
-        Stat.MONEY to 15, Stat.INCOME to 2, Stat.ENERGY to 8, Stat.HOURS to 2, Stat.TECH to 2, Stat.SOFT to 2, Stat.TRUST to 7, Stat.STRESS to 10,
+        Stat.MONEY to 15, Stat.INCOME to 2, Stat.ENERGY to 8, Stat.HOURS to 2, Stat.TECH to 2, Stat.SOFT to 2, Stat.TRUST to 7, Stat.STRESS to 10, Stat.SATURATION to 10,
         Stat.SKILL to 5, Stat.SALARY to 1, Stat.PRICE to 15, Stat.CONDITION to 25, Stat.QUALITY to 20, Stat.LOAD to 25
     )
 

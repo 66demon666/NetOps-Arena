@@ -96,11 +96,21 @@ class DialogAi(
                 val remark = json.optString("remark").trim()
                 val question = json.optString("question").trim()
                 if (remark.isEmpty() && question.isEmpty()) throw AiErrors.empty()
+                val noted = parseNoted(json.optJSONArray("said"), run)
+                val isSecretTold = run.isSecretTold || json.optBoolean("told_reason")
+                parseEnd(json)?.let { why ->
+                    if (run.canEnd(why)) return@parsing run.end(remark.ifEmpty { question }, why, noted).copy(isSecretTold = isSecretTold)
+                    // Its words say goodbye, so they do not fit a talk that goes on.
+                    if (!hasRefused) {
+                        hasRefused = true
+                        throw InvalidGeneratedContentException("reply", listOf("it is too early to end the talk, go on with end \"NO\""))
+                    }
+                }
                 if (!hasRefused && question.isNotEmpty() && run.canFollowUp && Repeats.isRepeat(question, run.asked)) {
                     hasRefused = true
                     throw InvalidGeneratedContentException("reply", listOf("the question \"$question\" was asked before, ask about something else or leave question empty"))
                 }
-                run.reply(remark, question, parseNoted(json.optJSONArray("said"), run)).copy(isSecretTold = run.isSecretTold || json.optBoolean("told_reason"))
+                run.reply(remark, question, noted).copy(isSecretTold = isSecretTold)
             }
         }
     }
@@ -112,10 +122,16 @@ class DialogAi(
         }.getOrElse { return Result.failure(it) }
         return AiStages.retrying(attempts = 2) { previous ->
             complete(config, DialogPrompts.characterSystem(run.plan), DialogPrompts.serve(run, turn, json.optString("other").trim()) + AiErrors.retryNote(previous), 0.8).parsing { raw ->
-                run.serve(JSONObject(raw).optString("remark").trim().ifEmpty { throw AiErrors.empty() }, turn, parseNoted(json.optJSONArray("said"), run))
+                val answer = JSONObject(raw)
+                val next = run.serve(answer.optString("remark").trim().ifEmpty { throw AiErrors.empty() }, turn, parseNoted(json.optJSONArray("said"), run))
+                // Who has just been helped still wants to understand it.
+                val why = parseEnd(answer)?.takeIf { next.isFixing && next.canEnd(it) }
+                if (why == null) next else next.copy(isOver = true, ended = why)
             }
         }
     }
+
+    private fun parseEnd(json: JSONObject): DialogRun.End? = json.optString("end").trim().uppercase().let { end -> DialogRun.End.entries.firstOrNull { it.name == end } }
 
     /** What the player has said, by number of topic and point. The words must really be there, and the same words do not count for two points. */
     private fun parseNoted(list: JSONArray?, run: DialogRun): List<NotedPoint> = list.objects().mapNotNull { o ->

@@ -7,7 +7,8 @@ import java.util.concurrent.ConcurrentHashMap
 enum class ReasoningEffort { LOW, MEDIUM, HIGH, XHIGH, MAX }
 
 /**
- * The player's wish for thinking models. [effort] = null leaves the decision to the model (nothing is sent).
+ * The player's wish for thinking models. [effort] = null leaves the decision to the model (nothing is sent),
+ * except for models that think long by default: they get their lowest level.
  * It is kept while thinking is off, so switching it back on restores the level.
  * [byDepth]: the depth of the activity decides instead; [enabled] and [effort] wait until the link is removed.
  */
@@ -101,7 +102,8 @@ data class ReasoningSupport(
         wish.byDepth -> fit(wish.at(AiDepth.STANDARD))
         !thinks -> ReasoningChoice.ModelDefault
         !wish.enabled -> if (canTurnOff) ReasoningChoice.Off else ReasoningChoice.Level(levels.first())
-        wish.effort == null -> ReasoningChoice.ModelDefault
+        // Left alone, such a model thinks as long as at "high" over every request, and thoughts are billed as output.
+        wish.effort == null -> if (thinksLongByDefault) ReasoningChoice.Level(levels.first()) else ReasoningChoice.ModelDefault
         else -> ReasoningChoice.Level(levels.lastOrNull { it <= wish.effort } ?: levels.first())
     }
 
@@ -142,7 +144,7 @@ data class ReasoningSupport(
                     ReasoningSupport(TO_HIGH, canTurnOff = true, offIsMinimal = true)
                 // deepseek-flash, deepseek-v4-pro and newer; the older ones differ from server to server.
                 Regex("^deepseek-(flash|pro|v[4-9])").containsMatchIn(id) ->
-                    ReasoningSupport(listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX), canTurnOff = true)
+                    ReasoningSupport(listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX), canTurnOff = true, thinksLongByDefault = true)
                 id.startsWith("gemini-helium") -> ReasoningSupport(TO_XHIGH, canTurnOff = true, offIsMinimal = true)
                 id.startsWith("gemini-neon") -> ReasoningSupport(TO_XHIGH)
                 id.startsWith("gemini-carbon") -> ReasoningSupport(TO_HIGH)

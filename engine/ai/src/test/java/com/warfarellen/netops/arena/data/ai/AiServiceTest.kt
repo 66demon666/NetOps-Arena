@@ -61,7 +61,7 @@ class AiServiceTest {
         val ok = """{"choices":[{"message":{"content":"{}"}}]}"""
         listOf(AiService.KIMI, AiService.MINIMAX, AiService.GROK).forEach { assertTrue(ask(config(it), answer = ok).isSuccess) }
         assertEquals(listOf(false, false, true), sent.map { it.has("temperature") })
-        assertEquals("Kimi and MiniMax think at the top level by default", listOf(600_000, 600_000, 10_000), timeouts)
+        assertEquals("Kimi and MiniMax are asked to think briefly, so nobody needs a long wait", listOf(10_000, 10_000, 10_000), timeouts)
     }
 
     @Test

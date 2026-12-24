@@ -61,11 +61,13 @@ internal class CategoryReviewer(
         // The course page shows lessons by tier, so that is the order to check.
         var state = CategoryReviewResult(input.sortedBy { it.topic.tier })
         val verified = HashSet<String>()
+        // Lessons in which the last check found nothing are not read in full again.
+        var suspects: Set<String>? = null
         for (round in 0..fixRounds) {
             onStep(CategoryReviewStep.Checking)
             val checked = state.packs
             val wrongKeys = if (depth == AiDepth.FAST) emptyMap() else checkKeys(checked, verified)
-            val reply = complete(AiPrompt.CATEGORY_SYSTEM.text(), checkPrompt(categoryTitle, checked), LiveNetworkSimulatorClient.VERIFY_TEMPERATURE)
+            val reply = complete(AiPrompt.CATEGORY_SYSTEM.text(), checkPrompt(categoryTitle, checked, suspects), LiveNetworkSimulatorClient.VERIFY_TEMPERATURE)
                 .parsing { JSONObject(it) }
             reply.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             val root = reply.getOrDefault(JSONObject())
@@ -75,6 +77,7 @@ internal class CategoryReviewer(
             val findings = parseFindings(root, checked, byCode).let { it.copy(broken = wrongKeys.filterKeys { id -> id !in it.duplicates } + it.broken) }
             if (reply.isFailure) return drop(state, findings, byCode.keys).copy(error = reply.exceptionOrNull())
             if (findings.isClean) return state
+            suspects = affected(state.packs, findings).mapTo(HashSet()) { it.topic.id }
             state = if (round < fixRounds) fix(categoryTitle, state, findings, byCode.keys, onStep) else drop(state, findings, byCode.keys)
         }
         return state
@@ -145,6 +148,10 @@ internal class CategoryReviewer(
         )
     }
 
+    private fun affected(packs: List<ImportedCurriculumPackDto>, findings: CategoryFindings) = packs.filter { p ->
+        p.topic.id in findings.theory || p.questions.any { it.id in findings.duplicates || it.id in findings.broken }
+    }
+
     private suspend fun fix(
         categoryTitle: String,
         start: CategoryReviewResult,
@@ -154,7 +161,7 @@ internal class CategoryReviewer(
     ): CategoryReviewResult {
         var state = start
         val reported = findings.duplicates + findings.broken
-        val affected = start.packs.filter { p -> p.topic.id in findings.theory || p.questions.any { it.id in reported } }
+        val affected = affected(start.packs, findings)
         affected.forEachIndexed { index, pack ->
             onStep(CategoryReviewStep.Fixing(index + 1, affected.size, pack.topic.titleRu))
             val bad = pack.questions.filter { it.id in reported }
@@ -213,13 +220,19 @@ internal class CategoryReviewer(
             return JSONObject().put(key, runCatching { JSONArray("[$raw]") }.getOrDefault(JSONArray())).objects(key)
         }
 
-        fun checkPrompt(categoryTitle: String, packs: List<ImportedCurriculumPackDto>): String = AiPrompt.CATEGORY_CHECK.text(
+        /** [inFull]: topic ids of the lessons to check; null = all. The others are shown briefly, for comparison. */
+        fun checkPrompt(categoryTitle: String, packs: List<ImportedCurriculumPackDto>, inFull: Set<String>? = null): String = AiPrompt.CATEGORY_CHECK.text(
             "title" to categoryTitle,
+            "some_checked" to (inFull != null && packs.any { it.topic.id !in inFull }),
             "lessons" to packs.mapIndexed { i, p ->
-                (listOfNotNull("=== LESSON ${i + 1}: ${p.topic.titleRu} (tier ${p.topic.tier})", p.topic.descriptionRu, p.article?.let { theoryText(it) }) +
-                    p.questions.mapIndexed { q, task -> "Task ${i + 1}.${q + 1} ${taskText(task)}" }).joinToString("\n")
+                val isFull = inFull == null || p.topic.id in inFull
+                val theory = p.article?.let { if (isFull) theoryText(it) else "Key points: ${strings(it.keyPointsJson).joinToString("; ")}" }
+                (listOfNotNull("=== LESSON ${i + 1}${if (isFull) "" else " [CHECKED]"}: ${p.topic.titleRu} (tier ${p.topic.tier})", p.topic.descriptionRu, theory) +
+                    p.questions.mapIndexed { q, task -> "Task ${i + 1}.${q + 1} ${if (isFull) taskText(task) else brief(task)}" }).joinToString("\n")
             }.joinToString("\n\n")
         )
+
+        private fun brief(q: CurriculumQuestionDto) = "${q.title}: ${q.scenario.take(160)}"
 
         fun fixPrompt(
             categoryTitle: String,
@@ -241,7 +254,7 @@ internal class CategoryReviewer(
                 "has_sections" to hasSections,
                 "bad_tasks" to badTasks.entries.joinToString("\n") { (q, why) -> "- ${taskText(q)}\n  Problem: $why" },
                 "bad_count" to badTasks.size,
-                "kept_tasks" to packs.flatMap { it.questions }.filterNot { it in badTasks }.joinToString("\n") { "- ${it.title}: ${it.scenario.take(160)}" }
+                "kept_tasks" to packs.flatMap { it.questions }.filterNot { it in badTasks }.joinToString("\n") { "- ${brief(it)}" }
             )
         }
 

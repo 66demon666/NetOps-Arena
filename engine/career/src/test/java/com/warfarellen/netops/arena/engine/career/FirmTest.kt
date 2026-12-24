@@ -32,7 +32,7 @@ class FirmTest {
     fun `nodes give nothing until they are wired, and all of them can work together`() {
         var s = engine.buy(rich(), "my_router", "x").state
         assertTrue("the first one is plugged in by itself", Firm(s).works("my_router"))
-        assertTrue(engine.searchChance(s) > engine.searchChance(rich()))
+        assertEquals("advice is given from the desk", Growth.hours(rich(), JobPlan.of("help_nat")!!) - 1, Growth.hours(s, JobPlan.of("help_nat")!!))
         s = engine.buy(s, "my_hosting", "x").state
         assertFalse(Firm(s).works("my_hosting"))
         val open = engine.rebuildBase(s, s.base.copy(cables = s.base.cables + ("my_hosting" to "my_router")), "x").state
@@ -40,7 +40,10 @@ class FirmTest {
         assertTrue("base:reach my_hosting my_desk".let { Condition.parse(it)!!.holds(open) })
         val all = full()
         Firm.shop.forEach { n -> assertEquals(n.node.id, emptyList<String>(), Firm(all).check(n.node.id).filter { !it.second }.map { it.first.text }); assertTrue(Firm(all).works(n.node.id)) }
-        assertTrue(Firm(all).day.contains(DayMoney.HOSTING to Firm.HOSTING))
+        assertTrue("nobody hosts with a stranger", Firm(all).day.none { it.first == DayMoney.HOSTING })
+        assertTrue(Firm(all.copy(fame = 7)).day.contains(DayMoney.HOSTING to 2))
+        assertEquals(0, engine.mistakeCost(all))
+        assertTrue(engine.mistakeCost(rich()) > 0)
         assertFalse(Firm(all.act("down:my_hosting")).works("my_hosting"))
         assertEquals(all, CareerCodec.decode(CareerCodec.encode(all)))
     }

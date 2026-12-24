@@ -35,22 +35,22 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Talks of one role: those written by a model and the best results of all. */
+/** Talks of the mode: those written by a model and the best results of all. */
 @Immutable
 data class DialogShelf(val custom: List<DialogPlan> = emptyList(), val best: Map<String, DuelBest> = emptyMap())
 
 @Immutable
 data class DialogUiState(
-    /** Who the player wants to talk to. */
-    val role: DialogRole = DialogRole.CLIENT,
-    val shelves: Map<DialogRole, DialogShelf> = emptyMap(),
+    /** Who the player talks to in this mode; it never changes. */
+    val role: DialogRole,
+    val shelf: DialogShelf = DialogShelf(),
     /** Subject to start with, set when the page is opened from a lesson; [lesson] is the text of that lesson. */
     val topic: String = "",
     val lesson: String = "",
     /** The player asked to choose ready lines although a model is available. */
     val prefersChoices: Boolean = false,
-    /** Roles a model is writing a talk for. */
-    val preparing: Set<DialogRole> = emptySet(),
+    /** A model is writing a talk. */
+    val isPreparing: Boolean = false,
     val run: DialogRun? = null,
     val isReplying: Boolean = false,
     /** The talk is over: the client lives on for a week, the assessor reads the answers. */
@@ -66,14 +66,13 @@ data class DialogUiState(
     val unsent: String? = null,
     val error: String? = null
 ) {
-    val shelf: DialogShelf get() = shelves[role] ?: DialogShelf()
-    val plans: List<DialogPlan> get() = plans(role)
-    fun plans(role: DialogRole): List<DialogPlan> = shelves[role]?.custom.orEmpty() + DialogBank.of(role)
+    val plans: List<DialogPlan> get() = shelf.custom + DialogBank.of(role)
 }
 
 /**
- * All talks with a character: preparing one, the talk itself and its result. Built-in ones work without a model.
- * The career game has a controller of its own, so that a talk there does not end one that is still open here.
+ * The talks of one mode: preparing one, the talk itself and its result. Built-in ones work without a model.
+ * The technical support, the interview and the talks of the career game have a controller each, so a talk of one mode
+ * stays open while another mode is used.
  */
 class DialogController(
     private val scope: CoroutineScope,
@@ -89,78 +88,73 @@ class DialogController(
     val ui: StateFlow<DialogUiState> = state
     private var request: Job? = null
     private var startedAt = 0L
-    private fun aiConfig(role: DialogRole) = config().forActivity(role.activity)
+    private val role = state.value.role
+    private val isClient = role == DialogRole.CLIENT
+    private fun aiConfig() = config().forActivity(role.activity)
 
-    private val shelves = DialogRole.prepared.associateWith { role ->
-        val codec = DialogCodec(role)
+    /** Free talks are not kept. */
+    private val shelf = if (role.isFree) null else DialogCodec(role).let { codec ->
         DuelShelf(
-            store, if (role == DialogRole.CLIENT) "support" else "interview", codec::encodeAll, codec::decodeAll, DialogPlan::id,
-            read = { (state.value.shelves[role] ?: DialogShelf()).let { it.custom to it.best } },
-            write = { custom, best -> state.update { it.copy(shelves = it.shelves + (role to DialogShelf(custom, best))) } }
+            store, if (isClient) "support" else "interview", codec::encodeAll, codec::decodeAll, DialogPlan::id,
+            read = { state.value.shelf.let { it.custom to it.best } },
+            write = { custom, best -> state.update { it.copy(shelf = DialogShelf(custom, best)) } }
         )
     }
 
-    fun load() { scope.launch { shelves.values.forEach { it.load() } } }
-
-    /** A talk that is still going on stays open. */
-    fun choose(role: DialogRole) {
-        if (state.value.result != null) close()
-        state.update { if (it.run != null || it.role == role) it else it.copy(role = role, error = null) }
-    }
+    fun load() { scope.launch { shelf?.load() } }
 
     fun setChoices(on: Boolean) = state.update { it.copy(prefersChoices = on) }
-    fun delete(plan: DialogPlan) { scope.launch { shelves.getValue(plan.role).remove(plan.id) } }
+    fun delete(plan: DialogPlan) { scope.launch { shelf?.remove(plan.id) } }
 
     /** Offers the topic of a lesson as the subject of a new ticket. A talk that is still going on is not thrown away. */
     fun offer(topic: String, lesson: String) {
         val s = state.value
-        if (DialogRole.CLIENT in s.preparing || (s.run?.hasAnswers == true && s.result == null)) return
+        if (s.isPreparing || (s.run?.hasAnswers == true && s.result == null)) return
         close()
-        state.update { it.copy(role = DialogRole.CLIENT, topic = topic, lesson = lesson, error = null) }
+        state.update { it.copy(topic = topic, lesson = lesson, error = null) }
     }
 
     /** [subject] is a topic or the text of a vacancy; when it is blank the model decides. */
-    fun generate(role: DialogRole, subject: String, level: EngineerLevel, track: InterviewTrack = InterviewTrack.GENERAL, client: ClientKind? = null) {
+    fun generate(subject: String, level: EngineerLevel, track: InterviewTrack = InterviewTrack.GENERAL, client: ClientKind? = null) {
         val s = state.value
-        val config = aiConfig(role)
-        if (role in s.preparing) return
+        val config = aiConfig()
+        if (s.isPreparing) return
         if (!config.isConfigured) return fail(R.string.ai_mode_no_model)
-        val isClient = role == DialogRole.CLIENT
         val name = subject.trim().take(if (isClient) 200 else 4000)
         // A changed topic has nothing to do with the lesson the page was opened from.
         val lesson = s.lesson.takeIf { isClient && name == s.topic && name.isNotEmpty() }.orEmpty()
-        val known = if (isClient) s.plans(role).map { "${it.title} (${it.about})" }.take(30) else s.plans(role).filter { it.track == track }.flatMap { p -> p.topics.map { it.question } }.take(20)
-        state.update { it.copy(preparing = it.preparing + role, error = null).let { n -> if (isClient) n.copy(topic = name, lesson = lesson) else n } }
+        val known = if (isClient) s.plans.map { "${it.title} (${it.about})" }.take(30) else s.plans.filter { it.track == track }.flatMap { p -> p.topics.map { it.question } }.take(20)
+        state.update { it.copy(isPreparing = true, error = null).let { n -> if (isClient) n.copy(topic = name, lesson = lesson) else n } }
         val here = stillHere()
         val firstStep = AppText.get(if (isClient) R.string.support_step_plan else R.string.interview_step_plan)
         val id = work.start(
             if (isClient) AiTask.EXPLAIN else AiTask.INTERVIEW,
             if (isClient) AppText.get(R.string.support_work, name.take(60).ifBlank { AppText.get(R.string.lie_any_topic) }) else AppText.get(R.string.interview_work, level.titleRu),
-            firstStep, onStopped = { state.update { it.copy(preparing = it.preparing - role) } }
+            firstStep, onStopped = { state.update { it.copy(isPreparing = false) } }
         ) {
             ai.prepare(config, DialogRequest(role, level.titleRu, name, lesson, track, known, client)) { step ->
                 step(if (step == DialogAi.Step.PLAN) firstStep else AppText.get(R.string.support_step_check), step.ordinal, if (isClient) DialogAi.Step.entries.size else 1)
             }.onSuccess { written ->
                 val plan = written.copy(id = "${if (isClient) "sup" else "int"}_ai_${System.currentTimeMillis()}", level = level.taskDifficulty)
-                shelves.getValue(role).add(plan)
-                state.update { it.copy(preparing = it.preparing - role) }
+                shelf?.add(plan)
+                state.update { it.copy(isPreparing = false) }
                 if (here(this) && state.value.run == null) open(plan) else ready(if (isClient) AppText.get(R.string.support_ready, plan.title) else AppText.get(R.string.interview_ready), "")
             }.onFailure { e ->
                 val text = AiErrorText.of(e)
-                state.update { it.copy(preparing = it.preparing - role, error = text) }
+                state.update { it.copy(isPreparing = false, error = text) }
                 failed(text)
             }
         }
-        onStarted(id) { generate(role, name, level, track, client) }
+        onStarted(id) { generate(name, level, track, client) }
     }
 
     fun open(plan: DialogPlan) {
-        val hasModel = aiConfig(plan.role).isConfigured
+        val hasModel = aiConfig().isConfigured
         val isByChoice = plan.hasAnswers && (state.value.prefersChoices || !hasModel)
         if (!isByChoice && !hasModel) return fail(R.string.ai_mode_no_model)
         request?.cancel()
         startedAt = System.currentTimeMillis()
-        state.update { it.reset().copy(role = plan.role, run = DialogRun.start(plan, isByChoice)) }
+        state.update { it.reset().copy(run = DialogRun.start(plan, isByChoice)) }
         // In a free talk the character speaks first.
         state.value.run?.takeIf { plan.role.isFree }?.let { answer(it, it, null) }
     }
@@ -201,10 +195,11 @@ class DialogController(
     private fun answer(run: DialogRun, before: DialogRun, text: String?) {
         state.update { it.copy(run = run, isReplying = true, unsent = null, error = null) }
         request = scope.launch {
-            ai.reply(aiConfig(run.plan.role), run, levelTitle(run.plan))
+            ai.reply(aiConfig(), run, levelTitle(run.plan))
                 .onSuccess { next ->
                     state.update { it.copy(run = next, isReplying = false) }
-                    if (next.isOver) finish()
+                    // The last words of a character who ends the talk are there to be read; the player goes on by the button.
+                    if (next.isOver && next.ended == null) finish()
                 }
                 .onFailure { e -> state.update { it.copy(run = before, isReplying = false, unsent = text, error = AiErrorText.of(e)) } }
         }
@@ -237,7 +232,7 @@ class DialogController(
         }
         state.update { it.copy(isFinishing = true) }
         request = scope.launch {
-            ai.finish(aiConfig(run.plan.role), run, levelTitle(run.plan))
+            ai.finish(aiConfig(), run, levelTitle(run.plan))
                 .onSuccess { show(run, it) }
                 .onFailure { e -> state.update { it.copy(isFinishing = false, error = AiErrorText.of(e)) } }
         }
@@ -247,7 +242,7 @@ class DialogController(
         if (!run.hasAnswers) return
         state.update { it.copy(run = run, isFinishing = true, error = null) }
         request = scope.launch {
-            ai.observe(aiConfig(run.plan.role), run)
+            ai.observe(aiConfig(), run)
                 .onSuccess { r -> state.update { it.copy(isFinishing = false, review = r) } }
                 .onFailure { e -> state.update { it.copy(isFinishing = false, error = AiErrorText.of(e)) } }
         }
@@ -260,21 +255,22 @@ class DialogController(
         if (objection.isBlank() || s.disputing != null || finding.verdict != null) return
         state.update { it.copy(disputing = finding.mark, error = null) }
         request = scope.launch {
-            ai.dispute(aiConfig(run.plan.role), run, finding, objection.trim())
+            ai.dispute(aiConfig(), run, finding, objection.trim())
                 .onSuccess { v -> state.update { u -> u.copy(disputing = null, review = u.review?.let { r -> r.copy(findings = r.findings.map { if (it.mark == finding.mark) it.copy(verdict = v) else it }) }) } }
                 .onFailure { e -> state.update { it.copy(disputing = null, error = AiErrorText.of(e)) } }
         }
     }
 
     /** A passed talk proves what went well in it; own words prove more than choosing. */
-    private suspend fun show(run: DialogRun, r: DialogResult) {
+    private suspend fun show(run: DialogRun, finished: DialogResult) {
         if (state.value.result != null) return
+        val r = finished.copy(unasked = run.unasked)
         val plan = run.plan
         val percent = r.percent(plan)
         val ticket = plan.ticket
         val isFixed = ticket != null && r.ticket?.isFixed(ticket) == true
         // Fixing the problem is one more thing to pass besides the topics.
-        val total = plan.topics.size + if (ticket == null) 0 else 1
+        val total = r.counted(plan) + if (ticket == null) 0 else 1
         val passed = r.good.size + if (isFixed) 1 else 0
         val proof = if (percent < DuelBest.PASS) null else {
             val isOwnWords = !run.isByChoice
@@ -282,7 +278,7 @@ class DialogController(
             when (plan.role) {
                 DialogRole.CLIENT -> Evidence(
                     "support:${plan.id}", Evidence.Mode.EXPLAIN, skillsOf(plan) + listOfNotNull(Skill.EXPLAINING.takeIf { r.good.isNotEmpty() }), plan.title,
-                    AppText.get(if (isOwnWords) R.string.proof_support else R.string.proof_support_choice, plan.character, r.good.size, plan.topics.size), Evidence.points(plan.level, isOwnWords), now
+                    AppText.get(if (isOwnWords) R.string.proof_support else R.string.proof_support_choice, plan.character, r.good.size, r.counted(plan)), Evidence.points(plan.level, isOwnWords), now
                 )
                 DialogRole.INTERVIEWER -> r.good.map { plan.topics[it] }.let { good ->
                     Evidence(
@@ -296,7 +292,7 @@ class DialogController(
         state.update { it.copy(isFinishing = false, result = r, proof = proof) }
         val company = award(plan, proof, passed, total, ((System.currentTimeMillis() - startedAt) / 1000).toInt())
         state.update { if (it.result === r) it.copy(company = company) else it }
-        shelves.getValue(plan.role).score(plan.id, percent)
+        shelf?.score(plan.id, percent)
     }
 
     private fun levelTitle(plan: DialogPlan) = (EngineerLevel.entries.firstOrNull { it.taskDifficulty == plan.level } ?: EngineerLevel.JUNIOR).titleRu
@@ -307,7 +303,7 @@ class DialogController(
         state.update { it.reset() }
     }
 
-    private fun DialogUiState.reset() = DialogUiState(role, shelves, topic, lesson, prefersChoices, preparing)
+    private fun DialogUiState.reset() = DialogUiState(role, shelf, topic, lesson, prefersChoices, isPreparing)
 
     companion object {
         /** The id of a built-in lesson names its topic too. A ticket is passed only when its problem is found and fixed. */

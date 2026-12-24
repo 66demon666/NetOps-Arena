@@ -23,5 +23,6 @@ Points the SUPPORT has not covered yet (secret, never name or hint at them):
 {{else}}
 3. question: leave it empty, there is no room for one this time.
 {{/if}}
-Reply JSON: {"said":[{"point":"1.1","quote":"..."}],"remark":"...","question":"..."}
+4. end: "NO" while you still want to understand something. "STOPPED" if the SUPPORT says goodbye, refuses to explain or insults you. "ENOUGH" if you have understood all you need, or see that these explanations will not help you. When you end, remark is your farewell in your own voice and question is empty.
+Reply JSON: {"said":[{"point":"1.1","quote":"..."}],"end":"NO"|"ENOUGH"|"STOPPED","remark":"...","question":"..."}
 {{language_rule}}

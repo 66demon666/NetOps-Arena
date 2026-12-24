@@ -48,15 +48,17 @@ class Firm(private val s: CareerState) {
 
     val day: List<Pair<DayMoney, Int>> get() = listOf(
         DayMoney.CLIENTS to (s["company"]?.get(Stat.INCOME) ?: 0), DayMoney.BOSS to ((s["boss"]?.get(Stat.TRUST) ?: 50) - 50) / 12,
-        DayMoney.INSTALL to (power(Dept.INSTALL) * 7).toInt().coerceAtMost(demand), DayMoney.HOSTING to if (works("my_hosting")) HOSTING else 0, DayMoney.SALARIES to -salaries
+        DayMoney.INSTALL to (power(Dept.INSTALL) * 7).toInt().coerceAtMost(demand), DayMoney.HOSTING to if (works("my_hosting")) sites else 0, DayMoney.SALARIES to -salaries
     ).filter { it.second != 0 }
+    /** Sites of satisfied clients, a thousand a day from each: nobody hosts with a stranger. */
+    val sites: Int get() = (s.fame / 3).coerceAtMost(MAX_SITES)
     val salaries: Int get() = s.of(EntityKind.STAFF).sumOf { it[Stat.SALARY] }
 
     /** Three departments with heads and everything they need: the player is not a must any more. */
     val isWhole: Boolean get() = Dept.entries.all { head(it) != null && isEquipped(it) }
 
     companion object {
-        const val HOSTING = 3
+        const val MAX_SITES = 5
         private fun read(name: String) = checkNotNull(Firm::class.java.getResourceAsStream("/career/$name")).bufferedReader(Charsets.UTF_8).use { it.readLines() }.filter { '|' in it && !it.startsWith("#") }
 
         val catalog: List<FirmNode> by lazy {

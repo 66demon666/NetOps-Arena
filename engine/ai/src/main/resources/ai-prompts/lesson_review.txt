@@ -1,12 +1,13 @@
 title: Проверка фактов в разделе
-about: Только при глубине «Глубоко».
+about: Только при глубине «Глубоко». Модель называет ошибочные места, исправляет их приложение.
 value lesson: название урока
 value section: название раздела
 value text: текст раздела
 ---
 Lesson "{{lesson}}", section "{{section}}". You are a strict technical reviewer.
 Check the text below for factual errors: CLI syntax per platform, timer/default values, header fields, protocol states, RFC numbers, wrong claims.
-Fix ONLY what is wrong or unverifiable (replace a doubtful detail by a description of the mechanism). Keep the structure, markdown, code blocks and visual blocks.
-Reply JSON: {"body": "the full corrected section text", "changed": true|false}
+Report ONLY what is wrong or unverifiable (replace a doubtful detail by a description of the mechanism). Matters of style are not errors.
+For every error copy the shortest fragment that contains it, exactly as in the text, long enough to occur there only once, and write what has to stand in its place, in the language and markdown of the text. The app replaces the fragment and keeps the rest.
+Reply JSON: {"fixes": [{"wrong": "exact fragment of the text", "right": "corrected fragment"}]}. If everything is right: {"fixes": []}.
 
 {{text}}

@@ -83,7 +83,7 @@ class CareerScreenTest {
 
     private fun put(state: CareerState) = runBlocking { db.netOpsDao().upsertCareer(CareerGameEntity(stateJson = CareerCodec.encode(state), bestChapter = state.chapter, gamesStarted = 1)) }
 
-    private val talkState = kotlinx.coroutines.flow.MutableStateFlow(DialogUiState())
+    private val talkState = kotlinx.coroutines.flow.MutableStateFlow(DialogUiState(com.warfarellen.netops.arena.model.DialogRole.COLLEAGUE))
     private val asked = mutableListOf<String>()
     /** Answers of the model by what the prompt asks for. */
     private var turn = "{}"

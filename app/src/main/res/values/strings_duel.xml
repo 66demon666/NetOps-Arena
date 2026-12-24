@@ -60,9 +60,10 @@
     <string name="lie_next">Следующее</string>
     <string name="lie_again">Ещё раз</string>
 
-    <string name="dialog_title">Диалоги</string>
-    <string name="dialog_row">Помогите клиенту техподдержки или пройдите собеседование</string>
-    <string name="dialog_interviewer">Собеседование</string>
+    <string name="support_row">Найдите причину, почините указаниями и объясните, почему так вышло</string>
+    <string name="interview_row">Ответьте на вопросы и получите честный разбор</string>
+    <string name="dialog_ended">%1$s завершает разговор</string>
+    <string name="dialog_unasked">До этого вопроса не дошло, в оценку он не входит</string>
     <string name="dialog_progress">Вопрос %1$d из %2$d</string>
     <string name="dialog_over">Разговор окончен</string>
     <string name="dialog_words">Ваши слова</string>

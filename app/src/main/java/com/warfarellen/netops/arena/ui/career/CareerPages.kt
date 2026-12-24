@@ -227,7 +227,7 @@ private fun merged(shown: List<Shown>): List<Shown> =
 @Composable
 private fun entryTitle(e: LogEntry): String = if (e.kind == LogEntry.Kind.DAY) stringResource(R.string.career_day_title, e.day) else e.title
 
-private val goodWhenLow = setOf(Stat.STRESS, Stat.LOAD, Stat.PRICE, Stat.SALARY)
+private val goodWhenLow = setOf(Stat.STRESS, Stat.SATURATION, Stat.LOAD, Stat.PRICE, Stat.SALARY)
 
 @Composable
 internal fun statName(stat: Stat): String = stringResource(
@@ -240,6 +240,7 @@ internal fun statName(stat: Stat): String = stringResource(
         Stat.SOFT -> R.string.career_stat_soft
         Stat.TRUST -> R.string.career_stat_trust
         Stat.STRESS -> R.string.career_stat_stress
+        Stat.SATURATION -> R.string.career_stat_saturation
         Stat.SKILL -> R.string.career_stat_skill
         Stat.PRICE -> R.string.career_stat_price
         Stat.SALARY -> R.string.career_stat_salary

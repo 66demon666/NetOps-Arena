@@ -106,7 +106,7 @@ class PacketBuilderAiTest {
         val s = PacketScenarioGuard.repair(scenario.copy(layers = scenario.layers.map {
             if (it.id == "ip4") it.copy(fields = it.fields + typed("ttl", "5")) else it
         }, spec = listOf("TTL 5")))
-        val prompt = PacketBuilderAi.coachPrompt(s, PacketBuilderProgress(s.layers.map { it.id }, true, mapOf("ip4.dscp" to "46")), hint = true)
+        val prompt = PacketBuilderAi.coachPrompt(s, PacketBuilderProgress(s.layers.map { it.id }, true, mapOf("ip4.dscp" to "46")))
         assertTrue(prompt.contains("TTL: wrong (left at the usual value 64)"))
         assertTrue(prompt.contains("DSCP: changed to 46 for no reason"))
         assertTrue(prompt.contains("- TTL 5"))
@@ -129,15 +129,13 @@ class PacketBuilderAiTest {
     }
 
     @Test
-    fun hintPromptHasVerdictsButNoAnswers() {
+    fun theExplanationHasVerdictsAndTheSolution() {
         val fixed = PacketScenarioGuard.repair(scenario)
         val progress = PacketBuilderProgress(listOf("eth", "tcp", "udp"), orderLocked = false, answers = emptyMap())
-        val prompt = PacketBuilderAi.coachPrompt(fixed, progress, hint = true)
+        val prompt = PacketBuilderAi.coachPrompt(fixed, progress)
         assertTrue(prompt.contains("wrong place at positions 2"))
         assertTrue(prompt.contains("do not belong: UDP"))
-        assertFalse("hint must not carry the solution", prompt.contains("Reference solution"))
-        assertFalse(prompt.contains("0x0800"))
-        val explain = PacketBuilderAi.coachPrompt(fixed, progress.copy(orderLocked = true), hint = false)
+        val explain = PacketBuilderAi.coachPrompt(fixed, progress.copy(orderLocked = true))
         assertTrue(explain.contains("Reference solution"))
         assertTrue(explain.contains("not set"))
     }

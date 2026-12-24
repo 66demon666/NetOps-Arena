@@ -7,7 +7,7 @@ import kotlin.random.Random
  * the client of the support has a problem to fix first and later solves new ones with what the player has explained, the
  * interviewer assesses the answers, and the talk with a person of the player's company changes their relations.
  *
- * A free talk has no prepared topics: the character speaks first and the player ends it.
+ * A free talk has no prepared topics: the character speaks first. Any talk can be ended by the player and by the character.
  */
 enum class DialogRole(val maxFollowUps: Int, val isFree: Boolean = false) {
     CLIENT(maxFollowUps = 1),
@@ -93,8 +93,27 @@ data class DialogRun(
     /** The character has told what they keep to themselves. */
     val isSecretTold: Boolean = false,
     /** How far the client's problem is; null for the other roles. */
-    val ticket: TicketState? = null
+    val ticket: TicketState? = null,
+    /** Set when the character has ended the talk. */
+    val ended: End? = null
 ) {
+    /** Why a character ends a talk. After [ENOUGH], their own decision, the topics they never came to are not held against the player. */
+    enum class End { ENOUGH, STOPPED }
+
+    /** A talk can always be stopped by what the player says; the character's own decision needs something to rest on. */
+    fun canEnd(why: End): Boolean = !isOver && hasAnswers && when {
+        why == End.STOPPED -> true
+        plan.role == DialogRole.INTERVIEWER -> plan.topics.indices.count { i -> lines.any { it.isPlayer && it.topic == i } } >= MIN_DISCUSSED
+        else -> said.size > 1
+    }
+
+    /** The character says [remark] as the last words. */
+    fun end(remark: String, why: End, new: List<NotedPoint> = emptyList()): DialogRun =
+        if (isOver) this else copy(lines = lines + DialogLine(false, remark, topic), noted = (noted + new).distinctBy { it.topic to it.point }, isOver = true, ended = why)
+
+    /** Topics the character decided not to come to. */
+    val unasked: Set<Int> get() = if (ended != End.ENOUGH) emptySet() else plan.topics.indices.filter { i -> lines.none { it.topic == i } }.toSet()
+
     val canFollowUp: Boolean get() = followUps < plan.role.maxFollowUps
     /** The client's problem is still there, so the talk is about it and not about a topic. */
     val isFixing: Boolean get() = topic == DialogLine.TICKET
@@ -212,6 +231,8 @@ data class DialogRun(
     }
 
     companion object {
+        const val MIN_DISCUSSED = 3
+
         fun start(plan: DialogPlan, isByChoice: Boolean = false): DialogRun {
             if (plan.role.isFree) return DialogRun(plan, emptyList())
             plan.ticket?.let { return DialogRun(plan, listOf(DialogLine(false, plan.opening, DialogLine.TICKET, Repeats.questions(plan.opening))), DialogLine.TICKET, isByChoice = isByChoice, ticket = TicketState(it.kind.patience)) }
@@ -241,15 +262,17 @@ data class DialogMark(
     }
 }
 
-/** [ticket] is how the client's problem ended; it weighs more than the explanation. */
-data class DialogResult(val marks: List<DialogMark>, val summary: String = "", val advice: List<String> = emptyList(), val ticket: TicketState? = null) {
+/** [ticket] is how the client's problem ended; it weighs more than the explanation. [unasked] topics do not count, see [DialogRun.unasked]. */
+data class DialogResult(val marks: List<DialogMark>, val summary: String = "", val advice: List<String> = emptyList(), val ticket: TicketState? = null, val unasked: Set<Int> = emptySet()) {
     /** Topics without an answer count as zero, so that skipping is never better than trying. */
     fun percent(plan: DialogPlan): Int {
-        val told = if (plan.topics.isEmpty()) 0 else marks.sumOf { it.score } * 100 / (plan.topics.size * DialogMark.MAX)
+        val size = counted(plan)
+        val told = if (size == 0) 0 else marks.filter { it.topic !in unasked }.sumOf { it.score } * 100 / (size * DialogMark.MAX)
         if (plan.ticket == null || ticket == null) return told
         return ticket.percent(plan.ticket) + if (ticket.isFixed(plan.ticket)) told * TicketState.EXPLAINED / 100 else 0
     }
-    val good: List<Int> get() = marks.filter { it.score >= DialogMark.GOOD }.map { it.topic }
+    fun counted(plan: DialogPlan): Int = plan.topics.indices.count { it !in unasked }
+    val good: List<Int> get() = marks.filter { it.score >= DialogMark.GOOD && it.topic !in unasked }.map { it.topic }
 
     companion object {
         /** The key decides, not the model. Several independent exams must all solve a problem for it to count. */

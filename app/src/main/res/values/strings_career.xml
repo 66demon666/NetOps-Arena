@@ -200,6 +200,7 @@
     <string name="career_talk_intro">Говорите как в жизни. После разговора ИИ отметит, что вы сделали, а что это изменит, решает игра. Обещания запоминаются.</string>
     <string name="career_talk_placeholder">Что вы скажете?</string>
     <string name="career_talk_writing">%1$s отвечает…</string>
+    <string name="career_talk_result">Итоги разговора</string>
     <string name="career_talk_finish">Закончить разговор</string>
     <string name="career_talk_marking">ИИ разбирает разговор…</string>
     <string name="career_talk_marks">Что вы сделали в разговоре</string>
@@ -344,7 +345,7 @@
     <string name="career_reputation">Репутация в городе</string>
     <string name="career_reputation_note">Растёт от сделанных заказов, падает от брошенных. Чем она выше, тем чаще приходят с работой. Сложные заказы открывают репутация и экзамены вместе.</string>
     <string name="career_search">Искать заказы, 1 ч</string>
-    <string name="career_search_chance">Шанс что-то найти: %1$d%%. Его поднимают репутация и общение.</string>
+    <string name="career_search_chance">Шанс что-то найти: %1$d%%. Его поднимают репутация и общение, снижает насыщенность рынка.</string>
     <string name="career_search_nothing">Час звонков и объявлений впустую. Так бывает.</string>
     <string name="career_search_found">Есть новое предложение.</string>
     <string name="career_job_pay">%1$d тыс. ₽</string>
@@ -508,4 +509,8 @@
     <string name="career_note_rank_routing">новая ступень, маршрутизация</string>
     <string name="career_note_rank_services">новая ступень, сетевые службы</string>
     <string name="career_note_rank_security">новая ступень, защита</string>
+    <string name="career_saturation">Насыщенность рынка</string>
+    <string name="career_saturation_note">Каждый сделанный заказ оставляет в городе меньше работы, и найти следующую труднее. Со временем рынок отдыхает, а отдел продаж ищет заказчиков дальше.</string>
+    <string name="career_stat_saturation">насыщенность рынка</string>
+    <string name="career_job_on_bench">Схема пока не отвечает требованиям. Вы увидели это на своём стенде: заказчик о попытке не знает.</string>
 </resources>

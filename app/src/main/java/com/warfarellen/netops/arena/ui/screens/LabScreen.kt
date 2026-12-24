@@ -16,13 +16,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Hub
-import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Calculate
@@ -93,7 +94,8 @@ fun LabScreen(
     onHideWork: (com.warfarellen.netops.arena.work.AiTask) -> Unit = {},
     onOpenAiSettings: () -> Unit = {},
     onOpenLie: () -> Unit = {},
-    onOpenDialog: () -> Unit = {},
+    onOpenSupport: () -> Unit = {},
+    onOpenInterview: () -> Unit = {},
     onOpenSkills: () -> Unit = {},
     careerCard: (@Composable () -> Unit)? = null
 ) {
@@ -181,8 +183,13 @@ fun LabScreen(
                     )
                     ListDivider()
                     ListRow(
-                        stringResource(R.string.dialog_title), subtitle = stringResource(R.string.dialog_row),
-                        icon = Icons.Rounded.RecordVoiceOver, accent = tertiary, tag = "open_dialog", onClick = onOpenDialog
+                        stringResource(R.string.explain_title), subtitle = stringResource(R.string.support_row),
+                        icon = Icons.Rounded.SupportAgent, accent = tertiary, tag = "open_support", onClick = onOpenSupport
+                    )
+                    ListDivider()
+                    ListRow(
+                        stringResource(R.string.interview_title), subtitle = stringResource(R.string.interview_row),
+                        icon = Icons.Rounded.Badge, accent = tertiary, tag = "open_interview", onClick = onOpenInterview
                     )
                     ListDivider()
                     ListRow(

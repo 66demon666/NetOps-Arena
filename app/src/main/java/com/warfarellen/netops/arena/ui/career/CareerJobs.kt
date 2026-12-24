@@ -80,6 +80,8 @@ internal fun JobsPage(state: CareerState, game: CareerGame, wall: Long, onOpen: 
             PlainCard {
                 Meter(stringResource(R.string.career_reputation), engine.reputation(state))
                 Text(stringResource(R.string.career_reputation_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Meter(stringResource(R.string.career_saturation), engine.saturation(state), isGoodWhenLow = true)
+                Text(stringResource(R.string.career_saturation_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(
                     onClick = { isSearching = true; isFound = null; game.launch { isFound = search(); isSearching = false } },
                     enabled = !isSearching && engine.canSearch(state), modifier = Modifier.fillMaxWidth().testTag("career_search")
@@ -122,7 +124,7 @@ internal fun JobsPage(state: CareerState, game: CareerGame, wall: Long, onOpen: 
 
 @Composable
 private fun jobFacts(state: CareerState, job: Job): String = listOf(
-    stringResource(R.string.career_job_pay, Growth.pay(state, job.of, job.payNow)), stringResource(R.string.career_job_hours, Growth.hours(state, job.of)), fieldName(Field.of(job.of)),
+    stringResource(R.string.career_job_pay, Growth.pay(state, job.of, job.payAfter(Growth.triesSeen(state, job)))), stringResource(R.string.career_job_hours, Growth.hours(state, job.of)), fieldName(Field.of(job.of)),
     if (job.of.kind == JobPlan.Kind.MAP) stringResource(R.string.career_job_map) else stringResource(R.string.career_job_help, job.of.questions)
 ).joinToString(" · ")
 
@@ -179,7 +181,7 @@ private fun ColumnScope.SitePage(
     var isBusy by remember { mutableStateOf(false) }
     LazyColumn(Modifier.weight(1f).gutter().testTag("career_site"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { head() }
-        if (tried != null) item { InfoNote(stringResource(R.string.career_job_not_yet), accent = MaterialTheme.colorScheme.error) }
+        if (tried != null) item { InfoNote(stringResource(if (job.tries > 0 && Growth.triesSeen(state, job) == 0) R.string.career_job_on_bench else R.string.career_job_not_yet), accent = MaterialTheme.colorScheme.error) }
         item { GoalsCard(tried ?: job.of.goals.map { it to false }, isTried = tried != null) }
         if (job.tries > 0) item { InfoNote(stringResource(R.string.career_hint, job.of.hint), icon = Icons.Rounded.Lightbulb) }
         item(key = "editor") { NetEditor(world, net) { net = it; tried = null } }

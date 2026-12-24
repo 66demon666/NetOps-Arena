@@ -1,0 +1,9 @@
+title: Независимое решение набора задач
+about: Все задачи набора одним запросом. Текст каждой задачи даёт промпт «Независимое решение задачи».
+value tasks: задачи с номерами, без ответов
+---
+Solve every task below on its own: they are not connected, and one never explains another. The "Reply JSON" line of a task names the fields of its answer.
+
+{{tasks}}
+
+Reply with one JSON object for all tasks: {"answers": [{"task": 1, ...the fields asked for by task 1}, {"task": 2, ...}]}

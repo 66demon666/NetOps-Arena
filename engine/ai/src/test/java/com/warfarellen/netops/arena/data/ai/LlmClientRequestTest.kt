@@ -74,6 +74,25 @@ class LlmClientRequestTest {
     }
 
     @Test
+    fun `a set of tasks is solved in one request`() = runBlocking {
+        val client = client { ok("""{"answers":[{"task":1,"answer":"right"},{"task":3,"answer":"other"},{"task":2,"answer":"right"}]}""") }
+        val tasks = client.parseAiQuizQuestions(exactTasks("right", "right", "right"), "m").getOrThrow()
+        assertEquals(listOf("Task 0", "Task 1"), client.verifyQuestions(config, tasks).map { it.title })
+        assertEquals(1, sent.size)
+        val text = sent.single().getJSONArray("messages").getJSONObject(1).getString("content")
+        assertTrue("=== TASK 3 ===" in text && "Scenario 2" in text)
+        assertFalse("the key is not shown", "right" in text)
+    }
+
+    @Test
+    fun `answers left out of the set are asked one by one`() = runBlocking {
+        val client = client { if (sent.size == 1) ok("""{"answers":[{"task":1,"answer":"right"}]}""") else ok("""{"answer":"other"}""") }
+        val tasks = client.parseAiQuizQuestions(exactTasks("right", "right"), "m").getOrThrow()
+        assertEquals(listOf("Task 0"), client.verifyQuestions(config, tasks).map { it.title })
+        assertEquals(2, sent.size)
+    }
+
+    @Test
     fun `answers are verified in parallel but never more than the limit`() = runBlocking {
         val running = AtomicInteger()
         val peak = AtomicInteger()

@@ -105,13 +105,18 @@ object Growth {
     fun works(s: CareerState, gear: String): Boolean = (s[gear]?.get(Stat.CONDITION) ?: 0) >= WORN
     fun missing(s: CareerState, plan: JobPlan): List<Gear> = Gear.neededFor(plan).filter { !works(s, it.id) }
 
+    /** Advice needs no visit when there is internet at the desk. */
+    fun isRemote(s: CareerState, plan: JobPlan): Boolean = plan.kind == JobPlan.Kind.HELP && Firm(s).works("my_router")
+    /** Failed attempts the client knows about: the first one happens on the test bench, if there is one. */
+    fun triesSeen(s: CareerState, job: Job): Int = if (job.tries > 0 && Firm(s).works("my_lab")) job.tries - 1 else job.tries
+
     /** A rented tool has to be fetched; an experienced person is faster. */
-    fun hours(s: CareerState, plan: JobPlan): Int = (plan.hours - (if (rank(s, Field.of(plan)) >= 2) 1 else 0) + if (missing(s, plan).isEmpty()) 0 else 1).coerceAtLeast(1)
+    fun hours(s: CareerState, plan: JobPlan): Int = (plan.hours - (if (rank(s, Field.of(plan)) >= 2) 1 else 0) - (if (isRemote(s, plan)) 1 else 0) + if (missing(s, plan).isEmpty()) 0 else 1).coerceAtLeast(1)
     /** What comes of [money] after the rent and with the extra an expert asks for. */
     fun pay(s: CareerState, plan: JobPlan, money: Int): Int = if (money <= 0) 0 else (money * (10 + rank(s, Field.of(plan))) / 10 - missing(s, plan).sumOf { it.rent }).coerceAtLeast(1)
 
     /** Points of practice for the direction of a job; the same work a second time teaches half as much. */
-    internal fun points(s: CareerState, plan: JobPlan): Int = (2 + 2 * plan.level).let { if ("done:${plan.id}" in s.facts) it / 2 else it }
+    internal fun points(s: CareerState, plan: JobPlan): Int = (2 + 2 * plan.level).let { if ("done:${plan.id}" in s.facts) it / 2 else it } + if (plan.kind == JobPlan.Kind.MAP && Firm(s).works("my_lab")) 2 else 0
 
     /** Adds [points] to what is practised in [stat] and turns them into levels while the ceiling allows. */
     internal fun practise(s: CareerState, stat: Stat, points: Int): Pair<CareerState, Int> {

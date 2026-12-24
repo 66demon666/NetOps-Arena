@@ -87,7 +87,7 @@ class DialogScreenTest {
         listOf("VLAN" to "Как вы разделите сеть офиса?", "OSPF" to "Почему соседи не сошлись?", "DHCP" to "Утром у части людей нет адреса. С чего начнёте?", "Поиск сбоя" to "Сайт не открывается у одного отдела. Что проверите?", "Работа с людьми" to "Вы сами уронили сеть. Что скажете?")
             .map { (title, q) -> DialogTopic(title, q, listOf("Первое", "Второе")) }
     )
-    private val state = MutableStateFlow(DialogUiState())
+    private val state = MutableStateFlow(DialogUiState(DialogRole.CLIENT))
     private val company = LogEntry(1, 0, 1, LogEntry.Kind.INFO, "", shown = listOf(Shown("Павел", Stat.TRUST, 5)))
     private val jobs = SupervisorJob()
 
@@ -104,7 +104,7 @@ class DialogScreenTest {
     private lateinit var controller: DialogController
 
     /** With [plan] its talk is going on in own words; without it the list is shown and there is no model. */
-    private fun show(plan: DialogPlan? = null, role: DialogRole? = null) {
+    private fun show(plan: DialogPlan? = null, role: DialogRole = plan?.role ?: DialogRole.CLIENT) {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         AppText.init(ctx)
         val store = AiConfigStore(ctx)
@@ -112,13 +112,13 @@ class DialogScreenTest {
         runBlocking { listOf("support", "interview").forEach { store.writeCache("${it}_best", ""); store.writeCache("${it}_cases", "") } }
         val config = if (plan != null) AiModel("m", apiKey = "k").let { AiConfig().with(it).copy(models = AiModels().save(it)) } else AiConfig()
         val scope = CoroutineScope(jobs + Dispatchers.Main.immediate)
+        state.value = DialogUiState(role, run = plan?.let { DialogRun.start(it) })
         controller = DialogController(
             scope, state, AiWork(scope), store, DialogAi { _, _, prompt, _ -> replies(prompt) }, { config },
             stillHere = { { true } }, onStarted = { _, _ -> }, award = { _, proof, passed, _, _ -> awards += (proof?.points ?: 0) to passed; company }
         )
-        if (plan != null) state.value = DialogUiState(role = plan.role, run = DialogRun.start(plan))
         rule.setContent {
-            NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { DialogScreen(controller, role, EngineerLevel.JUNIOR, plan != null, onExit = {}, onOpenTopic = {}) } }
+            NetOpsArenaTheme(darkTheme = true, dynamicColor = false) { Surface { DialogScreen(controller, EngineerLevel.JUNIOR, plan != null, onExit = {}, onOpenTopic = {}) } }
         }
         rule.waitForIdle()
     }
@@ -143,6 +143,12 @@ class DialogScreenTest {
         // A repeat of the request waits on the main looper, whose clock stands still in tests.
         rule.waitUntil(5000) { Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(1, java.util.concurrent.TimeUnit.SECONDS); !state.value.isReplying }
         rule.waitForIdle()
+    }
+
+    /** A result waits for the write of the one before it, and that write goes on only when the main looper runs. */
+    private fun waitForBest(ready: Map<String, DuelBest>.() -> Boolean) = rule.waitUntil(5000) {
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        state.value.shelf.best.ready()
     }
 
     private fun answer(next: (ReadyAnswer) -> Boolean) = tap("dialog_answer_${state.value.run!!.options.indexOfFirst(next)}", scroll = true)
@@ -229,7 +235,7 @@ class DialogScreenTest {
         listOf({ a: ReadyAnswer -> a.exam == null }, clear, { a: ReadyAnswer -> a.score == 1 }).forEach(::answer)
         assertTrue(state.value.run!!.isOver)
         tap("dialog_result_button")
-        rule.waitUntil(5000) { state.value.shelf.best.isNotEmpty() }
+        waitForBest { isNotEmpty() }
         assertEquals(listOf(0), state.value.result!!.good)
         assertEquals("fixed 50, one sign of two 7, patience 2 of 6 5, one idea of two 10", 72, state.value.shelf.best.values.single().percent)
         rule.runOnIdle { controller.open(state.value.run!!.plan) }
@@ -239,7 +245,7 @@ class DialogScreenTest {
         ticket(false) { it.turn.acts.singleOrNull()?.kind == TicketAct.Kind.STEP }
         repeat(2) { answer(clear) }
         tap("dialog_result_button")
-        rule.waitUntil(5000) { state.value.shelf.best.values.single().percent == 100 }
+        waitForBest { values.single().percent == 100 }
         assertEquals(listOf(1 to 2, 1 to 3), awards)
     }
 
@@ -253,7 +259,7 @@ class DialogScreenTest {
         assertEquals("a weak answer brings one more question", 0, state.value.run!!.topic)
         listOf(3, 4, 4, 1, 4).forEach(::pick)
         tap("dialog_result_button")
-        rule.waitUntil(5000) { state.value.shelf.best.isNotEmpty() }
+        waitForBest { isNotEmpty() }
         assertEquals(listOf(3, 4, 4, 1, 4), state.value.result!!.marks.map { it.score })
         assertEquals(DuelBest(80), state.value.shelf.best.values.single())
         assertEquals(listOf(1 to 4), awards)
@@ -261,15 +267,20 @@ class DialogScreenTest {
     }
 
     @Test
-    fun `the character is changed on the same screen, a running talk stays`() {
-        show(role = DialogRole.INTERVIEWER)
-        assertEquals(DialogRole.INTERVIEWER, state.value.role)
-        tap("dialog_role_client")
-        assertEquals(DialogRole.CLIENT, state.value.role)
-        tap("dialog_continue")
-        rule.runOnIdle { controller.choose(DialogRole.INTERVIEWER) }
-        assertEquals(DialogRole.CLIENT, state.value.role)
-        assertTrue(state.value.run != null)
+    fun `an interviewer who has heard enough ends the talk and what was not asked does not count`() {
+        show(interview)
+        replies = { Result.success("""{"remark":"Понятно.","question":"","end":"NO"}""") }
+        repeat(2) { say("Ответ номер $it") }
+        replies = { Result.success("""{"remark":"Спасибо, мне всё ясно. Мы вам перезвоним.","question":"","end":"ENOUGH"}""") }
+        say("И на третий вопрос отвечу")
+        rule.onNodeWithTag("dialog_ended").assertExists()
+        assertTrue("the last words stay until the player goes on", state.value.run!!.isOver && !state.value.isFinishing && awards.isEmpty())
+        shot("dialog_interview_ended")
+        replies = { Result.success("""{"topics":[{"number":1,"score":4},{"number":2,"score":4},{"number":3,"score":4},{"number":4,"score":0},{"number":5,"score":0}],"summary":"Сильно."}""") }
+        tap("dialog_result_button")
+        rule.waitUntil(5000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS); awards.isNotEmpty() }
+        assertEquals(listOf(3), awards.map { it.second })
+        assertEquals(100, state.value.result!!.percent(interview))
     }
 
     @Test

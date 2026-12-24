@@ -42,6 +42,14 @@ internal object EngineerCommandClassifier {
         RegexOption.IGNORE_CASE
     )
 
+    /** Commands that only look, so the same one shows the same again. "clear counters" changes what is shown; a question depends on the talk. */
+    fun isReadOnly(text: String): Boolean = !text.contains(DIAGRAM_EDIT_MARKER) &&
+        text.split(SEPARATORS).flatMap(::unwrap).filter { it.isNotEmpty() }.let { commands ->
+            commands.isNotEmpty() && commands.all { c ->
+                !c.startsWith("clear", ignoreCase = true) && !c.endsWith("?") && (READ_ONLY.matches(c) || IPTABLES_LIST.matches(c))
+            }
+        }
+
     fun isChange(text: String): Boolean =
         text.contains(DIAGRAM_EDIT_MARKER) || text.split(SEPARATORS).flatMap(::unwrap).any(::isChangeCommand)
 
