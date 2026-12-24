@@ -1,17 +1,26 @@
 package com.warfarellen.netops.arena
 
 import android.content.Context
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.warfarellen.netops.arena.data.NetOpsRepository
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
+import com.warfarellen.netops.arena.data.ai.AssistantAction
+import com.warfarellen.netops.arena.data.content.ChallengeBank
 import com.warfarellen.netops.arena.data.local.NetOpsDatabase
 import com.warfarellen.netops.arena.engine.NetOpsEngines
 import com.warfarellen.netops.arena.model.GameMode
+import com.warfarellen.netops.arena.model.EngineerLevel
+import com.warfarellen.netops.arena.ui.ActiveSessionState
 import com.warfarellen.netops.arena.ui.NetOpsViewModel
+import com.warfarellen.netops.arena.ui.coach.AssistantUiState
+import com.warfarellen.netops.arena.ui.coach.ChatMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -34,6 +43,7 @@ class NetOpsViewModelSessionTest {
 
     private lateinit var db: NetOpsDatabase
     private lateinit var vm: NetOpsViewModel
+    private val started = mutableListOf<NetOpsViewModel>()
 
     @Before
     fun setUp() {
@@ -47,6 +57,8 @@ class NetOpsViewModelSessionTest {
 
     @After
     fun tearDown() {
+        // A setting still being saved for a dead main thread would block the settings of the next test class.
+        runBlocking { (started + vm).distinct().forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         db.close()
         Dispatchers.resetMain()
     }
@@ -156,7 +168,9 @@ class NetOpsViewModelSessionTest {
     private fun newViewModel(): NetOpsViewModel {
         val engines = NetOpsEngines()
         val ctx = ApplicationProvider.getApplicationContext<Context>()
+        started += vm
         return NetOpsViewModel(NetOpsRepository(db.netOpsDao(), engines), AiConfigStore(ctx), engines, layouts = TopologyLayoutStore(layoutPrefs()))
+            .also { started += it }
     }
 
     @Test
@@ -203,5 +217,74 @@ class NetOpsViewModelSessionTest {
         assertTrue(again.positions("k0").isEmpty())
         layoutPrefs().edit().putString("layouts", "broken").commit()
         assertTrue(TopologyLayoutStore(layoutPrefs()).positions("k200").isEmpty())
+    }
+
+    /** State the screens only reach through a model. */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> privateFlow(name: String) =
+        NetOpsViewModel::class.java.getDeclaredField(name).apply { isAccessible = true }.get(vm) as kotlinx.coroutines.flow.MutableStateFlow<T>
+
+    @Test
+    fun `an exam asks tasks of its own level`() {
+        listOf(EngineerLevel.JUNIOR, EngineerLevel.MIDDLE, EngineerLevel.SENIOR).forEach { level ->
+            vm.startLevelExam(level)
+            val exam = await { vm.uiState.first { it.activeSession?.examLevel == level } }.activeSession!!
+            assertEquals("$level", List(8) { level.taskDifficulty }, exam.questions.map { it.difficulty })
+        }
+        vm.startLevelExam(EngineerLevel.ARCHITECT)
+        val design = await { vm.uiState.first { it.activeSession?.examLevel == EngineerLevel.ARCHITECT } }.activeSession!!
+        assertTrue(design.questions.isNotEmpty() && design.questions.all { it.challengeType == com.warfarellen.netops.arena.model.ChallengeType.TOPOLOGY_BUILD })
+    }
+
+    @Test
+    fun `an answer is kept when the player moves on while the task is being saved`() {
+        await { vm.uiState.first { it.isLoaded } }
+        val (first, second) = ChallengeBank.allQuestions
+        val task = first.copy(id = "gen_ai_1", title = "Новая задача ИИ")
+        privateFlow<ActiveSessionState?>("activeSessionFlow").value = ActiveSessionState(
+            mode = GameMode.AI_QUIZ, difficulty = com.warfarellen.netops.arena.model.QuizDifficulty.ADAPTIVE, domainLabel = "x",
+            questions = listOf(task, second), isRevealed = true, lastAnswerCorrect = true, startedAtMillis = 1L
+        )
+        vm.cacheQuestionToBank(task)
+        vm.nextQuestion()
+        assertEquals(1, privateFlow<ActiveSessionState?>("activeSessionFlow").value!!.currentIndex)
+
+        val progress = await {
+            db.netOpsDao().observeAllQuestionProgress().first { it.isNotEmpty() }.single()
+        }
+        assertEquals(db.netOpsDao().let { d -> await { d.getCustomQuestionsOnce() } }.single().id, progress.questionId)
+        assertEquals(1, progress.correctCount)
+    }
+
+    private fun proposed(tool: String, args: String) {
+        privateFlow<AssistantUiState>("assistantFlow").value = AssistantUiState(
+            messages = listOf(ChatMessage(1, false, "x", listOf(AssistantAction(tool, "Показать подсказку", org.json.JSONObject(args)))))
+        )
+        vm.runAssistantAction(1, 0)
+    }
+
+    @Test
+    fun `the assistant deletes a task only after a yes to a question that names it`() {
+        val q = ChallengeBank.allQuestions.first()
+        await { vm.uiState.first { st -> st.allEditableQuestions.any { it.id == q.id } } }
+        proposed("delete_question", """{"question_id":"${q.id}"}""")
+        assertTrue(q.title in vm.assistantConfirm.value!!.text)
+        vm.answerAssistantConfirm(false)
+        assertEquals(null, vm.assistantConfirm.value)
+        Thread.sleep(300)
+        assertTrue(await { db.netOpsDao().getCustomQuestionsOnce() }.isEmpty())
+
+        vm.runAssistantAction(1, 0)
+        vm.answerAssistantConfirm(true)
+        await { vm.uiState.first { q.id in it.hiddenBuiltInQuestionIds } }
+    }
+
+    @Test
+    fun `harmless actions of the assistant need no extra yes`() {
+        val q = ChallengeBank.allQuestions.first()
+        await { vm.uiState.first { st -> st.allEditableQuestions.any { it.id == q.id } } }
+        proposed("bookmark_question", """{"question_id":"${q.id}"}""")
+        assertEquals(null, vm.assistantConfirm.value)
+        await { vm.uiState.first { q.id in it.bookmarkedQuestionIds } }
     }
 }

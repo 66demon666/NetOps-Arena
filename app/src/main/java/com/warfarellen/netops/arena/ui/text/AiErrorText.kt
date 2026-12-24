@@ -20,6 +20,7 @@ object AiErrorText {
             AiErrorKind.TOO_LONG -> AppText.get(R.string.ai_error_too_long)
             AiErrorKind.BAD_REQUEST -> AppText.get(R.string.ai_error_bad_request, e.message)
             AiErrorKind.NO_NETWORK -> AppText.get(R.string.ai_error_no_network)
+            AiErrorKind.CERTIFICATE -> AppText.get(R.string.ai_error_certificate)
             AiErrorKind.TIMEOUT -> AppText.get(R.string.ai_error_timeout)
             AiErrorKind.INTERRUPTED -> AppText.get(R.string.ai_error_interrupted)
             AiErrorKind.WRONG_ADDRESS -> AppText.get(R.string.ai_error_wrong_address)

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AssistChip
@@ -305,13 +306,17 @@ private fun ChatBubble(msg: ChatMessage, busyAction: Int?, onRunAction: (Int) ->
             }
             msg.actions.forEachIndexed { idx, action ->
                 val applied = idx in msg.appliedActions
+                val deletes = action.tool == "delete_question"
+                // The model must not be able to pass a deletion off as something else.
+                val label = if (deletes) stringResource(R.string.assistant_delete_question) else action.label
                 OutlinedButton(
                     onClick = { onRunAction(idx) },
                     enabled = !applied,
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(
                         1.dp,
-                        if (action.changesContent) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+                        if (deletes) MaterialTheme.colorScheme.error
+                        else if (action.changesContent) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
                     ),
                     modifier = Modifier.testTag("assistant_action_${msg.id}_$idx")
                 ) {
@@ -319,6 +324,7 @@ private fun ChatBubble(msg: ChatMessage, busyAction: Int?, onRunAction: (Int) ->
                     else Icon(
                         imageVector = when {
                             applied -> Icons.Rounded.CheckCircle
+                            deletes -> Icons.Rounded.Delete
                             action.changesContent -> Icons.Rounded.EditNote
                             else -> Icons.Rounded.PlayArrow
                         },
@@ -327,7 +333,7 @@ private fun ChatBubble(msg: ChatMessage, busyAction: Int?, onRunAction: (Int) ->
                     )
                     Spacer(Modifier.size(6.dp))
                     Text(
-                        text = if (action.changesContent && !applied) stringResource(R.string.assistant_sohranit, action.label) else action.label,
+                        text = if (action.changesContent && !deletes && !applied) stringResource(R.string.assistant_sohranit, label) else label,
                         maxLines = 2
                     )
                 }

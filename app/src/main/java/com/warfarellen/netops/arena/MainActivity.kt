@@ -600,6 +600,9 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         viewModel.levelOffer.collectAsStateWithLifecycle().value?.let { offer ->
             com.warfarellen.netops.arena.ui.components.LevelOfferDialog(offer, onAccept = viewModel::acceptLevelOffer, onDismiss = viewModel::dismissLevelOffer)
         }
+        viewModel.assistantConfirm.collectAsStateWithLifecycle().value?.let { confirm ->
+            com.warfarellen.netops.arena.ui.components.AssistantConfirmDialog(confirm.text, onAnswer = viewModel::answerAssistantConfirm)
+        }
         coach.revisions?.let { list ->
             RevisionsSheet(
                 title = coach.revisionTitle,

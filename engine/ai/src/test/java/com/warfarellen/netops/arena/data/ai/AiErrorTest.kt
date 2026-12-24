@@ -83,6 +83,9 @@ class AiErrorTest {
         assertEquals(AiErrorKind.NO_NETWORK, AiErrors.of(SocketTimeoutException("failed to connect to x")).kind)
         assertEquals(AiErrorKind.TIMEOUT, AiErrors.of(SocketTimeoutException("timeout")).kind)
         assertEquals(AiErrorKind.INTERRUPTED, AiErrors.of(IOException("unexpected end of stream")).kind)
+        assertEquals(AiErrorKind.CERTIFICATE, AiErrors.of(badCertificate).kind)
+        assertEquals(AiErrorKind.CERTIFICATE, AiErrors.of(javax.net.ssl.SSLPeerUnverifiedException("Hostname not verified")).kind)
+        assertEquals(AiErrorKind.NO_NETWORK, AiErrors.of(javax.net.ssl.SSLHandshakeException("connection closed")).kind)
     }
 
     @Test
@@ -180,5 +183,9 @@ class AiErrorTest {
         assertEquals(listOf("One", "Three", "Four"), LessonSectionsCodec.decode(pack.getOrThrow().article!!.sectionsJson).map { it.title })
         assertEquals(listOf("Two"), draft.sections.filter { it.failed }.map { it.title })
         assertEquals(AiErrorKind.EMPTY, (lesson { it != "One" }.first.exceptionOrNull() as AiException).kind)
+    }
+
+    private val badCertificate = javax.net.ssl.SSLHandshakeException("handshake").apply {
+        initCause(java.security.cert.CertificateException("Trust anchor for certification path not found."))
     }
 }

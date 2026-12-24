@@ -75,6 +75,33 @@ class ReviewAndImportTest {
     }
 
     @Test
+    fun `an early repeat leaves the planned date alone`() = runBlocking {
+        repo.recordAnswer(q, true)
+        val planned = System.currentTimeMillis() + 3_600_000
+        dao.upsertQuestionProgress(progress().copy(correctStreak = 5, nextReviewAtMillis = planned))
+        repo.recordAnswer(q, true)
+        assertEquals(planned, progress().nextReviewAtMillis)
+        repo.recordAnswer(q, false)
+        assertTrue("a mistake brings it back soon", progress().nextReviewAtMillis < planned)
+    }
+
+    @Test
+    fun `an AI task gets a topic only when its text names one`() = runBlocking {
+        suspend fun topicOf(title: String) = repo.classifyAiQuestions(
+            listOf(q.copy(id = "gen_ai_x", title = title, scenario = "qqqq", topicId = "ai_dynamic")), focusHint = ""
+        ).single().topicId
+        assertEquals("ai_dynamic", topicOf("zzzz"))
+        assertTrue(topicOf("Соседство OSPF не поднимается").contains("ospf"))
+    }
+
+    @Test
+    fun `without a topic the model is told about built-in tasks too`() = runBlocking {
+        val titles = repo.knownTaskTitles(null)
+        assertEquals(30, titles.size)
+        assertTrue(ChallengeBank.allQuestions.map { it.title }.containsAll(titles))
+    }
+
+    @Test
     fun `a hint halves the gain and a saved task is not rated twice`() = runBlocking {
         repo.recordAnswer(q, true, hintUsed = true)
         val withHint = rating() - 1000.0

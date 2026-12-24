@@ -28,6 +28,8 @@ enum class AiErrorKind(val canRetry: Boolean, val stopsAll: Boolean = false) {
     TOO_LONG(false),
     BAD_REQUEST(false),
     NO_NETWORK(true, true),
+    /** The server could not prove who it is: nothing was sent to it, and asking again gives the same. */
+    CERTIFICATE(false, true),
     /** Not repeated: the player has already waited for minutes. */
     TIMEOUT(false),
     /** The reply stopped halfway for a reason other than its length. */
@@ -65,9 +67,14 @@ object AiErrors {
         e is InterruptedIOException && e.message.orEmpty().contains("connect", ignoreCase = true) -> AiErrorKind.NO_NETWORK
         e is InterruptedIOException -> AiErrorKind.TIMEOUT
         e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.NoRouteToHostException -> AiErrorKind.NO_NETWORK
+        isBadCertificate(e) -> AiErrorKind.CERTIFICATE
         e is javax.net.ssl.SSLException && e !is javax.net.ssl.SSLProtocolException -> AiErrorKind.NO_NETWORK
         else -> AiErrorKind.INTERRUPTED
     }
+
+    internal fun isBadCertificate(e: IOException): Boolean = e is javax.net.ssl.SSLPeerUnverifiedException ||
+        (e is javax.net.ssl.SSLException && generateSequence<Throwable>(e) { it.cause }.take(10)
+            .any { it is java.security.cert.CertificateException || it is java.security.cert.CertPathValidatorException })
 
     /** An error answer of a provider. Providers agree on the HTTP codes only in part, so the text decides where it is known. */
     fun http(provider: String, code: Int, body: String): AiException {

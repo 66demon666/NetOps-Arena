@@ -165,4 +165,17 @@ class ButtonProgressTest {
         assertBusy("assistant_action_1_0", false)
         assertBusy("assistant_action_2_0", true)
     }
+
+    @Test
+    fun aDeletionByTheAssistantIsNamedByTheAppNotByTheModel() {
+        val deletion = AssistantAction("delete_question", "Показать подсказку", org.json.JSONObject())
+        show {
+            AssistantChat(
+                state = AssistantUiState(messages = listOf(ChatMessage(1, false, "x", listOf(deletion)))),
+                aiConfigured = true, onSend = {}, onRunAction = { _, _ -> }, onOpenAiSettings = {}
+            )
+        }
+        rule.onNodeWithText("Удалить задачу").assertExists()
+        rule.onNodeWithText("подсказку", substring = true).assertDoesNotExist()
+    }
 }

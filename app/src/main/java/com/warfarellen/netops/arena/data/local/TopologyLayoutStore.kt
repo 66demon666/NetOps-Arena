@@ -15,14 +15,34 @@ class TopologyLayoutStore(private val prefs: SharedPreferences? = null) {
 
     init {
         // A damaged record only costs the positions, it must not stop the app.
-        runCatching {
-            val saved = JSONArray(prefs?.getString(LAYOUTS, null) ?: "[]")
-            for (i in 0 until saved.length()) {
-                val item = saved.getJSONObject(i)
-                val nodes = item.getJSONObject("nodes")
-                layouts[item.getString("key")] = nodes.keys().asSequence().associateWith { id ->
-                    nodes.getJSONArray(id).let { it.getDouble(0).toFloat() to it.getDouble(1).toFloat() }
-                }
+        runCatching { layouts.putAll(parse(prefs?.getString(LAYOUTS, null) ?: "[]")) }
+    }
+
+    private fun parse(json: String): Map<String, Map<String, Pair<Float, Float>>> {
+        val saved = JSONArray(json)
+        return (0 until saved.length()).map { saved.getJSONObject(it) }.associate { item ->
+            val nodes = item.getJSONObject("nodes")
+            item.getString("key") to nodes.keys().asSequence().associateWith { id ->
+                nodes.getJSONArray(id).let { it.getDouble(0).toFloat() to it.getDouble(1).toFloat() }
+            }
+        }
+    }
+
+    /** Everything kept here as JSON, for the backup file. */
+    @Synchronized
+    fun export(): String = JSONObject().put(LAYOUTS, layoutsJson()).putOpt(STUDIO, studioDraft).toString()
+
+    /** Reads what [export] wrote and fails if it is damaged. Nothing changes until the returned action is run. */
+    fun prepareImport(json: String): () -> Unit {
+        val root = JSONObject(json)
+        val imported = parse(root.getJSONArray(LAYOUTS).toString())
+        val draft = if (root.has(STUDIO)) root.getString(STUDIO) else null
+        return {
+            synchronized(this) {
+                layouts.clear()
+                layouts.putAll(imported)
+                // The process is restarted right after an import, so the write is not left for later.
+                prefs?.edit()?.putString(LAYOUTS, layoutsJson().toString())?.putString(STUDIO, draft)?.commit()
             }
         }
     }
@@ -41,13 +61,15 @@ class TopologyLayoutStore(private val prefs: SharedPreferences? = null) {
         layouts.remove(key)
         if (positions.isNotEmpty()) layouts[key] = positions
         while (layouts.size > MAX_LAYOUTS) layouts.remove(layouts.keys.first())
-        val json = JSONArray()
+        prefs?.edit()?.putString(LAYOUTS, layoutsJson().toString())?.apply()
+    }
+
+    private fun layoutsJson(): JSONArray = JSONArray().also { json ->
         layouts.forEach { (k, nodes) ->
             val obj = JSONObject()
             nodes.forEach { (id, p) -> obj.put(id, JSONArray().put(p.first.toDouble()).put(p.second.toDouble())) }
             json.put(JSONObject().put("key", k).put("nodes", obj))
         }
-        prefs?.edit()?.putString(LAYOUTS, json.toString())?.apply()
     }
 
     companion object {

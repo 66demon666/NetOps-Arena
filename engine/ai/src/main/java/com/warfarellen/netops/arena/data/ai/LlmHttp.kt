@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -72,7 +73,7 @@ internal class LlmHttp(
                 throw e
             } catch (e: IOException) {
                 lastError = e
-                if (isLast || (patient && e is InterruptedIOException)) throw e
+                if (isLast || (patient && e is InterruptedIOException) || AiErrors.isBadCertificate(e)) throw e
                 sleeper(backoff(attempt, null))
             }
         }
@@ -159,6 +160,16 @@ internal class LlmHttp(
 
         fun isRetryable(code: Int): Boolean = code == 429 || (code in 500..599 && code != 501)
 
+        private val KEY_HEADERS = listOf("Authorization", "x-goog-api-key", "x-api-key")
+
+        /** After a redirect to another server OkHttp drops only "Authorization", so the other key headers are dropped here. */
+        private fun keepKeysAtHome(chain: Interceptor.Chain): Response {
+            val home = chain.call().request().url
+            val target = chain.request().url
+            if (target.scheme == home.scheme && target.host == home.host && target.port == home.port) return chain.proceed(chain.request())
+            return chain.proceed(chain.request().newBuilder().apply { KEY_HEADERS.forEach(::removeHeader) }.build())
+        }
+
         /** One client (and connection pool) for the whole process. */
         val sharedClient: OkHttpClient by lazy {
             OkHttpClient.Builder()
@@ -166,6 +177,7 @@ internal class LlmHttp(
                 // Thinking models (Gemini 3+/4, o-series) can take minutes before the first byte.
                 .readTimeout(240, TimeUnit.SECONDS)
                 .writeTimeout(25, TimeUnit.SECONDS)
+                .addNetworkInterceptor(::keepKeysAtHome)
                 .build()
         }
     }

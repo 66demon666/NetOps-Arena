@@ -1148,6 +1148,14 @@
     <string name="assistant_section_empty">Нужны название и текст раздела</string>
     <string name="assistant_section_saved">Раздел «%1$s» сохранён в уроке</string>
     <string name="assistant_question_unknown">Вопрос не найден: %1$s</string>
+    <string name="assistant_delete_question">Удалить задачу</string>
+    <string name="assistant_confirm_title">Подтвердите действие ассистента</string>
+    <string name="assistant_confirm_delete_question">Задача «%1$s» будет удалена. Вернуть её будет нельзя.</string>
+    <string name="assistant_confirm_hide_question">Встроенная задача «%1$s» будет скрыта. Её можно вернуть в списке задач.</string>
+    <string name="assistant_confirm_replace_section">Текст раздела «%1$s» в уроке «%2$s» будет заменён. Прежний текст останется в истории урока.</string>
+    <string name="assistant_confirm_about_me">Текст «О себе» в профиле будет заменён. Прежний текст не сохранится.</string>
+    <string name="assistant_confirm_yes">Продолжить</string>
+    <string name="assistant_confirm_no">Отмена</string>
     <string name="assistant_question_deleted">Вопрос удалён</string>
     <string name="assistant_bookmark_toggled">Закладка изменена</string>
     <string name="assistant_depth_set">Глубина ИИ: %1$s → %2$s</string>

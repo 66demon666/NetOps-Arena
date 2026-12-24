@@ -21,6 +21,7 @@ import com.warfarellen.netops.arena.data.ai.ReasoningEffort
 import com.warfarellen.netops.arena.data.ai.SecretBox
 import com.warfarellen.netops.arena.data.ai.SecretCipher
 import com.warfarellen.netops.arena.data.local.NetOpsDatabase
+import com.warfarellen.netops.arena.data.local.TopologyLayoutStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -223,6 +224,7 @@ class AppBackupTest {
     fun `an unusable file changes nothing`() {
         new.fill("Моё")
         val before = new.dump()
+        runBlocking { store.setAboutMe("Моё") }
         val good = entries(export(old))
         val dbName = "netops_arena.db"
         val bad = listOf(
@@ -230,7 +232,11 @@ class AppBackupTest {
             zip(good - dbName),
             zip(good - "settings.json"),
             zip(mapOf(dbName to "not a database, just some text".toByteArray(), "settings.json" to "{}".toByteArray())),
-            zip(good + ("settings.json" to "oops".toByteArray()))
+            zip(good + ("settings.json" to "oops".toByteArray())),
+            // These are found only while the settings are being stored, after the tables were replaced.
+            zip(good + ("settings.json" to """{"profile_about_me":42}""".toByteArray())),
+            zip(good + ("settings.json" to """{"ai_models":true}""".toByteArray())),
+            zip(good + ("topology.json" to """{"layouts":[{}]}""".toByteArray()))
         )
         bad.forEach { bytes -> assertThrows(InvalidBackupException::class.java) { import(new, bytes) } }
 
@@ -244,6 +250,7 @@ class AppBackupTest {
             import(new, zip(mapOf(dbName to newer.readBytes(), "settings.json" to "{}".toByteArray())))
         }
         assertEquals(before, new.dump())
+        assertEquals("Моё", runBlocking { store.aboutMeFlow.first() })
     }
 
     @Test
@@ -261,5 +268,25 @@ class AppBackupTest {
             assertEquals("q1", c.getString(0))
             assertEquals(2, c.getInt(1))
         }
+    }
+
+    private fun layouts(name: String) = TopologyLayoutStore(ctx.getSharedPreferences(name, Context.MODE_PRIVATE))
+
+    @Test
+    fun `places of nodes and the scheme of the studio come back`() {
+        val from = layouts("from").apply { save("t1", mapOf("n" to (0.25f to 0.5f))); studioDraft = "{\"a\":1}" }
+        val file = ByteArrayOutputStream().also { runBlocking { AppBackup(ctx, old, store, from).export(it) } }.toByteArray()
+        val to = layouts("to").apply { save("other", mapOf("n" to (0f to 0f))) }
+        fun load(bytes: ByteArray) = runBlocking { AppBackup(ctx, new, store, to).import(ByteArrayInputStream(bytes)) }
+
+        load(file)
+        listOf(to, layouts("to")).forEach {
+            assertEquals(mapOf("n" to (0.25f to 0.5f)), it.positions("t1"))
+            assertTrue(it.positions("other").isEmpty())
+            assertEquals("{\"a\":1}", it.studioDraft)
+        }
+        // A copy made before the layouts were added.
+        load(zip(entries(file) - "topology.json"))
+        assertEquals(1, to.positions("t1").size)
     }
 }
