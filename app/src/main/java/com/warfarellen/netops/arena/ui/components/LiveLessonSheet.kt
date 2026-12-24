@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -84,8 +86,11 @@ internal fun LiveLessonContent(
             }
             if (item.isRunning) WorkProgress(item, Modifier.fillMaxWidth())
         }
+        // A course opens at the lesson that is being written; the ones before it are in the app already.
+        val start = remember(item.id) { if (item.isRunning) lessons.filter { it.title.isNotBlank() }.dropLast(1).sumOf { 1 + it.sections.size } else 0 }
         // The keys keep the reading position while the text above and below the player grows.
         LazyColumn(
+            state = rememberLazyListState(initialFirstVisibleItemIndex = if (start == 0) 0 else start + 1),
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)

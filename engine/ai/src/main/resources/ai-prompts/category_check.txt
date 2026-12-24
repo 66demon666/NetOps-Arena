@@ -7,7 +7,7 @@ Check the whole course "{{title}}". Lessons are numbered in study order; task 2.
 Report only real problems, not matters of taste:
 - "duplicates": tasks that test the same fact or skill as an earlier task of any lesson, even if worded differently. The same protocol or the same command output is not a duplicate when a different thing is asked. Name the task to replace and the one that stays.
 - "badTasks": the answer key is wrong or contradicts the statement, the task cannot be solved from its statement plus the theory, or the statement gives the answer away.
-- "theory": the theory of a lesson is factually wrong, contradicts another lesson, does not match the lesson title, or mostly repeats the theory of another lesson (report the later one). A short reminder of an earlier lesson is fine.
+- "theory": the theory of a lesson is factually wrong, contradicts another lesson, does not match the lesson title, or one of its sections explains again what another lesson explains, even in other words (report the later lesson and name the sections in "why"). A reminder of one sentence is fine.
 - "order": numbers of all lessons in the right study order: a lesson comes after the lessons it relies on. Keep the current order unless it is clearly wrong.
 {{#if some_checked}}
 Lessons marked [CHECKED] have passed this check already and are shown briefly, only for comparison: report nothing about them.

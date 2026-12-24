@@ -524,6 +524,9 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     aiConfigured = uiState.aiConfig.isConfigured,
                     isGenerating = uiState.isGeneratingCurriculum,
                     generationStatus = uiState.curriculumStatus,
+                    planned = viewModel.plannedLessons.collectAsStateWithLifecycle().value[cat.category.id].orEmpty(),
+                    taskCounts = remember(uiState.allEditableQuestions) { uiState.allEditableQuestions.groupingBy { it.topicId }.eachCount() },
+                    onReadDraft = viewModel::readWork,
                     onExtendWithAi = { prompt, tier ->
                         viewModel.generateCurriculumWithAi(prompt, cat.category.id, cat.category.titleRu, false, tier)
                     }

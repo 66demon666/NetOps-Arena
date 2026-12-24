@@ -7,6 +7,8 @@ import com.warfarellen.netops.arena.data.ai.CategoryReviewResult
 import com.warfarellen.netops.arena.data.ai.CategoryReviewStep
 import com.warfarellen.netops.arena.data.ai.CategorySyllabus
 import com.warfarellen.netops.arena.data.ai.CurriculumTransfer
+import com.warfarellen.netops.arena.data.ai.CoursePlace
+import com.warfarellen.netops.arena.data.ai.CurriculumQuestionDto
 import com.warfarellen.netops.arena.data.ai.ImportedCurriculumPackDto
 import com.warfarellen.netops.arena.data.ai.LiveNetworkSimulatorClient
 import com.warfarellen.netops.arena.data.ai.SimStepPayload
@@ -81,18 +83,28 @@ interface AiEngineContract {
         targetCategoryTitle: String,
         createNewCategory: Boolean,
         tier: Int,
-        /** What the other lessons of the same course already cover; empty for a lesson on its own. */
-        courseContext: String = "",
+        /** What the other lessons of the same course cover; null for a lesson on its own. */
+        course: CoursePlace? = null,
         onProgress: (LessonWriter.Progress) -> Unit = {},
         /** The lesson text while it is being written; called on a background thread. */
         onDraft: (LiveLesson) -> Unit = {}
     ): Result<ImportedCurriculumPackDto>
+
+    /** Writes the tasks of a finished lesson that was saved without them. */
+    suspend fun generateLessonTasks(
+        config: AiConfig,
+        lesson: ImportedCurriculumPackDto,
+        categoryTitle: String,
+        course: CoursePlace?
+    ): Result<List<CurriculumQuestionDto>>
 
     /** Checks a generated category as a whole (repeats, contradictions, order) and fixes what it finds. */
     suspend fun reviewCategory(
         config: AiConfig,
         categoryTitle: String,
         packs: List<ImportedCurriculumPackDto>,
+        /** Topic ids of the lessons the player has begun; asked before every change. Their text and place stay. */
+        inStudy: suspend () -> Set<String>,
         onStep: (CategoryReviewStep) -> Unit
     ): CategoryReviewResult
 
@@ -238,7 +250,7 @@ class ModularAiEngine(
         targetCategoryTitle: String,
         createNewCategory: Boolean,
         tier: Int,
-        courseContext: String,
+        course: CoursePlace?,
         onProgress: (LessonWriter.Progress) -> Unit,
         onDraft: (LiveLesson) -> Unit
     ): Result<ImportedCurriculumPackDto> = client.generateCurriculumPack(
@@ -248,7 +260,7 @@ class ModularAiEngine(
         targetCategoryTitle = targetCategoryTitle,
         createNewCategory = createNewCategory,
         tier = tier,
-        courseContext = courseContext,
+        course = course,
         onProgress = onProgress,
         onDraft = onDraft
     )
@@ -257,8 +269,16 @@ class ModularAiEngine(
         config: AiConfig,
         categoryTitle: String,
         packs: List<ImportedCurriculumPackDto>,
+        inStudy: suspend () -> Set<String>,
         onStep: (CategoryReviewStep) -> Unit
-    ): CategoryReviewResult = client.reviewCategory(config, categoryTitle, packs, onStep)
+    ): CategoryReviewResult = client.reviewCategory(config, categoryTitle, packs, inStudy, onStep)
+
+    override suspend fun generateLessonTasks(
+        config: AiConfig,
+        lesson: ImportedCurriculumPackDto,
+        categoryTitle: String,
+        course: CoursePlace?
+    ): Result<List<CurriculumQuestionDto>> = client.generateLessonTasks(config, lesson, categoryTitle, course)
 
     override suspend fun generateCategorySyllabus(
         config: AiConfig,

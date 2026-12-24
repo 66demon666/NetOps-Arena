@@ -1,6 +1,7 @@
 package com.warfarellen.netops.arena.data.ai
 
 import com.warfarellen.netops.arena.model.ChallengeType
+import com.warfarellen.netops.arena.model.LessonSection
 import com.warfarellen.netops.arena.model.LessonSectionsCodec
 import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
@@ -50,6 +51,8 @@ internal class CategoryReviewer(
         categoryTitle: String,
         input: List<ImportedCurriculumPackDto>,
         depth: AiDepth,
+        /** Lessons the player has begun: their text, place and tasks stay, only tasks with a wrong key are replaced. */
+        inStudy: suspend () -> Set<String> = { emptySet() },
         onStep: (CategoryReviewStep) -> Unit = {}
     ): CategoryReviewResult {
         // FAST only checks and removes; STANDARD fixes and checks again; DEEP has a second round of fixes.
@@ -71,10 +74,19 @@ internal class CategoryReviewer(
                 .parsing { JSONObject(it) }
             reply.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             val root = reply.getOrDefault(JSONObject())
-            if (round == 0) state = reorder(state, parseOrder(root, checked))
+            val begun = inStudy()
+            if (round == 0) state = reorder(state, parseOrder(root, checked), begun)
             // After the reorder, so that the task of the earlier lesson is the one that stays.
             val byCode = codeDuplicates(state.packs)
-            val findings = parseFindings(root, checked, byCode).let { it.copy(broken = wrongKeys.filterKeys { id -> id !in it.duplicates } + it.broken) }
+            val begunTasks = state.packs.filter { it.topic.id in begun }.flatMap { p -> p.questions.map { it.id } }.toSet()
+            val findings = parseFindings(root, checked, byCode).let {
+                it.copy(
+                    duplicates = it.duplicates - begunTasks,
+                    broken = wrongKeys.filterKeys { id -> id !in it.duplicates } + it.broken,
+                    // In a long text the model overlooks even a copied section.
+                    theory = (it.theory + repeatedTheory(state.packs)) - begun
+                )
+            }
             if (reply.isFailure) return drop(state, findings, byCode.keys).copy(error = reply.exceptionOrNull())
             if (findings.isClean) return state
             suspects = affected(state.packs, findings).mapTo(HashSet()) { it.topic.id }
@@ -112,8 +124,11 @@ internal class CategoryReviewer(
         return reply.getOrNull()?.let { parseList(it, listKey) }
     }
 
-    private fun reorder(state: CategoryReviewResult, order: List<String>): CategoryReviewResult {
-        if (order.isEmpty() || order == state.packs.map { it.topic.id }) return state
+    private fun reorder(state: CategoryReviewResult, order: List<String>, begun: Set<String>): CategoryReviewResult {
+        val now = state.packs.map { it.topic.id }
+        if (order.isEmpty() || order == now) return state
+        // A lesson must not move under the player who is reading it.
+        if (begun.any { it in now && order.indexOf(it) != now.indexOf(it) }) return state
         val byId = state.packs.associateBy { it.topic.id }
         // The course page sorts by tier first, so the same tiers are dealt out again along the new order.
         val tiers = state.packs.map { it.topic.tier }.sorted()
@@ -180,7 +195,8 @@ internal class CategoryReviewer(
             // Tasks without a replacement stay for now: the next check looks at them again and may remove them.
             val replaced = (bad.filter { it.id in proven } + bad.filterNot { it.id in proven }).take(fresh.size)
             val updated = pack.copy(
-                questions = pack.questions.filterNot { it in replaced } + fresh,
+                // A new task checks the same section as the one it replaces.
+                questions = pack.questions.filterNot { it in replaced } + fresh.mapIndexed { i, q -> q.copy(section = replaced[i].section) },
                 article = article ?: pack.article
             )
             state = state.copy(
@@ -197,6 +213,8 @@ internal class CategoryReviewer(
     companion object {
         const val MIN_TASKS = 2
         private const val MAX_THEORY_CHARS = 7000
+        /** A shorter text in place of a section is a fragment. New material instead of a repeat may be more compact. */
+        private const val MIN_REWRITE = 0.4
 
         fun solvePrompt(tasks: List<CurriculumQuestionDto>): String =
             AiPrompt.CATEGORY_SOLVE.text("tasks" to tasks.mapIndexed { i, q -> statement(i, q) }.joinToString("\n\n"))
@@ -271,7 +289,7 @@ internal class CategoryReviewer(
 
         private fun taskText(q: CurriculumQuestionDto): String = buildString {
             append("[${q.challengeTypeName}] ${q.title}. ${q.scenario}")
-            q.cliOutput?.takeIf { it.isNotBlank() }?.let { append(" Output: ${it.take(1200)}") }
+            q.cliOutput?.takeIf { it.isNotBlank() }?.let { append(" Output: ${it.take(600)}") }
             val options = strings(q.optionsJson)
             val expected = strings(q.expectedAnswersJson)
             val key = when (q.challengeTypeName) {
@@ -327,6 +345,19 @@ internal class CategoryReviewer(
             return out
         }
 
+        /** Lessons with a section that has (almost) the same text as one of an earlier lesson. */
+        fun repeatedTheory(packs: List<ImportedCurriculumPackDto>): Map<String, String> {
+            val earlier = ArrayList<Pair<String, LessonSection>>()
+            val out = LinkedHashMap<String, String>()
+            packs.forEach { pack ->
+                val sections = pack.article?.let { LessonSectionsCodec.decode(it.sectionsJson) }.orEmpty()
+                val repeats = sections.mapNotNull { s -> earlier.firstOrNull { similarity(it.second.body, s.body) >= 0.6 }?.let { (lesson, twin) -> "section \"${s.title}\" repeats section \"${twin.title}\" of the lesson \"$lesson\"" } }
+                if (repeats.isNotEmpty()) out[pack.topic.id] = repeats.joinToString("; ")
+                earlier += sections.map { pack.topic.titleRu to it }
+            }
+            return out
+        }
+
         fun sameTask(a: CurriculumQuestionDto, b: CurriculumQuestionDto): Boolean {
             if (a.challengeTypeName != b.challengeTypeName) return false
             val text = similarity("${a.title} ${a.scenario}", "${b.title} ${b.scenario}")
@@ -363,11 +394,12 @@ internal class CategoryReviewer(
         /** The rewritten theory, or null when it is missing or lost much of the text. The diagram and the title are kept. */
         fun mergeArticle(old: CurriculumArticleDto?, raw: String): CurriculumArticleDto? {
             if (old == null) return null
-            val o = runCatching { JSONObject(raw).optJSONObject("article") }.getOrNull() ?: return null
+            val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+            val o = root.optJSONObject("article") ?: JSONObject()
             val sections = LessonSectionsCodec.decode(old.sectionsJson)
             if (sections.isNotEmpty()) {
-                val fixed = LessonSectionsCodec.decode(o.optJSONArray("sections")?.toString()).associateBy { it.title }
-                val merged = sections.map { s -> fixed[s.title]?.takeIf { it.body.length >= s.body.length * 0.6 } ?: s }
+                val fixed = LessonSectionsCodec.decode((o.optJSONArray("sections") ?: root.optJSONArray("sections"))?.toString()).associateBy { it.title }
+                val merged = sections.map { s -> fixed[s.title]?.takeIf { it.body.length >= s.body.length * MIN_REWRITE } ?: s }
                 return if (merged == sections) null else old.copy(sectionsJson = LessonSectionsCodec.encode(merged))
             }
             val summary = o.optString("summary").trim()
@@ -392,14 +424,14 @@ internal class CategoryReviewer(
         private val nonWord = Regex("[^\\p{L}\\p{N}]+")
         private fun norm(s: String): String = s.lowercase(Locale.ROOT).replace(nonWord, " ").trim()
 
-        private fun similarity(a: String, b: String): Double {
+        internal fun similarity(a: String, b: String): Double {
             val x = norm(a).split(' ').filter { it.isNotEmpty() }.toSet()
             val y = norm(b).split(' ').filter { it.isNotEmpty() }.toSet()
             val union = (x + y).size
             return if (union == 0) 0.0 else x.count { it in y }.toDouble() / union
         }
 
-        private fun strings(json: String): List<String> = runCatching {
+        internal fun strings(json: String): List<String> = runCatching {
             JSONArray(json).let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }
         }.getOrDefault(emptyList())
 

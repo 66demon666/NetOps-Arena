@@ -197,6 +197,9 @@ interface NetOpsDao {
     @Query("SELECT * FROM lesson_progress")
     fun observeLessonProgress(): Flow<List<LessonProgressEntity>>
 
+    @Query("SELECT * FROM lesson_progress")
+    suspend fun getLessonProgressOnce(): List<LessonProgressEntity>
+
     @Query("SELECT * FROM lesson_progress WHERE stepKey = :key")
     suspend fun getLessonProgress(key: String): LessonProgressEntity?
 

@@ -1036,7 +1036,7 @@ class NetOpsRepository(
         val newQuestions = pack.questions.filter { known.add(taskKey(it.title, it.scenario)) }
         if (newQuestions.isNotEmpty()) {
             dao.upsertCustomQuestions(
-                newQuestions.map(::packQuestionToEntity)
+                newQuestions.map { packQuestionToEntity(it, pack.article) }
             )
         }
         pack.article?.let { art ->
@@ -1047,6 +1047,25 @@ class NetOpsRepository(
         }
         newQuestions.size
     }
+
+    /** Creates the category of a generated course before its first lesson, so that the player can open it at once. */
+    suspend fun createCourseCategory(category: com.warfarellen.netops.arena.data.ai.CurriculumCategoryDto, lessonTitles: List<String>) = atomic {
+        dao.upsertCustomCategory(
+            CustomCategoryEntity(
+                id = category.id, titleRu = category.titleRu, shortCode = category.shortCode, subtitleRu = category.subtitleRu,
+                sourceLabel = category.sourceLabel, isDeleted = false,
+                trackTagsCsv = newCategoryTrackCsv(category.id, (listOf(category.titleRu, category.subtitleRu, category.shortCode) + lessonTitles).joinToString(" "))
+            )
+        )
+    }
+
+    /** Removes the category of a course that got no lesson. One with topics, also with the player's own, stays. */
+    suspend fun removeEmptyCategory(categoryId: String) = atomic {
+        if (categoryId !in builtInCategoryIds && dao.getCustomTopicsOnce().none { it.categoryId == categoryId && !it.isDeleted }) dao.deleteCustomCategory(categoryId)
+    }
+
+    /** Topics whose lesson the player has begun to read or has checked. */
+    suspend fun begunTopicIds(): Set<String> = withContext(Dispatchers.IO) { dao.getLessonProgressOnce().mapTo(HashSet()) { it.topicId } }
 
     /** A lesson of a generated course as it is stored now, or null when there is no such topic. */
     suspend fun storedCurriculumPack(topicId: String): ImportedCurriculumPackDto? = withContext(Dispatchers.IO) {
@@ -1064,7 +1083,8 @@ class NetOpsRepository(
                     challengeTypeName = q.challengeTypeName, title = q.title, scenario = q.scenario, cliOutput = q.cliOutput,
                     optionsJson = q.optionsJson, correctIndex = q.correctIndex, correctIndicesCsv = q.correctIndicesCsv,
                     expectedAnswersJson = q.expectedAnswersJson, inputHint = q.inputHint, correctOrderCsv = q.correctOrderCsv,
-                    topologyJson = q.topologyJson, postMortem = q.postMortem, standardRef = q.standardRef, sourceLabel = q.sourceLabel
+                    topologyJson = q.topologyJson, postMortem = q.postMortem, standardRef = q.standardRef, sourceLabel = q.sourceLabel,
+                    section = q.lessonStepKey.takeIf { it.startsWith("man_$topicId#") }?.substringAfterLast('#')?.toIntOrNull()?.plus(1) ?: 0
                 )
             },
             article = dao.getCustomArticlesOnce().firstOrNull { it.id == "man_$topicId" && !it.isDeleted }?.let { a ->
@@ -1109,9 +1129,14 @@ class NetOpsRepository(
 
     /**
      * Applies the check of a generated category: [before] is what was imported, [after] the checked version in course order.
-     * Lessons, tasks and texts the player has changed or deleted in the meantime are left alone.
+     * Lessons, tasks and texts the player has changed or deleted in the meantime are left alone, and so are the texts of
+     * the lessons [inStudy].
      */
-    suspend fun applyCategoryReview(before: List<ImportedCurriculumPackDto>, after: List<ImportedCurriculumPackDto>) = atomic {
+    suspend fun applyCategoryReview(
+        before: List<ImportedCurriculumPackDto>,
+        after: List<ImportedCurriculumPackDto>,
+        inStudy: Set<String> = emptySet()
+    ) = atomic {
         val old = before.associateBy { it.topic.id }
         val topics = dao.getCustomTopicsOnce().filterNot { it.isDeleted }.associateBy { it.id }
         val articles = dao.getCustomArticlesOnce().associateBy { it.id }
@@ -1122,7 +1147,9 @@ class NetOpsRepository(
             // The previous lesson as a prerequisite is what keeps the course order inside one tier.
             val next = topic.copy(
                 tier = if (pack.topic.tier != was.topic.tier) pack.topic.tier else topic.tier,
-                prerequisitesCsv = topic.prerequisitesCsv.ifBlank { present.getOrNull(index - 1)?.topic?.id.orEmpty() }
+                prerequisitesCsv = if (topic.prerequisitesCsv.isBlank() || topic.prerequisitesCsv == was.topic.prerequisitesCsv) {
+                    present.getOrNull(index - 1)?.topic?.id.orEmpty()
+                } else topic.prerequisitesCsv
             )
             if (next != topic) dao.upsertCustomTopic(next)
 
@@ -1133,20 +1160,23 @@ class NetOpsRepository(
             }
             val oldIds = was.questions.mapTo(HashSet()) { it.id }
             val added = pack.questions.filter { it.id !in oldIds }
-            if (added.isNotEmpty()) dao.upsertCustomQuestions(added.map(::packQuestionToEntity))
+            if (added.isNotEmpty()) dao.upsertCustomQuestions(added.map { packQuestionToEntity(it, pack.article) })
 
             val article = pack.article
             val stored = article?.let { articles[it.id] }
             val untouched = stored != null && !stored.isDeleted && stored.summary == was.article?.summary && stored.sectionsJson == was.article?.sectionsJson
-            if (article != null && article != was.article && untouched) {
+            if (article != null && article != was.article && untouched && pack.topic.id !in inStudy) {
                 snapshotBefore(ContentKind.ARTICLE, article.id, "Проверка курса")
                 dao.upsertCustomArticle(packArticleToEntity(article, article.id))
             }
         }
     }
 
-    private fun packQuestionToEntity(q: CurriculumQuestionDto) =
+    /** A task of a lesson section is bound to its step on the topic page, which then has its check at once. */
+    private fun packQuestionToEntity(q: CurriculumQuestionDto, article: CurriculumArticleDto?) =
         CustomQuestionEntity(
+            lessonStepKey = article?.takeIf { q.section in 1..com.warfarellen.netops.arena.model.LessonSectionsCodec.decode(it.sectionsJson).size }
+                ?.let { "${if (it.id in builtInArticleIds) "${it.id}_import" else it.id}#${q.section - 1}" }.orEmpty(),
             id = q.id,
             categoryId = q.categoryId,
             topicId = q.topicId,

@@ -1,0 +1,16 @@
+title: Проверка программы раздела на повторы
+about: Отправляется до написания уроков (глубина «Стандарт» и «Глубоко»), чтобы одна тема не попала в несколько уроков.
+value course: название раздела
+value lessons: уроки с разделами и их целями
+value repeats: повторы, которые уже нашёл код; может быть пустым
+---
+Check the table of contents of the course "{{course}}" for repeats. Section 3.2 is section 2 of lesson 3.
+{{lessons}}
+
+Find every section whose material is also explained in an earlier section of ANY lesson, directly or in other words: the same mechanism, message exchange, table, algorithm, comparison or failure. Compare the goals, not only the titles. Sections about different aspects of one protocol are not repeats.
+{{#if repeats}}
+Certain repeats: {{repeats}}.
+{{/if}}
+For each repeat give the later section new material: something that belongs to the topic of its lesson and that no section of the course covers yet. If there is nothing left to teach in that lesson, leave "title" empty and the section will be removed.
+Reply JSON, only the sections that change; an empty list means there are no repeats:
+{"changes":[{"section":"3.2","sameAs":"1.4","title":"new section title","goal":"what exactly it explains"}]}

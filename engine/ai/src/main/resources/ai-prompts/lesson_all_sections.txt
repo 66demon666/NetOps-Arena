@@ -3,10 +3,14 @@ about: Вместо отдельных разделов при глубине «
 value lesson: название урока
 value intro: вступление урока
 value level: уровень читателя с правилами уровня
+value course: общий промпт «Место урока в курсе»; пусто для отдельного урока
 value outline: план: разделы и их цели
 ---
 Lesson "{{lesson}}". Introduction: {{intro}}
 Reader level: {{level}}.
+{{#if course}}
+{{course}}
+{{/if}}
 Write ALL sections of the outline, each 150-350 words, light markdown (### subheadings, lists, **bold**, code blocks with the platform named in a first-line comment).
 {{outline}}
 Reply JSON: {"sections":[{"title":"exactly as in the outline","body":"section text"}]}

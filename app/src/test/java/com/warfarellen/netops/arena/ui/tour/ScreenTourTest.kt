@@ -20,6 +20,13 @@ import androidx.test.core.app.ApplicationProvider
 import com.warfarellen.netops.arena.NetOpsApp
 import com.warfarellen.netops.arena.data.NetOpsRepository
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
+import com.warfarellen.netops.arena.data.ai.CategorySyllabus
+import com.warfarellen.netops.arena.data.ai.CurriculumCategoryDto
+import com.warfarellen.netops.arena.data.ai.CurriculumTransfer
+import com.warfarellen.netops.arena.data.ai.LiveLesson
+import com.warfarellen.netops.arena.data.ai.LiveSection
+import com.warfarellen.netops.arena.data.ai.SeriesPlan
+import com.warfarellen.netops.arena.data.ai.SyllabusLesson
 import com.warfarellen.netops.arena.data.local.NetOpsDatabase
 import com.warfarellen.netops.arena.engine.NetOpsEngines
 import com.warfarellen.netops.arena.engine.anatomy.DeviceArchitectureType
@@ -151,10 +158,43 @@ class ScreenTourTest {
         rule.onNodeWithTag("work_bar_open").assertExists()
         rule.runOnIdle { background.work.dismiss("quiz") }
         settle()
-        rule.onNodeWithTag("work_bar_details").performClick()
+        rule.onNodeWithText("Курс: MPLS и Segment Routing").performClick()
         shot("64_work_list")
         rule.runOnIdle { background.work.stop("course") }
         shot("65_work_stopped")
+    }
+
+    @Test
+    fun aCourseIsStudiedWhileItIsBeingWritten() {
+        val titles = listOf("Метки и коммутация MPLS", "LDP и распределение меток", "Segment Routing")
+        val plan = SeriesPlan(
+            CategorySyllabus(CurriculumCategoryDto("CAT_MPLS", "MPLS и Segment Routing", "MPLS", "LDP, SR-MPLS"), titles.map { SyllabusLesson(it, 1, "") }), "tour"
+        )
+        val lesson = CurriculumTransfer.parseCurriculumPackJson(
+            """{"category":{"id":"CAT_MPLS","titleRu":"MPLS и Segment Routing"},"topic":{"id":"${plan.topicId(0)}","categoryId":"CAT_MPLS","titleRu":"${titles[0]}"},
+                "article":{"title":"${titles[0]}","summary":"Зачем нужны метки","sections":[{"title":"Формат метки","body":"Метка занимает 20 бит."}]},
+                "questions":[{"challengeType":"EXACT_INPUT","section":1,"title":"Длина метки","scenario":"Сколько бит занимает поле метки?","expectedAnswers":["20"]}]}"""
+        ).getOrThrow()
+        kotlinx.coroutines.runBlocking { NetOpsRepository(db.netOpsDao(), NetOpsEngines()).importCurriculumPack(lesson) }
+        rule.runOnIdle {
+            background.work.start(AiTask.COURSE, "Курс: MPLS и Segment Routing", "", id = "course") {
+                savePoint(org.json.JSONObject().put("categoryId", "CAT_MPLS").put("plan", plan.toJson()).toString())
+                step("Урок 2 из 3: «${titles[1]}»…", 140, 400)
+                draft(LiveLesson(titles[1], "Как соседи договариваются о метках", listOf(LiveSection("Сессия LDP", "Соседи находят друг друга…"))), 1)
+                awaitCancellation()
+            }
+        }
+        settle()
+        rule.onNodeWithTag("work_bar_open").performClick()
+        shot("66_course_in_progress")
+        rule.onNodeWithTag("category_planned_2").performClick()
+        shot("67_course_draft")
+        rule.onNodeWithTag("live_lesson").assertExists()
+        rule.runOnIdle { vm.closeWorkReader() }
+        settle()
+        rule.onNodeWithTag("category_topic_0").performClick()
+        shot("68_course_first_lesson")
+        rule.onNodeWithTag("work_bar").assertExists()
     }
 
     @Test

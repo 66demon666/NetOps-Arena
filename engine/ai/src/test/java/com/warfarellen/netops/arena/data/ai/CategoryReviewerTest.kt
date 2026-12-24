@@ -1,5 +1,7 @@
 package com.warfarellen.netops.arena.data.ai
 
+import com.warfarellen.netops.arena.model.LessonSection
+import com.warfarellen.netops.arena.model.LessonSectionsCodec
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -146,5 +148,40 @@ class CategoryReviewerTest {
     fun theSameQuestionAboutAnotherOutputIsNotARepeat() {
         val x = pack("x", 1, q("Cost", "Compute the total cost of the path to R4", "30"), q("Cost", "Compute the total cost of the path to R5", "40"))
         assertTrue(CategoryReviewer.codeDuplicates(listOf(x)).isEmpty())
+    }
+
+    @Test
+    fun lessonsInStudyKeepTheirTextPlaceAndTasks() = runBlocking {
+        val reply = """{"order":[2,1],"duplicates":[{"task":"2.2","sameAs":"1.2"}],"badTasks":[{"task":"2.3","why":"wrong key"}],"theory":[{"lesson":2,"why":"repeats lesson 1"},{"lesson":1,"why":"wrong"}]}"""
+        val r = Script(listOf(Result.success(reply))).reviewer.review("C", listOf(a, b.copy(questions = b.questions + pack("b", 2, q("New", "Which flag is set", "E")).questions)), AiDepth.FAST, { setOf("b") })
+        assertFalse(r.reordered)
+        // Even a proven repeat stays, but a wrong key does not.
+        assertEquals(listOf("Hello", "LSA", "New"), r.packs[1].questions.map { it.title })
+        assertEquals("only the text of lesson a may still be corrected", 1, r.unresolved)
+    }
+
+    @Test
+    fun aReplacementChecksTheSameSection() = runBlocking {
+        val second = b.copy(questions = b.questions.map { it.copy(section = 4) })
+        val s = Script(listOf(Result.success(clean), Result.success("""{"questions":[${q("MTU", "Which state hangs on an MTU mismatch", "ExStart")}]}"""), Result.success(clean)))
+        val r = s.reviewer.review("C", listOf(a, second), AiDepth.STANDARD)
+        assertEquals(4, r.packs[1].questions.single { it.title == "MTU" }.section)
+    }
+
+    @Test
+    fun aCopiedSectionIsRewritten() = runBlocking {
+        fun ImportedCurriculumPackDto.withSections(vararg s: LessonSection) = copy(article = article!!.copy(sectionsJson = LessonSectionsCodec.encode(s.toList())))
+        val text = "Neighbours send hello packets every ten seconds and wait forty seconds before they give up"
+        val first = a.withSections(LessonSection("Hello", text))
+        val second = pack("c", 2, q("X", "Something else entirely", "7")).withSections(LessonSection("Timers", "$text again"), LessonSection("Flooding", "Updates are acknowledged"))
+        val s = Script(listOf(
+            Result.success(clean),
+            Result.success("""{"article":{"sections":[{"title":"Timers","body":"Subsecond hello intervals and BFD find a dead neighbour much faster, at the price of more control plane load"}]}}"""),
+            Result.success(clean)
+        ))
+        val r = s.reviewer.review("C", listOf(first, second), AiDepth.STANDARD)
+        assertTrue("section \"Timers\" repeats section \"Hello\" of the lesson" in s.prompts[1])
+        assertEquals(1, r.rewrittenArticles)
+        assertEquals(0, r.unresolved)
     }
 }

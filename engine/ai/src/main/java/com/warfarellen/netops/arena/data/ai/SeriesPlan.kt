@@ -22,11 +22,19 @@ data class SeriesPlan(val syllabus: CategorySyllabus, val key: String) {
         .put(
             "lessons",
             JSONArray().apply {
-                syllabus.lessons.forEach { put(JSONObject().put("title", it.title).put("tier", it.tier).put("focus", it.focus)) }
+                syllabus.lessons.forEach { put(JSONObject().put("title", it.title).put("tier", it.tier).put("focus", it.focus).put("sections", sectionsJson(it.sections))) }
             }
         )
 
     companion object {
+        private fun sectionsJson(sections: List<Pair<String, String>>) = JSONArray().apply {
+            sections.forEach { (title, goal) -> put(JSONObject().put("title", title).put("goal", goal)) }
+        }
+
+        /** Courses planned by older versions have no sections. */
+        private fun sections(json: JSONArray?): List<Pair<String, String>> =
+            if (json == null) emptyList() else (0 until json.length()).map { i -> json.getJSONObject(i).let { it.getString("title") to it.getString("goal") } }
+
         fun fromJson(json: JSONObject): SeriesPlan {
             val category = json.getJSONObject("category")
             val lessons = json.getJSONArray("lessons")
@@ -37,7 +45,7 @@ data class SeriesPlan(val syllabus: CategorySyllabus, val key: String) {
                         subtitleRu = category.getString("subtitleRu"), sourceLabel = category.getString("sourceLabel")
                     ),
                     (0 until lessons.length()).map { i ->
-                        lessons.getJSONObject(i).let { SyllabusLesson(it.getString("title"), it.getInt("tier"), it.getString("focus")) }
+                        lessons.getJSONObject(i).let { SyllabusLesson(it.getString("title"), it.getInt("tier"), it.getString("focus"), sections(it.optJSONArray("sections"))) }
                     }
                 ),
                 json.getString("key")

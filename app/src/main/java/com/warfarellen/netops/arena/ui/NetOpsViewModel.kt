@@ -27,6 +27,8 @@ import com.warfarellen.netops.arena.data.ai.AiRun
 import com.warfarellen.netops.arena.data.ai.CategoryReviewResult
 import com.warfarellen.netops.arena.data.ai.CategoryReviewStep
 import com.warfarellen.netops.arena.data.ai.CategorySeries
+import com.warfarellen.netops.arena.data.ai.CategorySyllabus
+import com.warfarellen.netops.arena.data.ai.CoursePlace
 import com.warfarellen.netops.arena.data.ai.ImportedCurriculumPackDto
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.ai.SimTurnMessage
@@ -79,6 +81,7 @@ import com.warfarellen.netops.arena.work.AiTask
 import com.warfarellen.netops.arena.work.AiWork
 import com.warfarellen.netops.arena.work.AiWorkItem
 import com.warfarellen.netops.arena.data.ai.SeriesPlan
+import com.warfarellen.netops.arena.ui.screens.PlannedLesson
 import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
@@ -96,6 +99,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import com.warfarellen.netops.arena.ui.coach.toQuizDifficulty
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.flatMapLatest
@@ -1126,6 +1130,7 @@ class NetOpsViewModel(
                 targetCategoryTitle = categoryTitle,
                 createNewCategory = createNewCategory,
                 tier = tier,
+                course = if (createNewCategory) null else placeInCategory(categoryId),
                 onProgress = { p ->
                     val text = lessonProgressLabel(p)
                     curriculumStatusFlow.value = true to text
@@ -1135,7 +1140,8 @@ class NetOpsViewModel(
             ).mapCatching { pack -> repository.importNewPack(pack) }
             res.fold(
                 onSuccess = { (pack, added) ->
-                    val text = AppText.get(R.string.net_ops_view_model_dobavleno_keysov_razdel_v, pack.topic.titleRu, added) + failedSectionsNote()
+                    val text = AppText.get(R.string.net_ops_view_model_dobavleno_keysov_razdel_v, pack.topic.titleRu, added) + failedSectionsNote() +
+                        pack.tasksError?.let { "\n" + AppText.get(R.string.work_topic_no_tasks, AiErrorText.of(it)) }.orEmpty()
                     curriculumStatusFlow.value = false to text
                     ready(text, pack.topic.id)
                 },
@@ -1148,9 +1154,21 @@ class NetOpsViewModel(
         }.orRetry { generateCurriculumWithAi(topicPrompt, categoryId, categoryTitle, createNewCategory, tier) }
     }
 
+    /** What the lessons of an existing category explain, so that a new one does not repeat them. */
+    private fun placeInCategory(categoryId: String): CoursePlace {
+        val state = uiState.value
+        val articles = state.manualArticles.groupBy { it.topicId }
+        return CategorySeries.placeAmong(
+            com.warfarellen.netops.arena.ui.screens.orderedCategoryTopics(state.topicMastery, categoryId).map { t ->
+                t.topic.titleRu to articles[t.topic.id].orEmpty().flatMap { a -> a.sections.map { it.title } }
+            }
+        )
+    }
+
     /** New category from AI: plan a syllabus first, then generate every lesson (topic + article + tasks) into that category. */
-    private fun generateCategorySeries(config: AiConfig, categoryPrompt: String) =
-        startSeries(AppText.get(R.string.work_course, categoryPrompt), AppText.get(R.string.series_planning)) {
+    private fun generateCategorySeries(config: AiConfig, categoryPrompt: String): String {
+        val here = stillHere()
+        return startSeries(AppText.get(R.string.work_course, categoryPrompt), AppText.get(R.string.series_planning)) {
             val lessonCount = when (config.depthFor(AiActivity.CURRICULUM)) {
                 AiDepth.FAST -> 4
                 AiDepth.STANDARD -> 6
@@ -1161,7 +1179,7 @@ class NetOpsViewModel(
                     // Models like to reuse ids such as CAT_BGP; a new category must not merge into an existing one.
                     val taken = uiState.value.categories.mapTo(HashSet()) { it.id } + repository.builtInCategoryIds
                     val category = syllabus.category.let { if (it.id in taken) it.copy(id = "${it.id}_${shortUid()}") else it }
-                    writeSeries(config, SeriesPlan(syllabus.copy(category = category), shortUid()))
+                    writeSeries(config, SeriesPlan(syllabus.copy(category = category), shortUid()), openWhen = here)
                 },
                 onFailure = { err ->
                     val text = AppText.get(R.string.ai_test_error, AiErrorText.of(err))
@@ -1170,14 +1188,16 @@ class NetOpsViewModel(
                 }
             )
         }
+    }
 
     private fun startSeries(title: String, message: String, id: String = java.util.UUID.randomUUID().toString(), block: suspend AiWork.Handle.() -> Unit): String {
         curriculumStatusFlow.value = true to message
-        return startReadable(AiTask.COURSE, title, message, id, onStopped = { curriculumStatusFlow.value = false to null }, block = block)
+        // The text does not open by itself: the page of the course does, with the finished lessons and the one being written.
+        return background.work.start(AiTask.COURSE, title, message, id, { curriculumStatusFlow.value = false to null }, block)
     }
 
     /** Writes the lessons of [plan] that are not in the database yet, then checks the course as a whole. */
-    private suspend fun AiWork.Handle.writeSeries(config: AiConfig, plan: SeriesPlan) {
+    private suspend fun AiWork.Handle.writeSeries(config: AiConfig, plan: SeriesPlan, openWhen: (AiWork.Handle) -> Boolean = { false }) {
         val syllabus = plan.syllabus
         val category = syllabus.category
         val lessons = syllabus.lessons
@@ -1189,66 +1209,81 @@ class NetOpsViewModel(
             // In hundredths, so that the bar also moves within a lesson. The check of the whole course is the last step.
             step(full, done * 100 + (part?.let { it.step * 100 / it.total } ?: 0), (lessons.size + 1) * 100)
         }
+        fun stopWith(text: String, resumable: Boolean) {
+            curriculumStatusFlow.value = false to text
+            if (resumable) failed(text, payload, canResume = true) else failed(text)
+        }
 
         val written = lessons.indices.map { repository.storedCurriculumPack(plan.topicId(it)) }.toTypedArray()
+        if (written.all { it == null }) {
+            // The course is open from the start: the player sees its programme and studies while the rest is being written.
+            repository.createCourseCategory(category.copy(sourceLabel = "AI (${config.modelName})"), lessons.map { it.title })
+            if (openWhen(this)) {
+                closePages()
+                openCategoryPage(category.id)
+            }
+        } else if (!repository.customCategoryExists(category.id)) {
+            return stopWith(AppText.get(R.string.work_course_deleted), resumable = false)
+        }
         var lastError: Throwable? = null
         // An empty balance or a wrong key fails every further lesson in the same way.
         var isBlocked = false
-        lessons.forEachIndexed { index, lesson ->
-            if (written[index] != null || isBlocked) return@forEachIndexed
-            kotlin.coroutines.coroutineContext.ensureActive()
-            progress(AppText.get(R.string.series_progress, index + 1, lessons.size, lesson.title), index)
-            val prompt = AiPrompt.COURSE_LESSON.text(
-                "title" to lesson.title, "focus" to lesson.focus, "number" to index + 1, "count" to lessons.size, "course" to category.titleRu
-            )
-            val generated = engines.ai.generateCurriculumPack(
-                config = config,
-                topicPrompt = prompt,
-                targetCategoryId = category.id,
-                targetCategoryTitle = category.titleRu,
-                // The category is created with the first lesson that succeeds; later lessons reuse it.
-                createNewCategory = false,
-                tier = lesson.tier,
-                courseContext = CategorySeries.courseContext(syllabus, index, written.filterNotNull()),
-                onProgress = { progress(AppText.get(R.string.series_progress, index + 1, lessons.size, lesson.title), index, it) },
-                onDraft = { draft(it, index) }
-            )
-            kotlin.coroutines.coroutineContext.ensureActive()
-            val isFirst = written.all { it == null }
-            // The player can delete the new category while the rest of the course is being written.
-            if (!isFirst && !repository.customCategoryExists(category.id)) {
-                val text = AppText.get(R.string.work_course_deleted)
-                curriculumStatusFlow.value = false to text
-                failed(text)
-                return
+        try {
+            for ((index, lesson) in lessons.withIndex()) {
+                if (written[index] != null || isBlocked) continue
+                kotlin.coroutines.coroutineContext.ensureActive()
+                val label = AppText.get(R.string.series_progress, index + 1, lessons.size, lesson.title)
+                progress(label, index)
+                val prompt = AiPrompt.COURSE_LESSON.text(
+                    "title" to lesson.title, "focus" to lesson.focus, "number" to index + 1, "count" to lessons.size, "course" to category.titleRu
+                )
+                val generated = engines.ai.generateCurriculumPack(
+                    config = config,
+                    topicPrompt = prompt,
+                    targetCategoryId = category.id,
+                    targetCategoryTitle = category.titleRu,
+                    createNewCategory = false,
+                    tier = lesson.tier,
+                    course = CategorySeries.coursePlace(syllabus, index, written.filterNotNull()),
+                    onProgress = { progress(label, index, it) },
+                    onDraft = { draft(it, index) }
+                )
+                kotlin.coroutines.coroutineContext.ensureActive()
+                // The player can delete the new category while the rest of the course is being written.
+                if (!repository.customCategoryExists(category.id)) return stopWith(AppText.get(R.string.work_course_deleted), resumable = false)
+                generated.mapCatching { pack ->
+                    val previous = written.take(index).lastOrNull { it != null }?.topic?.id.orEmpty()
+                    CategorySeries.attach(pack, category, lesson, plan.topicId(index), previous).also { repository.importCurriculumPack(it) }
+                }.onSuccess { written[index] = it }.onFailure {
+                    if (it is CancellationException) throw it
+                    lastError = it
+                    isBlocked = AiErrors.of(it).kind.stopsAll
+                }
             }
-            generated.mapCatching { pack ->
-                CategorySeries.attach(pack, category, lesson, plan.topicId(index), isFirst).also { repository.importCurriculumPack(it) }
-            }.onSuccess { written[index] = it }.onFailure {
-                if (it is CancellationException) throw it
-                lastError = it
-                isBlocked = AiErrors.of(it).kind.stopsAll
-            }
+        } finally {
+            if (written.all { it == null }) withContext(kotlinx.coroutines.NonCancellable) { repository.removeEmptyCategory(category.id) }
         }
+        if (written.all { it == null }) return stopWith(AppText.get(R.string.ai_test_error, AiErrorText.of(lastError)), resumable = true)
+        if (!isBlocked) writeMissingTasks(config, syllabus, written) { progress(it, lessons.size) }?.let {
+            lastError = it
+            isBlocked = AiErrors.of(it).kind.stopsAll
+        }
+
         val packs = written.filterNotNull()
-        if (packs.isEmpty()) {
-            val text = AppText.get(R.string.ai_test_error, AiErrorText.of(lastError))
-            curriculumStatusFlow.value = false to text
-            failed(text, payload, canResume = true)
-            return
-        }
         val missing = lessons.size - packs.size
-        val incomplete = if (missing > 0) AiErrorText.of(lastError) + "\n" + AppText.get(R.string.work_course_incomplete, missing) else ""
+        val withoutTasks = packs.filter { it.questions.isEmpty() }.map { "«${it.topic.titleRu}»" }
+        val incomplete = listOfNotNull(
+            AiErrorText.of(lastError).takeIf { missing > 0 || withoutTasks.isNotEmpty() },
+            AppText.get(R.string.work_course_incomplete, missing).takeIf { missing > 0 },
+            AppText.get(R.string.work_course_no_tasks, withoutTasks.joinToString(", ")).takeIf { withoutTasks.isNotEmpty() }
+        ).joinToString("\n")
         if (isBlocked) {
-            val text = AppText.get(R.string.series_done, category.titleRu, packs.size, lessons.size, packs.sumOf { it.questions.size }) + "\n" + incomplete
-            curriculumStatusFlow.value = false to text
-            failed(text, payload, canResume = true)
-            return
+            return stopWith(AppText.get(R.string.series_done, category.titleRu, packs.size, lessons.size, packs.sumOf { it.questions.size }) + "\n" + incomplete, resumable = true)
         }
         // The lessons are already saved, so a failed check never costs the player the generated course.
         progress(AppText.get(R.string.series_review), lessons.size)
         val check = runCatching {
-            val review = engines.ai.reviewCategory(config, category.titleRu, packs) { step ->
+            val review = engines.ai.reviewCategory(config, category.titleRu, packs, ::lessonsInStudy) { step ->
                 progress(
                     when (step) {
                         CategoryReviewStep.Checking -> AppText.get(R.string.series_review)
@@ -1257,15 +1292,66 @@ class NetOpsViewModel(
                     lessons.size
                 )
             }
-            repository.applyCategoryReview(packs, review.packs)
+            repository.applyCategoryReview(packs, review.packs, lessonsInStudy())
             review
         }.onFailure { if (it is CancellationException) throw it }
         val finalPacks = check.getOrNull()?.packs ?: packs
         val text = AppText.get(R.string.series_done, category.titleRu, packs.size, lessons.size, finalPacks.sumOf { it.questions.size }) +
-            "\n" + reviewSummary(check) + failedSectionsNote() + if (missing > 0) "\n" + incomplete else ""
+            "\n" + reviewSummary(check) + failedSectionsNote() + if (incomplete.isNotEmpty()) "\n" + incomplete else ""
         curriculumStatusFlow.value = false to text
-        ready(text, payload, canResume = missing > 0)
+        ready(text, payload, canResume = incomplete.isNotEmpty())
     }
+
+    /** Lessons of a course that came without tasks get them now. Returns the last error, null when every lesson has tasks. */
+    private suspend fun writeMissingTasks(
+        config: AiConfig, syllabus: CategorySyllabus, written: Array<ImportedCurriculumPackDto?>, onStep: (String) -> Unit
+    ): Throwable? {
+        var error: Throwable? = null
+        written.indices.forEach { index ->
+            val pack = written[index]?.takeIf { it.questions.isEmpty() && it.article != null } ?: return@forEach
+            if (error?.let { AiErrors.of(it).kind.stopsAll } == true) return@forEach
+            kotlin.coroutines.coroutineContext.ensureActive()
+            onStep(AppText.get(R.string.series_tasks, pack.topic.titleRu))
+            val place = CategorySeries.coursePlace(syllabus, index, written.filterNotNull())
+            engines.ai.generateLessonTasks(config, pack, syllabus.category.titleRu, place).mapCatching { tasks ->
+                // The player may have deleted the lesson in the meantime.
+                val stored = repository.storedCurriculumPack(pack.topic.id) ?: return@mapCatching
+                repository.importCurriculumPack(stored.copy(questions = tasks))
+                written[index] = pack.copy(questions = tasks, tasksError = null)
+            }.onFailure {
+                if (it is CancellationException) throw it
+                error = it
+            }
+        }
+        return error
+    }
+
+    /** Lessons whose text must not change any more: begun ones and the one on the screen. */
+    private suspend fun lessonsInStudy(): Set<String> =
+        repository.begunTopicIds() + listOfNotNull(topicPageFlow.value, uiState.value.manualArticles.firstOrNull { it.id == articleReaderFlow.value }?.topicId)
+
+    /** Lessons of a generated course that are planned but not there yet, by category id. */
+    val plannedLessons: StateFlow<Map<String, List<PlannedLesson>>> = background.work.items
+        .map { items -> items.filter { it.task == AiTask.COURSE && it.payload.isNotBlank() && (it.isRunning || it.canResume) } }
+        // The text of the step changes all the time, the list of lessons does not.
+        .distinctUntilChangedBy { items -> items.map { listOf(it.id, it.state, it.done / 100, it.hasText, it.payload) } }
+        .map { items ->
+            items.mapNotNull { item ->
+                val plan = runCatching { SeriesPlan.fromJson(JSONObject(item.payload).getJSONObject("plan")) }.getOrNull() ?: return@mapNotNull null
+                plan.syllabus.category.id to plan.syllabus.lessons.mapIndexed { i, lesson ->
+                    PlannedLesson(
+                        topicId = plan.topicId(i), title = lesson.title, number = i + 1, workId = item.id,
+                        state = when {
+                            item.isRunning && i == item.done / 100 -> PlannedLesson.State.WRITING
+                            item.isRunning && i > item.done / 100 -> PlannedLesson.State.WAITING
+                            else -> PlannedLesson.State.MISSING
+                        }
+                    )
+                }
+            }.toMap()
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     // ==================== BACKGROUND GENERATION: RESULTS AND CONTROL ====================
 
@@ -1391,7 +1477,8 @@ class NetOpsViewModel(
     fun hideWork(task: AiTask) = background.work.hide(task)
 
     fun openWork(id: String) {
-        val item = background.work.items.value.firstOrNull { it.id == id && !it.isRunning && it.payload.isNotBlank() } ?: return
+        // The lessons of a course can be studied while the rest is being written.
+        val item = background.work.items.value.firstOrNull { it.id == id && it.canOpen } ?: return
         if (!canOpenResult()) return
         closePages()
         activeSessionFlow.value = null
@@ -1433,7 +1520,7 @@ class NetOpsViewModel(
             }
         }
         // An incomplete course can still be continued after a look at it.
-        if (!item.canResume) background.work.dismiss(id)
+        if (!item.canResume && !item.isRunning) background.work.dismiss(id)
     }
 
     /** Opens the results asked for from notifications; runs while the app is on screen. */
@@ -4248,7 +4335,7 @@ class NetOpsViewModel(
                 // Built-in course steps generate fresh offline tasks from their facts every time.
                 val facts = com.warfarellen.netops.arena.data.content.course.FactTaskGenerator.forStep(step.key, count = 3)
                 when {
-                    own.isNotEmpty() || facts.isNotEmpty() -> (own.shuffled().take(2) + facts).shuffled().take(4)
+                    own.isNotEmpty() || facts.isNotEmpty() -> (own.shuffled().take(if (facts.isEmpty()) 3 else 2) + facts).shuffled().take(4)
                     state.aiConfig.isConfigured -> {
                         writeStepCheck(topic, step)
                         return@launch

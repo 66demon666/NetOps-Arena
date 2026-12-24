@@ -7,8 +7,9 @@ value category_id: id раздела
 value with_article: заполнено, если нужна и статья
 ---
 Generate a learning module for a Mid/Senior network engineer on the topic: "{{topic}}".
-IMPORTANT: No multiple-choice questions! Use only interactive types: EXACT_INPUT, MATCH_PAIRS, ORDERED_SEQUENCE and TOPOLOGY_BUILD.
+IMPORTANT: No multiple-choice questions! Use only interactive types: EXACT_INPUT, MATCH_PAIRS and ORDERED_SEQUENCE.
 Questions must NOT contain the answer or numeric hints to it in the scenario wording or in inputHint.
+"section" of a question is the number of the lesson section it checks, starting from 1; 0 means the lesson as a whole.
 {{language_rule}}
 Return a STRICTLY valid JSON object with no text before or after it (all human-readable values in the language you are asked to answer in; keys, ids and CLI stay in English):
 {
@@ -68,6 +69,7 @@ Return a STRICTLY valid JSON object with no text before or after it (all human-r
   "questions": [
     {
       "id": "q_1",
+      "section": 1,
       "challengeType": "EXACT_INPUT",
       "difficulty": 3,
       "title": "Task title (structure/diagnostics)",
@@ -80,6 +82,7 @@ Return a STRICTLY valid JSON object with no text before or after it (all human-r
     },
     {
       "id": "q_2",
+      "section": 1,
       "challengeType": "MATCH_PAIRS",
       "difficulty": 2,
       "title": "Matching fields / states / causes",
@@ -95,6 +98,7 @@ Return a STRICTLY valid JSON object with no text before or after it (all human-r
     },
     {
       "id": "q_3",
+      "section": 2,
       "challengeType": "ORDERED_SEQUENCE",
       "difficulty": 2,
       "title": "Protocol operation / packet processing order",
@@ -106,6 +110,7 @@ Return a STRICTLY valid JSON object with no text before or after it (all human-r
     },
     {
       "id": "q_4",
+      "section": 0,
       "challengeType": "EXACT_INPUT",
       "difficulty": 3,
       "title": "Header field / diagnostic filter analysis",

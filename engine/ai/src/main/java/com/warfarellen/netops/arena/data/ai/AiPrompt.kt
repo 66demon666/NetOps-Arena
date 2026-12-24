@@ -84,6 +84,7 @@ enum class AiPrompt(val activity: AiActivity?) {
 
     SYLLABUS_SYSTEM(AiActivity.CURRICULUM),
     SYLLABUS(AiActivity.CURRICULUM),
+    SYLLABUS_CHECK(AiActivity.CURRICULUM),
     COURSE_LESSON(AiActivity.CURRICULUM),
     NEXT_LESSON(AiActivity.CURRICULUM),
     COURSE_CONTEXT(AiActivity.CURRICULUM),

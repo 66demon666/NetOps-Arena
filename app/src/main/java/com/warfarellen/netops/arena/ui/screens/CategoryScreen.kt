@@ -43,6 +43,7 @@ import com.warfarellen.netops.arena.model.ManualArticle
 import com.warfarellen.netops.arena.model.ManualSection
 import com.warfarellen.netops.arena.model.TopicHealth
 import com.warfarellen.netops.arena.model.TopicMasteryState
+import com.warfarellen.netops.arena.ui.components.BusySpinner
 import com.warfarellen.netops.arena.ui.components.InfoNote
 import com.warfarellen.netops.arena.ui.components.ListDivider
 import com.warfarellen.netops.arena.ui.components.ListGroup
@@ -74,6 +75,11 @@ internal fun orderedCategoryTopics(all: List<TopicMasteryState>, categoryId: Str
 internal fun nextCategoryTopic(topics: List<TopicMasteryState>): TopicMasteryState? =
     topics.firstOrNull { it.health != TopicHealth.STRONG } ?: topics.firstOrNull()
 
+/** A lesson of a course that AI is still to write. */
+data class PlannedLesson(val topicId: String, val title: String, val number: Int, val workId: String, val state: State) {
+    enum class State { WRITING, WAITING, MISSING }
+}
+
 /** Page of one category as a course: topics in order with status, one "continue" button. */
 @Composable
 fun CategoryScreen(
@@ -87,12 +93,18 @@ fun CategoryScreen(
     aiConfigured: Boolean = false,
     isGenerating: Boolean = false,
     generationStatus: String? = null,
+    /** All lessons of the plan while the course is being written; those that are ready are among [topics]. */
+    planned: List<PlannedLesson> = emptyList(),
+    taskCounts: Map<String, Int> = emptyMap(),
+    /** Shows the lesson that is being written now: (id of the work). */
+    onReadDraft: (String) -> Unit = {},
     /** Asks AI for one more lesson in this course: (prompt, tier). */
     onExtendWithAi: (String, Int) -> Unit = { _, _ -> }
 ) {
     BackHandler { onBack() }
     val strong = topics.count { it.health == TopicHealth.STRONG }
     val next = nextCategoryTopic(topics)
+    val coming = planned.filter { p -> topics.none { it.topic.id == p.topicId } }
     val lessonCounts = articles.filter { it.section != ManualSection.GUIDE }.groupingBy { it.topicId }.eachCount()
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
@@ -111,12 +123,12 @@ fun CategoryScreen(
                 item(key = "head") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            stringResource(R.string.category_progress, strong, topics.size),
+                            stringResource(R.string.category_progress, strong, topics.size + coming.size),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         LinearProgressIndicator(
-                            progress = { if (topics.isEmpty()) 0f else strong.toFloat() / topics.size },
+                            progress = { if (topics.isEmpty()) 0f else strong.toFloat() / (topics.size + coming.size) },
                             modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(99.dp)),
                             strokeCap = StrokeCap.Round,
                             gapSize = 0.dp,
@@ -157,7 +169,7 @@ fun CategoryScreen(
                 item(key = "topics_title") {
                     SectionTitle(title = stringResource(R.string.category_topics_title), caption = stringResource(R.string.category_topics_caption))
                 }
-                if (topics.isEmpty()) {
+                if (topics.isEmpty() && coming.isEmpty()) {
                     item(key = "empty") {
                         Text(stringResource(R.string.category_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -173,11 +185,33 @@ fun CategoryScreen(
                                         append(t.health.labelRu)
                                         append(" • ")
                                         append(stringResource(R.string.category_lessons_count, lessons))
+                                        taskCounts[t.topic.id]?.let { append(" • ").append(stringResource(R.string.category_tasks_count, it)) }
                                     },
                                     icon = if (t.health == TopicHealth.STRONG) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.MenuBook,
                                     accent = if (t.health == TopicHealth.STRONG) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                                     tag = "category_topic_$i",
                                     onClick = { onOpenTopic(t.topic.id) }
+                                )
+                            }
+                            coming.forEachIndexed { i, lesson ->
+                                if (i > 0 || topics.isNotEmpty()) ListDivider(inset = 60.dp)
+                                val isWriting = lesson.state == PlannedLesson.State.WRITING
+                                ListRow(
+                                    title = "${lesson.number}. ${lesson.title}",
+                                    subtitle = stringResource(
+                                        when (lesson.state) {
+                                            PlannedLesson.State.WRITING -> R.string.category_lesson_writing
+                                            PlannedLesson.State.WAITING -> R.string.category_lesson_waiting
+                                            PlannedLesson.State.MISSING -> R.string.category_lesson_missing
+                                        }
+                                    ),
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    accent = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tag = "category_planned_${lesson.number}",
+                                    trailing = if (isWriting) ({ BusySpinner() }) else null,
+                                    enabled = isWriting,
+                                    showChevron = isWriting,
+                                    onClick = { onReadDraft(lesson.workId) }
                                 )
                             }
                         }

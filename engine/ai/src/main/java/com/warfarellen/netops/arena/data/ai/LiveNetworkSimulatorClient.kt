@@ -160,6 +160,7 @@ class LiveNetworkSimulatorClient internal constructor(
         const val TASK_TEMPERATURE = 0.65
         /** Independent solving pass: as deterministic as possible. */
         const val VERIFY_TEMPERATURE = 0.1
+        private const val MODULE_TASK_ATTEMPTS = 3
 
         /** Parallel answer checks: fast enough without hitting per-minute limits of free keys. */
         const val VERIFY_PARALLELISM = 3
@@ -1041,7 +1042,7 @@ class LiveNetworkSimulatorClient internal constructor(
         targetCategoryTitle: String,
         createNewCategory: Boolean,
         tier: Int,
-        courseContext: String = "",
+        course: CoursePlace? = null,
         onProgress: (LessonWriter.Progress) -> Unit = {},
         onDraft: (LiveLesson) -> Unit = {}
     ): Result<ImportedCurriculumPackDto> = withContext(Dispatchers.IO) {
@@ -1055,19 +1056,18 @@ class LiveNetworkSimulatorClient internal constructor(
                     when (tier.coerceIn(1, 3)) { 1 -> QuizDifficulty.L1_NOC; 2 -> QuizDifficulty.L2_MIDDLE; else -> QuizDifficulty.L3_SENIOR }
                 ).lessonRubric
                 onProgress(LessonWriter.Progress(0, 4, LessonWriter.Stage.PLAN))
-                val plan = writer.plan(config, writer.planPrompt(topicPrompt, "", level, "", courseContext, sectionCount = "5-7"), topicPrompt, onDraft)
+                val planPrompt = writer.planPrompt(topicPrompt, "", level, "", course?.prompt().orEmpty(), sectionCount = "5-7", outline = course?.outline.orEmpty())
+                val plan = writer.plan(config, planPrompt, topicPrompt, onDraft, course)
                 val tasks = async {
-                    // Small models now and then return broken JSON.
-                    AiStages.retrying(attempts = 2) { previous ->
-                        generateModuleTasks(config, topicPrompt, targetCategoryId, targetCategoryTitle, createNewCategory, tier, courseContext, plan, AiErrors.retryNote(previous))
-                    }
+                    writeModuleTasks(config, topicPrompt, targetCategoryId, targetCategoryTitle, createNewCategory, tier, course?.prompt(withTasks = true).orEmpty(), plan)
                 }
                 val (sections, sources) = writer.writeBody(config, config.depthFor(AiActivity.CURRICULUM), plan, level, onProgress, onDraft, extraSteps = 1)
                 if (!tasks.isCompleted) onProgress(LessonWriter.Progress(sections.size + 2, sections.size + 3, LessonWriter.Stage.TASKS))
-                // A written lesson is worth keeping even when its tasks failed: they can be generated on the topic page.
-                val pack = tasks.await().getOrElse { packWithoutTasks(config, plan, targetCategoryId, tier) }
+                // A written lesson is worth keeping even when its tasks failed: the caller sees why and asks for them again.
+                val pack = tasks.await().getOrElse { packWithoutTasks(config, plan, targetCategoryId, tier, it) }
                 Result.success(
                     pack.copy(
+                        questions = pack.questions.map { it.copy(section = sectionNumber(plan, sections, it.section)) },
                         article = CurriculumArticleDto(
                             id = "man_${pack.topic.id}",
                             categoryId = pack.topic.categoryId,
@@ -1092,7 +1092,60 @@ class LiveNetworkSimulatorClient internal constructor(
         }
     }
 
-    private fun packWithoutTasks(config: AiConfig, plan: LessonWriter.Plan, categoryId: String, tier: Int) = ImportedCurriculumPackDto(
+    /** Number of planned section [planned] among the [written] ones: a section that failed is not in the lesson. */
+    private fun sectionNumber(plan: LessonWriter.Plan, written: List<com.warfarellen.netops.arena.model.LessonSection>, planned: Int): Int {
+        val title = plan.outline.getOrNull(planned - 1)?.first ?: return 0
+        return written.indexOfFirst { it.title == title } + 1
+    }
+
+    /** Writes the tasks of a finished [lesson] that was saved without them. */
+    suspend fun generateLessonTasks(
+        config: AiConfig,
+        lesson: ImportedCurriculumPackDto,
+        categoryTitle: String,
+        course: CoursePlace? = null
+    ): Result<List<CurriculumQuestionDto>> = withContext(Dispatchers.IO) {
+        val article = lesson.article ?: return@withContext Result.failure(IllegalArgumentException("The lesson has no text"))
+        val topic = lesson.topic
+        val plan = CategorySeries.planOf(article)
+        writeModuleTasks(config, topic.titleRu, topic.categoryId, categoryTitle, false, topic.tier, course?.prompt(withTasks = true).orEmpty(), plan)
+            .map { pack -> pack.questions.map { it.copy(topicId = topic.id, categoryId = topic.categoryId, section = if (it.section <= plan.outline.size) it.section else 0) } }
+    }
+
+    /**
+     * Tasks for every section of a lesson and for the lesson as a whole. Small models now and then return broken JSON or
+     * stop halfway, so the sections that got no task are asked for again. Fails only when there is no task at all.
+     */
+    private suspend fun writeModuleTasks(
+        config: AiConfig,
+        topicPrompt: String,
+        categoryId: String,
+        categoryTitle: String,
+        createNewCategory: Boolean,
+        tier: Int,
+        courseContext: String,
+        plan: LessonWriter.Plan
+    ): Result<ImportedCurriculumPackDto> {
+        var pack: ImportedCurriculumPackDto? = null
+        var error: Throwable? = null
+        repeat(MODULE_TASK_ATTEMPTS) {
+            val missing = plan.outline.indices.map { it + 1 } - pack?.questions.orEmpty().map { it.section }.toSet()
+            if (pack != null && missing.isEmpty()) return@repeat
+            if (error?.let { AiErrors.of(it).kind.canRetry } == false) return@repeat
+            generateModuleTasks(config, topicPrompt, categoryId, categoryTitle, createNewCategory, tier, courseContext, plan, missing.takeIf { pack != null }, pack?.questions.orEmpty(), AiErrors.retryNote(error))
+                .onSuccess { more ->
+                    val known = pack?.questions.orEmpty()
+                    val fresh = more.questions.filter { q -> known.none { CategoryReviewer.sameTask(it, q) } }
+                    // The topic and the diagram come with the first reply.
+                    pack = pack?.copy(questions = known + fresh) ?: more.takeIf { it.questions.isNotEmpty() }
+                    error = if (pack == null) IllegalStateException("The AI returned no valid tasks") else null
+                }
+                .onFailure { error = it }
+        }
+        return pack?.let { Result.success(it) } ?: Result.failure(error ?: IllegalStateException("The AI returned no valid tasks"))
+    }
+
+    private fun packWithoutTasks(config: AiConfig, plan: LessonWriter.Plan, categoryId: String, tier: Int, error: Throwable) = ImportedCurriculumPackDto(
         category = null,
         topic = CurriculumTopicDto(
             id = "top_ai_${java.util.UUID.randomUUID().toString().take(8)}",
@@ -1103,7 +1156,8 @@ class LiveNetworkSimulatorClient internal constructor(
             descriptionRu = plan.intro,
             sourceLabel = "AI (${config.modelName})"
         ),
-        questions = emptyList()
+        questions = emptyList(),
+        tasksError = error
     )
 
     private suspend fun generateModuleTasks(
@@ -1115,6 +1169,9 @@ class LiveNetworkSimulatorClient internal constructor(
         tier: Int,
         courseContext: String,
         lesson: LessonWriter.Plan,
+        /** Numbers of the sections that still need tasks; null = the whole lesson. */
+        onlySections: List<Int>?,
+        existing: List<CurriculumQuestionDto>,
         retryNote: String
     ): Result<ImportedCurriculumPackDto> {
         val tierPolicy = com.warfarellen.netops.arena.model.LevelPolicy.forDifficulty(
@@ -1124,7 +1181,9 @@ class LiveNetworkSimulatorClient internal constructor(
         val userPrompt = AiPrompt.MODULE_TASKS.text(
             "tier" to tier,
             "topic" to topicPrompt,
-            "outline" to lesson.outline.joinToString("; ") { (title, goal) -> "$title ($goal)" },
+            "outline" to lesson.outline.mapIndexed { i, (title, goal) -> "${i + 1}. $title${if (goal.isBlank()) "" else " - $goal"}" }.joinToString("\n"),
+            "only_sections" to onlySections?.joinToString(", "),
+            "existing_tasks" to existing.joinToString("; ") { it.title },
             "key_facts" to lesson.keyPoints.joinToString("; ").take(2000),
             "difficulty" to tier.coerceIn(1, 3),
             "level_rules" to tierPolicy.taskRubric.replace('\n', ' '),
@@ -1173,10 +1232,11 @@ class LiveNetworkSimulatorClient internal constructor(
         config: AiConfig,
         categoryTitle: String,
         packs: List<ImportedCurriculumPackDto>,
+        inStudy: suspend () -> Set<String> = { emptySet() },
         onStep: (CategoryReviewStep) -> Unit = {}
     ): CategoryReviewResult = CategoryReviewer { system, user, temperature ->
         completeJson(config, system, listOf(SimTurnMessage("user", user)), temperature)
-    }.review(categoryTitle, packs, config.depthFor(AiActivity.CURRICULUM), onStep)
+    }.review(categoryTitle, packs, config.depthFor(AiActivity.CURRICULUM), inStudy, onStep)
 
     suspend fun generateCategorySyllabus(
         config: AiConfig,
@@ -1191,7 +1251,28 @@ class LiveNetworkSimulatorClient internal constructor(
         val userPrompt = AiPrompt.SYLLABUS.text("topic" to categoryPrompt, "count" to n)
         askAndParse(config, sys, listOf(SimTurnMessage("user", userPrompt)), CREATIVE_TEMPERATURE) {
             CurriculumTransfer.parseCategorySyllabus(it, categoryPrompt, maxLessons = n)
+        }.map { withoutRepeats(config, it) }
+    }
+
+    /** Looks for material planned in two lessons while it costs nothing to move: before any text is written. */
+    private suspend fun withoutRepeats(config: AiConfig, syllabus: CategorySyllabus): CategorySyllabus {
+        val hasSections = syllabus.lessons.any { it.sections.isNotEmpty() }
+        if (!hasSections) return syllabus
+        // FAST: only what code can see. A failed check must not cost the player the course either.
+        val reply = if (config.depthFor(AiActivity.CURRICULUM) == AiDepth.FAST) null else {
+            val prompt = AiPrompt.SYLLABUS_CHECK.text(
+                "course" to syllabus.category.titleRu,
+                "lessons" to syllabus.lessons.mapIndexed { l, lesson ->
+                    "Lesson ${l + 1} \"${lesson.title}\" (tier ${lesson.tier}): ${lesson.focus}\n" +
+                        lesson.sections.mapIndexed { s, (title, goal) -> "  ${l + 1}.${s + 1} $title${if (goal.isBlank()) "" else ": $goal"}" }.joinToString("\n")
+                }.joinToString("\n"),
+                "repeats" to CategorySeries.repeatedSections(syllabus.lessons).entries.joinToString(", ") { (later, earlier) -> "$later repeats $earlier" }
+            )
+            completeJson(config, AiPrompt.SYLLABUS_SYSTEM.text(), listOf(SimTurnMessage("user", prompt)), VERIFY_TEMPERATURE)
+                .parsing { org.json.JSONObject(it) }
+                .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
         }
+        return CategorySeries.withoutRepeats(syllabus, reply)
     }
 
     suspend fun generateAnatomyEmbedForArticle(
