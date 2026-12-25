@@ -600,6 +600,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         if (showPlayer) {
             com.warfarellen.netops.arena.ui.screens.PodcastMiniPlayer(
                 podcast,
+                progress = viewModel.voice?.queueProgress?.collectAsStateWithLifecycle()?.value ?: com.warfarellen.netops.arena.podcast.QueueProgress(),
                 quotaWait = viewModel.voice?.library?.quotaWait?.collectAsStateWithLifecycle()?.value ?: 0,
                 onOpenVoice = viewModel.voice?.let {
                     { if (aiSettingsPages.lastOrNull() != com.warfarellen.netops.arena.ui.AiSettingsPage.Voice) viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.Voice) }

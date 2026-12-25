@@ -41,6 +41,17 @@ import com.warfarellen.netops.arena.podcast.Recording
 import com.warfarellen.netops.arena.podcast.VoiceLibrary
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
 import com.warfarellen.netops.arena.ui.usage.KeyBalance
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import com.warfarellen.netops.arena.podcast.CacheHealth
+import com.warfarellen.netops.arena.podcast.Piece
+import com.warfarellen.netops.arena.podcast.PodcastController
+import com.warfarellen.netops.arena.podcast.PodcastEpisode
+import com.warfarellen.netops.arena.podcast.QueueProgress
+import com.warfarellen.netops.arena.podcast.SoundOrigin
+import com.warfarellen.netops.arena.podcast.VoiceWork
+import com.warfarellen.netops.arena.ui.screens.PodcastMiniPlayer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -201,5 +212,47 @@ class VoiceScreenTest {
         rule.onNodeWithText("На Google Диске кончилось место").assertExists()
         rule.onNodeWithTag("drive_sync").assertExists()
         shot("recordings-drive")
+    }
+
+    private fun lesson(n: Int) = PodcastEpisode("$n", "t", "VLAN", listOf("Зачем нужны VLAN", "Порты access и trunk", "Native VLAN")[n], listOf("текст"))
+    private fun work(stage: VoiceWork.Stage, share: Float? = null, vararg lessons: Int) =
+        VoiceWork(lessons.first().toLong(), lessons.map { Piece(lesson(it), 0) }, lessons.map { "k$it" }.toSet(), "Charon", stage, System.currentTimeMillis() - 12_500, 40_000, share)
+
+    @Test
+    fun `the page of recordings shows what is being made, sent and checked`() {
+        val signedIn = settings.copy(storage = VoiceStorage.DRIVE, drive = DriveAccess("i", "s", "r"))
+        show {
+            RecordingsPage(
+                signedIn, recordings, DriveState(isBusy = true, waiting = 3, sent = 1), DriveSignInUi(), actions,
+                listOf(work(VoiceWork.Stage.ASKING, null, 0, 1, 2)), 0, CacheHealth(checked = 4, total = 10, broken = 1, recovered = 2)
+            )
+        }
+        rule.onNodeWithText("Зачем нужны VLAN и ещё 2 урока").assertExists()
+        rule.onNodeWithText("обычно около 40 с", substring = true).assertExists()
+        rule.onNodeWithText("Проверка записей: 4 из 10").assertExists()
+        rule.onNodeWithText("Отправлено записей: 1 из 4").assertExists()
+        shot("recordings-progress")
+    }
+
+    @Test
+    fun `the player says whether the piece is being made or comes from the cache`() {
+        val queue = List(3, ::lesson)
+        val marks = listOf(QueueProgress.Mark.READY, QueueProgress.Mark.MAKING, QueueProgress.Mark.NONE)
+        val keys = List(3) { listOf("k$it") }
+        val playing = PodcastController.State(queue, isPlaying = true, source = PodcastController.Source.NEURAL, neuralLabel = "Charon", partProgress = 0.4f, origin = SoundOrigin.CACHE)
+        var state by mutableStateOf(playing)
+        var progress by mutableStateOf(QueueProgress(marks, listOf(work(VoiceWork.Stage.ASKING, null, 1)), keys))
+        show { PodcastMiniPlayer(state, progress = progress) }
+        rule.onNodeWithTag("podcast_status", useUnmergedTree = true).assertTextContains("Из кеша · VLAN • 1 из 3")
+        rule.onNodeWithTag("podcast_status", useUnmergedTree = true).performClick()
+        rule.onNodeWithText("Записано уроков: 1 из 3").assertExists()
+        shot("player-progress")
+        state = playing.copy(index = 1, isPreparing = true, origin = null)
+        rule.waitForIdle()
+        rule.onNodeWithTag("podcast_status", useUnmergedTree = true).assertTextContains("обычно около 40 с", substring = true)
+        progress = progress.copy(work = listOf(work(VoiceWork.Stage.SAVING, 0.6f, 1)))
+        rule.waitForIdle()
+        rule.onNodeWithTag("podcast_status", useUnmergedTree = true).assertTextContains("Сохраняется в кеш: 60%")
+        shot("player-saving")
     }
 }

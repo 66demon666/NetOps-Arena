@@ -7,6 +7,8 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import com.warfarellen.netops.arena.data.ai.voice.VoiceAudio
 import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -109,31 +111,86 @@ internal class Samples(val bytes: ByteArray, val offset: Int, val length: Int, v
     }
 }
 
+/** Files with sound that are either whole or not there at all. */
+internal object SoundFile {
+    /** Of a file that is still being written. */
+    private const val PART = ".part"
+
+    /** [fill] writes to a file apart; it gets its name only when it is complete and on the disk, whatever happens to the app or the battery. */
+    fun write(file: File, beforeRename: () -> Unit = {}, fill: (File) -> Unit): File {
+        val part = File(file.path + PART)
+        try {
+            fill(part)
+            RandomAccessFile(part, "rw").use { it.fd.sync() }
+            beforeRename()
+            if (!part.renameTo(file)) throw IOException("Cannot rename ${part.name}")
+        } finally {
+            part.delete()
+        }
+        return file
+    }
+
+    /** Whether the file looks complete by its own structure: for files whose checksum is not known. */
+    fun isWhole(file: File): Boolean = runCatching {
+        RandomAccessFile(file, "r").use { f ->
+            val length = f.length()
+            if (length < 8) return false
+            val start = ByteArray(4).also { f.readFully(it) }
+            fun starts(text: String) = String(start, 0, text.length, Charsets.ISO_8859_1) == text
+            when (file.extension) {
+                "m4a" -> hasAllBoxes(f, length)
+                "wav" -> {
+                    val size = Integer.reverseBytes(f.readInt())
+                    starts("RIFF") && (size <= 0 || size + 8L <= length)
+                }
+                "ogg" -> starts("OggS")
+                "mp3" -> starts("ID3") || (start[0] == 0xFF.toByte() && (start[1].toInt() and 0xE0) == 0xE0)
+                else -> false
+            }
+        }
+    }.getOrDefault(false)
+
+    /** An MP4 file is a row of boxes with their sizes. The one with the list of sounds is written last, so a cut file has none. */
+    private fun hasAllBoxes(f: RandomAccessFile, length: Long): Boolean {
+        val names = mutableSetOf<String>()
+        var at = 0L
+        while (at + 8 <= length) {
+            f.seek(at)
+            val short = f.readInt().toLong() and 0xFFFFFFFFL
+            names += String(ByteArray(4).also { f.readFully(it) }, Charsets.ISO_8859_1)
+            val size = when (short) { 0L -> length - at; 1L -> f.readLong(); else -> short }
+            if (size < 8) return false
+            at += size
+        }
+        return at == length && "moov" in names && "mdat" in names
+    }
+}
+
 /** Writes recordings to files. Raw samples take 3 MB a minute, so they are compressed about eight times. */
 internal object AudioPacker {
     class Packed(val file: File, val durationMs: Long)
 
-    /** Creates a file called [name] with a fitting extension in [dir]. Slow: call it off the main thread. */
-    fun pack(audio: VoiceAudio, dir: File, name: String): Packed {
-        Samples.of(audio)?.let { return pack(it, dir, name) }
-        val file = File(dir, "$name.${audio.format.extension}").apply { writeBytes(audio.data) }
+    /** Creates a file called [name] with a fitting extension in [dir]. Slow: call it off the main thread. [onShare] gets 0..1. */
+    fun pack(audio: VoiceAudio, dir: File, name: String, onShare: (Float) -> Unit = {}): Packed {
+        Samples.of(audio)?.let { return pack(it, dir, name, onShare) }
+        val file = SoundFile.write(File(dir, "$name.${audio.format.extension}")) { it.writeBytes(audio.data) }
         return Packed(file, durationOf(file))
     }
 
-    fun pack(samples: Samples, dir: File, name: String): Packed {
-        val packed = File(dir, "$name.m4a")
-        if (runCatching { encode(samples, packed) }.isSuccess) return Packed(packed, samples.durationMs)
-        // A phone whose encoder fails keeps the samples as they are.
-        packed.delete()
-        val plain = File(dir, "$name.wav")
-        plain.outputStream().use { out ->
-            out.write(wavHeader(samples))
-            out.write(samples.bytes, samples.offset, samples.length)
+    fun pack(samples: Samples, dir: File, name: String, onShare: (Float) -> Unit = {}): Packed {
+        val file = runCatching { SoundFile.write(File(dir, "$name.m4a")) { encode(samples, it, onShare) } }.getOrElse {
+            // A phone whose encoder fails keeps the samples as they are.
+            SoundFile.write(File(dir, "$name.wav")) { plain ->
+                plain.outputStream().use { out ->
+                    out.write(wavHeader(samples))
+                    out.write(samples.bytes, samples.offset, samples.length)
+                }
+            }
         }
-        return Packed(plain, samples.durationMs)
+        return Packed(file, samples.durationMs)
     }
 
-    private fun durationOf(file: File): Long = runCatching {
+    internal fun durationOf(file: File): Long = runCatching {
         val reader = MediaMetadataRetriever()
         try {
             reader.setDataSource(file.path)
@@ -149,7 +206,7 @@ internal object AudioPacker {
         put("data".toByteArray()); putInt(s.length)
     }.array()
 
-    private fun encode(samples: Samples, out: File) {
+    private fun encode(samples: Samples, out: File, onShare: (Float) -> Unit) {
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, samples.rate, samples.channels).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
@@ -175,6 +232,7 @@ internal object AudioPacker {
                         val timeUs = fed * 1_000_000L / (samples.rate * samples.channels * 2)
                         fed += size
                         allFed = fed >= samples.length
+                        onShare(fed.toFloat() / samples.length.coerceAtLeast(1))
                         codec.queueInputBuffer(index, 0, size, timeUs, if (allFed) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
                     }
                 }

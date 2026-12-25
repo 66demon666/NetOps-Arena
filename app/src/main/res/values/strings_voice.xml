@@ -49,6 +49,27 @@
     <string name="voice_recordings">Записи</string>
     <string name="voice_recordings_summary">%1$s на телефоне · %2$s</string>
     <string name="voice_recordings_empty">Записей пока нет. Урок, озвученный нейросетью, сохранится здесь: повторное прослушивание бесплатно и работает без интернета.</string>
+    <string name="voice_recording_unnamed">Урок без названия (появится, когда его включат)</string>
+    <string name="voice_work_title">Озвучивается сейчас</string>
+    <plurals name="voice_work_more">
+        <item quantity="one">и ещё %1$d урок</item>
+        <item quantity="few">и ещё %1$d урока</item>
+        <item quantity="many">и ещё %1$d уроков</item>
+        <item quantity="other">и ещё %1$d урока</item>
+    </plurals>
+    <string name="voice_work_waiting">В очереди на озвучивание</string>
+    <string name="voice_work_asking">Генерируется: %1$d с</string>
+    <string name="voice_work_asking_usual">Генерируется: %1$d с, обычно около %2$d с</string>
+    <string name="voice_work_receiving">Загружается звук</string>
+    <string name="voice_work_saving">Сохраняется в кеш</string>
+    <string name="voice_work_drive">Скачивается с Google Диска</string>
+    <string name="voice_origin_cache">Из кеша</string>
+    <string name="voice_origin_drive">С Google Диска</string>
+    <string name="voice_origin_service">Озвучено сейчас</string>
+    <string name="voice_health_checking">Проверка записей: %1$d из %2$d</string>
+    <string name="voice_health_broken">Испорченных записей найдено: %1$d. Они убраны. При прослушивании эти уроки скачаются с Google Диска или озвучатся заново.</string>
+    <string name="voice_health_recovered">Список записей был повреждён. Восстановлено записей: %1$d, платить за них снова не нужно.</string>
+    <string name="voice_no_space">На телефоне осталось меньше 50 МБ, запись не поместится. Освободите место и попробуйте снова.</string>
     <string name="voice_storage">Где хранить</string>
     <string name="voice_storage_phone">Только на телефоне</string>
     <string name="voice_storage_drive">На Google Диске</string>
@@ -80,6 +101,7 @@
     <string name="drive_space">Занято %1$s из %2$s</string>
     <string name="drive_space_used">Занято %1$s</string>
     <string name="drive_syncing">Синхронизация…</string>
+    <string name="drive_sending">Отправлено записей: %1$d из %2$d</string>
     <string name="drive_waiting_files">Ещё не отправлено записей: %1$d</string>
     <string name="drive_all_sent">Все записи отправлены</string>
     <string name="drive_sync">Синхронизировать</string>

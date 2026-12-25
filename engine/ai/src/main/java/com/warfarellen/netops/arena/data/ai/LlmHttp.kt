@@ -12,6 +12,7 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okio.Buffer
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
@@ -45,6 +46,7 @@ internal class LlmHttp(
     suspend fun execute(request: Request, patient: Boolean = false, stream: StreamSink? = null, binary: Boolean = false): Reply {
         val caller = if (patient) patientClient else client
         val quota = currentCoroutineContext()[QuotaWait]
+        val progress = currentCoroutineContext()[DownloadProgress]
         var quotaWaits = 0
         var attempt = 0
         var lastError: IOException? = null
@@ -53,7 +55,7 @@ internal class LlmHttp(
             val isLast = attempt == maxAttempts
             try {
                 stream?.start()
-                val (answer, retryAfterSec) = await(caller, request, stream, binary)
+                val (answer, retryAfterSec) = await(caller, request, stream, binary, progress)
                 // An overloaded provider can also give up in the middle of a stream that began well.
                 val reply = stream?.overload?.let { Reply(503, it) } ?: answer
                 if (reply.code == 429) quota?.onRefused?.invoke(reply.body)
@@ -96,7 +98,7 @@ internal class LlmHttp(
         client.newBuilder().readTimeout(PATIENT_READ_TIMEOUT_MIN, TimeUnit.MINUTES).build()
     }
 
-    private suspend fun await(caller: OkHttpClient, request: Request, stream: StreamSink?, binary: Boolean): Pair<Reply, Long?> =
+    private suspend fun await(caller: OkHttpClient, request: Request, stream: StreamSink?, binary: Boolean, progress: DownloadProgress?): Pair<Reply, Long?> =
         suspendCancellableCoroutine { cont ->
             val call = caller.newCall(request)
             cont.invokeOnCancellation { call.cancel() }
@@ -110,7 +112,7 @@ internal class LlmHttp(
                         try {
                             val retryAfter = it.header("Retry-After")?.trim()?.toLongOrNull()
                             if (binary && it.isSuccessful) {
-                                val bytes = it.body?.bytes() ?: ByteArray(0)
+                                val bytes = if (progress == null) it.body?.bytes() ?: ByteArray(0) else readBytes(it, progress)
                                 if (cont.isActive) cont.resume(Reply(it.code, "", bytes, it.headers) to retryAfter)
                                 return
                             }
@@ -123,6 +125,15 @@ internal class LlmHttp(
                 }
             })
         }
+
+    private fun readBytes(response: Response, progress: DownloadProgress): ByteArray {
+        val body = response.body ?: return ByteArray(0)
+        val total = body.contentLength().takeIf { it > 0 }
+        val out = Buffer()
+        progress.onBytes(0, total)
+        while (body.source().read(out, DOWNLOAD_STEP) != -1L) progress.onBytes(out.size, total)
+        return out.readByteArray()
+    }
 
     /** Passes server-sent events to [sink]. A server that ignored the wish to stream sends an ordinary body, which is returned. */
     private fun readStream(response: Response, sink: StreamSink, isActive: () -> Boolean): String {
@@ -152,6 +163,7 @@ internal class LlmHttp(
 
     companion object {
         private val STREAM_FIELDS = listOf("data:", "event:", "id:", "retry:", ":")
+        private const val DOWNLOAD_STEP = 64L * 1024
         private const val MAX_QUOTA_WAITS = 5
         private const val MAX_QUOTA_WAIT_SEC = 65L
         /** Too many requests, unavailable, and "overloaded" of Claude. */

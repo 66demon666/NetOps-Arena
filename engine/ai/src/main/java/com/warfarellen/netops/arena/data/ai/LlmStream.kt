@@ -17,6 +17,11 @@ class QuotaWait(
     companion object Key : CoroutineContext.Key<QuotaWait>
 }
 
+/** Put into the coroutine context to learn how much of a file has arrived; [onBytes] gets a total of null if the server did not name it. */
+class DownloadProgress(val onBytes: (got: Long, total: Long?) -> Unit) : AbstractCoroutineContextElement(DownloadProgress) {
+    companion object Key : CoroutineContext.Key<DownloadProgress>
+}
+
 /** Receives a reply sent as server-sent events. [start] is called before every attempt, so a retry begins from an empty text. */
 internal interface StreamSink {
     fun start()

@@ -79,11 +79,13 @@ import com.warfarellen.netops.arena.data.ai.voice.VoiceModel
 import com.warfarellen.netops.arena.data.ai.voice.VoiceService
 import com.warfarellen.netops.arena.data.ai.voice.VoiceSettings
 import com.warfarellen.netops.arena.data.ai.voice.VoiceStorage
+import com.warfarellen.netops.arena.podcast.CacheHealth
 import com.warfarellen.netops.arena.podcast.DriveState
 import com.warfarellen.netops.arena.podcast.LimitNotice
 import com.warfarellen.netops.arena.podcast.PodcastController
 import com.warfarellen.netops.arena.podcast.Recording
 import com.warfarellen.netops.arena.podcast.VoiceLibrary
+import com.warfarellen.netops.arena.podcast.VoiceWork
 import com.warfarellen.netops.arena.ui.components.BusyButtonIcon
 import com.warfarellen.netops.arena.ui.components.BusySpinner
 import com.warfarellen.netops.arena.ui.components.FilterDropdown
@@ -151,7 +153,9 @@ fun RecordingsRoute(controller: VoiceController) {
     LaunchedEffect(Unit) { controller.openRecordings(settings) }
     RecordingsPage(
         settings, controller.library.recordings.collectAsStateWithLifecycle().value, controller.library.driveState.collectAsStateWithLifecycle().value,
-        controller.signIn.collectAsStateWithLifecycle().value, remember(controller) { controller.actions() }
+        controller.signIn.collectAsStateWithLifecycle().value, remember(controller) { controller.actions() },
+        controller.library.work.collectAsStateWithLifecycle().value, controller.library.quotaWait.collectAsStateWithLifecycle().value,
+        controller.library.health.collectAsStateWithLifecycle().value
     )
 }
 
@@ -524,7 +528,10 @@ private fun Confirm(title: String, text: String, tag: String, onDismiss: () -> U
 private val LIMITS_MB = listOf(100, 250, 500, 1000, 2000, 0)
 
 @Composable
-internal fun RecordingsPage(settings: VoiceSettings, recordings: List<Recording>, drive: DriveState, signIn: DriveSignInUi, actions: VoiceActions) {
+internal fun RecordingsPage(
+    settings: VoiceSettings, recordings: List<Recording>, drive: DriveState, signIn: DriveSignInUi, actions: VoiceActions,
+    work: List<VoiceWork> = emptyList(), quotaWait: Int = 0, health: CacheHealth = CacheHealth()
+) {
     var askAll by remember { mutableStateOf(false) }
     var showDrive by rememberSaveable { mutableStateOf(false) }
     val isSignedIn = settings.drive?.isSignedIn == true
@@ -534,6 +541,8 @@ internal fun RecordingsPage(settings: VoiceSettings, recordings: List<Recording>
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (work.isNotEmpty()) item(key = "work") { WorkCard(work, quotaWait) }
+        if (health != CacheHealth()) item(key = "health") { HealthCard(health) }
         item(key = "storage") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterDropdown(
@@ -595,7 +604,7 @@ private fun LessonRow(lesson: List<Recording>, onDelete: () -> Unit) {
     val first = lesson.first()
     Row(Modifier.fillMaxWidth().testTag("recording_${first.episode}"), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(first.title, style = MaterialTheme.typography.bodyLarge)
+            Text(first.title.ifBlank { stringResource(R.string.voice_recording_unnamed) }, style = MaterialTheme.typography.bodyLarge)
             if (first.topicTitle != first.title) Note(first.topicTitle)
             Note(
                 listOfNotNull(
@@ -603,7 +612,7 @@ private fun LessonRow(lesson: List<Recording>, onDelete: () -> Unit) {
                     stringResource(R.string.voice_on_drive).takeIf { lesson.any { it.driveId != null } }
                 ).joinToString(" · ")
             )
-            Note(first.voice)
+            if (first.voice.isNotBlank()) Note(first.voice)
         }
         IconButton(onClick = onDelete, modifier = Modifier.testTag("recording_delete_${first.episode}")) {
             Icon(Icons.Rounded.Delete, stringResource(R.string.voice_delete_recording))
@@ -656,6 +665,11 @@ private fun DriveCard(settings: VoiceSettings, drive: DriveState, signIn: DriveS
             if (space != null) Note(if (limit != null) stringResource(R.string.drive_space, size(space.used), size(limit)) else stringResource(R.string.drive_space_used, size(space.used)))
             when {
                 drive.error != null -> Note(driveErrorText(drive.error), MaterialTheme.colorScheme.error)
+                drive.isBusy && drive.waiting > 0 -> {
+                    val all = drive.sent + drive.waiting
+                    WorkBar(drive.sent.toFloat() / all, Modifier.testTag("drive_progress"))
+                    Note(stringResource(R.string.drive_sending, drive.sent, all))
+                }
                 drive.isBusy -> Note(stringResource(R.string.drive_syncing))
                 settings.storage == VoiceStorage.DRIVE -> Note(if (drive.waiting > 0) stringResource(R.string.drive_waiting_files, drive.waiting) else stringResource(R.string.drive_all_sent))
             }

@@ -18,6 +18,7 @@ import com.warfarellen.netops.arena.podcast.MediaPartPlayer
 import com.warfarellen.netops.arena.podcast.PartPlayer
 import com.warfarellen.netops.arena.podcast.PodcastController
 import com.warfarellen.netops.arena.podcast.PodcastEpisode
+import com.warfarellen.netops.arena.podcast.QueueProgress
 import com.warfarellen.netops.arena.podcast.VoiceLibrary
 import com.warfarellen.netops.arena.ui.text.AiErrorText
 import com.warfarellen.netops.arena.ui.text.AppText
@@ -78,6 +79,10 @@ class VoiceController(
     }
 
     val settings: StateFlow<VoiceSettings?> = library.settings.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** For the player: what of its queue is recorded already. */
+    val queueProgress: StateFlow<QueueProgress> =
+        library.progressOf(PodcastController.state.map { it.queue }).stateIn(scope, SharingStarted.WhileSubscribed(5_000), QueueProgress())
 
     val counters: Flow<VoiceCounters> = flow {
         val now = System.currentTimeMillis()
@@ -172,7 +177,7 @@ class VoiceController(
     // ---------------- Google Drive ----------------
 
     fun openRecordings(settings: VoiceSettings) {
-        scope.launch { library.load() }
+        scope.launch { library.check() }
         if (settings.drive?.isSignedIn == true) refreshDrive()
     }
 

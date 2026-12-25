@@ -75,7 +75,9 @@ object PodcastController {
         /** Why the neural voice does not read, in words for the player. */
         val neuralProblem: String? = null,
         /** 0..1 of the current part; known only for recordings. */
-        val partProgress: Float = 0f
+        val partProgress: Float = 0f,
+        /** Where the recording that sounds came from; null for the phone's voice and while there is no sound yet. */
+        val origin: SoundOrigin? = null
     ) {
         val current: PodcastEpisode? get() = queue.getOrNull(index)
         val isActive: Boolean get() = queue.isNotEmpty()
@@ -262,26 +264,28 @@ object PodcastController {
     }
 
     private suspend fun readQueue(lib: VoiceLibrary, voice: VoiceModel, usePhoneOnFailure: Boolean) {
-        var isSecondTry = false
+        var failures = 0
         while (true) {
             val st = _state.value
             val episode = st.current ?: return
             // A recording from the phone is there at once and needs no sign of waiting.
-            val waiting = scope.launch { delay(WAIT_SHOWN_MS); _state.update { it.copy(isPreparing = true) } }
+            val waiting = scope.launch { delay(WAIT_SHOWN_MS); _state.update { it.copy(isPreparing = true, origin = null) } }
             val result = try { lib.file(episode, st.part, voice) } finally { waiting.cancel() }
             val file = result.getOrElse { onNeuralFailed(it, usePhoneOnFailure); return }
+            _state.update { it.copy(origin = lib.originOf(episode, st.part, voice)) }
             // What comes next is made while this piece sounds.
             lib.prepare(st.queue.drop(st.index).flatMap { e -> e.voiceParts.indices.map { Piece(e, it) } }.drop(st.part + 1), voice)
             if (!playRecording(file)) {
-                lib.discard(file)
-                if (isSecondTry) {
+                // The phone's player also fails for reasons of its own, so an undamaged recording gets a second chance before it is paid for again.
+                failures++
+                if (failures > 1) lib.discard(file)
+                if (failures > 2) {
                     onNeuralFailed(AiException(AiErrorKind.BAD_ANSWER, "The recording cannot be played"), usePhoneOnFailure)
                     return
                 }
-                isSecondTry = true
                 continue
             }
-            isSecondTry = false
+            failures = 0
             if (st.part < episode.voiceParts.lastIndex) _state.update { it.copy(part = st.part + 1, partProgress = 0f) }
             else if (!openNextEpisode()) return
         }
@@ -329,7 +333,7 @@ object PodcastController {
         reading?.cancel()
         reading = null
         recordingPlayer.stop()
-        _state.update { it.copy(partProgress = 0f) }
+        _state.update { it.copy(partProgress = 0f, origin = null) }
     }
 
     private fun focusOrStop(): Boolean {

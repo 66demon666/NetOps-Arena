@@ -77,6 +77,9 @@ class VoiceLibraryTest {
     @Volatile private var refusal: Pair<Int, String>? = null
     /** Files on Drive: id to description. */
     private val remote = Collections.synchronizedMap(linkedMapOf<String, JSONObject>())
+    /** What Drive answers instead of the sound it was sent. */
+    @Volatile private var damaged: String? = null
+    private val contents = Collections.synchronizedMap(mutableMapOf<String, String>())
     private var time = 1_000L
 
     private fun http(answer: (Request, String) -> Pair<Int, ByteArray>) = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
@@ -99,10 +102,11 @@ class VoiceLibraryTest {
                 val about = JSONObject(body.substringAfter("\r\n\r\n").substringBefore("\r\n--"))
                 val id = "drive-${remote.size}"
                 remote[id] = about
+                contents[id] = body.substringAfter("ID3").substringBefore("\r\n--").let { "ID3$it" }
                 200 to """{"id":"$id"}""".toByteArray()
             }
             r.method == "DELETE" -> { remote.remove(path.substringAfterLast('/')); 204 to ByteArray(0) }
-            r.url.queryParameter("alt") == "media" -> 200 to "ID3 from Drive".toByteArray()
+            r.url.queryParameter("alt") == "media" -> 200 to (damaged ?: contents.getValue(path.substringAfterLast('/'))).toByteArray()
             "mimeType" in r.url.queryParameter("q").orEmpty() -> 200 to """{"files":[{"id":"folder"}]}""".toByteArray()
             else -> 200 to JSONObject().put("files", JSONArray(remote.map { (id, o) ->
                 JSONObject().put("id", id).put("size", "14").put("description", o.getString("description")).put("appProperties", o.getJSONObject("appProperties"))
@@ -195,7 +199,8 @@ class VoiceLibraryTest {
         assertEquals(setOf("Урок a", "Урок b"), other.recordings.value.map { it.title }.toSet())
         assertTrue(other.recordings.value.all { it.file == null && it.driveId != null })
         val file = other.file(episode("a", "раз"), 0, voice).getOrThrow()
-        assertArrayEquals("ID3 from Drive".toByteArray(), file.readBytes())
+        assertArrayEquals("ID3раз".toByteArray().copyOf(1024 * 1024), file.readBytes())
+        assertEquals(SoundOrigin.DRIVE, other.originOf(episode("a", "раз"), 0, voice))
         assertEquals("nothing was asked for twice", 2, asked.size)
 
         other.delete(other.recordings.value.filter { it.episode == "a" }.map { it.key }.toSet())
@@ -287,6 +292,110 @@ class VoiceLibraryTest {
         assertEquals("a lesson that is there already is not joined with others", 2, texts.size)
     }
 
+    // ---------------- damage and progress ----------------
+
+    @Test
+    fun aDamagedFileIsReplacedAndNotPlayed() = runBlocking {
+        val lib = library()
+        val file = lib.file(episode("a", "раз"), 0, voice).getOrThrow()
+        lib.file(episode("b", "два"), 0, voice).getOrThrow()
+        // The size is the same, only one byte is not.
+        java.io.RandomAccessFile(file, "rw").use { it.seek(5_000); it.write(7) }
+        val again = library()
+        again.check()
+        assertEquals(1, again.health.value.broken)
+        assertEquals(0, again.health.value.total)
+        assertEquals(listOf("b"), again.recordings.value.map { it.episode })
+        assertFalse(file.exists())
+        again.file(episode("a", "раз"), 0, voice).getOrThrow()
+        assertEquals(3, asked.size)
+        assertEquals(SoundOrigin.SERVICE, again.originOf(episode("a", "раз"), 0, voice))
+        again.file(episode("a", "раз"), 0, voice).getOrThrow()
+        assertEquals(SoundOrigin.CACHE, again.originOf(episode("a", "раз"), 0, voice))
+    }
+
+    @Test
+    fun aLostListDoesNotLoseTheRecordings() = runBlocking {
+        val lib = library()
+        lib.file(episode("a", "раз"), 0, voice).getOrThrow()
+        lib.file(episode("b", "два"), 0, voice).getOrThrow()
+        val index = File(temp.root, "index.json")
+        // The previous list knows the first recording; the second one is found by its file.
+        index.writeText("[{\"key\":")
+        File(temp.root, "half.m4a.part").writeText("x")
+        val second = library()
+        second.load()
+        assertEquals(2, second.recordings.value.size)
+        assertEquals(1, second.health.value.recovered)
+        assertFalse(File(temp.root, "half.m4a.part").exists())
+        // Both lists are gone.
+        temp.root.listFiles()!!.filter { it.extension == "json" }.forEach { it.delete() }
+        val third = library()
+        third.file(episode("a", "раз"), 0, voice).getOrThrow()
+        assertEquals(2, third.health.value.recovered)
+        assertEquals("nothing is paid for twice", 2, asked.size)
+        assertEquals(setOf("Урок a", ""), third.recordings.value.map { it.title }.toSet())
+        // The repaired list is on the disk.
+        val fourth = library()
+        fourth.load()
+        assertEquals(0, fourth.health.value.recovered)
+        assertEquals(2, fourth.recordings.value.size)
+    }
+
+    @Test
+    fun aDamagedCopyOnDriveIsNotPlayed() = runBlocking {
+        store.saveDrive(DriveAccess("id", "secret", "refresh"))
+        store.editVoice { it.copy(storage = VoiceStorage.DRIVE) }
+        val lib = library()
+        val file = lib.file(episode("a", "раз"), 0, voice).getOrThrow()
+        lib.sync(isFull = false)
+        file.writeText("cut")
+        damaged = "ID3 from Drive"
+        val again = library().also { it.file(episode("a", "раз"), 0, voice).getOrThrow() }
+        assertEquals(2, again.health.value.broken)
+        assertEquals(2, asked.size)
+        assertEquals(1024 * 1024L, again.recordings.value.single().bytes)
+    }
+
+    @Test
+    fun nothingIsAskedForWhenThereIsNoRoomForIt() = runBlocking {
+        val lib = VoiceLibrary(temp.root, store, service, google, scope, { 1_000L }) { time++ }
+        val error = lib.file(episode("a", "раз"), 0, voice).exceptionOrNull()
+        assertTrue(error.toString(), "50 МБ" in error?.message.orEmpty())
+        assertTrue(asked.isEmpty())
+        assertTrue(lib.work.value.isEmpty())
+    }
+
+    @Test
+    fun aCutFileIsRecognisedByItsStructure() {
+        fun box(name: String, size: Int) = ByteBuffer.allocate(size).putInt(size).put(name.toByteArray()).array()
+        val whole = box("ftyp", 24) + box("mdat", 500) + box("moov", 80)
+        fun check(name: String, bytes: ByteArray) = SoundFile.isWhole(File(temp.root, name).apply { writeBytes(bytes) })
+        assertTrue(check("a.m4a", whole))
+        assertFalse(check("b.m4a", whole.copyOf(whole.size - 1)))
+        assertFalse("the list of sounds is missing", check("c.m4a", whole.copyOf(524)))
+        assertTrue(check("d.wav", AudioPacker.wavHeader(Samples(ByteArray(100), 0, 100, 24_000, 1)) + ByteArray(100)))
+        assertFalse(check("e.wav", AudioPacker.wavHeader(Samples(ByteArray(100), 0, 100, 24_000, 1)) + ByteArray(50)))
+        assertFalse(check("f.mp3", ByteArray(100)))
+    }
+
+    @Test
+    fun theProgressOfTheQueueIsShown() = runBlocking {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val slow = VoiceClient(http { _, _ -> gate.await(); 200 to "ID3 sound".toByteArray() })
+        val lib = VoiceLibrary(temp.root, store, slow, google, scope) { time++ }
+        val queue = listOf(episode("a", "раз"), episode("b", "два"))
+        val progress = lib.progressOf(kotlinx.coroutines.flow.flowOf(queue))
+        val file = async(Dispatchers.Default) { lib.file(queue[0], 0, voice).getOrThrow() }
+        val asking = progress.first { p -> p.workFor(0, 0)?.stage == VoiceWork.Stage.ASKING }
+        assertEquals(listOf(QueueProgress.Mark.MAKING, QueueProgress.Mark.NONE), asking.marks)
+        assertNull("the service does not tell how far it is", asking.work.single().share)
+        gate.countDown()
+        file.await()
+        val done = progress.first { it.work.isEmpty() && it.ready == 1 }
+        assertEquals(listOf(QueueProgress.Mark.READY, QueueProgress.Mark.NONE), done.marks)
+    }
+
     // ---------------- playing ----------------
 
     private class FakePlayer : PartPlayer {
@@ -332,9 +441,10 @@ class VoiceLibraryTest {
         val finished = mutableListOf<String>()
         PodcastController.onEpisodeFinished = { finished += it.key }
         play(episode("a", "раз", "два"), episode("b", "три"))
-        waitUntil("first piece") { player.played.size == 1 && asked.size == 2 }
+        waitUntil("first piece") { player.played.size == 1 && asked.size == 2 && PodcastController.library!!.work.value.isEmpty() }
         assertEquals(PodcastController.Source.NEURAL, state.source)
         assertTrue(state.isPlaying && !state.isPreparing)
+        assertEquals(SoundOrigin.SERVICE, state.origin)
         assertEquals("Диктор · m", state.neuralLabel)
 
         PodcastController.pause()
@@ -346,6 +456,7 @@ class VoiceLibraryTest {
         player.finish()
         waitUntil("second piece") { player.played.size == 2 }
         assertEquals(1, state.part)
+        assertEquals("made ahead, so it waited on the phone", SoundOrigin.CACHE, state.origin)
         player.finish()
         waitUntil("second lesson") { player.played.size == 3 }
         assertEquals(listOf("a"), finished)
@@ -387,7 +498,10 @@ class VoiceLibraryTest {
         play(episode("a", "раз"))
         waitUntil("first try") { player.played.size == 1 }
         player.finish(isPlayed = false)
-        waitUntil("second try") { player.played.size == 2 }
+        waitUntil("the same file once more") { player.played.size == 2 }
+        assertEquals("an undamaged recording is not paid for again at once", 1, asked.size)
+        player.finish(isPlayed = false)
+        waitUntil("a new recording") { player.played.size == 3 }
         assertEquals(2, asked.size)
         player.finish(isPlayed = false)
         waitUntil("fallback") { state.source == PodcastController.Source.PHONE }

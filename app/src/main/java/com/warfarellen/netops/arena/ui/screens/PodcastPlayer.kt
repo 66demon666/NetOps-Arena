@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +24,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -58,6 +61,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.podcast.PodcastController
 import com.warfarellen.netops.arena.podcast.PodcastEpisode
+import com.warfarellen.netops.arena.podcast.QueueProgress
+import com.warfarellen.netops.arena.ui.components.BusySpinner
+import com.warfarellen.netops.arena.ui.components.Note
+import com.warfarellen.netops.arena.ui.voice.WorkBar
+import com.warfarellen.netops.arena.ui.voice.WorkRow
+import com.warfarellen.netops.arena.ui.voice.originText
+import com.warfarellen.netops.arena.ui.voice.workText
 import com.warfarellen.netops.arena.work.AiWorkNotifications
 import kotlinx.coroutines.flow.Flow
 
@@ -107,11 +117,15 @@ fun ListenButton(isThisPage: (PodcastEpisode) -> Boolean, onListen: () -> Unit, 
 @Composable
 fun PodcastMiniPlayer(
     st: PodcastController.State, modifier: Modifier = Modifier, insets: Modifier = Modifier,
+    /** What of the queue is recorded, and what is being made. */
+    progress: QueueProgress = QueueProgress(),
     /** Seconds until the service of the neural voice accepts requests again. */
     quotaWait: Int = 0,
     onOpenVoice: (() -> Unit)? = null
 ) {
     val episode = st.current ?: return
+    val isNeural = st.source == PodcastController.Source.NEURAL
+    val current = progress.workFor(st.index, st.part).takeIf { isNeural }
     var expanded by rememberSaveable { mutableStateOf(false) }
     val problem = when (st.voice) {
         PodcastController.Voice.NO_RUSSIAN_VOICE -> stringResource(R.string.podcast_no_voice, st.engineLabel)
@@ -126,7 +140,7 @@ fun PodcastMiniPlayer(
     ) {
         Column(insets) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            if (st.isPreparing) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (st.isPreparing) WorkBar(current?.share)
             else LinearProgressIndicator(progress = { st.episodeProgress }, modifier = Modifier.fillMaxWidth(), gapSize = 0.dp, drawStopIndicator = {})
             Row(
                 Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(start = 16.dp, end = 4.dp),
@@ -137,15 +151,21 @@ fun PodcastMiniPlayer(
                     Text(
                         when {
                             problem != null -> problem
+                            st.isPreparing && current != null -> workText(current, quotaWait)
                             st.isPreparing && quotaWait > 0 -> stringResource(R.string.podcast_quota_wait, quotaWait)
-                            st.isPreparing && st.source == PodcastController.Source.NEURAL -> stringResource(R.string.podcast_recording)
+                            st.isPreparing && isNeural -> stringResource(R.string.podcast_recording)
                             st.isPreparing -> stringResource(R.string.podcast_preparing)
-                            else -> stringResource(R.string.podcast_notification_text, episode.topicTitle, st.index + 1, st.queue.size)
+                            else -> {
+                                val place = stringResource(R.string.podcast_notification_text, episode.topicTitle, st.index + 1, st.queue.size)
+                                // First, because a long title of the topic pushes the end off the line.
+                                st.origin?.takeIf { isNeural }?.let { originText(it) + " · " + place } ?: place
+                            }
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = if (problem != null) 3 else 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("podcast_status")
                     )
                 }
                 IconButton(onClick = PodcastController::previous) { Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.podcast_prev)) }
@@ -161,7 +181,7 @@ fun PodcastMiniPlayer(
                 }
             }
             if (expanded || problem != null) VoiceRow(st, onOpenVoice)
-            if (expanded) PlayerDetails(st)
+            if (expanded) PlayerDetails(st, progress, quotaWait)
         }
     }
 }
@@ -205,7 +225,8 @@ private fun VoiceRow(st: PodcastController.State, onOpenVoice: (() -> Unit)?) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlayerDetails(st: PodcastController.State) {
+private fun PlayerDetails(st: PodcastController.State, progress: QueueProgress, quotaWait: Int) {
+    val isNeural = st.source == PodcastController.Source.NEURAL
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp).testTag("podcast_details")) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(0.8f, 1f, 1.2f, 1.5f, 2f).forEach { speed ->
@@ -227,6 +248,16 @@ private fun PlayerDetails(st: PodcastController.State) {
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (isNeural) {
+            val parts = st.current?.voiceParts?.size ?: 0
+            // With a single piece the line under the title says it all.
+            if (parts > 1) st.origin?.let { Note(stringResource(R.string.podcast_part, st.part + 1, parts, originText(it).replaceFirstChar(Char::lowercase))) }
+            if (progress.marks.isNotEmpty()) Note(stringResource(R.string.podcast_ready, progress.ready, progress.marks.size))
+            progress.work.forEach { work ->
+                Spacer(Modifier.height(8.dp))
+                WorkRow(work, quotaWait)
+            }
+        }
         LazyColumn(Modifier.heightIn(max = 180.dp), state = rememberLazyListState(st.index)) {
             itemsIndexed(st.queue) { i, episode ->
                 Row(Modifier.fillMaxWidth().clickable { PodcastController.jumpTo(i) }.padding(vertical = 8.dp)) {
@@ -244,6 +275,15 @@ private fun PlayerDetails(st: PodcastController.State) {
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(8.dp))
+                    if (isNeural) {
+                        when (progress.marks.getOrNull(i)) {
+                            QueueProgress.Mark.READY -> Icon(Icons.Rounded.DownloadDone, stringResource(R.string.voice_on_phone), Modifier.size(16.dp), MaterialTheme.colorScheme.primary)
+                            QueueProgress.Mark.ON_DRIVE -> Icon(Icons.Rounded.CloudDone, stringResource(R.string.voice_on_drive), Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                            QueueProgress.Mark.MAKING -> BusySpinner(size = 16.dp)
+                            else -> Unit
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Text(
                         stringResource(R.string.podcast_minutes, episode.minutes),
                         style = MaterialTheme.typography.bodySmall,
