@@ -15,6 +15,11 @@ object SpeechText {
      * so short requests start sooner; the limit of Android itself is 4000.
      */
     const val MAX_CHUNK = 350
+    /**
+     * The same for a neural voice behind an API: enough for a whole built-in lesson, because free plans count requests,
+     * not characters. Such a piece takes about 10 seconds to make.
+     */
+    const val MODEL_CHUNK = 1500
     const val KEY_POINTS_TITLE = "Главное"
 
     /** Words read as words rather than letter by letter. */
@@ -38,6 +43,7 @@ object SpeechText {
         'Q' to "кью", 'R' to "ар", 'S' to "эс", 'T' to "ти", 'U' to "ю", 'V' to "ви", 'W' to "дабл-ю", 'X' to "экс",
         'Y' to "уай", 'Z' to "зед"
     )
+    private val SPACES = Regex("""\s+""")
     private val LINK = Regex("""\[([^\]]+)]\([^)]*\)""")
     private val ITALIC = Regex("""(?<![\p{L}\d*])\*([\p{L}\d«"(][^*]*[^\s*(,])\*(?![\p{L}\d*])""")
     private val IPV4 = Regex("""\b\d{1,3}(?:\.\d{1,3}){3}\b""")
@@ -51,13 +57,26 @@ object SpeechText {
     /** Phrases of one episode: title first, then the body. */
     fun episode(title: String, body: String): List<String> = listOf(spoken(end(title))) + chunks(body)
 
-    fun chunks(body: String): List<String> {
-        val sentences = MarkdownLite.parse(body).flatMap(::blockPhrases).map(::spoken).filter { it.isNotBlank() }.flatMap(::sentences)
+    /**
+     * The same for a neural voice behind an API. It reads abbreviations, numbers and English words by itself, and
+     * spelled-out ones would only confuse it.
+     */
+    fun modelEpisode(title: String, body: String): List<String> = pack(
+        listOf(plain(end(title))) + MarkdownLite.parse(body).flatMap(::blockPhrases).map(::plain).filter { it.isNotBlank() }.flatMap { sentences(it, MODEL_CHUNK) },
+        MODEL_CHUNK
+    )
+
+    fun modelTopicIntro(topicTitle: String): String = plain("Тема: ${end(topicTitle)}")
+
+    fun chunks(body: String): List<String> =
+        pack(MarkdownLite.parse(body).flatMap(::blockPhrases).map(::spoken).filter { it.isNotBlank() }.flatMap { sentences(it, MAX_CHUNK) }, MAX_CHUNK)
+
+    private fun pack(sentences: List<String>, limit: Int): List<String> {
         // Short sentences go together so the voice keeps a natural pace.
         val out = mutableListOf<String>()
         val buf = StringBuilder()
         sentences.forEach { s ->
-            if (buf.isNotEmpty() && buf.length + 1 + s.length > MAX_CHUNK) { out += buf.toString(); buf.clear() }
+            if (buf.isNotEmpty() && buf.length + 1 + s.length > limit) { out += buf.toString(); buf.clear() }
             if (buf.isNotEmpty()) buf.append(' ')
             buf.append(s)
         }
@@ -106,6 +125,11 @@ object SpeechText {
         else -> ""
     }
 
+    /** Markup removed. */
+    private fun plain(text: String): String =
+        text.replace(LINK, "$1").replace("**", "").replace("`", "").replace(ITALIC, "$1").replace("→", ", затем ").replace("↔", " и обратно ")
+            .replace(SPACES, " ").replace(" ,", ",").trim()
+
     /** Markup removed, symbols and abbreviations made speakable. */
     fun spoken(text: String): String {
         var t = text.replace(LINK, "$1").replace("**", "").replace("`", "").replace(ITALIC, "$1")
@@ -114,7 +138,7 @@ object SpeechText {
             .replace("≥", " не меньше ").replace("≤", " не больше ").replace("≈", " около ")
             .replace(Regex("""(\d)\s*/\s*(\d{1,3})\b""")) { "${it.groupValues[1]} слэш ${it.groupValues[2]}" }
             .replace(Regex("""(?<![\w.])/(\d{1,3})\b""")) { "префикс ${it.groupValues[1]}" }
-            .replace(Regex("""\s+"""), " ").trim()
+            .replace(SPACES, " ").trim()
         t = WORD_TOKEN.replace(t) { m -> WORDS[m.value] ?: m.value }
         t = ACRONYM.replace(t) { m -> m.value.map { LETTERS[it] ?: it.toString() }.joinToString("-") }
         return t
@@ -123,12 +147,12 @@ object SpeechText {
     private fun end(s: String) = s.trim().let { if (it.endsWith('.') || it.endsWith('!') || it.endsWith('?') || it.endsWith(':')) it else "$it." }
 
     /** Sentences of [text]; one longer than a request is cut at a comma or a space. */
-    private fun sentences(text: String): List<String> = text.split(SENTENCE_END).filter { it.isNotBlank() }.flatMap { sentence ->
+    private fun sentences(text: String, limit: Int): List<String> = text.split(SENTENCE_END).filter { it.isNotBlank() }.flatMap { sentence ->
         val out = mutableListOf<String>()
         var rest = sentence.trim()
-        while (rest.length > MAX_CHUNK) {
-            val head = rest.take(MAX_CHUNK)
-            val cut = listOf(head.lastIndexOfAny(charArrayOf(',', ';', ':')) + 1, head.lastIndexOf(' ')).firstOrNull { it > MAX_CHUNK / 3 } ?: MAX_CHUNK
+        while (rest.length > limit) {
+            val head = rest.take(limit)
+            val cut = listOf(head.lastIndexOfAny(charArrayOf(',', ';', ':')) + 1, head.lastIndexOf(' ')).firstOrNull { it > limit / 3 } ?: limit
             out += rest.take(cut).trim()
             rest = rest.drop(cut).trim()
         }

@@ -13,12 +13,14 @@ data class TokenUsage(
     val cached: Int = 0,
     val output: Int = 0,
     val reasoning: Int = 0,
-    val costUsd: Double? = null
+    val costUsd: Double? = null,
+    /** Characters of a text read aloud, as they are billed. Most voice services count them instead of tokens. */
+    val characters: Int = 0
 ) {
     /** A stream reports the numbers in parts, and each number only grows. */
     fun merge(next: TokenUsage) = TokenUsage(
         maxOf(input, next.input), maxOf(cached, next.cached), maxOf(output, next.output), maxOf(reasoning, next.reasoning),
-        next.costUsd ?: costUsd
+        next.costUsd ?: costUsd, maxOf(characters, next.characters)
     )
 
     companion object {

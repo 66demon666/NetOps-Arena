@@ -1798,7 +1798,7 @@ class NetOpsRepository(
     suspend fun logAiCall(call: com.warfarellen.netops.arena.data.local.AiCallEntity) = dao.insertAiCall(call)
 
     suspend fun priceAiCalls(host: String, model: String, price: com.warfarellen.netops.arena.data.ai.AiPrice) =
-        dao.priceAiCalls(host, model, price.input, price.cached, price.output)
+        dao.priceAiCalls(host, model, price.input, price.cached, price.output, price.characters)
 
     /** The ratings and the links to the results mean nothing without the requests, so they go too. */
     suspend fun clearAiCalls() = atomic {

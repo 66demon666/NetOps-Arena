@@ -233,7 +233,9 @@ data class AiCallEntity(
     val isCostReported: Boolean,
     val isStopped: Boolean,
     /** What the player would read about the failure; empty when there was none. */
-    val error: String
+    val error: String,
+    /** Characters read aloud, as the service bills them; 0 for text models. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val characters: Int = 0
 )
 
 /** An answer of a model kept for later: a live incident, a talk, an explanation. [kind] is the name of an ArchiveKind. */

@@ -412,7 +412,7 @@ class NetOpsViewModelAiTest {
         vm.runAssistantAction(undo.id, 0)
         vm.answerAssistantConfirm(true)
         val after = awaitState { it.aiConfig.depthFor(AiActivity.QUIZ) != AiDepth.FAST }.aiConfig
-        AiActivity.entries.forEach { assertEquals(before.setupOf(it), after.setupOf(it)) }
+        AiActivity.modes.forEach { assertEquals(before.setupOf(it), after.setupOf(it)) }
         runBlocking { store.writeCache(AiResultCodec.CHAT, "") }
     }
 

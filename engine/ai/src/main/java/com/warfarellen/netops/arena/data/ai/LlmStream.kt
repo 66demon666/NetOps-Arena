@@ -9,8 +9,17 @@ import kotlin.coroutines.CoroutineContext
  * Put into the coroutine context by long background generation: a request that hits the per-minute limit or an overload
  * of the provider then waits instead of failing. [onWait] gets the seconds, then 0 when the wait is over.
  */
-class QuotaWait(val onWait: (seconds: Int) -> Unit = {}) : AbstractCoroutineContextElement(QuotaWait) {
+class QuotaWait(
+    /** The body of every answer that asked to come back later: some services name their limits there. */
+    val onRefused: (body: String) -> Unit = {},
+    val onWait: (seconds: Int) -> Unit = {}
+) : AbstractCoroutineContextElement(QuotaWait) {
     companion object Key : CoroutineContext.Key<QuotaWait>
+}
+
+/** Put into the coroutine context to learn how much of a file has arrived; [onBytes] gets a total of null if the server did not name it. */
+class DownloadProgress(val onBytes: (got: Long, total: Long?) -> Unit) : AbstractCoroutineContextElement(DownloadProgress) {
+    companion object Key : CoroutineContext.Key<DownloadProgress>
 }
 
 /** Receives a reply sent as server-sent events. [start] is called before every attempt, so a retry begins from an empty text. */

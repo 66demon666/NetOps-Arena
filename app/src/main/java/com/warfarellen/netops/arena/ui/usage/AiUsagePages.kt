@@ -194,7 +194,7 @@ internal fun PeriodFilter(period: AiUsagePeriod, onPeriod: (AiUsagePeriod) -> Un
 }
 
 @Composable
-private fun Balances(balances: List<KeyBalance>, onRefresh: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun Balances(balances: List<KeyBalance>, onRefresh: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     SectionTitle(
         stringResource(R.string.ai_usage_balance),
         actionLabel = stringResource(R.string.ai_usage_balance_refresh).takeIf { balances.any { it.state != KeyBalance.State.NotOffered } },
@@ -218,6 +218,10 @@ private fun Balances(balances: List<KeyBalance>, onRefresh: () -> Unit) = Column
                         Text(money(b.left), style = MaterialTheme.typography.headlineSmall)
                         Note(stringResource(R.string.ai_usage_balance_limit, money(b.limit)))
                     }
+                    is AiBalance.Characters -> {
+                        Text(count((b.limit - b.used).coerceAtLeast(0)), style = MaterialTheme.typography.headlineSmall)
+                        Note(stringResource(R.string.ai_usage_balance_characters, count(b.limit)) + b.resetAtMillis?.let { " · " + stringResource(R.string.ai_usage_balance_reset, moment(it)) }.orEmpty())
+                    }
                     is AiBalance.Spent -> {
                         Text(money(b.amount), style = MaterialTheme.typography.headlineSmall)
                         Note(stringResource(R.string.ai_usage_balance_spent))
@@ -238,6 +242,7 @@ private fun Totals(totals: AiUsageTotals) = PlainCard(Modifier.testTag("ai_usage
     }
     Text(stringResource(R.string.ai_usage_input, count(totals.input), count(totals.cached)), style = MaterialTheme.typography.bodyMedium)
     Text(stringResource(R.string.ai_usage_output, count(totals.output), count(totals.reasoning)), style = MaterialTheme.typography.bodyMedium)
+    if (totals.characters > 0) Text(stringResource(R.string.ai_usage_read_aloud, count(totals.characters)), style = MaterialTheme.typography.bodyMedium)
     if (totals.unpriced > 0) Note(stringResource(R.string.ai_usage_unpriced, totals.unpriced), MaterialTheme.colorScheme.tertiary)
     if (totals.uncounted > 0) Note(stringResource(R.string.ai_usage_uncounted, totals.uncounted))
     Note(stringResource(R.string.ai_usage_estimate))
@@ -261,7 +266,8 @@ private fun Activities(list: List<Pair<AiActivity?, AiUsageTotals>>) = Column(ve
 
 @Composable
 private fun tokensAndRequests(totals: AiUsageTotals): String =
-    stringResource(R.string.ai_usage_tokens) + ":\u00A0${count(totals.input + totals.output)} · " +
+    (if (totals.input + totals.output > 0 || totals.characters == 0L) stringResource(R.string.ai_usage_tokens) + ":\u00A0${count(totals.input + totals.output)}"
+    else stringResource(R.string.ai_usage_characters) + ":\u00A0${count(totals.characters)}") + " · " +
         stringResource(R.string.ai_usage_requests) + ":\u00A0${totals.requests}"
 
 @Composable
@@ -272,6 +278,7 @@ private fun Models(list: List<AiModelUsage>, onEdit: (AiModelUsage) -> Unit) = C
             if (i > 0) ListDivider(inset = 14.dp)
             val price = when {
                 m.isCostReported -> stringResource(R.string.ai_usage_model_price_reported)
+                m.price != null && m.price.characters > 0 -> stringResource(R.string.ai_usage_model_price_characters, price(m.price.characters))
                 m.price != null -> stringResource(R.string.ai_usage_model_price, price(m.price.input), price(m.price.cached), price(m.price.output))
                 else -> stringResource(R.string.ai_usage_model_price_unknown)
             }
@@ -293,7 +300,7 @@ private fun RunRow(run: AiUsageRun, onOpen: (String) -> Unit) {
     ListRow(
         run.title.ifBlank { activityTitle(run.activity) },
         subtitle = listOfNotNull(
-            stringResource(R.string.ai_usage_row, moment(run.startedAtMillis), count(run.totals.input + run.totals.output), run.totals.requests),
+            moment(run.startedAtMillis), tokensAndRequests(run.totals),
             run.score?.let { stringResource(R.string.ai_usage_row_score, it) },
             stringResource(R.string.ai_usage_problems, problems).takeIf { problems > 0 },
             stringResource(R.string.ai_usage_call_stopped).lowercase().takeIf { stopped }
@@ -335,7 +342,8 @@ private fun CallCard(call: AiCallEntity) = PlainCard {
         Cost(cost(AiUsageTotals.of(listOf(call))))
     }
     Text(
-        if (call.isCounted) stringResource(
+        if (call.characters > 0 && call.inputTokens + call.outputTokens == 0) stringResource(R.string.ai_usage_read_aloud, count(call.characters.toLong()))
+        else if (call.isCounted) stringResource(
             R.string.ai_usage_call_tokens, count(call.inputTokens.toLong()), count(call.cachedTokens.toLong()),
             count(call.outputTokens.toLong()), count(call.reasoningTokens.toLong())
         ) else stringResource(R.string.ai_usage_call_uncounted),
@@ -362,17 +370,23 @@ internal fun PriceForm(model: AiModelUsage, onSave: (AiPrice?) -> Unit) {
     var input by remember { mutableStateOf(text(model.price?.input)) }
     var cached by remember { mutableStateOf(text(model.price?.cached)) }
     var output by remember { mutableStateOf(text(model.price?.output)) }
+    var characters by remember { mutableStateOf(text(model.price?.characters?.takeIf { it > 0 })) }
+    // Voices whose service counts characters have no tokens to set a price for.
+    val isByCharacters = model.totals.characters > 0 && model.totals.input + model.totals.output == 0L
     fun number(text: String): Double? = text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
     // Not every service has a cache, and then cached input costs the same.
     val cachedOrInput = if (cached.isBlank()) number(input) else number(cached)
-    val price = number(input)?.let { i -> cachedOrInput?.let { c -> number(output)?.let { AiPrice(i, c, it) } } }
+    val price = if (isByCharacters) number(characters)?.let { AiPrice(0.0, 0.0, 0.0, it) } else number(input)?.let { i -> cachedOrInput?.let { c -> number(output)?.let { AiPrice(i, c, it) } } }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(model.model, style = MaterialTheme.typography.titleSmall)
-        Note(stringResource(R.string.ai_usage_price_text))
+        Note(stringResource(if (isByCharacters) R.string.ai_usage_price_text_characters else R.string.ai_usage_price_text))
         if (AiService.byHost(model.host) == AiService.DEEPSEEK) Note(stringResource(R.string.ai_usage_price_peak))
-        PriceField(input, { input = it }, R.string.ai_usage_price_input, "input")
-        PriceField(cached, { cached = it }, R.string.ai_usage_price_cached, "cached")
-        PriceField(output, { output = it }, R.string.ai_usage_price_output, "output")
+        if (isByCharacters) PriceField(characters, { characters = it }, R.string.ai_usage_price_characters, "characters")
+        else {
+            PriceField(input, { input = it }, R.string.ai_usage_price_input, "input")
+            PriceField(cached, { cached = it }, R.string.ai_usage_price_cached, "cached")
+            PriceField(output, { output = it }, R.string.ai_usage_price_output, "output")
+        }
         Button(onClick = { onSave(price) }, enabled = price != null, modifier = Modifier.fillMaxWidth().testTag("ai_usage_price_save")) {
             Text(stringResource(R.string.ai_usage_price_save))
         }

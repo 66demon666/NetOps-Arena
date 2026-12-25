@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <!-- AI settings (contains the user's API key) must never leave the device. -->
+    <!-- Recordings can be made again and would not fit into the 25 MB of a backup. -->
+    <exclude domain="file" path="voice/" />
     <exclude domain="file" path="datastore/netops_ai_config.preferences_pb" />
 </full-backup-content>

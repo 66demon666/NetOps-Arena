@@ -13,6 +13,9 @@ sealed interface AiBalance {
     /** The service only tells how much was spent with this key, in US dollars. */
     data class Spent(val amount: Double) : AiBalance
 
+    /** A plan with a number of characters to be read aloud: how many are used, and when the count starts again. */
+    data class Characters(val used: Long, val limit: Long, val resetAtMillis: Long?) : AiBalance
+
     data class Amount(val value: Double, val currency: String)
 
     companion object {

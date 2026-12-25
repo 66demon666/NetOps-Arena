@@ -339,8 +339,14 @@ abstract class NetOpsDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE ai_calls ADD COLUMN characters INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         /** Version of the schema this build uses; must match the @Database annotation. */
-        const val VERSION = 18
+        const val VERSION = 19
 
         private val ALL_MIGRATIONS = arrayOf(
             MIGRATION_1_2,
@@ -359,7 +365,8 @@ abstract class NetOpsDatabase : RoomDatabase() {
             MIGRATION_14_15,
             MIGRATION_15_16,
             MIGRATION_16_17,
-            MIGRATION_17_18
+            MIGRATION_17_18,
+            MIGRATION_18_19
         )
 
         fun getInstance(context: Context): NetOpsDatabase {

@@ -29,7 +29,6 @@
     <string name="ai_usage_other">Проверка подключения и другое</string>
     <string name="ai_usage_log">Журнал генераций</string>
     <string name="ai_usage_empty">За этот период генераций не было. Учёт начался с этой версии приложения.</string>
-    <string name="ai_usage_row">%1$s · токенов:\u00A0%2$s · запросов:\u00A0%3$d</string>
     <string name="ai_usage_model_price">за 1 млн: отправка %1$s, кеш %2$s, ответ %3$s</string>
     <string name="ai_usage_model_price_reported">стоимость сообщает сам сервис</string>
     <string name="ai_usage_model_price_unknown">цена неизвестна, нажмите, чтобы указать</string>
@@ -52,4 +51,11 @@
     <string name="ai_usage_price_save">Сохранить</string>
     <string name="ai_usage_price_reset">Вернуть цену сервиса</string>
     <string name="ai_usage_connection_check">Проверка подключения</string>
+    <string name="ai_usage_characters">символов</string>
+    <string name="ai_usage_read_aloud">Озвучено символов: %1$s</string>
+    <string name="ai_usage_model_price_characters">за 1 млн символов: %1$s</string>
+    <string name="ai_usage_price_text_characters">В долларах за 1 млн символов. Применится к новым запросам и к тем, у которых стоимости ещё нет.</string>
+    <string name="ai_usage_price_characters">Озвучивание</string>
+    <string name="ai_usage_balance_characters">символов осталось из %1$s по тарифу</string>
+    <string name="ai_usage_balance_reset">счёт обновится %1$s</string>
 </resources>

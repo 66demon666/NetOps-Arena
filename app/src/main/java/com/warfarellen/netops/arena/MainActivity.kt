@@ -195,7 +195,8 @@ class MainActivity : ComponentActivity() {
                         aiConfigStore = AiConfigStore(context),
                         engines = engines,
                         background = background,
-                        layouts = com.warfarellen.netops.arena.data.local.TopologyLayoutStore.shared(context)
+                        layouts = com.warfarellen.netops.arena.data.local.TopologyLayoutStore.shared(context),
+                        voices = com.warfarellen.netops.arena.podcast.VoiceLibrary.shared(context)
                     )
                 }
             )
@@ -285,13 +286,24 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                             com.warfarellen.netops.arena.ui.usage.AiUsageRunRoute(viewModel.aiUsage, page.runId)
                         } else if (page == com.warfarellen.netops.arena.ui.AiSettingsPage.Speed) {
                             com.warfarellen.netops.arena.ui.usage.AiSpeedRoute(viewModel.aiUsage)
+                        } else if (page == com.warfarellen.netops.arena.ui.AiSettingsPage.Voice) {
+                            viewModel.voice?.let { voice ->
+                                com.warfarellen.netops.arena.ui.voice.VoiceRoute(
+                                    voice, uiState.aiConfig.models.list,
+                                    onOpenRecordings = { viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.Recordings) },
+                                    onOpenUsage = { viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.Usage) }
+                                )
+                            }
+                        } else if (page == com.warfarellen.netops.arena.ui.AiSettingsPage.Recordings) {
+                            viewModel.voice?.let { com.warfarellen.netops.arena.ui.voice.RecordingsRoute(it) }
                         } else com.warfarellen.netops.arena.ui.usage.AiUsageRoute(
                             viewModel.aiUsage,
                             onOpenSpeed = { viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.Speed) }
                         ) {
                             viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.UsageRun(it))
                         }
-                    }
+                    },
+                    voice = viewModel.voice?.let { com.warfarellen.netops.arena.ui.voice.voiceSummary(it.settings.collectAsStateWithLifecycle().value) }
                 )
             }
             uiState.isProfileOpen -> {
@@ -587,7 +599,13 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
         }
         if (showPlayer) {
             com.warfarellen.netops.arena.ui.screens.PodcastMiniPlayer(
-                podcast, insets = if (showWorkBar) Modifier else Modifier.windowInsetsPadding(bottomInset)
+                podcast,
+                progress = viewModel.voice?.queueProgress?.collectAsStateWithLifecycle()?.value ?: com.warfarellen.netops.arena.podcast.QueueProgress(),
+                quotaWait = viewModel.voice?.library?.quotaWait?.collectAsStateWithLifecycle()?.value ?: 0,
+                onOpenVoice = viewModel.voice?.let {
+                    { if (aiSettingsPages.lastOrNull() != com.warfarellen.netops.arena.ui.AiSettingsPage.Voice) viewModel.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.Voice) }
+                },
+                insets = if (showWorkBar) Modifier else Modifier.windowInsetsPadding(bottomInset)
             )
         }
         if (showWorkBar) {

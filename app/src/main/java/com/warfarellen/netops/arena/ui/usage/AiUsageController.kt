@@ -124,7 +124,7 @@ class AiUsageController(
     fun clearLog() { scope.launch { repository.clearAiCalls() } }
 
     companion object {
-        private fun recorder(repository: NetOpsRepository, store: AiConfigStore): suspend (AiCall) -> Unit = { call ->
+        fun recorder(repository: NetOpsRepository, store: AiConfigStore): suspend (AiCall) -> Unit = { call ->
             val usage = call.usage
             val price = store.pricesFlow.first()[call.host, call.model] ?: AiPrices.at(call.host, call.model, call.startedAtMillis)
             repository.logAiCall(
@@ -144,7 +144,8 @@ class AiUsageController(
                     costUsd = usage?.let { it.costUsd ?: price?.cost(it) },
                     isCostReported = usage?.costUsd != null,
                     isStopped = call.isStopped,
-                    error = if (call.isStopped) "" else call.error?.let(AiErrorText::of).orEmpty()
+                    error = if (call.isStopped) "" else call.error?.let(AiErrorText::of).orEmpty(),
+                    characters = usage?.characters ?: 0
                 )
             )
         }

@@ -7,7 +7,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Kinds of AI work; each has its own model, thinking and depth, set on the screen of that mode. */
-enum class AiActivity { LESSON, QUIZ, TOPOLOGY, INCIDENT, ASSISTANT, DESIGN_REVIEW, CURRICULUM, LIE, EXPLAIN, INTERVIEW, CAREER }
+enum class AiActivity {
+    LESSON, QUIZ, TOPOLOGY, INCIDENT, ASSISTANT, DESIGN_REVIEW, CURRICULUM, LIE, EXPLAIN, INTERVIEW, CAREER,
+    /** Reading aloud. It has models and settings of its own, see [com.warfarellen.netops.arena.data.ai.voice.VoiceSettings]. */
+    VOICE;
+
+    companion object {
+        /** The modes that ask a text model. */
+        val modes: List<AiActivity> = entries - VOICE
+    }
+}
 
 /**
  * How many passes the AI makes for an activity: [FAST] one call (cheap, for weak models and tight quotas),
