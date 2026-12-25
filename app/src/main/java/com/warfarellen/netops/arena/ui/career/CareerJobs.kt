@@ -86,6 +86,7 @@ internal fun JobsPage(state: CareerState, game: CareerGame, wall: Long, onOpen: 
                     onClick = { isSearching = true; isFound = null; game.launch { isFound = search(); isSearching = false } },
                     enabled = !isSearching && engine.canSearch(state), modifier = Modifier.fillMaxWidth().testTag("career_search")
                 ) { Text(stringResource(R.string.career_search)) }
+                HoursNote(state, 1)
                 Text(
                     when {
                         state.jobs.count { !it.isTaken } >= CareerEngine.MAX_OFFERS -> stringResource(R.string.career_board_full)
@@ -146,6 +147,7 @@ internal fun ColumnScope.JobPage(state: CareerState, game: CareerGame, wall: Lon
             Text(job.text, style = MaterialTheme.typography.bodyLarge)
             Text(jobFacts(state, job), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             Growth.missing(state, job.of).takeIf { it.isNotEmpty() }?.let { g -> Text(stringResource(R.string.career_gear_rent, g.joinToString(", ") { it.name }, g.sumOf { it.rent }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary) }
+            if (job.isTaken) HoursNote(state, Growth.hours(state, job.of))
         }
     }
     val giveUpTitle = stringResource(R.string.career_job_given_up, job.title)
@@ -167,7 +169,7 @@ internal fun ColumnScope.JobPage(state: CareerState, game: CareerGame, wall: Lon
             }
         }
         job.of.kind == JobPlan.Kind.MAP -> SitePage(state, game, job, head, leave, { isSending = it }, onDone, onGone)
-        else -> AdvicePage(game, job, quiz, head, leave, { isSending = it }, onDone)
+        else -> AdvicePage(state, game, job, quiz, head, leave, { isSending = it }, onDone)
     }
 }
 
@@ -196,18 +198,20 @@ private fun ColumnScope.SitePage(
                 isBusy = true; onSending(true)
                 val result = game.engine.checkJob(state, job, net)
                 game.launch { val entry = finish(job.id, net); if (entry != null) onDone(entry) else tried = result; isBusy = false; onSending(false) }
-            }, enabled = !isBusy, modifier = Modifier.weight(1f).testTag("career_hand_over")
+            }, enabled = !isBusy && game.engine.canWorkOn(state, job), modifier = Modifier.weight(1f).testTag("career_hand_over")
         ) { Text(stringResource(R.string.career_hand_over)) }
     }
 }
 
 /** Real tasks of the topic, one after another. An answer is saved at once: a client hears it only once. */
 @Composable
-private fun ColumnScope.AdvicePage(game: CareerGame, job: Job, quiz: QuizEngineContract, head: @Composable () -> Unit, leave: @Composable () -> Unit, onSending: (Boolean) -> Unit, onDone: (LogEntry) -> Unit) {
+private fun ColumnScope.AdvicePage(state: CareerState, game: CareerGame, job: Job, quiz: QuizEngineContract, head: @Composable () -> Unit, leave: @Composable () -> Unit, onSending: (Boolean) -> Unit, onDone: (LogEntry) -> Unit) {
     val questions = remember(job.seed) { questionsOf(job) }
     QuestionsPage(
         job.id, questions, job.asked, job.right, quiz, stringResource(R.string.career_answer_right), stringResource(R.string.career_answer_finish), head, leave, onAnswer = { game.answer(job.id, it) },
-        onFinish = { onSending(true); game.settle(job.id)?.let(onDone); onSending(false) }, launch = { game.launch { it() } }
+        onFinish = { onSending(true); game.settle(job.id)?.let(onDone); onSending(false) }, launch = { game.launch { it() } },
+        // A talk that has begun goes on; the hours are needed to begin and to be paid.
+        canAnswer = job.asked > 0 || game.engine.canWorkOn(state, job), canFinish = game.engine.canWorkOn(state, job)
     )
 }
 
@@ -215,7 +219,7 @@ private fun ColumnScope.AdvicePage(game: CareerGame, job: Job, quiz: QuizEngineC
 @Composable
 internal fun ColumnScope.QuestionsPage(
     id: Any, questions: List<ChallengeQuestion>, asked: Int, right: Int, quiz: QuizEngineContract, rightText: String, finishText: String, head: @Composable () -> Unit, leave: @Composable () -> Unit,
-    onAnswer: suspend (Boolean) -> Unit, onFinish: suspend () -> Unit, launch: (suspend () -> Unit) -> Unit
+    onAnswer: suspend (Boolean) -> Unit, onFinish: suspend () -> Unit, launch: (suspend () -> Unit) -> Unit, canAnswer: Boolean = true, canFinish: Boolean = true
 ) {
     // The question on the screen stays until the player has read why it was right or wrong.
     var shown by rememberSaveable(id) { mutableStateOf(asked) }
@@ -225,7 +229,7 @@ internal fun ColumnScope.QuestionsPage(
     val q = questions.getOrNull(shown)
     val isLast = shown >= questions.lastIndex
     val check = {
-        if (q != null && text.isNotBlank() && isRight == null) {
+        if (canAnswer && q != null && text.isNotBlank() && isRight == null) {
             val isGood = quiz.evaluateExactInput(text, q.expectedAnswers)
             isRight = isGood; isBusy = true
             launch { onAnswer(isGood); isBusy = false }
@@ -264,7 +268,7 @@ internal fun ColumnScope.QuestionsPage(
     StickyActionBar(applyNavigationBarInsets = false) {
         Button(
             onClick = { if (q == null || isRight != null && isLast) finish() else if (isRight == null) check() else shown++ },
-            enabled = !isBusy && (q == null || isRight != null || text.isNotBlank()), modifier = Modifier.weight(1f).testTag("career_answer_send")
+            enabled = !isBusy && (if (q == null || isRight != null && isLast) canFinish else isRight != null || canAnswer && text.isNotBlank()), modifier = Modifier.weight(1f).testTag("career_answer_send")
         ) { Text(if (q == null || isRight != null && isLast) finishText else stringResource(if (isRight == null) R.string.career_answer_check else R.string.career_answer_next)) }
     }
 }

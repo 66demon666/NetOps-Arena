@@ -138,10 +138,12 @@ object Director {
         val written = runCatching { paidOnce(EventJson.decode(o)) }.getOrElse { problems += "event \"${o.optString("title")}\": ${it.message}"; return null }
         // A neighbour or a passer-by has no entity of their own: such people are the town.
         val event = if (written.from == "self" || written.from == "monitor" || s.has(written.from) || !s.has("city")) written else written.copy(from = "city")
-        val wrong = problemsOf(s, event)
+        val wrong = problemsOf(s, event) + listOfNotNull("this has already happened, write another story".takeIf { s.incidents.takeLast(CareerEngine.REMEMBERED).any { it.title.plain() == event.title.plain() } })
         if (wrong.isNotEmpty()) { problems += wrong.map { "event \"${event.title}\": $it" }; return null }
         return Turn(acts, event, o.optInt("because", 0).takeIf { it > 0 && s.entry(it) != null }, Job.read(raw.optJSONObject("offer"), s, problems))
     }
+
+    private fun String.plain() = lowercase().filter { it.isLetterOrDigit() }
 
     /** A model tends to name the price twice: as the cost of the choice and again among its effects. */
     private fun paidOnce(e: CareerEvent): CareerEvent = e.copy(choices = e.choices.map { c ->

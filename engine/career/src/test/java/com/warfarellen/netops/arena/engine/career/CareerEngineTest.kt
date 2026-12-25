@@ -28,9 +28,24 @@ class CareerEngineTest {
         return s
     }
 
+    /** Every {word} of an event is explained by its cast, and every row of the cast is used. */
+    @Test
+    fun `the words that change are all known`() {
+        val known = setOf("who", "complaint", "symptom", "place", "cut", "promise")
+        bank.events.forEach { e ->
+            val texts = listOf(e.title, e.text) + e.choices.flatMap { listOfNotNull(it.text, it.success.text, it.failure?.text) } + e.ignored.text
+            val named = texts.flatMap { Regex("\\{(\\w+)}").findAll(it).map { m -> m.groupValues[1] } }.toSet()
+            val cast = e.cast.flatMap { it.first().keys }.toSet()
+            assertEquals("${e.id}: a word without a cast", emptySet<String>(), named - cast - known - "client")
+            assertEquals("${e.id}: a cast nobody names", emptySet<String>(), cast - named)
+            if ("client" in named) assertTrue("${e.id}: there may be no client yet", e.needs.any { it.verb == "done" && !it.isNegative && it.arg.toInt() >= 1 })
+            if (e.cast.isNotEmpty()) assertTrue("${e.id}: a title up to 70 characters", e.cast.first().all { row -> row.entries.fold(e.title) { t, (k, v) -> t.replace("{$k}", v) }.length <= 70 })
+        }
+    }
+
     @Test
     fun `every reference in the base exists`() {
-        val ids = bank.entities.map { it.id }.toSet() + "\$who" + Firm.shop.map { it.node.id }
+        val ids = bank.entities.map { it.id }.toSet() + "\$who" + Firm.shop.map { it.node.id } + Gear.all.map { it.id }
         val places = Net.nodes.map { it.id }.toSet()
         assertEquals(bank.events.size, bank.events.map { it.id }.toSet().size)
         val added = bank.events.flatMap { e -> e.choices.flatMap { it.success.effects + it.failure?.effects.orEmpty() } + e.ignored.effects + e.onArrival }
@@ -45,14 +60,14 @@ class CareerEngineTest {
                 when (n.verb) {
                     "debt" -> { check(n.arg in bank.debts, n); if (!n.isNegative) check(Effect.AddDebt(n.arg) in added, "nobody makes the debt ${n.arg}") }
                     "fact" -> check(Effect.AddFact(n.arg) in added, "nobody makes the fact ${n.arg}")
-                    "has", "<", ">" -> { check(n.arg in ids, n); if (!n.isNegative) check(n.arg in first || Effect.Add(n.arg) in added, "nobody adds ${n.arg}") }
+                    "has", "<", ">" -> { check(n.arg in ids, n); if (!n.isNegative) check(n.arg in first || Effect.Buy(n.arg) in added || Effect.Add(n.arg) in added, "nobody adds ${n.arg}") }
                 }
             }
             e.choices.forEach { c -> check(c.work == null || bank.work(c.work) != null, "work ${c.work}") }
             (e.choices.flatMap { listOfNotNull(it.success, it.failure) } + e.ignored + Outcome(e.onArrival, "on")).forEach { o ->
                 check(o.text.isNotBlank(), "text")
                 o.effects.forEach { f ->
-                    fun stat(t: String, st: Stat) = check(t in ids && (if (t == "\$who") e.with else bank.entity(t)?.kind ?: EntityKind.OWN) in st.kinds, f)
+                    fun stat(t: String, st: Stat) = check(t in ids && (if (t == "\$who") e.with else bank.entity(t)?.kind ?: if (Gear.of(t) != null) EntityKind.TOOL else EntityKind.OWN) in st.kinds, f)
                     when (f) {
                         is Effect.Change -> { stat(f.target, f.stat); check(kotlin.math.abs(f.delta) <= f.stat.maxStep, f) }
                         is Effect.SetTo -> stat(f.target, f.stat)
@@ -64,7 +79,7 @@ class CareerEngineTest {
                         is Effect.PayDebt -> check(f.id in bank.debts, f)
                         is Effect.Offer -> check(f.plan == "any" || JobPlan.of(f.plan) != null, f)
                         is Effect.Candidate -> check(f.who == "any" || Firm.people.any { it.id == f.who }, f)
-                        is Effect.Buy -> check(Firm.shop.any { it.node.id == f.node }, f)
+                        is Effect.Buy -> check(Firm.shop.any { it.node.id == f.node } || Gear.of(f.node) != null, f)
                         is Effect.Hire, is Effect.Assign -> check(false, f)
                         is Effect.Schedule -> check(bank[f.event] != null, f)
                         is Effect.Rewire -> when (val c = f.change) {
@@ -253,6 +268,81 @@ class CareerEngineTest {
         assertEquals("a second tap changes nothing", after, engine.decide(after, 9, 0).state)
     }
 
+    private fun CareerState.me(stat: Stat, value: Int) = copy(entities = entities.map { if (it.id == "me") it.with(stat, value) else it })
+
+    @Test
+    fun `without hours nothing that can wait is done`() {
+        val rich = start().let { s -> s.copy(nextEventAt = 1000 * DAY, candidates = listOf(Candidate("emp_gleb", 50, 2, 100 * DAY)), entities = s.entities.map { if (it.id == "company") it.with(Stat.MONEY, 300) else it }) }
+            .let { s -> listOf("add:pavel", "buy:my_router", "my_router.condition-50", "offer:flower_shop", "offer:help_addresses").fold(s) { n, e -> engine.apply(n, Effect.parse(e)!!, 0).first } }
+            .let { s -> s.jobs.fold(s) { n, j -> engine.take(n, j.id).state } }
+            .let { s -> s.copy(entities = s.entities.map { if (it.id == "pavel") it.with(Stat.SALARY, 2) else it }) }
+        val map = rich.jobs.first { it.of.kind == JobPlan.Kind.MAP }
+        val help = rich.jobs.first { it.of.kind == JobPlan.Kind.HELP }
+        val plan = bank.work("split_guests")!!.solution.fold(rich.net) { n, c -> n.with(c, rich) }
+        val acts: Map<String, (CareerState) -> CareerState> = mapOf(
+            "search" to { s -> engine.search(s).state }, "hand over" to { s -> engine.finish(s, map.id, map.of.start).state }, "advice" to { s -> engine.answer(s, help.id, true).state },
+            "rebuild" to { s -> engine.rebuild(s, plan, "x").state }, "tune" to { s -> engine.tune(s, NetChange.Limit("guests", true), "x").state }, "care" to { s -> engine.care(s, "router1", "x").state },
+            "ask" to { s -> engine.ask(s, "boss", 0).state }, "talk" to { s -> if (engine.canTalk(s, "pavel")) engine.finishTalk(s, "pavel", Talk(listOf(Talk.Mark.LISTENED)), "x").state else s },
+            "buy" to { s -> engine.buy(s, "my_lab", "x").state }, "renew" to { s -> engine.renew(s, "my_router", "x").state }, "recruit" to { s -> engine.recruit(s, "x").state },
+            "hire" to { s -> engine.hire(s, "emp_gleb", Dept.INSTALL, "x").state }, "dismiss" to { s -> engine.dismiss(s, "pavel", "x").state },
+            "wire" to { s -> engine.rebuildBase(s, Net(), "x").state }
+        )
+        val empty = rich.me(Stat.HOURS, 0)
+        acts.forEach { (name, act) ->
+            assertTrue("$name works in the working day", act(rich) != rich)
+            assertEquals("$name after it", empty, act(empty))
+        }
+        val short = rich.me(Stat.HOURS, Growth.hours(rich, map.of) - 1)
+        assertEquals("a job that is longer than what is left", short, engine.finish(short, map.id, map.of.start).state)
+        val answered = (1..help.of.questions).fold(rich) { s, _ -> engine.answer(s, help.id, true).state }.me(Stat.HOURS, 0)
+        assertEquals("the bill waits for the morning", answered, engine.settle(answered, help.id).state)
+        assertTrue(engine.settle(answered.me(Stat.HOURS, 8), help.id).state.money > answered.money)
+    }
+
+    @Test
+    fun `people in trouble are helped at the cost of sleep but not of life`() {
+        val loop = bank["no_scheme"]!!.choices[0]
+        assertNull(engine.block(start().me(Stat.HOURS, 0), loop))
+        assertEquals(CareerEngine.Block.ENERGY, engine.block(start().me(Stat.HOURS, 0).me(Stat.ENERGY, loop.hours * CareerEngine.OVERTIME_ENERGY), loop))
+        val sick = engine.apply(start().me(Stat.HOURS, 0), Effect.Outbreak("guests"), 1).first
+        assertTrue(engine.cure(sick, "x").state.infected.isEmpty())
+        assertEquals(sick.me(Stat.ENERGY, 5), engine.cure(sick.me(Stat.ENERGY, 5), "x").state)
+        // Work by hand can fail, and there must be strength for that too.
+        assertEquals(CareerEngine.Block.ENERGY, engine.block(start().me(Stat.HOURS, 0).me(Stat.ENERGY, 3), bank["net_fault"]!!.choices[0]))
+        val fault = engine.apply(start().me(Stat.HOURS, 0).me(Stat.ENERGY, 3).copy(open = listOf(OpenEvent(9, "net_fault", 0, HOUR)), nextId = 10), Effect.parse("fault:any")!!, 9).first
+        assertEquals(fault, engine.look(fault, 9, Tool.PING, "sales", "internet").state)
+        fault.faults.single().let { f -> assertEquals(fault, engine.repair(fault, 9, 0, f.kind, f.at).state) }
+    }
+
+    @Test
+    fun `a request takes as many hours as it says`() {
+        val s = start().let { s -> engine.apply(s, Effect.Add("pavel"), 0).first }.let { s -> s.copy(entities = s.entities.map { if (it.id == "pavel") it.with(Stat.TRUST, 100) else it }) }
+        val asked = (1L..40L).map { engine.ask(s.copy(seed = it), "pavel", 2).state["me"]!![Stat.HOURS] }.toSet()
+        assertTrue("$asked", asked == setOf(6) || asked == setOf(6, 7))
+        assertEquals(s.me(Stat.HOURS, 1), engine.ask(s.me(Stat.HOURS, 1), "pavel", 2).state)
+    }
+
+    @Test
+    fun `an event is about somebody it fits`() {
+        val s = start().let { s -> listOf("add:pavel", "add:oleg", "add:irina").fold(s) { n, e -> engine.apply(n, Effect.parse(e)!!, 0).first } }
+            .let { s -> s.copy(chapter = 3, entities = s.entities.map { if (it.kind == EntityKind.STAFF) it.with(Stat.STRESS, if (it.id == "irina") 60 else 30) else it }) }
+        fun whom(id: String, from: CareerState) = (1L..40L).mapNotNull { seed -> next(from.copy(seed = seed, nextEventAt = 1000 * DAY, planned = listOf(Planned(id, from.time + HOUR)))).open.firstOrNull { it.eventId == id }?.who }.toSet()
+        assertEquals(setOf("irina"), whom("team_burnout", s))
+        assertEquals(setOf("oleg"), whom("team_mistake", s.copy(roles = mapOf("oleg" to Dept.INSTALL, "pavel" to Dept.SALES))))
+    }
+
+    @Test
+    fun `the same event comes back in other words`() {
+        fun told(n: Int): String {
+            val s = start().copy(usedEvents = List(n) { "life_flat" }, planned = listOf(Planned("life_flat", 10 * HOUR)), nextEventAt = 1000 * DAY)
+            val came = next(s).let { CareerCodec.decode(CareerCodec.encode(it))!!.also { back -> assertEquals(it, back) } }
+            return came.open.single().let { engine.text(came, bank["life_flat"]!!.text, it.who, it.uid) }
+        }
+        val all = (0..3).map(::told)
+        assertEquals(4, all.toSet().size)
+        assertTrue(all.none { '{' in it })
+    }
+
     @Test
     fun `a saved game is read back as it was`() {
         val s = play(3) { _, options -> options.first() }
@@ -409,6 +499,10 @@ class CareerEngineTest {
         assertTrue(problems(written.replace("users.trust+3", "users.trust+30")).any { "at most" in it })
         assertTrue(problems(written.replace("users.trust+3", "fly")).any { "fly" in it })
         assertTrue(problems("""{"title":"x"}""").isNotEmpty())
+        val again = s.copy(incidents = listOf(Incident(1, 0, "«Кофе на сервере!»", Incident.Source.AI)))
+        val refused = mutableListOf<String>()
+        assertNull(Director.read(answer(), again, refused))
+        assertTrue("$refused", refused.any { "already happened" in it })
     }
 
     @Test

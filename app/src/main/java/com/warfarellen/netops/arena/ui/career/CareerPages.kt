@@ -92,8 +92,9 @@ internal fun ColumnScope.EventPage(
         }
         state.entry(open.cause)?.let { c -> item { Cause(c, onOpenEntry) } }
         val person = game.engine.sender(state, open)
-        if (person != null && onTalk != null && game.engine.canTalk(state, person.id)) item {
-            OutlinedButton(onClick = { onTalk(person.id) }, modifier = Modifier.testTag("career_talk")) { Text(stringResource(R.string.career_talk_with, person.name)) }
+        if (person != null && onTalk != null && game.engine.canFinishTalk(state, person.id)) item {
+            OutlinedButton(onClick = { onTalk(person.id) }, enabled = game.engine.canTalk(state, person.id), modifier = Modifier.testTag("career_talk")) { Text(stringResource(R.string.career_talk_with, person.name)) }
+            HoursNote(state, 1)
         }
         item { SectionTitle(stringResource(R.string.career_choices)) }
         items(event.choices.size) { i -> ChoiceCard(state, game, event.choices[i], text(event.choices[i].text), picked == i, "career_choice_$i") { picked = i } }
@@ -117,6 +118,13 @@ internal fun ColumnScope.EventPage(
             modifier = Modifier.weight(1f).testTag("career_decide")
         ) { Text(stringResource(if (picked?.let { event.choices.getOrNull(it)?.work } != null) R.string.career_to_map else R.string.career_decide)) }
     }
+}
+
+/** Why a button is off when there is money and everything else, but the working day is over. */
+@Composable
+internal fun HoursNote(state: CareerState, hours: Int, modifier: Modifier = Modifier) {
+    val left = state["me"]?.get(Stat.HOURS) ?: 0
+    if (state.isRunning && left < hours) Text(stringResource(R.string.career_no_hours, hours, left), modifier.testTag("career_no_hours"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 }
 
 /** One of several, chosen by a touch. */
@@ -160,6 +168,7 @@ private fun ChoiceCard(state: CareerState, game: CareerGame, choice: Choice, tex
                 val reason = when (block) {
                     CareerEngine.Block.MONEY -> stringResource(R.string.career_no_money)
                     CareerEngine.Block.SKILL -> choice.needs?.let { (stat, min) -> stringResource(R.string.career_no_skill, statName(stat), min, state["me"]?.get(stat) ?: 0) }
+                    CareerEngine.Block.ENERGY -> stringResource(R.string.career_no_energy)
                     null -> null
                 }
                 if (reason != null) Text(reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -429,7 +438,7 @@ internal fun PeoplePage(state: CareerState, game: CareerGame, hasModel: Boolean,
     }
     Text(gives, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     state.promises.filter { it.who == e.id }.forEach { Text(stringResource(R.string.career_promise, it.text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary) }
-    if (engine.canAsk(state, e.id)) Button(onClick = { onAsk(e.id) }, modifier = Modifier.testTag("career_ask_${e.id}")) { Text(stringResource(R.string.career_ask)) }
+    if (state.isRunning && engine.asks(state, e.id) != null && !engine.hasAsked(state, e.id)) Button(onClick = { onAsk(e.id) }, enabled = engine.canAsk(state, e.id), modifier = Modifier.testTag("career_ask_${e.id}")) { Text(stringResource(R.string.career_ask)) }
     else if (state.isRunning && engine.asks(state, e.id) != null) Text(stringResource(R.string.career_ask_tomorrow), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     // Results of the other modes change the company, each kind once a day.
     when (e.kind) {
@@ -444,8 +453,9 @@ internal fun PeoplePage(state: CareerState, game: CareerGame, hasModel: Boolean,
             Text(stringResource(when (gain) { CareerEngine.Gain.TAUGHT -> if (e.kind == EntityKind.CITY) R.string.career_help_town_note else R.string.career_teach_note; CareerEngine.Gain.CAUGHT -> R.string.career_check_note; else -> R.string.career_interview_note }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    if (engine.asks(state, e.id) != null && !engine.hasAsked(state, e.id) || hasModel && engine.canFinishTalk(state, e.id)) HoursNote(state, 1)
     if (hasModel && e.kind in Talk.KINDS) {
-        if (engine.canTalk(state, e.id)) OutlinedButton(onClick = { onTalk(e.id) }, modifier = Modifier.testTag("career_talk_${e.id}")) { Text(stringResource(R.string.career_talk)) }
+        if (engine.canFinishTalk(state, e.id)) OutlinedButton(onClick = { onTalk(e.id) }, enabled = engine.canTalk(state, e.id), modifier = Modifier.testTag("career_talk_${e.id}")) { Text(stringResource(R.string.career_talk)) }
         else if (state.isRunning) Text(stringResource(R.string.career_talk_tomorrow), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -466,10 +476,12 @@ internal fun ColumnScope.AskPage(state: CareerState, game: CareerGame, who: Stri
         items(event.choices.size) { i ->
             val choice = event.choices[i]
             val isAskable = game.engine.isAskable(state, choice)
+            val hours = game.engine.askHours(choice)
             ChoiceCard(
-                state, game, choice.copy(chance = null), choice.text, picked == i, "career_ask_choice_$i", isEnabled = isAskable && !isSending,
+                state, game, choice.copy(chance = null, hours = hours), choice.text, picked == i, "career_ask_choice_$i", isEnabled = isAskable && !isSending && game.engine.hasHours(state, hours),
                 note = if (isAskable) stringResource(R.string.career_ask_chance, game.engine.askChance(state, who, choice)) else stringResource(R.string.career_ask_nothing)
             ) { picked = i }
+            HoursNote(state, hours)
         }
         item { Spacer(Modifier.height(16.dp)) }
     }
@@ -480,7 +492,7 @@ internal fun ColumnScope.AskPage(state: CareerState, game: CareerGame, who: Stri
                 isSending = true
                 game.launch { val entry = ask(who, choice); isSending = false; if (entry != null) onDone(entry) }
             },
-            enabled = !isSending && picked?.let { game.engine.block(state, event.choices[it]) == null && game.engine.isAskable(state, event.choices[it]) } == true && game.engine.canAsk(state, who),
+            enabled = !isSending && picked?.let { game.engine.block(state, event.choices[it]) == null && game.engine.isAskable(state, event.choices[it]) && game.engine.hasHours(state, game.engine.askHours(event.choices[it])) } == true && game.engine.canAsk(state, who),
             modifier = Modifier.weight(1f).testTag("career_ask_send")
         ) { Text(stringResource(R.string.career_ask)) }
     }
