@@ -270,9 +270,8 @@ object PodcastController {
             val waiting = scope.launch { delay(WAIT_SHOWN_MS); _state.update { it.copy(isPreparing = true) } }
             val result = try { lib.file(episode, st.part, voice) } finally { waiting.cancel() }
             val file = result.getOrElse { onNeuralFailed(it, usePhoneOnFailure); return }
-            // The next piece is made while this one sounds.
-            if (st.part < episode.voiceParts.lastIndex) lib.prepare(episode, st.part + 1, voice)
-            else st.queue.getOrNull(st.index + 1)?.let { lib.prepare(it, 0, voice) }
+            // What comes next is made while this piece sounds.
+            lib.prepare(st.queue.drop(st.index).flatMap { e -> e.voiceParts.indices.map { Piece(e, it) } }.drop(st.part + 1), voice)
             if (!playRecording(file)) {
                 lib.discard(file)
                 if (isSecondTry) {

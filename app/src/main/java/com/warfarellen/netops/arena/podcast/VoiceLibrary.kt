@@ -2,6 +2,8 @@ package com.warfarellen.netops.arena.podcast
 
 import android.content.Context
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
+import com.warfarellen.netops.arena.data.ai.AiErrorKind
+import com.warfarellen.netops.arena.data.ai.AiException
 import com.warfarellen.netops.arena.data.ai.AiRun
 import com.warfarellen.netops.arena.data.ai.QuotaWait
 import com.warfarellen.netops.arena.data.ai.voice.DriveAccess
@@ -10,10 +12,12 @@ import com.warfarellen.netops.arena.data.ai.voice.DriveErrorKind
 import com.warfarellen.netops.arena.data.ai.voice.DriveException
 import com.warfarellen.netops.arena.data.ai.voice.StatedLimit
 import com.warfarellen.netops.arena.data.ai.voice.VoiceApi
+import com.warfarellen.netops.arena.data.ai.voice.VoiceAudio
 import com.warfarellen.netops.arena.data.ai.voice.VoiceClient
 import com.warfarellen.netops.arena.data.ai.voice.VoiceModel
 import com.warfarellen.netops.arena.data.ai.voice.VoiceSettings
 import com.warfarellen.netops.arena.data.ai.voice.VoiceStorage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +74,11 @@ data class Recording(
     }
 }
 
+/** A part of an episode that is read by one recording. */
+data class Piece(val episode: PodcastEpisode, val part: Int) {
+    val text: String get() = episode.voiceParts[part]
+}
+
 /** What the page with recordings says about Google Drive. */
 data class DriveState(val isBusy: Boolean = false, /** How many recordings are not on Drive yet. */ val waiting: Int = 0, val error: DriveErrorKind? = null)
 
@@ -91,6 +100,7 @@ class VoiceLibrary internal constructor(
     private val lock = Mutex()
     /** One request at a time: free plans count them by the minute, and the player needs the nearest piece first. */
     private val oneAtATime = Mutex()
+    private val joinedOneAtATime = Mutex()
     private val running = HashMap<String, Deferred<Result<File>>>()
     private var isLoaded = false
 
@@ -124,9 +134,35 @@ class VoiceLibrary internal constructor(
         return recordingsFlow.value.any { it.key == key && it.file != null }
     }
 
-    /** Makes a piece ready before it is needed. */
-    fun prepare(episode: PodcastEpisode, part: Int, voice: VoiceModel) {
-        if (part in episode.voiceParts.indices) scope.launch { start(episode, part, voice) }
+    /**
+     * Makes the first of [next] ready before it is needed. A service whose free plan counts requests by the day reads the
+     * pieces after it in the same request, as far as they are not recorded yet.
+     */
+    fun prepare(next: List<Piece>, voice: VoiceModel) {
+        val first = next.firstOrNull() ?: return
+        scope.launch {
+            load()
+            val joined = if (voice.canJoin) joinSoon(next, voice) else false
+            if (!joined) start(first.episode, first.part, voice)
+        }
+    }
+
+    /** False when there is nothing to join: the first piece is there already, or it is the only one. */
+    private suspend fun joinSoon(next: List<Piece>, voice: VoiceModel): Boolean = lock.withLock {
+        val known = recordingsFlow.value.map { it.key }.toSet() + running.filterValues { it.isActive }.keys
+        var length = 0
+        val pieces = next.takeWhile { p ->
+            length += p.text.length
+            VoiceClient.keyOf(voice, p.text) !in known && length <= JOINED_CHARACTERS
+        }.distinctBy { it.text }
+        if (pieces.size < 2) return@withLock false
+        val making = scope.async(Dispatchers.IO) { runCatching { makeJoined(pieces, voice) }.onFailure { if (it is CancellationException) throw it } }
+        running.values.removeAll { it.isCompleted }
+        pieces.forEach { p ->
+            val key = VoiceClient.keyOf(voice, p.text)
+            running[key] = scope.async(Dispatchers.IO) { making.await().mapCatching { files -> files.getValue(key) } }
+        }
+        true
     }
 
     /** Work that has begun is paid for, so it goes on in the scope of the library even if nobody waits for it. */
@@ -137,7 +173,7 @@ class VoiceLibrary internal constructor(
             running[key]?.takeIf { it.isActive } ?: scope.async(Dispatchers.IO) {
                 try {
                     Result.success(onPhone(key) ?: fromDrive(key) ?: make(episode, part, voice, text, key))
-                } catch (e: kotlinx.coroutines.CancellationException) {
+                } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Result.failure(e)
@@ -171,7 +207,7 @@ class VoiceLibrary internal constructor(
         }
         val file = File(dir, "$key.${extensionOf(bytes)}")
         withContext(Dispatchers.IO) { dir.mkdirs(); file.writeBytes(bytes) }
-        edit { list -> trimmed(list.map { if (it.key == key) it.copy(file = file.name, bytes = bytes.size.toLong(), usedAtMillis = now()) else it }, key) }
+        edit { list -> trimmed(list.map { if (it.key == key) it.copy(file = file.name, bytes = bytes.size.toLong(), usedAtMillis = now()) else it }, setOf(key)) }
         return file
     }
 
@@ -182,20 +218,41 @@ class VoiceLibrary internal constructor(
         else -> "mp3"
     }
 
-    private suspend fun make(episode: PodcastEpisode, part: Int, voice: VoiceModel, text: String, key: String): File = oneAtATime.withLock {
+    private suspend fun ask(episode: PodcastEpisode, voice: VoiceModel, text: String): VoiceAudio {
         // Voices of Yandex know only Russian letters well; the others read English words by themselves.
         val asked = if (voice.api == VoiceApi.YANDEX) SpeechText.spoken(text) else text
         val quota = QuotaWait(onWait = { quotaWait.value = it }, onRefused = { noteLimit(voice, it) })
         val run = AiRun("voice-${episode.key}-${voice.id}-${now() / RUN_WINDOW_MS}", episode.title)
-        val audio = withContext(quota + run) { client.read(voice, asked) }.getOrElse { throw it }
-        dir.mkdirs()
-        val packed = AudioPacker.pack(audio, dir, key)
-        val recording = Recording(
-            key, episode.key, episode.topicTitle, episode.title, part, voice.title, packed.file.length(), packed.durationMs, now(), packed.file.name, null
-        )
-        edit { list -> trimmed(list.filter { it.key != key } + recording, key) }
-        syncSoon()
+        return withContext(quota + run) { client.read(voice, asked) }.getOrElse { throw it }.also { dir.mkdirs() }
+    }
+
+    private suspend fun make(episode: PodcastEpisode, part: Int, voice: VoiceModel, text: String, key: String): File = oneAtATime.withLock {
+        val packed = AudioPacker.pack(ask(episode, voice, text), dir, key)
+        keep(listOf(recording(Piece(episode, part), voice, key, packed)))
         packed.file
+    }
+
+    /** Several pieces for one request. It may take a minute, so a piece the player needs at once does not wait for it. */
+    private suspend fun makeJoined(pieces: List<Piece>, voice: VoiceModel): Map<String, File> = joinedOneAtATime.withLock {
+        val audio = ask(pieces.first().episode, voice, pieces.joinToString(VoiceClient.LONG_PAUSE) { it.text })
+        val samples = Samples.of(audio) ?: throw AiException(AiErrorKind.BAD_ANSWER, "The sound cannot be cut")
+        val made = pieces.zip(samples.cut(pieces.map { it.text.length })).map { (piece, sound) ->
+            val key = VoiceClient.keyOf(voice, piece.text)
+            recording(piece, voice, key, AudioPacker.pack(sound, dir, key))
+        }
+        keep(made)
+        made.associate { it.key to File(dir, checkNotNull(it.file)) }
+    }
+
+    private fun recording(piece: Piece, voice: VoiceModel, key: String, packed: AudioPacker.Packed) = Recording(
+        key, piece.episode.key, piece.episode.topicTitle, piece.episode.title, piece.part, voice.title, packed.file.length(), packed.durationMs, now(),
+        packed.file.name, null
+    )
+
+    private suspend fun keep(made: List<Recording>) {
+        val keys = made.map { it.key }.toSet()
+        edit { list -> trimmed(list.filter { it.key !in keys } + made, keys) }
+        syncSoon()
     }
 
     private fun noteLimit(voice: VoiceModel, body: String) {
@@ -205,12 +262,12 @@ class VoiceLibrary internal constructor(
     }
 
     /** Leaves out the recordings that were not heard for longest when there are too many; the ones on Drive stay in the list. */
-    private suspend fun trimmed(list: List<Recording>, keep: String?): List<Recording> {
+    private suspend fun trimmed(list: List<Recording>, keep: Set<String>): List<Recording> {
         val limit = store.voiceFlow.first().limitMb * 1024L * 1024L
         if (limit == 0L) return list
         var extra = list.filter { it.file != null }.sumOf { it.bytes } - limit
         val out = LinkedHashMap(list.associateBy { it.key })
-        for (r in list.filter { it.file != null && it.key != keep }.sortedBy { it.usedAtMillis }) {
+        for (r in list.filter { it.file != null && it.key !in keep }.sortedBy { it.usedAtMillis }) {
             if (extra <= 0) break
             File(dir, checkNotNull(r.file)).delete()
             if (r.driveId != null) out[r.key] = r.copy(file = null) else out.remove(r.key)
@@ -222,7 +279,7 @@ class VoiceLibrary internal constructor(
     /** Applies a new limit at once. */
     suspend fun setLimit(mb: Int) {
         store.editVoice { it.copy(limitMb = mb) }
-        edit { trimmed(it, null) }
+        edit { trimmed(it, emptySet()) }
     }
 
     /** Removes recordings everywhere. The ones Drive did not let go stay in the list, so that they can be deleted later. */
@@ -339,6 +396,8 @@ class VoiceLibrary internal constructor(
 
     companion object {
         private const val INDEX = "index.json"
+        /** About 8 minutes of sound and a minute of waiting, less than the lesson before it lasts. */
+        private const val JOINED_CHARACTERS = 6000
         private const val LIMITS = "voice_limits"
         private const val SYNC_DELAY_MS = 2_000L
         /** Pieces of one lesson made within it are one line in the log. */

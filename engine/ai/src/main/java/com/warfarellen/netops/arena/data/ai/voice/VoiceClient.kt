@@ -350,6 +350,9 @@ class VoiceClient internal constructor(private val http: LlmHttp) {
         private const val BILL_ATTEMPTS = 3
         private const val BILL_DELAY_MS = 700L
 
+        /** Between texts read in one request, so that the recording can be cut. Three: a single one is often ignored. */
+        const val LONG_PAUSE = "\n\n<long pause> <long pause> <long pause>\n\n"
+
         /** A name for a recording that depends on the text and on the sound of the voice. */
         fun keyOf(voice: VoiceModel, text: String): String = "${voice.fingerprint}\n$text".encodeToByteArray().toByteString().sha256().hex()
     }

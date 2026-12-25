@@ -136,6 +136,12 @@ data class VoiceModel(
             else -> false
         }
 
+    /**
+     * Whether several texts are better read in one request: the free plan of Google allows 10 requests a day whatever
+     * their length. Needs a voice that understands [VoiceClient.LONG_PAUSE] and sends samples that can be cut.
+     */
+    val canJoin: Boolean get() = api == VoiceApi.GEMINI && hasStyle
+
     /** Short name for lists: "Charon · gemini-3.8-flash-tts". */
     val title: String get() = "${voiceTitle.ifBlank { voice }.substringBefore(',')} · $modelName"
 

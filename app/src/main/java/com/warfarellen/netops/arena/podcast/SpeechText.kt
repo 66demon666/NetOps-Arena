@@ -16,11 +16,10 @@ object SpeechText {
      */
     const val MAX_CHUNK = 350
     /**
-     * The same for a neural voice behind an API. A long piece keeps the intonation and spends fewer requests of a free
-     * plan; the first one is shorter, so that the sound starts sooner.
+     * The same for a neural voice behind an API: enough for a whole built-in lesson, because free plans count requests,
+     * not characters. Such a piece takes about 10 seconds to make.
      */
     const val MODEL_CHUNK = 1500
-    const val FIRST_MODEL_CHUNK = 500
     const val KEY_POINTS_TITLE = "Главное"
 
     /** Words read as words rather than letter by letter. */
@@ -63,21 +62,21 @@ object SpeechText {
      * spelled-out ones would only confuse it.
      */
     fun modelEpisode(title: String, body: String): List<String> = pack(
-        listOf(plain(end(title))) + MarkdownLite.parse(body).flatMap(::blockPhrases).map(::plain).filter { it.isNotBlank() }.flatMap { sentences(it, FIRST_MODEL_CHUNK) },
-        MODEL_CHUNK, FIRST_MODEL_CHUNK
+        listOf(plain(end(title))) + MarkdownLite.parse(body).flatMap(::blockPhrases).map(::plain).filter { it.isNotBlank() }.flatMap { sentences(it, MODEL_CHUNK) },
+        MODEL_CHUNK
     )
 
     fun modelTopicIntro(topicTitle: String): String = plain("Тема: ${end(topicTitle)}")
 
     fun chunks(body: String): List<String> =
-        pack(MarkdownLite.parse(body).flatMap(::blockPhrases).map(::spoken).filter { it.isNotBlank() }.flatMap { sentences(it, MAX_CHUNK) }, MAX_CHUNK, MAX_CHUNK)
+        pack(MarkdownLite.parse(body).flatMap(::blockPhrases).map(::spoken).filter { it.isNotBlank() }.flatMap { sentences(it, MAX_CHUNK) }, MAX_CHUNK)
 
-    private fun pack(sentences: List<String>, limit: Int, firstLimit: Int): List<String> {
+    private fun pack(sentences: List<String>, limit: Int): List<String> {
         // Short sentences go together so the voice keeps a natural pace.
         val out = mutableListOf<String>()
         val buf = StringBuilder()
         sentences.forEach { s ->
-            if (buf.isNotEmpty() && buf.length + 1 + s.length > (if (out.isEmpty()) firstLimit else limit)) { out += buf.toString(); buf.clear() }
+            if (buf.isNotEmpty() && buf.length + 1 + s.length > limit) { out += buf.toString(); buf.clear() }
             if (buf.isNotEmpty()) buf.append(' ')
             buf.append(s)
         }

@@ -9,12 +9,74 @@ import com.warfarellen.netops.arena.data.ai.voice.VoiceAudio
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 /** 16-bit mono or stereo samples. */
 internal class Samples(val bytes: ByteArray, val offset: Int, val length: Int, val rate: Int, val channels: Int) {
     val durationMs: Long get() = length * 1000L / (rate * channels * 2)
 
+    private fun part(fromMs: Long, toMs: Long): Samples {
+        val frame = 2 * channels
+        val from = (fromMs * rate / 1000 * frame).toInt().coerceIn(0, length)
+        return Samples(bytes, offset + from, (toMs * rate / 1000 * frame).toInt().coerceIn(from, length) - from, rate, channels)
+    }
+
+    /**
+     * Cuts a recording of several texts into one for each. [weights] are the lengths of the texts: they tell about where
+     * a joint is, and the longest silence nearby is taken for it. The service does not always make the long pause it was
+     * asked for, so a cut may be a few phrases off, but it never falls on a word.
+     */
+    fun cut(weights: List<Int>): List<Samples> {
+        val step = rate * STEP_MS / 1000
+        val count = length / (step * 2 * channels)
+        if (count == 0) return weights.map { this }
+        val data = ByteBuffer.wrap(bytes, offset, length).slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val loudness = DoubleArray(count) { i ->
+            var sum = 0.0
+            for (k in 0 until step) data.get((i * step + k) * channels).toDouble().let { sum += it * it }
+            sqrt(sum / step)
+        }
+        val quiet = maxOf(QUIET_AT_LEAST, loudness.sorted()[count * 9 / 10] * QUIET_SHARE)
+        val silences = mutableListOf<IntRange>()
+        var from = -1
+        for (i in 0..count) {
+            if (i < count && loudness[i] < quiet) { if (from < 0) from = i }
+            else if (from >= 0) { if (i - from >= SHORTEST_SILENCE) silences += from until i; from = -1 }
+        }
+        val out = mutableListOf<Samples>()
+        var start = 0
+        for (k in 0 until weights.lastIndex) {
+            val expected = start + (count - start).toDouble() * weights[k] / weights.drop(k).sum()
+            val reach = (expected - start) * REACH
+            fun distance(s: IntRange) = abs((s.first + s.last) / 2.0 - expected) / reach
+            val joint = silences.filter { it.first > start && distance(it) < 1 }.maxByOrNull { it.count() * (1 - distance(it) / 2) }
+                ?: expected.toInt().let { it..it }
+            // Of an overlong pause only what sounds natural is left.
+            out += part(start * STEP_MS.toLong(), minOf(joint.last + 1, joint.first + PAUSE_LEFT) * STEP_MS.toLong())
+            start = maxOf(joint.first + 1, joint.last - PAUSE_BEFORE)
+        }
+        return out + part(start * STEP_MS.toLong(), durationMs)
+    }
+
     companion object {
+        private const val STEP_MS = 20
+        private const val QUIET_AT_LEAST = 60.0
+        private const val QUIET_SHARE = 0.03
+        /** All in steps of [STEP_MS]. */
+        private const val SHORTEST_SILENCE = 10
+        private const val PAUSE_LEFT = 40
+        private const val PAUSE_BEFORE = 10
+        /** How far from its expected place a joint may be, as a share of the text before it. */
+        private const val REACH = 0.25
+
+        /** null: the sound is compressed or not 16-bit. */
+        fun of(audio: VoiceAudio): Samples? = when (audio.format) {
+            VoiceAudio.Format.PCM -> Samples(audio.data, 0, audio.data.size / 2 * 2, audio.sampleRate, 1)
+            VoiceAudio.Format.WAV -> ofWav(audio.data)
+            else -> null
+        }
+
         /** The samples of a WAV file, or null if they are not plain 16-bit ones. */
         fun ofWav(wav: ByteArray): Samples? {
             val data = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
@@ -53,15 +115,12 @@ internal object AudioPacker {
 
     /** Creates a file called [name] with a fitting extension in [dir]. Slow: call it off the main thread. */
     fun pack(audio: VoiceAudio, dir: File, name: String): Packed {
-        val samples = when (audio.format) {
-            VoiceAudio.Format.PCM -> Samples(audio.data, 0, audio.data.size / 2 * 2, audio.sampleRate, 1)
-            VoiceAudio.Format.WAV -> Samples.ofWav(audio.data)
-            else -> null
-        }
-        if (samples == null) {
-            val file = File(dir, "$name.${audio.format.extension}").apply { writeBytes(audio.data) }
-            return Packed(file, durationOf(file))
-        }
+        Samples.of(audio)?.let { return pack(it, dir, name) }
+        val file = File(dir, "$name.${audio.format.extension}").apply { writeBytes(audio.data) }
+        return Packed(file, durationOf(file))
+    }
+
+    fun pack(samples: Samples, dir: File, name: String): Packed {
         val packed = File(dir, "$name.m4a")
         if (runCatching { encode(samples, packed) }.isSuccess) return Packed(packed, samples.durationMs)
         // A phone whose encoder fails keeps the samples as they are.

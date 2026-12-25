@@ -236,6 +236,57 @@ class VoiceLibraryTest {
         assertNull(Samples.ofWav(ByteArray(100)))
     }
 
+    /** A tone that is loud for the given milliseconds and then silent for the next ones, and so on. */
+    private fun tone(vararg millis: Int): ByteArray {
+        val out = ByteBuffer.allocate(millis.sum() * 24 * 2).order(ByteOrder.LITTLE_ENDIAN)
+        millis.forEachIndexed { i, ms -> repeat(ms * 24) { out.putShort(if (i % 2 == 0) (if (it % 40 < 20) 4000 else -4000) else 0) } }
+        return out.array()
+    }
+
+    @Test
+    fun aJointIsTheLongestSilenceNearItsPlace() {
+        // Lessons of 10, 12 and 8 seconds; the pauses inside them are shorter than the ones between them.
+        val sound = tone(5_000, 700, 4_300, 1_500, 6_000, 900, 5_100, 3_000, 8_000)
+        val cut = Samples(sound, 0, sound.size, 24_000, 1).cut(listOf(100, 125, 80))
+        assertEquals(3, cut.size)
+        assertEquals(10_800.0, cut[0].durationMs.toDouble(), 60.0)
+        assertEquals(13_000.0, cut[1].durationMs.toDouble(), 60.0)
+        assertEquals(8_200.0, cut[2].durationMs.toDouble(), 60.0)
+        // Without any silence the pieces are still there.
+        val even = tone(9_000)
+        assertEquals(3_000.0, Samples(even, 0, even.size, 24_000, 1).cut(listOf(1, 2)).first().durationMs.toDouble(), 60.0)
+    }
+
+    @Test
+    fun geminiReadsTheNextLessonsInOneRequest() = runBlocking {
+        val gemini = VoiceModel("g", apiKey = "key")
+        val texts = Collections.synchronizedList(mutableListOf<String>())
+        val client = VoiceClient(http { _, body ->
+            val text = JSONObject(body).getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text").also { texts += it }
+            val joints = text.split(VoiceClient.LONG_PAUSE).size
+            val sound = tone(*IntArray(joints * 2 - 1) { if (it % 2 == 0) 5_000 else 2_000 })
+            200 to JSONObject("""{"candidates":[{"finishReason":"STOP","content":{"parts":[{"inlineData":{"mimeType":"audio/L16;rate=24000"}}]}}]}""").also {
+                it.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getJSONObject("inlineData")
+                    .put("data", java.util.Base64.getEncoder().encodeToString(sound))
+            }.toString().toByteArray()
+        })
+        val lib = VoiceLibrary(temp.root, store, client, google, scope) { time++ }
+        val lessons = listOf("a", "b", "c", "d").map { episode(it, "Урок $it".padEnd(if (it == "d") 5_000 else 900, '.')) }
+        lib.file(lessons[0], 0, gemini).getOrThrow()
+        lib.prepare(lessons.drop(1).map { Piece(it, 0) }, gemini)
+        while (texts.size < 2) Thread.sleep(10)
+        // The second request holds two lessons: the last one would make it too long.
+        assertEquals(2, texts[1].split(VoiceClient.LONG_PAUSE).size)
+        val files = lessons.subList(1, 3).map { lib.file(it, 0, gemini).getOrThrow() }
+        assertEquals(2, files.toSet().size)
+        assertEquals(2, texts.size)
+        assertEquals(listOf("a", "b", "c"), lib.recordings.value.map { it.episode })
+        assertTrue(lib.recordings.value.all { it.durationMs in 4_900..6_000 })
+        lib.prepare(lessons.drop(2).map { Piece(it, 0) }, gemini)
+        Thread.sleep(200)
+        assertEquals("a lesson that is there already is not joined with others", 2, texts.size)
+    }
+
     // ---------------- playing ----------------
 
     private class FakePlayer : PartPlayer {
