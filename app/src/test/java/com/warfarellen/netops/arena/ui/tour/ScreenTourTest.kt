@@ -77,7 +77,7 @@ class ScreenTourTest {
         com.warfarellen.netops.arena.ui.text.AppText.init(ctx)
         db = Room.inMemoryDatabaseBuilder(ctx, NetOpsDatabase::class.java).allowMainThreadQueries().build()
         val engines = NetOpsEngines()
-        vm = NetOpsViewModel(NetOpsRepository(db.netOpsDao(), engines), AiConfigStore(ctx), engines, background)
+        vm = NetOpsViewModel(NetOpsRepository(db.netOpsDao(), engines), AiConfigStore(ctx), engines, background, voices = com.warfarellen.netops.arena.podcast.VoiceLibrary.shared(ctx))
         rule.mainClock.autoAdvance = false
         rule.setContent { NetOpsApp(vm) }
         // The content is read in the background; the loading page stays till then.
@@ -368,6 +368,17 @@ class ScreenTourTest {
         shot("06_today_light")
         rule.runOnIdle { vm.startSession(GameMode.PROTOCOL_BLITZ) }
         shot("07_session_light")
+    }
+
+    @Test
+    fun readingAloudSettings() {
+        rule.runOnIdle { vm.openAiSettings(com.warfarellen.netops.arena.ui.AiSettingsPage.Main) }; settle()
+        shot("80_ai_settings")
+        rule.onNodeWithTag("ai_settings_voice").performScrollTo().performClick(); settle()
+        shot("81_voice")
+        rule.onNodeWithTag("voice_recordings").performClick(); settle()
+        shot("82_recordings")
+        rule.onNodeWithTag("recordings_page").assertExists()
     }
 
     @Test

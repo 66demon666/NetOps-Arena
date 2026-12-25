@@ -11,9 +11,13 @@ data class PodcastEpisode(
     val title: String,
     val parts: List<String>,
     /** A course step counts as read once it was listened to the end; a reference article has no progress. */
-    val isCourseStep: Boolean = true
+    val isCourseStep: Boolean = true,
+    /** The same text for a neural voice behind an API: longer pieces without spelled-out abbreviations. */
+    val voiceParts: List<String> = parts
 ) {
     val minutes: Int = SpeechText.minutes(parts)
+
+    fun partsFor(source: PodcastController.Source): List<String> = if (source == PodcastController.Source.NEURAL) voiceParts else parts
 }
 
 /** Builders of the listening queue. They parse lesson text, so call them off the main thread. */
@@ -29,12 +33,12 @@ object PodcastPlaylist {
     ): List<PodcastEpisode> =
         CourseBuilder.build(topic.id, articles, progress, emptyMap()).learningSteps
             .filter { it.body.isNotBlank() }
-            .map { PodcastEpisode(it.key, topic.id, topic.title, it.title, SpeechText.episode(it.title, it.body)) }
+            .map { PodcastEpisode(it.key, topic.id, topic.title, it.title, SpeechText.episode(it.title, it.body), voiceParts = SpeechText.modelEpisode(it.title, it.body)) }
 
     /** A reference article read from its first line to the last. */
     fun forArticle(article: ManualArticle): List<PodcastEpisode> {
         fun episode(key: String, title: String, body: String) =
-            PodcastEpisode("$ARTICLE_PREFIX${article.id}#$key", article.topicId.orEmpty(), article.title, title, SpeechText.episode(title, body), isCourseStep = false)
+            PodcastEpisode("$ARTICLE_PREFIX${article.id}#$key", article.topicId.orEmpty(), article.title, title, SpeechText.episode(title, body), isCourseStep = false, voiceParts = SpeechText.modelEpisode(title, body))
         return buildList {
             if (article.summary.isNotBlank()) add(episode("summary", article.title, article.summary))
             article.sections.forEachIndexed { i, s -> if (s.body.isNotBlank()) add(episode("$i", s.title, s.body)) }
@@ -68,7 +72,11 @@ object PodcastPlaylist {
                     if (unreadOnly && progress[episode.key]?.isRead == true) continue
                     if (total >= targetMinutes) break
                     val opensTopic = out.lastOrNull()?.topicId != topic.id
-                    out += if (opensTopic) episode.copy(parts = listOf(SpeechText.topicIntro(topic.title)) + episode.parts) else episode
+                    out += if (opensTopic) episode.copy(
+                        parts = listOf(SpeechText.topicIntro(topic.title)) + episode.parts,
+                        // Together with the first piece: apart it would cost one more request.
+                        voiceParts = episode.voiceParts.mapIndexed { i, p -> if (i == 0) "${SpeechText.modelTopicIntro(topic.title)} $p" else p }
+                    ) else episode
                     total += episode.minutes
                 }
             }

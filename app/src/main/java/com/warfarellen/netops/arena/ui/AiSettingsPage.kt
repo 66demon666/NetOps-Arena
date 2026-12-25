@@ -16,6 +16,12 @@ sealed interface AiSettingsPage {
     /** Spending, balance and the log of generations. */
     data object Usage : AiSettingsPage
 
+    /** Who reads theory aloud, the keys for that and what it costs. */
+    data object Voice : AiSettingsPage
+
+    /** Lessons that are already read aloud, and where they are kept. */
+    data object Recordings : AiSettingsPage
+
     /** How fast the models answered. */
     data object Speed : AiSettingsPage
 

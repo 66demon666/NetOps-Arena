@@ -31,7 +31,7 @@ data class SpeedStat(
 }
 
 /**
- * Speed of answers from the log. Failed and stopped requests and the ones without a token count are left out, and so
+ * Speed of answers of text models from the log: seconds of sound cannot be compared with them. Failed and stopped requests and the ones without a token count are left out, and so
  * are connection checks: their answer is one word, which says nothing about speed.
  */
 data class AiSpeedReport(
@@ -63,7 +63,7 @@ data class AiSpeedReport(
 
         private fun stats(calls: List<AiCallEntity>) = calls.groupBy { it.speedModel }.map { (model, list) -> SpeedStat.of(model, list) }
 
-        private val AiCallEntity.mode: AiActivity? get() = AiActivity.entries.firstOrNull { it.name == activity }
+        private val AiCallEntity.mode: AiActivity? get() = AiActivity.modes.firstOrNull { it.name == activity }
     }
 }
 

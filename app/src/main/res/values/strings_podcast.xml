@@ -24,4 +24,10 @@
     <string name="podcast_engine">Голос: %1$s, из настроек телефона</string>
     <string name="podcast_open_tts_settings">Настройки речи</string>
     <string name="podcast_retry">Проверить снова</string>
+    <string name="podcast_neural">Голос: %1$s</string>
+    <string name="podcast_recording">Нейросеть озвучивает урок…</string>
+    <string name="podcast_quota_wait">Сервис просит подождать %1$d с</string>
+    <string name="podcast_choose_voice">Выбрать голос</string>
+    <string name="podcast_retry_neural">Вернуть нейросеть</string>
+    <string name="podcast_back">Назад на 15 с</string>
 </resources>

@@ -120,7 +120,8 @@ class NetOpsViewModel(
     private val aiConfigStore: AiConfigStore,
     val engines: NetOpsEngines = NetOpsEngines(),
     private val background: AiBackground = AiBackground(),
-    private val layouts: TopologyLayoutStore = TopologyLayoutStore()
+    private val layouts: TopologyLayoutStore = TopologyLayoutStore(),
+    voices: com.warfarellen.netops.arena.podcast.VoiceLibrary? = null
 ) : ViewModel() {
 
     private val activeSessionFlow = MutableStateFlow<ActiveSessionState?>(null)
@@ -2009,6 +2010,9 @@ class NetOpsViewModel(
     /** The log of requests to models, the spending and the balance of the keys. */
     val aiUsage = com.warfarellen.netops.arena.ui.usage.AiUsageController(viewModelScope, repository, aiConfigStore, engines.ai.llm) { uiState.value.aiConfig }
 
+    /** Neural voices, their recordings and settings. */
+    val voice = voices?.let { com.warfarellen.netops.arena.ui.voice.VoiceController(viewModelScope, it, aiConfigStore, repository) }
+
     /** What the AI settings screen can do with the saved models. */
     val aiModelActions = AiModelActions(
         save = { viewModelScope.launch { aiConfigStore.saveModel(it) } },
@@ -3622,7 +3626,7 @@ class NetOpsViewModel(
                 }
                 // Buttons of older chats.
                 "set_ai_depth" -> {
-                    val activity = com.warfarellen.netops.arena.data.ai.AiActivity.entries.firstOrNull { it.name == args.optString("activity").uppercase() }
+                    val activity = com.warfarellen.netops.arena.data.ai.AiActivity.modes.firstOrNull { it.name == args.optString("activity").uppercase() }
                         ?: error(args.optString("activity"))
                     val depth = com.warfarellen.netops.arena.data.ai.AiDepth.entries.firstOrNull { it.name == args.optString("depth").uppercase() }
                         ?: error(args.optString("depth"))

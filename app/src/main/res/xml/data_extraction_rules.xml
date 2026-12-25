@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
+        <!-- Recordings can be made again and would not fit into the 25 MB of a backup. -->
+        <exclude domain="file" path="voice/" />
         <!-- AI settings (contains the user's API key) must never leave the device. -->
         <exclude domain="file" path="datastore/netops_ai_config.preferences_pb" />
     </cloud-backup>

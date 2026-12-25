@@ -1,12 +1,17 @@
 package com.warfarellen.netops.arena.data.ai
 
+import com.warfarellen.netops.arena.data.ai.voice.VoicePrices
 import org.json.JSONObject
 
 /** US dollars per million tokens. [cached] is the price of input the service already had in its cache. */
-data class AiPrice(val input: Double, val cached: Double, val output: Double) {
+data class AiPrice(
+    val input: Double, val cached: Double, val output: Double,
+    /** For voices that are paid by the length of the text: US dollars per million characters. */
+    val characters: Double = 0.0
+) {
     fun cost(usage: TokenUsage): Double {
         val cachedTokens = usage.cached.coerceAtMost(usage.input)
-        return ((usage.input - cachedTokens) * input + cachedTokens * cached + usage.output * output) / 1_000_000
+        return ((usage.input - cachedTokens) * input + cachedTokens * cached + usage.output * output + usage.characters * characters) / 1_000_000
     }
 }
 
@@ -61,12 +66,12 @@ object AiPrices {
     )
 
     /** The usual price; DeepSeek doubles it in its peak hours, see [at]. */
-    fun standard(host: String, model: String): AiPrice? =
-        AiService.byHost(host)?.let(byService::get)?.get(model.trim())
+    fun standard(host: String, model: String, millis: Long = System.currentTimeMillis()): AiPrice? =
+        AiService.byHost(host)?.let(byService::get)?.get(model.trim()) ?: VoicePrices.at(host, model.trim(), millis)
 
     /** The price at the moment of a request. */
     fun at(host: String, model: String, millis: Long): AiPrice? {
-        val price = standard(host, model) ?: return null
+        val price = standard(host, model, millis) ?: return null
         val isPeak = AiService.byHost(host) == AiService.DEEPSEEK && isDeepSeekPeak(millis)
         return if (isPeak) AiPrice(price.input * 2, price.cached * 2, price.output * 2) else price
     }
@@ -89,7 +94,7 @@ data class AiPriceEdits(val prices: Map<String, AiPrice> = emptyMap()) {
         AiPriceEdits(if (price == null) prices - key(host, model) else prices + (key(host, model) to price))
 
     fun encode(): String = JSONObject().also { out ->
-        prices.forEach { (key, p) -> out.put(key, JSONObject().put("input", p.input).put("cached", p.cached).put("output", p.output)) }
+        prices.forEach { (key, p) -> out.put(key, JSONObject().put("input", p.input).put("cached", p.cached).put("output", p.output).put("characters", p.characters)) }
     }.toString()
 
     companion object {
@@ -101,7 +106,7 @@ data class AiPriceEdits(val prices: Map<String, AiPrice> = emptyMap()) {
             return AiPriceEdits(json.keys().asSequence().mapNotNull { key ->
                 val o = json.optJSONObject(key) ?: return@mapNotNull null
                 val numbers = listOf("input", "cached", "output").map { o.optDouble(it) }
-                if (numbers.any { !it.isFinite() || it < 0 }) null else key to AiPrice(numbers[0], numbers[1], numbers[2])
+                if (numbers.any { !it.isFinite() || it < 0 }) null else key to AiPrice(numbers[0], numbers[1], numbers[2], o.optDouble("characters", 0.0).takeIf { it.isFinite() && it >= 0 } ?: 0.0)
             }.toMap())
         }
     }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
@@ -104,7 +105,12 @@ fun ListenButton(isThisPage: (PodcastEpisode) -> Boolean, onListen: () -> Unit, 
 
 /** Player at the bottom of every page; a tap opens the speed and the queue. [insets] keeps it above the system bar. */
 @Composable
-fun PodcastMiniPlayer(st: PodcastController.State, modifier: Modifier = Modifier, insets: Modifier = Modifier) {
+fun PodcastMiniPlayer(
+    st: PodcastController.State, modifier: Modifier = Modifier, insets: Modifier = Modifier,
+    /** Seconds until the service of the neural voice accepts requests again. */
+    quotaWait: Int = 0,
+    onOpenVoice: (() -> Unit)? = null
+) {
     val episode = st.current ?: return
     var expanded by rememberSaveable { mutableStateOf(false) }
     val problem = when (st.voice) {
@@ -112,7 +118,7 @@ fun PodcastMiniPlayer(st: PodcastController.State, modifier: Modifier = Modifier
         PodcastController.Voice.NO_ENGINE -> stringResource(R.string.podcast_no_engine)
         PodcastController.Voice.FAILED -> stringResource(R.string.podcast_failed, st.engineLabel)
         else -> null
-    }
+    }.takeIf { st.source == PodcastController.Source.PHONE } ?: st.neuralProblem
     Surface(
         modifier = modifier.fillMaxWidth().testTag("podcast_player"),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -131,6 +137,8 @@ fun PodcastMiniPlayer(st: PodcastController.State, modifier: Modifier = Modifier
                     Text(
                         when {
                             problem != null -> problem
+                            st.isPreparing && quotaWait > 0 -> stringResource(R.string.podcast_quota_wait, quotaWait)
+                            st.isPreparing && st.source == PodcastController.Source.NEURAL -> stringResource(R.string.podcast_recording)
                             st.isPreparing -> stringResource(R.string.podcast_preparing)
                             else -> stringResource(R.string.podcast_notification_text, episode.topicTitle, st.index + 1, st.queue.size)
                         },
@@ -152,30 +160,38 @@ fun PodcastMiniPlayer(st: PodcastController.State, modifier: Modifier = Modifier
                     Icon(Icons.Rounded.Close, stringResource(R.string.podcast_close), Modifier.size(18.dp))
                 }
             }
-            if (expanded || problem != null) VoiceRow(st)
+            if (expanded || problem != null) VoiceRow(st, onOpenVoice)
             if (expanded) PlayerDetails(st)
         }
     }
 }
 
-/** The engine in use and the way to the phone's speech settings, the only place where it is chosen. */
+/** The voice in use and the way to choose another one. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun VoiceRow(st: PodcastController.State) {
+private fun VoiceRow(st: PodcastController.State, onOpenVoice: (() -> Unit)?) {
     val context = LocalContext.current
     FlowRow(
         Modifier.padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically
     ) {
-        if (st.engineLabel.isNotBlank()) {
+        val isNeural = st.source == PodcastController.Source.NEURAL
+        if (isNeural || st.engineLabel.isNotBlank()) {
             Text(
-                stringResource(R.string.podcast_engine, st.engineLabel),
+                if (isNeural) stringResource(R.string.podcast_neural, st.neuralLabel) else stringResource(R.string.podcast_engine, st.engineLabel),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        AssistChip(
+        if (onOpenVoice != null) AssistChip(
+            onClick = onOpenVoice, label = { Text(stringResource(R.string.podcast_choose_voice)) },
+            leadingIcon = { Icon(Icons.Rounded.RecordVoiceOver, null, Modifier.size(16.dp)) }, modifier = Modifier.testTag("podcast_voice")
+        )
+        if (st.neuralProblem != null) AssistChip(
+            onClick = PodcastController::retryNeural, label = { Text(stringResource(R.string.podcast_retry_neural)) }, modifier = Modifier.testTag("podcast_retry_neural")
+        )
+        if (!isNeural) AssistChip(
             onClick = { PodcastController.ttsSettingsIntents().firstOrNull { runCatching { context.startActivity(it) }.isSuccess } },
             label = { Text(stringResource(R.string.podcast_open_tts_settings)) },
             leadingIcon = { Icon(Icons.Rounded.Settings, null, Modifier.size(16.dp)) },
@@ -202,7 +218,7 @@ private fun PlayerDetails(st: PodcastController.State) {
             }
             AssistChip(
                 onClick = PodcastController::replayPart,
-                label = { Text(stringResource(R.string.podcast_replay)) },
+                label = { Text(stringResource(if (st.source == PodcastController.Source.NEURAL) R.string.podcast_back else R.string.podcast_replay)) },
                 leadingIcon = { Icon(Icons.Rounded.Replay, null, Modifier.size(16.dp)) }
             )
         }

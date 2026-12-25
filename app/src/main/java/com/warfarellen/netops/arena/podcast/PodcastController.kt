@@ -15,14 +15,32 @@ import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.content.ContextCompat
+import com.warfarellen.netops.arena.data.ai.AiErrorKind
+import com.warfarellen.netops.arena.data.ai.AiException
+import com.warfarellen.netops.arena.data.ai.voice.VoiceModel
+import com.warfarellen.netops.arena.ui.text.AiErrorText
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.File
 import java.util.Locale
+import kotlin.coroutines.resume
 
 /**
- * Reads theory aloud with the speech engine chosen in the phone's settings; the app has no engine or engine choice of
- * its own. One instance per process: the screen, the media notification and the headset buttons drive the same queue.
+ * Reads theory aloud: with the speech engine chosen in the phone's settings, or with a neural voice from the settings of
+ * the app, whose recordings come from [library]. One instance per process: the screen, the media notification and the headset buttons drive the same queue.
  * Call it on the main thread.
  */
 object PodcastController {
@@ -37,6 +55,8 @@ object PodcastController {
         FAILED
     }
 
+    enum class Source { PHONE, NEURAL }
+
     data class State(
         val queue: List<PodcastEpisode> = emptyList(),
         val index: Int = 0,
@@ -48,12 +68,20 @@ object PodcastController {
         val speed: Float = 1f,
         val voice: Voice = Voice.INITIALISING,
         /** Name of the engine from the phone's settings. */
-        val engineLabel: String = ""
+        val engineLabel: String = "",
+        val source: Source = Source.PHONE,
+        /** The neural voice in use. */
+        val neuralLabel: String = "",
+        /** Why the neural voice does not read, in words for the player. */
+        val neuralProblem: String? = null,
+        /** 0..1 of the current part; known only for recordings. */
+        val partProgress: Float = 0f
     ) {
         val current: PodcastEpisode? get() = queue.getOrNull(index)
         val isActive: Boolean get() = queue.isNotEmpty()
         /** 0..1 progress inside the current episode. */
-        val episodeProgress: Float get() = current?.parts?.size?.takeIf { it > 0 }?.let { part.toFloat() / it } ?: 0f
+        val episodeProgress: Float get() = partCount.takeIf { it > 0 }?.let { (part + partProgress) / it } ?: 0f
+        internal val partCount: Int get() = current?.partsFor(source)?.size ?: 0
         val remainingMinutes: Int get() = queue.drop(index).sumOf { it.minutes }
     }
 
@@ -62,6 +90,25 @@ object PodcastController {
 
     /** Called on the main thread when an episode was listened to the end (marks the step read). */
     var onEpisodeFinished: ((PodcastEpisode) -> Unit)? = null
+
+    /** Recordings of neural voices; without it only the phone's voice reads. */
+    var library: VoiceLibrary? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            watcher?.cancel()
+            // A voice chosen while the player is open takes over at once.
+            watcher = value?.let { lib ->
+                scope.launch { lib.settings.map { it.active?.fingerprint }.distinctUntilChanged().drop(1).collect { onVoiceChanged() } }
+            }
+        }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var watcher: Job? = null
+    /** Plays recordings one after another. While it is paused in the middle of one, the job stays and waits. */
+    private var reading: Job? = null
+    /** The neural voice has failed, so the phone's one reads until the player asks again. */
+    private var phoneOnly = false
+    internal var recordingPlayer: PartPlayer = MediaPartPlayer(::speechAttributes)
 
     private var app: Context? = null
     private var tts: TextToSpeech? = null
@@ -121,7 +168,7 @@ object PodcastController {
         engine.setAudioAttributes(speechAttributes())
         engine.setOnUtteranceProgressListener(progressListener)
         applySettings(engine)
-        if (playWhenReady) { playWhenReady = false; resume() }
+        if (playWhenReady) { playWhenReady = false; resumeOnPhone() }
     }
 
     /** Voice and rate as in the phone's settings. They may have changed since the last phrase. */
@@ -159,7 +206,9 @@ object PodcastController {
             app = context.applicationContext
             _state.update { it.copy(speed = prefs()?.getFloat(SPEED, 1f) ?: 1f) }
         }
-        _state.update { it.copy(queue = episodes, index = startIndex.coerceIn(0, episodes.lastIndex), part = 0) }
+        dropRecording()
+        phoneOnly = false
+        _state.update { it.copy(queue = episodes, index = startIndex.coerceIn(0, episodes.lastIndex), part = 0, neuralProblem = null) }
         resume()
         PodcastService.start(context)
     }
@@ -169,6 +218,128 @@ object PodcastController {
     fun resume() {
         if (!_state.value.isActive) return
         pausedByFocusLoss = false
+        val lib = library
+        when {
+            lib == null || phoneOnly -> resumeOnPhone()
+            reading?.isActive == true && recordingPlayer.isLoaded -> if (focusOrStop()) {
+                _state.update { it.copy(isPlaying = true) }
+                recordingPlayer.resume()
+            }
+            else -> startReading(lib)
+        }
+    }
+
+    /** Asks the neural voice again after a failure. */
+    fun retryNeural() {
+        phoneOnly = false
+        _state.update { it.copy(neuralProblem = null) }
+        restart()
+    }
+
+    private fun onVoiceChanged() {
+        phoneOnly = false
+        _state.update { it.copy(neuralProblem = null) }
+        if (_state.value.isPlaying) restart() else dropRecording()
+    }
+
+    /** Begins the current part anew with whatever voice is chosen now. */
+    private fun restart() {
+        dropRecording()
+        run++
+        runCatching { tts?.stop() }
+        resume()
+    }
+
+    private fun startReading(lib: VoiceLibrary) {
+        dropRecording()
+        _state.update { it.copy(isPlaying = true, isPreparing = true) }
+        reading = scope.launch {
+            val settings = lib.settings.first()
+            val voice = settings.active
+            useSource(if (voice == null) Source.PHONE else Source.NEURAL, voice?.title.orEmpty())
+            if (voice == null) resumeOnPhone() else if (focusOrStop()) readQueue(lib, voice, settings.usePhoneOnFailure)
+        }
+    }
+
+    private suspend fun readQueue(lib: VoiceLibrary, voice: VoiceModel, usePhoneOnFailure: Boolean) {
+        var isSecondTry = false
+        while (true) {
+            val st = _state.value
+            val episode = st.current ?: return
+            // A recording from the phone is there at once and needs no sign of waiting.
+            val waiting = scope.launch { delay(WAIT_SHOWN_MS); _state.update { it.copy(isPreparing = true) } }
+            val result = try { lib.file(episode, st.part, voice) } finally { waiting.cancel() }
+            val file = result.getOrElse { onNeuralFailed(it, usePhoneOnFailure); return }
+            // The next piece is made while this one sounds.
+            if (st.part < episode.voiceParts.lastIndex) lib.prepare(episode, st.part + 1, voice)
+            else st.queue.getOrNull(st.index + 1)?.let { lib.prepare(it, 0, voice) }
+            if (!playRecording(file)) {
+                lib.discard(file)
+                if (isSecondTry) {
+                    onNeuralFailed(AiException(AiErrorKind.BAD_ANSWER, "The recording cannot be played"), usePhoneOnFailure)
+                    return
+                }
+                isSecondTry = true
+                continue
+            }
+            isSecondTry = false
+            if (st.part < episode.voiceParts.lastIndex) _state.update { it.copy(part = st.part + 1, partProgress = 0f) }
+            else if (!openNextEpisode()) return
+        }
+    }
+
+    private suspend fun playRecording(file: File): Boolean = coroutineScope {
+        val ticker = launch {
+            while (true) {
+                delay(PROGRESS_MS)
+                if (_state.value.isPlaying) _state.update { it.copy(partProgress = recordingPlayer.progress) }
+            }
+        }
+        val isPlayed = suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { recordingPlayer.stop() }
+            recordingPlayer.play(
+                file, _state.value.speed, onStart = { _state.update { it.copy(isPreparing = false) } }, onEnd = { if (cont.isActive) cont.resume(it) }
+            )
+        }
+        ticker.cancel()
+        isPlayed
+    }
+
+    private fun onNeuralFailed(error: Throwable, usePhoneOnFailure: Boolean) {
+        val text = AiErrorText.of(error)
+        reading = null
+        if (!usePhoneOnFailure) {
+            pause()
+            _state.update { it.copy(neuralProblem = text) }
+            return
+        }
+        phoneOnly = true
+        useSource(Source.PHONE)
+        _state.update { it.copy(neuralProblem = text) }
+        resumeOnPhone()
+    }
+
+    /** The voices read pieces of different length, so the place is carried over by its share of the episode. */
+    private fun useSource(source: Source, label: String = _state.value.neuralLabel) = _state.update { st ->
+        if (st.source == source) return@update st.copy(neuralLabel = label)
+        val next = st.copy(source = source, neuralLabel = label, partProgress = 0f)
+        next.copy(part = (st.episodeProgress * next.partCount).toInt().coerceIn(0, (next.partCount - 1).coerceAtLeast(0)))
+    }
+
+    private fun dropRecording() {
+        reading?.cancel()
+        reading = null
+        recordingPlayer.stop()
+        _state.update { it.copy(partProgress = 0f) }
+    }
+
+    private fun focusOrStop(): Boolean {
+        val isGranted = requestFocus()
+        if (isGranted) registerNoisy() else _state.update { it.copy(isPlaying = false, isPreparing = false) }
+        return isGranted
+    }
+
+    private fun resumeOnPhone() {
         val engine = tts
         // Also after a failure: the player may have installed a voice or picked another engine meanwhile.
         if (engine == null || engine.defaultEngine != boundEngine || _state.value.voice in setOf(Voice.NO_ENGINE, Voice.FAILED)) startEngine()
@@ -178,12 +349,7 @@ object PodcastController {
             return
         }
         if (engine != null) applySettings(engine)
-        if (!requestFocus()) {
-            _state.update { it.copy(isPlaying = false, isPreparing = false) }
-            return
-        }
-        registerNoisy()
-        speakFromCurrentPart()
+        if (focusOrStop()) speakFromCurrentPart()
     }
 
     fun pause(abandonFocus: Boolean = true) {
@@ -191,6 +357,8 @@ object PodcastController {
         pausedByFocusLoss = false
         run++
         runCatching { tts?.stop() }
+        // The place inside a recording is kept; a piece that is still being made will be on the phone by the next time.
+        if (recordingPlayer.isLoaded) recordingPlayer.pause() else dropRecording()
         _state.update { it.copy(isPlaying = false, isPreparing = false) }
         unregisterNoisy()
         if (abandonFocus) abandonFocus()
@@ -204,14 +372,19 @@ object PodcastController {
         if (st.part > 0) jumpTo(st.index) else jumpTo((st.index - 1).coerceAtLeast(0))
     }
 
-    /** Reads the previous phrase again. */
+    /** Reads the previous phrase again, or goes a little back in a recording. */
     fun replayPart() {
+        if (_state.value.source == Source.NEURAL) {
+            recordingPlayer.back(BACK_MS)
+            return
+        }
         _state.update { it.copy(part = (it.part - 1).coerceAtLeast(0)) }
         if (_state.value.isPlaying) resume()
     }
 
     fun jumpTo(index: Int) {
         if (index !in _state.value.queue.indices) return
+        dropRecording()
         _state.update { it.copy(index = index, part = 0) }
         if (_state.value.isPlaying) resume()
     }
@@ -219,11 +392,14 @@ object PodcastController {
     fun setSpeed(speed: Float) {
         _state.update { it.copy(speed = speed) }
         prefs()?.edit()?.putFloat(SPEED, speed)?.apply()
-        if (_state.value.isPlaying) resume()
+        if (_state.value.source == Source.NEURAL) recordingPlayer.setSpeed(speed)
+        else if (_state.value.isPlaying) resume()
     }
 
     /** Ends playing and lets the engine go: a neural one may hold a lot of memory. */
     fun stop() {
+        dropRecording()
+        phoneOnly = false
         pause()
         runCatching { tts?.shutdown() }
         tts = null
@@ -268,11 +444,30 @@ object PodcastController {
         val st = _state.value
         val episode = st.current ?: return
         if (part < episode.parts.lastIndex) return
-        onEpisodeFinished?.invoke(episode)
-        if (st.index < st.queue.lastIndex) {
-            _state.update { it.copy(index = it.index + 1, part = 0) }
-            speakFromCurrentPart()
-        } else stop()
+        if (!openNextEpisode()) return
+        val lib = library
+        if (lib == null || !phoneOnly) speakFromCurrentPart()
+        else reading = scope.launch {
+            // The neural voice is out of reach, but this lesson may have been recorded before.
+            val next = _state.value.current ?: return@launch
+            val voice = lib.settings.first().active
+            if (voice != null && lib.has(next, 0, voice)) {
+                phoneOnly = false
+                startReading(lib)
+            } else speakFromCurrentPart()
+        }
+    }
+
+    /** False when the queue is over; then the player is closed. */
+    private fun openNextEpisode(): Boolean {
+        val st = _state.value
+        st.current?.let { onEpisodeFinished?.invoke(it) }
+        if (st.index >= st.queue.lastIndex) {
+            stop()
+            return false
+        }
+        _state.update { it.copy(index = it.index + 1, part = 0, partProgress = 0f) }
+        return true
     }
 
     private fun haltWith(voice: Voice) {
@@ -285,7 +480,7 @@ object PodcastController {
         listOf("com.android.settings.TTS_SETTINGS", Settings.ACTION_ACCESSIBILITY_SETTINGS, Settings.ACTION_SETTINGS)
             .map { Intent(it).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
 
-    private fun speechAttributes(): AudioAttributes = AudioAttributes.Builder()
+    internal fun speechAttributes(): AudioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
@@ -330,4 +525,7 @@ object PodcastController {
 
     private const val SPEED = "speed"
     private const val MAX_FAILED_IN_A_ROW = 2
+    private const val BACK_MS = 15_000
+    private const val WAIT_SHOWN_MS = 250L
+    private const val PROGRESS_MS = 500L
 }

@@ -75,6 +75,7 @@ internal fun AiActivity.titleRes(): Int = when (this) {
     AiActivity.EXPLAIN -> R.string.explain_title
     AiActivity.INTERVIEW -> R.string.interview_title
     AiActivity.CAREER -> R.string.career_title
+    AiActivity.VOICE -> R.string.voice_title
 }
 
 @StringRes

@@ -23,7 +23,7 @@ class AiSettingsPlanTest {
             {"activities":["LESSON","CURRICULUM"],"model":"deepseek-v4-pro","thinking":"HIGH","depth":"DEEP"}]}"""
         )
         val lessons = setOf(AiActivity.LESSON, AiActivity.CURRICULUM)
-        assertEquals(AiActivity.entries.toSet(), plan.changes.keys)
+        assertEquals(AiActivity.modes.toSet(), plan.changes.keys)
         plan.changes.forEach { (mode, setup) ->
             assertEquals(mode.name, if (mode in lessons) "pro1" to AiDepth.DEEP else "fast1" to AiDepth.FAST, setup.modelId to setup.depth)
         }
@@ -51,14 +51,14 @@ class AiSettingsPlanTest {
 
     @Test
     fun `the way back names every value there is now`() {
-        val back = AiSettingsPlan.of(AiSettingsPlan.restoring(config, AiActivity.entries.toSet()), config)
+        val back = AiSettingsPlan.of(AiSettingsPlan.restoring(config, AiActivity.modes.toSet()), config)
         assertEquals(AiSettingsPlan(emptyMap()), back)
     }
 
     @Test
     fun `the report names models and modes and never a key`() {
         val text = AiSettingsReport.text(config, AiCacheMode.ALL_GENERATED, listOf("QUIZ, gemini: average 8.0"))
-        AiActivity.entries.forEach { assertTrue(it.name, "- ${it.name}: model" in text) }
+        AiActivity.modes.forEach { assertTrue(it.name, "- ${it.name}: model" in text) }
         assertTrue("average 8.0" in text && "NO KEY" in text && "pro1" in text)
         assertFalse(text, "secret" in text || "{{" in text)
         assertFalse("average" in AiSettingsReport.text(config, AiCacheMode.ALL_GENERATED, emptyList()))

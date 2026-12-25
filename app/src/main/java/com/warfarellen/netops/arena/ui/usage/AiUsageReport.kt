@@ -32,7 +32,9 @@ data class AiUsageTotals(
     /** Requests whose tokens are known, but the price is not. */
     val unpriced: Int,
     /** Requests that ended without a token count: failed or stopped. */
-    val uncounted: Int
+    val uncounted: Int,
+    /** Characters read aloud by services that count them; Gemini counts tokens as well. */
+    val characters: Long = 0
 ) {
     companion object {
         fun of(calls: List<AiCallEntity>): AiUsageTotals {
@@ -45,7 +47,8 @@ data class AiUsageTotals(
                 reasoning = calls.sumOf { it.reasoningTokens.toLong() },
                 costUsd = priced.sum().takeIf { priced.isNotEmpty() },
                 unpriced = calls.count { it.isCounted && it.costUsd == null },
-                uncounted = calls.count { !it.isCounted }
+                uncounted = calls.count { !it.isCounted },
+                characters = calls.sumOf { it.characters.toLong() }
             )
         }
     }

@@ -174,7 +174,15 @@ class NetOpsDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migrate18To19_addsCharactersToAiCalls() {
+        helper.createDatabase(DB19, 18).close()
+        val migrated = helper.runMigrationsAndValidate(DB19, 19, true, NetOpsDatabase.MIGRATION_18_19)
+        migrated.query("SELECT COALESCE(SUM(characters), 0) FROM ai_calls").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
+
     private companion object {
+        const val DB19 = "migration-test-19.db"
         const val DB18 = "migration-test-18.db"
         const val DB17 = "migration-test-17.db"
         const val DB16 = "migration-test-16.db"

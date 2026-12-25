@@ -48,8 +48,8 @@ data class AiSettingsPlan(
         }
 
         private fun modes(name: String, skipped: MutableSet<Skipped>): List<AiActivity>? {
-            if (name.equals(ALL, ignoreCase = true)) return AiActivity.entries
-            return AiActivity.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let(::listOf)
+            if (name.equals(ALL, ignoreCase = true)) return AiActivity.modes
+            return AiActivity.modes.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let(::listOf)
                 .also { if (it == null) skipped += Skipped(Reason.UNKNOWN_MODE, name) }
         }
 
@@ -137,7 +137,7 @@ object AiSettingsReport {
     /** [ratings]: the player's ratings and usual spending, one line for a mode and a model. */
     fun text(config: AiConfig, cacheMode: AiCacheMode, ratings: List<String>): String = AiPrompt.ASSISTANT_SETTINGS.text(
         "models" to config.models.list.joinToString("\n") { "- " + model(it, isDefault = it.id == config.models.default?.id) },
-        "modes" to AiActivity.entries.joinToString("\n") { "- " + mode(config, it) },
+        "modes" to AiActivity.modes.joinToString("\n") { "- " + mode(config, it) },
         "ratings" to ratings.joinToString("\n") { "- $it" },
         "cache_mode" to cacheMode.name
     )

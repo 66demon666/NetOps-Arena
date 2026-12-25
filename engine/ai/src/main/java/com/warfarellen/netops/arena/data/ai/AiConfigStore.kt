@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.warfarellen.netops.arena.data.ai.voice.DriveAccess
+import com.warfarellen.netops.arena.data.ai.voice.VoiceSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -140,6 +142,11 @@ class AiConfigStore(
         /** Every API key is stored under a name that starts like this; such names never go to the data copy. */
         const val API_KEY_PREFIX = "ai_api_key"
         fun apiKey(modelId: String) = stringPreferencesKey("${API_KEY_PREFIX}_$modelId")
+        /** Secrets that do not belong to the text models. */
+        const val VOICE_KEY_PREFIX = "${API_KEY_PREFIX}_voice_"
+        fun voiceKey(voiceId: String) = stringPreferencesKey("$VOICE_KEY_PREFIX$voiceId")
+        val DRIVE_ACCESS = stringPreferencesKey("${API_KEY_PREFIX}_voice_drive")
+        val VOICE = stringPreferencesKey("voice_settings")
 
         // The single connection of versions before the model list; read once and then replaced by the list.
         val PROVIDER = stringPreferencesKey("ai_provider")
@@ -257,7 +264,7 @@ class AiConfigStore(
     }
 
     private fun writeModels(prefs: MutablePreferences, models: AiModels) {
-        prefs.asMap().keys.filter { it.name.startsWith(Keys.API_KEY_PREFIX) }.forEach { prefs.remove(it) }
+        prefs.asMap().keys.filter { it.name.startsWith(Keys.API_KEY_PREFIX) && !it.name.startsWith(Keys.VOICE_KEY_PREFIX) }.forEach { prefs.remove(it) }
         listOf(Keys.PROVIDER, Keys.MODEL_NAME, Keys.BASE_URL, Keys.REASONING).forEach { prefs.remove(it) }
         prefs[Keys.MODELS] = models.encodeList()
         prefs[Keys.DEFAULT_MODEL] = models.defaultId.orEmpty()
@@ -342,6 +349,43 @@ class AiConfigStore(
         context.aiDataStore.edit { it[Keys.PRICES] = AiPriceEdits.decode(it[Keys.PRICES]).with(host, model, price).encode() }
     }
 
+    /** How theory is read aloud: the voices with their keys, and where the recordings are kept. */
+    val voiceFlow: Flow<VoiceSettings> = context.aiDataStore.data
+        .distinctUntilChangedBy { prefs -> prefs.asMap().filterKeys { it == Keys.VOICE || it.name.startsWith(Keys.VOICE_KEY_PREFIX) } }
+        .map { prefs ->
+            val stored = readVoice(prefs)
+            stored.copy(
+                voices = stored.voices.map { it.copy(apiKey = secrets.open(it.apiKey)) },
+                drive = DriveAccess.decode(secrets.open(prefs[Keys.DRIVE_ACCESS]))
+            )
+        }
+
+    /** The voices with their keys as they are on disk (encrypted). */
+    private fun readVoice(prefs: Preferences): VoiceSettings {
+        val settings = VoiceSettings.decode(prefs[Keys.VOICE])
+        return settings.copy(voices = settings.voices.map { it.copy(apiKey = prefs[Keys.voiceKey(it.id)].orEmpty()) })
+    }
+
+    private fun writeVoice(prefs: MutablePreferences, settings: VoiceSettings) {
+        prefs.asMap().keys.filter { it.name.startsWith(Keys.VOICE_KEY_PREFIX) && it != Keys.DRIVE_ACCESS }.forEach { prefs.remove(it) }
+        prefs[Keys.VOICE] = settings.encode()
+        settings.voices.filter { it.apiKey.isNotEmpty() }.forEach { v ->
+            prefs[Keys.voiceKey(v.id)] = if (v.apiKey.startsWith(SecretBox.PREFIX)) v.apiKey else secrets.seal(v.apiKey)
+        }
+    }
+
+    /** The access to Google Drive is not changed here, see [saveDrive]. */
+    suspend fun editVoice(change: (VoiceSettings) -> VoiceSettings) {
+        context.aiDataStore.edit { prefs -> writeVoice(prefs, change(readVoice(prefs))) }
+    }
+
+    /** null forgets the access. */
+    suspend fun saveDrive(access: DriveAccess?) {
+        context.aiDataStore.edit { prefs ->
+            if (access == null) prefs.remove(Keys.DRIVE_ACCESS) else prefs[Keys.DRIVE_ACCESS] = secrets.seal(access.encode())
+        }
+    }
+
     suspend fun resetPrompts() {
         context.aiDataStore.edit { it.remove(Keys.PROMPT_EDITS) }
     }
@@ -409,7 +453,10 @@ class AiConfigStore(
         val imported = JSONObject(json)
         context.aiDataStore.edit { prefs ->
             val before = readModels(prefs)
+            val voiceBefore = readVoice(prefs)
+            val drive = prefs[Keys.DRIVE_ACCESS]
             prefs.clear()
+            drive?.let { prefs[Keys.DRIVE_ACCESS] = it }
             imported.keys().forEach { name ->
                 if (name.startsWith(Keys.API_KEY_PREFIX)) return@forEach
                 when (val value = imported.get(name)) {
@@ -427,6 +474,12 @@ class AiConfigStore(
                     m.copy(apiKey = (sameAddress.firstOrNull { it.id == m.id } ?: sameAddress.firstOrNull())?.apiKey.orEmpty())
                 })
             )
+            // A copy made before the app had neural voices says nothing about them.
+            val voice = if (prefs[Keys.VOICE] == null) voiceBefore else readVoice(prefs)
+            writeVoice(prefs, voice.copy(voices = voice.voices.map { v ->
+                v.copy(apiKey = voiceBefore.voices.filter { it.apiKey.isNotEmpty() && it.endpoint == v.endpoint }
+                    .let { same -> same.firstOrNull { it.id == v.id } ?: same.firstOrNull() }?.apiKey.orEmpty())
+            }))
         }
     }
 }

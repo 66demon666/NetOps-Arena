@@ -254,7 +254,7 @@ private fun TimeAndSize(report: AiSpeedReport) = PlainCard(Modifier.testTag("ai_
     val call = selected
     if (call == null) Note(stringResource(R.string.ai_speed_dots_tap)) else Column(Modifier.testTag("ai_speed_selected")) {
         Text(labelOf(call.speedModel, report), style = MaterialTheme.typography.bodyMedium)
-        val mode = AiActivity.entries.first { it.name == call.activity }
+        val mode = AiActivity.modes.first { it.name == call.activity }
         Note(call.title.ifBlank { stringResource(mode.titleRes()) } + " · " + moment(call.startedAtMillis))
         Note(
             stringResource(

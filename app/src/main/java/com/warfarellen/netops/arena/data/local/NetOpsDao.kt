@@ -244,10 +244,10 @@ interface NetOpsDao {
 
     /** Fills in the cost where it was unknown; the prices are in dollars per million tokens. */
     @Query(
-        "UPDATE ai_calls SET costUsd = ((inputTokens - cachedTokens) * :input + cachedTokens * :cached + outputTokens * :output) / 1000000.0 " +
+        "UPDATE ai_calls SET costUsd = ((inputTokens - cachedTokens) * :input + cachedTokens * :cached + outputTokens * :output + characters * :characters) / 1000000.0 " +
             "WHERE host = :host AND model = :model AND isCounted = 1 AND costUsd IS NULL"
     )
-    suspend fun priceAiCalls(host: String, model: String, input: Double, cached: Double, output: Double)
+    suspend fun priceAiCalls(host: String, model: String, input: Double, cached: Double, output: Double, characters: Double)
 
     @Query("DELETE FROM ai_calls")
     suspend fun clearAiCalls()

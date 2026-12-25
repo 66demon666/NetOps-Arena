@@ -84,7 +84,7 @@ class AiSettingsScreenTest {
     @Test
     fun `every mode is listed with its settings and opens them and its prompts`() {
         show()
-        AiActivity.entries.forEach { rule.onNodeWithTag("ai_settings_${it.name}", useUnmergedTree = false).assertExists() }
+        AiActivity.modes.forEach { rule.onNodeWithTag("ai_settings_${it.name}", useUnmergedTree = false).assertExists() }
         rule.onNodeWithTag("ai_settings_QUIZ").assertTextContains("gemini-3.5-flash", substring = true).assertTextContains("глубоко", substring = true)
         click("ai_settings_QUIZ", scroll = true)
         rule.onNodeWithTag("ai_depth_slider_QUIZ").assertExists()
