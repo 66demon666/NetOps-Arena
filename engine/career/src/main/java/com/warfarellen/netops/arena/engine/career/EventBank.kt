@@ -1,6 +1,6 @@
 package com.warfarellen.netops.arena.engine.career
 
-/** A condition of an event: "debt:x", "fact:x", "has:x", "kind:staff", "boss.trust<40", "staff.stress>60" for anyone of a kind, "full:cable"; "!" turns it round. */
+/** A condition of an event: "debt:x", "fact:x", "has:x", "kind:staff", "boss.trust<40", "staff.stress>60" for anyone of a kind, "full:cable", "done:3" jobs done, "job:taken" one is being done, "clock:16-20" hours of the day, "calm:now" nothing is wrong; "!" turns it round. */
 data class Condition(val isNegative: Boolean, val verb: String, val arg: String, val stat: Stat? = null, val limit: Int = 0) {
     fun holds(s: CareerState): Boolean = isNegative != when (verb) {
         "base" -> Goal.parse(arg)!!.holds(NetView.of(Firm(s).world, s.base))
@@ -11,10 +11,20 @@ data class Condition(val isNegative: Boolean, val verb: String, val arg: String,
         "has" -> s.has(arg)
         "kind" -> s.entities.any { it.kind.name.equals(arg, ignoreCase = true) }
         "<" -> subjects(s).any { it[stat!!] < limit }
+        "done" -> s.jobsDone >= arg.toInt()
+        "job" -> s.jobs.any { it.isTaken && it.worker == null }
+        "clock" -> arg.split('-').let { (from, to) -> Math.floorMod(s.time, CareerState.DAY) / CareerState.HOUR in from.toLong() until to.toLong() }
+        "calm" -> s.open.isEmpty() && s.faults.isEmpty() && s.infected.isEmpty() && s.entities.all { it.isUp }
         "full" -> Lab(s).flows.values.any { it.isFull }
         "net" -> Goal.parse(arg)!!.holds(NetView.of(s, s.net))
         ">" -> subjects(s).any { it[stat!!] > limit }
         else -> false
+    }
+
+    /** Whether [e] is one of those the condition is about: an event that needs somebody tired must be about the tired one. */
+    fun fits(s: CareerState, e: Entity): Boolean = isNegative || when {
+        (verb == "<" || verb == ">") && e.kind.name.equals(arg, ignoreCase = true) -> if (verb == "<") e[stat!!] < limit else e[stat!!] > limit
+        else -> true
     }
 
     /** One entity by its id, or all of a kind by its name. */
@@ -26,8 +36,9 @@ data class Condition(val isNegative: Boolean, val verb: String, val arg: String,
             val s = raw.trim().removePrefix("!")
             val negative = raw.trim().startsWith("!")
             compare.matchEntire(s)?.let { m -> return Condition(negative, m.groupValues[3], m.groupValues[1], Stat.of(m.groupValues[2]) ?: return null, m.groupValues[4].toInt()) }
-            val parts = s.split(':', limit = 2).takeIf { it.size == 2 && it[0] in setOf("debt", "fact", "has", "kind", "net", "full", "base", "perk", "dept") } ?: return null
+            val parts = s.split(':', limit = 2).takeIf { it.size == 2 && it[0] in setOf("debt", "fact", "has", "kind", "net", "full", "base", "perk", "dept", "done", "job", "clock", "calm") } ?: return null
             if ((parts[0] == "net" || parts[0] == "base") && Goal.parse(parts[1]) == null) return null
+            if (parts[0] == "done" && parts[1].toIntOrNull() == null || parts[0] == "clock" && !Regex("\\d+-\\d+").matches(parts[1])) return null
             return Condition(negative, parts[0], parts[1])
         }
     }
@@ -54,7 +65,9 @@ data class CareerEvent(
     /** Not needed for the event, but any of these makes it far likelier. */
     val likelier: List<Condition> = emptyList(),
     /** About the player and small jobs; every other event is about the office of the first big client. */
-    val isLife: Boolean = false
+    val isLife: Boolean = false,
+    /** What changes from one time to the next: rows of words the text names as {key}, one row is taken together. */
+    val cast: List<List<Map<String, String>>> = emptyList()
 )
 
 /** The offline base: events, entities that can appear, and names of debts. */
@@ -105,6 +118,7 @@ class EventBank(val events: List<CareerEvent>, val entities: List<Entity>, val d
             fun effects(s: String) = s.split(',').filter { it.isNotBlank() }.map { Effect.parse(it) ?: bad("effect $it") }
             val fields = mutableMapOf<String, String>()
             val drafts = mutableListOf<Draft>()
+            val casts = mutableListOf<List<Map<String, String>>>()
             lines.drop(1).map { it.trim() }.filter { it.isNotEmpty() }.forEach { l ->
                 when {
                     l.startsWith("* ") -> drafts += Draft(l.drop(2))
@@ -113,6 +127,10 @@ class EventBank(val events: List<CareerEvent>, val entities: List<Entity>, val d
                     l.startsWith("!>") -> drafts.last().badText += l.drop(2).trim()
                     l.startsWith("=") -> drafts.last().effects += effects(l.drop(1))
                     l.startsWith(">") -> drafts.last().text += l.drop(1).trim()
+                    l.startsWith("cast:") && drafts.isEmpty() -> casts += l.removePrefix("cast:").let { c ->
+                        val keys = c.substringBefore('=').split('/').map { it.trim() }
+                        c.substringAfter('=').split('|').map { row -> row.split('/').map { it.trim() }.also { if (it.size != keys.size) bad("cast $row") }.let { keys.zip(it).toMap() } }
+                    }
                     ':' in l && drafts.isEmpty() -> fields[l.substringBefore(':').trim()] = l.substringAfter(':').trim()
                     else -> bad("line $l")
                 }
@@ -138,7 +156,7 @@ class EventBank(val events: List<CareerEvent>, val entities: List<Entity>, val d
                 },
                 ignored = drafts.singleOrNull { it.head == null }?.success() ?: bad("no ignored outcome"),
                 onArrival = effects(field("on")),
-                isLife = field("life") == "yes",
+                isLife = field("life") == "yes", cast = casts,
                 likelier = field("likelier").split(',').filter { it.isNotBlank() }.map { Condition.parse(it) ?: bad("condition $it") }
             )
         }

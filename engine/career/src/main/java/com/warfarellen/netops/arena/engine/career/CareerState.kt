@@ -28,7 +28,8 @@ enum class Pressure { DOWN, TROUBLE, INFECTED, WORN, OVERLOAD, DEBTS, BOSS, USER
 data class Debt(val id: String, val since: Long, val cause: Int)
 
 /** An event waiting for a decision. Times are game time, see [CareerState.time]. */
-data class OpenEvent(val uid: Int, val eventId: String, val arrivedAt: Long, val deadline: Long, val who: String? = null, val cause: Int? = null, /** Failed attempts to do the work of the event. */ val tries: Int = 0)
+data class OpenEvent(val uid: Int, val eventId: String, val arrivedAt: Long, val deadline: Long, val who: String? = null, val cause: Int? = null, /** Failed attempts to do the work of the event. */ val tries: Int = 0,
+    /** Who and what it is about this time, see [CareerEvent.cast]. */ val cast: Map<String, String> = emptyMap())
 
 data class Planned(val eventId: String, val at: Long, val who: String? = null, val cause: Int? = null)
 
@@ -163,7 +164,7 @@ object CareerCodec {
         put("custom", JSONArray(s.custom.map { EventJson.encode(it) }))
         put("promises", s.promises.array { put("who", it.who); put("text", it.text); put("event", it.eventId); put("due", it.due) })
         put("debts", s.debts.array { put("id", it.id); put("since", it.since); put("cause", it.cause) })
-        put("open", s.open.array { put("uid", it.uid); put("event", it.eventId); put("at", it.arrivedAt); put("deadline", it.deadline); putOpt("who", it.who); putOpt("cause", it.cause); put("tries", it.tries) })
+        put("open", s.open.array { put("uid", it.uid); put("event", it.eventId); put("at", it.arrivedAt); put("deadline", it.deadline); putOpt("who", it.who); putOpt("cause", it.cause); put("tries", it.tries); if (it.cast.isNotEmpty()) put("cast", JSONObject(it.cast as Map<*, *>)) })
         put("planned", s.planned.array { put("event", it.eventId); put("at", it.at); putOpt("who", it.who); putOpt("cause", it.cause) })
         put("incidents", s.incidents.array { i ->
             put("uid", i.uid); put("wall", i.wall); put("title", i.title); put("source", i.source.name); put("model", i.model); put("seconds", i.seconds)
@@ -205,7 +206,7 @@ object CareerCodec {
                 )
             },
             debts = o.optJSONArray("debts").objects().map { Debt(it.getString("id"), it.optLong("since"), it.optInt("cause")) },
-            open = o.optJSONArray("open").objects().map { OpenEvent(it.getInt("uid"), it.getString("event"), it.optLong("at"), it.optLong("deadline"), it.text("who"), it.int("cause"), it.optInt("tries")) },
+            open = o.optJSONArray("open").objects().map { OpenEvent(it.getInt("uid"), it.getString("event"), it.optLong("at"), it.optLong("deadline"), it.text("who"), it.int("cause"), it.optInt("tries"), it.optJSONObject("cast").texts().toMap()) },
             planned = o.optJSONArray("planned").objects().map { Planned(it.getString("event"), it.getLong("at"), it.text("who"), it.int("cause")) },
             custom = o.optJSONArray("custom").objects().mapNotNull { runCatching { EventJson.decode(it) }.getOrNull() },
             promises = o.optJSONArray("promises").objects().map { Promise(it.getString("who"), it.optString("text"), it.getString("event"), it.optLong("due")) },

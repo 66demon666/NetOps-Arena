@@ -28,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.career.CareerGame
+import com.warfarellen.netops.arena.engine.career.canPromote
+import com.warfarellen.netops.arena.engine.career.RECRUIT_HOURS
 import com.warfarellen.netops.arena.engine.career.Candidate
 import com.warfarellen.netops.arena.engine.career.CareerEngine
 import com.warfarellen.netops.arena.engine.career.CareerState
@@ -97,6 +99,7 @@ internal fun BasePage(state: CareerState, game: CareerGame, onWire: () -> Unit) 
                         OutlinedButton(
                             onClick = { isBusy = true; game.launch { renew(n.node.id, title); isBusy = false } }, enabled = !isBusy && game.engine.canRenew(state, n.node.id), modifier = Modifier.testTag("career_renew_${n.node.id}")
                         ) { Text(stringResource(R.string.career_renew, game.engine.renewPrice(state, n.node.id))) }
+                        HoursNote(state, 1)
                     }
                 }
             }
@@ -118,6 +121,7 @@ private fun ShopCard(state: CareerState, game: CareerGame, n: FirmNode, isBusy: 
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     Button(onClick = { onBuy(title) }, enabled = !isBusy && game.engine.canBuy(state, n.node.id), modifier = Modifier.testTag("career_buy_${n.node.id}")) { Text(stringResource(R.string.career_buy, n.price)) }
+    HoursNote(state, 1)
 }
 
 /** The own network can be tried before it is wired: every need shows at once whether it would hold. */
@@ -137,13 +141,14 @@ internal fun ColumnScope.BaseWirePage(state: CareerState, game: CareerGame, onDo
         items(firm.nodes.filter { it.needs.isNotEmpty() }, key = { it.node.id }) { n ->
             PlainCard { Text(n.node.name, style = MaterialTheme.typography.titleSmall); GoalLines(firm.check(n.node.id, net), isTried = true) }
         }
+        item { HoursNote(state, hours) }
         item { Spacer(Modifier.height(16.dp)) }
     }
     StickyActionBar(applyNavigationBarInsets = false) {
         OutlinedButton(onClick = { net = state.base }, enabled = net != state.base) { Text(stringResource(R.string.career_reset)) }
         Button(
             onClick = { isSending = true; game.launch { rebuildBase(net, title); onDone() } },
-            enabled = hours > 0 && full.isEmpty() && !isSending && state.isRunning, modifier = Modifier.weight(1f).testTag("career_apply")
+            enabled = hours > 0 && full.isEmpty() && !isSending && state.isRunning && game.engine.hasHours(state, hours), modifier = Modifier.weight(1f).testTag("career_apply")
         ) { Text(if (hours == 0) stringResource(R.string.career_no_edits) else stringResource(R.string.career_rebuild_apply, hours)) }
     }
 }
@@ -176,6 +181,7 @@ internal fun TeamPage(state: CareerState, game: CareerGame, onBase: () -> Unit) 
                 Text(stringResource(R.string.career_candidates), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (state.candidates.isEmpty()) Text(stringResource(R.string.career_candidates_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = { run { recruit(title) } }, enabled = !isBusy && game.engine.canRecruit(state), modifier = Modifier.testTag("career_recruit")) { Text(stringResource(R.string.career_recruit)) }
+                HoursNote(state, RECRUIT_HOURS)
             }
         }
         items(state.candidates, key = { it.id }) { c -> CandidateCard(state, game, c, isBusy, ::run) }
@@ -202,7 +208,8 @@ private fun CandidateCard(state: CareerState, game: CareerGame, c: Candidate, is
         stringResource(R.string.career_hire), names, -1, { i -> if (!isBusy && game.engine.canHire(state, c)) run { hire(c.id, Dept.entries[i], hired) } },
         tag = "career_hire_${c.id}", tags = Dept.entries.map { "career_hire_${it.key}" }
     )
-    if (!game.engine.canHire(state, c)) Text(stringResource(R.string.career_hire_poor, c.salary * 2), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    HoursNote(state, 1)
+    if (state.money < c.salary * 2) Text(stringResource(R.string.career_hire_poor, c.salary * 2), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     TextButton(onClick = { run { refuse(c.id) } }, enabled = !isBusy) { Text(stringResource(R.string.career_refuse)) }
 }
 
@@ -246,7 +253,7 @@ private fun StaffCard(state: CareerState, game: CareerGame, p: Entity, isBusy: B
         tag = "career_dept_of_${p.id}", tags = choices.map { "career_dept_to_${it?.key}" }
     )
     val leads = stringResource(R.string.career_leads, p.name)
-    if (game.engine.canLead(state, p.id)) Button(onClick = { run { promote(p.id, leads) } }, enabled = !isBusy, modifier = Modifier.testTag("career_lead_${p.id}")) { Text(stringResource(R.string.career_lead)) }
+    if (game.engine.canLead(state, p.id)) Button(onClick = { run { promote(p.id, leads) } }, enabled = !isBusy && game.engine.canPromote(state, p.id), modifier = Modifier.testTag("career_lead_${p.id}")) { Text(stringResource(R.string.career_lead)) }
     if (p[Stat.SALARY] > 0) {
         var asks by remember { mutableStateOf(false) }
         val title = stringResource(R.string.career_dismissed, p.name)
@@ -255,6 +262,7 @@ private fun StaffCard(state: CareerState, game: CareerGame, p: Entity, isBusy: B
             OutlinedButton(onClick = { run { dismiss(p.id, title) } }, enabled = !isBusy && game.engine.canDismiss(state, p.id)) { Text(stringResource(R.string.career_dismiss_yes, p[Stat.SALARY] * 3)) }
             TextButton(onClick = { asks = false }) { Text(stringResource(R.string.career_cancel)) }
         }
+        if (asks || game.engine.canLead(state, p.id)) HoursNote(state, 1)
     }
 }
 

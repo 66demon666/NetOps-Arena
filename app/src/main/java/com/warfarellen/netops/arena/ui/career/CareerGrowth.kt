@@ -166,6 +166,7 @@ private fun GearCard(state: CareerState, game: CareerGame, g: Gear, isBusy: Bool
     if (own[Stat.CONDITION] < 80) {
         val title = stringResource(R.string.career_renew_title, g.name)
         OutlinedButton(onClick = { run { renew(g.id, title) } }, enabled = !isBusy && game.engine.canRenew(state, g.id), modifier = Modifier.testTag("career_renew_${g.id}")) { Text(stringResource(R.string.career_renew, game.engine.renewPrice(state, g.id))) }
+        HoursNote(state, 1)
     }
 }
 

@@ -279,7 +279,7 @@ class CareerGame(
     /** The entry of the journal with what the talk has changed, or null when it cannot count any more. */
     suspend fun finishTalk(who: String, talk: Talk, title: String): LogEntry? {
         var id: Int? = null
-        val state = play { s -> id = s.nextId.takeIf { engine.canTalk(s, who) }; engine.finishTalk(s, who, talk, title) }
+        val state = play { s -> id = s.nextId.takeIf { engine.canFinishTalk(s, who) }; engine.finishTalk(s, who, talk, title) }
         return state?.entry(id)
     }
 
