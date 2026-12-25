@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Surface
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
@@ -200,6 +201,30 @@ class CareerScreenTest {
         }
         wait("career_entry"); shot("career_exam_result")
         assertEquals(1, saved().grade)
+    }
+
+    @Test
+    fun withoutHoursTheScreensSayWhyNothingCanBeDone() {
+        val s = engine.start(5, clock)
+        put(s.copy(entities = s.entities.map { if (it.id == "me") it.with(Stat.HOURS, 0) else it }, open = emptyList(), nextEventAt = CareerState.DAY * 50))
+        show()
+        wait("career_main").performScrollToNode(hasTestTag("career_board"))
+        rule.onNodeWithTag("career_board").performClick()
+        wait("career_no_hours"); shot("career_no_hours")
+        rule.onNodeWithTag("career_search").assertIsNotEnabled()
+    }
+
+    @Test
+    fun withoutHoursAndStrengthARequestCannotBeAnsweredByWork() {
+        val s = engine.start(5, clock)
+        val event = com.warfarellen.netops.arena.engine.career.EventBank.builtIn.events.first { it.isLife && !it.isUrgent && it.choices.first().let { c -> c.hours > 0 && c.money == 0 && c.needs == null } }
+        put(s.copy(entities = s.entities.map { if (it.id == "me") it.with(Stat.HOURS, 0).with(Stat.ENERGY, 1) else it }, open = listOf(OpenEvent(900, event.id, 0, CareerState.HOUR * 16)), nextId = 901, nextEventAt = CareerState.DAY * 50))
+        show()
+        wait("career_event_0").performClick()
+        wait("career_choice_0"); shot("career_no_energy")
+        rule.onAllNodes(androidx.compose.ui.test.hasText("{", substring = true)).assertCountEquals(0)
+        rule.onNodeWithTag("career_choice_0").performClick()
+        rule.onNodeWithTag("career_decide").assertIsNotEnabled()
     }
 
     @Test

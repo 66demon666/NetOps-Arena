@@ -2,14 +2,14 @@ package com.warfarellen.netops.arena.engine.career
 
 /** What the player does as an owner: buys nodes, wires them, looks for people and gives them work. */
 
-private const val RECRUIT_HOURS = 2
+const val RECRUIT_HOURS = 2
 private const val RECRUIT_MONEY = 2
 const val MAX_CANDIDATES = 3
 /** From these numbers on a person can lead others. */
 const val HEAD_SKILL = 55
 const val HEAD_TRUST = 45
 
-fun CareerEngine.canBuy(s: CareerState, id: String): Boolean = s.isRunning && !s.has(id) && (Gear.of(id)?.let { it.price <= s.money } ?: (Firm.shop.any { it.node.id == id && it.price <= s.money } && (id == "my_router" || s.has("my_router"))))
+fun CareerEngine.canBuy(s: CareerState, id: String): Boolean = s.isRunning && !s.has(id) && (Gear.of(id)?.let { it.price <= s.money } ?: (hasHours(s, 1) && Firm.shop.any { it.node.id == id && it.price <= s.money } && (id == "my_router" || s.has("my_router"))))
 fun CareerEngine.buy(state: CareerState, id: String, title: String): Tick =
     if (!canBuy(state, id)) Tick(state, emptyList()) else step(state, title, if (Gear.of(id) != null) 0 else 1, Gear.of(id)?.price ?: Firm.of(id)!!.price) { s, log -> apply(s, Effect.Buy(id), log) }
 
@@ -28,7 +28,7 @@ fun CareerEngine.rebuildBase(state: CareerState, net: Net, title: String): Tick 
 
 /** Repair or a new one in place of a worn one, for a part of the price. */
 fun CareerEngine.renewPrice(s: CareerState, id: String): Int = ((Gear.of(id)?.price ?: Firm.of(id)?.price ?: 0) * (if (s[id]?.isUp == false) 5 else 3) / 10).coerceAtLeast(2)
-fun CareerEngine.canRenew(s: CareerState, id: String): Boolean = s.isRunning && s[id]?.let { (it.kind == EntityKind.OWN || it.kind == EntityKind.TOOL) && (!it.isUp || it[Stat.CONDITION] < 80) } == true && s.money >= renewPrice(s, id)
+fun CareerEngine.canRenew(s: CareerState, id: String): Boolean = s.isRunning && s[id]?.let { (it.kind == EntityKind.OWN || it.kind == EntityKind.TOOL) && (!it.isUp || it[Stat.CONDITION] < 80) } == true && s.money >= renewPrice(s, id) && hasHours(s, 1)
 fun CareerEngine.renew(state: CareerState, id: String, title: String): Tick =
     if (!canRenew(state, id)) Tick(state, emptyList()) else step(state, title, 1, renewPrice(state, id)) { s, log ->
         val (a, up) = if (state[id]!!.isUp) s to emptyList() else apply(s, Effect.Power(id, true), log)
@@ -36,12 +36,12 @@ fun CareerEngine.renew(state: CareerState, id: String, title: String): Tick =
         b to up + fresh
     }
 
-fun CareerEngine.canRecruit(s: CareerState): Boolean = s.isRunning && s.candidates.size < MAX_CANDIDATES && s.money >= RECRUIT_MONEY && Firm.people.any { p -> !s.has(p.id) && "hired:${p.id}" !in s.facts && s.candidates.none { it.id == p.id } }
+fun CareerEngine.canRecruit(s: CareerState): Boolean = s.isRunning && s.candidates.size < MAX_CANDIDATES && s.money >= RECRUIT_MONEY && hasHours(s, RECRUIT_HOURS) && Firm.people.any { p -> !s.has(p.id) && "hired:${p.id}" !in s.facts && s.candidates.none { it.id == p.id } }
 fun CareerEngine.recruit(state: CareerState, title: String): Tick =
     if (!canRecruit(state)) Tick(state, emptyList()) else step(state, title, RECRUIT_HOURS, RECRUIT_MONEY) { s, log -> apply(s, Effect.Candidate("any"), log) }
 
 /** The first day is paid at once, so that people are not hired by the dozen without money. */
-fun CareerEngine.canHire(s: CareerState, c: Candidate): Boolean = s.isRunning && s.money >= c.salary * 2
+fun CareerEngine.canHire(s: CareerState, c: Candidate): Boolean = s.isRunning && s.money >= c.salary * 2 && hasHours(s, 1)
 fun CareerEngine.hire(state: CareerState, id: String, dept: Dept, title: String): Tick {
     val c = state.candidates.firstOrNull { it.id == id }?.takeIf { canHire(state, it) } ?: return Tick(state, emptyList())
     return step(state, title, 1, c.salary) { s, log ->
@@ -53,7 +53,7 @@ fun CareerEngine.hire(state: CareerState, id: String, dept: Dept, title: String)
 fun CareerEngine.refuse(state: CareerState, id: String): Tick = Tick(state.copy(candidates = state.candidates.filter { it.id != id }), emptyList())
 
 /** Parting costs three days of pay, and those who stay notice it. */
-fun CareerEngine.canDismiss(s: CareerState, id: String): Boolean = s.isRunning && s[id]?.let { it.kind == EntityKind.STAFF && it[Stat.SALARY] > 0 && s.money >= it[Stat.SALARY] * 3 } == true
+fun CareerEngine.canDismiss(s: CareerState, id: String): Boolean = s.isRunning && s[id]?.let { it.kind == EntityKind.STAFF && it[Stat.SALARY] > 0 && s.money >= it[Stat.SALARY] * 3 } == true && hasHours(s, 1)
 fun CareerEngine.dismiss(state: CareerState, id: String, title: String): Tick {
     if (!canDismiss(state, id)) return Tick(state, emptyList())
     return step(state, title, 1, state[id]!![Stat.SALARY] * 3) { s, log ->
@@ -69,12 +69,13 @@ fun CareerEngine.assign(state: CareerState, id: String, dept: Dept?, title: Stri
     if (!state.isRunning || state[id]?.kind != EntityKind.STAFF || state.roles[id] == dept) Tick(state, emptyList()) else step(state, title, 0) { s, log -> apply(s, Effect.Assign(id, dept, isHead = false), log) }
 
 /** A head needs somebody to lead, and the others must believe in them. The pay grows with the duties. */
+fun CareerEngine.canPromote(s: CareerState, id: String): Boolean = canLead(s, id) && hasHours(s, 1)
 fun CareerEngine.canLead(s: CareerState, id: String): Boolean = s.isRunning && s[id]?.let { p ->
     val d = s.roles[id] ?: return@let false
     s.heads[d] != id && p[Stat.SKILL] >= HEAD_SKILL && p[Stat.TRUST] >= HEAD_TRUST && Firm(s).staff(d).size >= 2
 } == true
 fun CareerEngine.promote(state: CareerState, id: String, title: String): Tick =
-    if (!canLead(state, id)) Tick(state, emptyList()) else step(state, title, 1) { s, log -> apply(s, Effect.Assign(id, s.roles[id], isHead = true), log) }
+    if (!canPromote(state, id)) Tick(state, emptyList()) else step(state, title, 1) { s, log -> apply(s, Effect.Assign(id, s.roles[id], isHead = true), log) }
 
 // ---------- jobs in other hands ----------
 

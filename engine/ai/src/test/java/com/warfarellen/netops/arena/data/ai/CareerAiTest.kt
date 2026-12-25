@@ -1,8 +1,11 @@
 package com.warfarellen.netops.arena.data.ai
 
 import com.warfarellen.netops.arena.engine.career.CareerEngine
+import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.EntityKind
 import com.warfarellen.netops.arena.engine.career.EventBank
+import com.warfarellen.netops.arena.engine.career.Incident
+import com.warfarellen.netops.arena.engine.career.OpenEvent
 import com.warfarellen.netops.arena.model.DialogRun
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -36,6 +39,21 @@ class CareerAiTest {
         val talk = DialogPrompts.reply(DialogRun.start(CareerAi.talk(state, oleg, "")), "")
         assertTrue(oleg.secret in talk)
         assertFalse(state.of(EntityKind.STAFF).filter { it.id != "oleg" }.any { it.secret in talk })
+    }
+
+    @Test
+    fun `the prompt names what has happened and rolls the kind of situation`() {
+        val hour = CareerState.HOUR
+        val day = state.copy(time = 10 * hour, incidents = (1..30).map { Incident(it, 0, "История $it", Incident.Source.AI) })
+        val p = CareerAi.turnPrompt(day)
+        assertTrue(p, "История 30" in p && "История 6;" in p)
+        assertFalse("only the latest", "История 5;" in p)
+        fun kind(s: CareerState, seed: Int) = CareerAi.turnPrompt(s, random = kotlin.random.Random(seed)).substringAfter("The kind of situation: ", "").substringBefore(";")
+        assertTrue((1..60).map { kind(day, it) }.distinct().size > 8)
+        assertEquals("at night things only break", "", kind(day.copy(time = 2 * hour), 1))
+        val event = EventBank.builtIn.events.first { it.cast.isNotEmpty() && '{' in it.title }
+        val open = OpenEvent(900, event.id, 0, hour, cast = event.cast.fold(emptyMap()) { all, rows -> all + rows.first() })
+        assertFalse("changing words are filled in", Regex("Already waiting.*\\{").containsMatchIn(CareerAi.turnPrompt(day.copy(open = listOf(open)))))
     }
 
     @Test

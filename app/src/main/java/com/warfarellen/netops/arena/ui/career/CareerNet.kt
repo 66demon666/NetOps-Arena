@@ -215,7 +215,7 @@ internal fun ColumnScope.WorkPage(
                     isSending = false
                 }
             },
-            enabled = !isSending, modifier = Modifier.weight(1f).testTag("career_apply")
+            enabled = !isSending && game.engine.event(state, open)?.choices?.getOrNull(choice)?.let { game.engine.block(state, it) == null } == true, modifier = Modifier.weight(1f).testTag("career_apply")
         ) { Text(stringResource(R.string.career_apply_work)) }
     }
 }
@@ -229,13 +229,14 @@ internal fun ColumnScope.RebuildPage(state: CareerState, game: CareerGame, onDon
     LazyColumn(Modifier.weight(1f).gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { InfoNote(stringResource(R.string.career_rebuild_note)) }
         item(key = "editor") { NetEditor(state, net) { net = it } }
+        item { HoursNote(state, hours) }
         item { Spacer(Modifier.height(16.dp)) }
     }
     StickyActionBar(applyNavigationBarInsets = false) {
         OutlinedButton(onClick = { net = state.net }, enabled = hours > 0) { Text(stringResource(R.string.career_reset)) }
         Button(
             onClick = { isSending = true; game.launch { rebuild(net, title); onDone() } },
-            enabled = hours > 0 && !isSending && state.isRunning, modifier = Modifier.weight(1f).testTag("career_apply")
+            enabled = hours > 0 && !isSending && state.isRunning && game.engine.hasHours(state, hours), modifier = Modifier.weight(1f).testTag("career_apply")
         ) { Text(if (hours == 0) stringResource(R.string.career_no_edits) else stringResource(R.string.career_rebuild_apply, hours)) }
     }
 }

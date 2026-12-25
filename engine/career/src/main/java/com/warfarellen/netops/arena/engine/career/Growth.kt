@@ -143,7 +143,7 @@ object Growth {
 fun CareerEngine.examReady(s: CareerState): Boolean = s.grade < Growth.LAST_GRADE && Growth.needs(s.grade + 1).all { Growth.has(s, it) }
 /** Days to wait after a failed attempt. */
 fun CareerEngine.examWait(s: CareerState): Int = ((s.talks["exam"] ?: return 0) + Growth.EXAM_WAIT - s.day).coerceAtLeast(0)
-fun CareerEngine.canSit(s: CareerState): Boolean = s.isRunning && s.exam == null && examReady(s) && examWait(s) == 0 && s.money >= Growth.examPrice(s.grade + 1) && (s["me"]?.get(Stat.HOURS) ?: 0) >= Growth.EXAM_HOURS
+fun CareerEngine.canSit(s: CareerState): Boolean = s.isRunning && s.exam == null && examReady(s) && examWait(s) == 0 && s.money >= Growth.examPrice(s.grade + 1) && hasHours(s, Growth.EXAM_HOURS)
 
 /** The fee is paid and the first question is on the table. */
 fun CareerEngine.sit(state: CareerState, title: String): Tick {

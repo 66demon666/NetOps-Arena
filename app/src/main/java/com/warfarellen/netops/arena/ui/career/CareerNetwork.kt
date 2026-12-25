@@ -94,7 +94,8 @@ private fun MapTab(state: CareerState, game: CareerGame, isEnabled: Boolean, run
             PlainCard(accent = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("career_infected")) {
                 Text(stringResource(R.string.career_infected, state.infected.joinToString(", ") { view.name(it) }), style = MaterialTheme.typography.bodyLarge)
                 Text(stringResource(R.string.career_infected_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (state.isRunning) Button(onClick = { run { cure(cureTitle) } }, enabled = isEnabled, modifier = Modifier.testTag("career_cure")) { Text(stringResource(R.string.career_cure, engine.cureHours(state))) }
+                if (state.isRunning) Button(onClick = { run { cure(cureTitle) } }, enabled = isEnabled && engine.canCure(state), modifier = Modifier.testTag("career_cure")) { Text(stringResource(R.string.career_cure, engine.cureHours(state))) }
+                if (state.isRunning && !engine.canCure(state)) Text(stringResource(R.string.career_no_energy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
         }
         item { WeakSpots(state, game) }
@@ -131,8 +132,9 @@ private fun TrafficTab(state: CareerState, game: CareerGame, isEnabled: Boolean,
     val internet = state.of(EntityKind.LINK).filter { "internet" in it.ends }
     LazyColumn(Modifier.fillMaxSize().gutter().testTag("career_traffic"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { InfoNote(stringResource(R.string.career_flow_note)) }
+        item { HoursNote(state, 1) }
         if (internet.size > 1) item {
-            PlainCard { Toggle(stringResource(R.string.career_split), state.net.isSplit, "career_split") { if (isEnabled) onTune(NetChange.Split(it), title) } }
+            PlainCard { Toggle(stringResource(R.string.career_split), state.net.isSplit, "career_split") { if (isEnabled && engine.canTune(state, NetChange.Split(it))) onTune(NetChange.Split(it), title) } }
         }
         items(lab.flows.entries.sortedByDescending { it.value.percent }, key = { it.key }) { (id, flow) ->
             PlainCard(accent = if (flow.isFull) MaterialTheme.colorScheme.error else null, modifier = Modifier.testTag("career_flow_$id")) {
@@ -161,7 +163,7 @@ private fun TrafficTab(state: CareerState, game: CareerGame, isEnabled: Boolean,
                 Text(stringResource(R.string.career_limits_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val view = remember(state) { NetView.of(state, state.net) }
                 view.nodes.filter { it.kind == NodeKind.PLACE }.forEach { n ->
-                    Toggle(view.name(n.id), n.id in state.net.limited, "career_limit_${n.id}") { if (isEnabled && state.isRunning) onTune(NetChange.Limit(n.id, it), title) }
+                    Toggle(view.name(n.id), n.id in state.net.limited, "career_limit_${n.id}") { if (isEnabled && engine.canTune(state, NetChange.Limit(n.id, it))) onTune(NetChange.Limit(n.id, it), title) }
                 }
             }
         }
@@ -179,13 +181,14 @@ private fun DevicesTab(state: CareerState, game: CareerGame, isEnabled: Boolean,
         val order = state.orders.firstOrNull { it.target == e.id }
         if (order != null) Text(stringResource(R.string.career_order_waits, dateTime(game.wallOf(state, order.at))), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
         if (state.isRunning) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (engine.canCare(state, e.id)) OutlinedButton(onClick = { run { care(e.id, careTitle) } }, enabled = isEnabled, modifier = Modifier.testTag("career_care_${e.id}")) {
+            if (engine.canCare(state, e.id)) OutlinedButton(onClick = { run { care(e.id, careTitle) } }, enabled = isEnabled && engine.hasHours(state, engine.careHours(state, e)), modifier = Modifier.testTag("career_care_${e.id}")) {
                 Text(stringResource(if (isDevice) R.string.career_care else R.string.career_press, engine.careHours(state, e)))
             }
             if (isDevice && order == null) OutlinedButton(onClick = { run { order(e.id, orderTitle) } }, enabled = isEnabled && engine.canOrder(state, e.id), modifier = Modifier.testTag("career_order_${e.id}")) {
                 Text(stringResource(R.string.career_order, engine.orderPrice(state)))
             }
         }
+        if (engine.canCare(state, e.id)) HoursNote(state, engine.careHours(state, e))
     }
 }
 
@@ -236,9 +239,10 @@ internal fun ColumnScope.FaultPage(state: CareerState, game: CareerGame, wall: L
                 FilterDropdown(stringResource(R.string.career_fault_from), sources.map(lab::nameOf), sources.indexOf(source), { from = sources[it] }, tag = "career_from", tags = sources.map { "career_from_$it" })
                 if (targets.isNotEmpty()) FilterDropdown(stringResource(R.string.career_fault_to), targets.map(lab::nameOf), targets.indexOf(target), { to = targets[it] }, tag = "career_to", tags = targets.map { "career_to_$it" })
                 Button(
-                    onClick = { isSending = true; game.launch { look(uid, tool, source.orEmpty(), target); isSending = false } }, enabled = !isSending && source != null,
+                    onClick = { isSending = true; game.launch { look(uid, tool, source.orEmpty(), target); isSending = false } }, enabled = !isSending && source != null && engine.canLook(state),
                     modifier = Modifier.fillMaxWidth().testTag("career_look")
                 ) { Text(stringResource(R.string.career_fault_look)) }
+                if (!engine.canLook(state)) Text(stringResource(R.string.career_no_energy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 Text(stringResource(R.string.career_fault_cost, fault.checks), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -264,7 +268,7 @@ internal fun ColumnScope.FaultPage(state: CareerState, game: CareerGame, wall: L
         val chosen = kind?.takeIf { at in lab.points(it) }
         Button(
             onClick = { chosen?.let { k -> isSending = true; game.launch { val entry = repair(uid, choice, k, at); isSending = false; if (entry != null) onDone(entry) else { kind = null; at = "" } } } },
-            enabled = !isSending && chosen != null, modifier = Modifier.weight(1f).testTag("career_repair")
+            enabled = !isSending && chosen != null && engine.block(state, event.choices[choice]) == null, modifier = Modifier.weight(1f).testTag("career_repair")
         ) { Text(stringResource(R.string.career_fault_apply)) }
     }
 }

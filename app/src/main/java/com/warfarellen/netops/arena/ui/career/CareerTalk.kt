@@ -50,7 +50,7 @@ internal fun ColumnScope.TalkPage(state: CareerState, game: CareerGame, talk: Di
     val u by talk.ui.collectAsStateWithLifecycle()
     val person = state[who]
     var isSending by remember { mutableStateOf(false) }
-    if (person == null || (!isSending && !game.engine.canTalk(state, who))) {
+    if (person == null || (!isSending && !game.engine.canFinishTalk(state, who))) {
         Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             InfoNote(stringResource(R.string.career_talk_tomorrow))
             Button(onClick = onLeave) { Text(stringResource(R.string.career_continue)) }

@@ -88,17 +88,31 @@ class CareerAi(private val complete: suspend (AiConfig, system: String, prompt: 
             if (s.faults.size >= CareerEngine.MAX_FAULTS || random.nextInt(4) != 0) null
             else Lab(s).candidates().groupBy({ it.first }, { it.second }).entries.toList().randomOrNull(random)?.let { (kind, at) -> Effect.Break(kind, at.random(random)) }
 
+        /** What kind of situation it is. The subject alone gave the same shape every time: something works badly, pay or endure. */
+        private val angles = listOf(
+            "a misunderstanding: two sides are sure of different things", "an opportunity that will not wait", "an argument about money or about who pays",
+            "an unexpected discovery during ordinary work", "a deadline that somebody else has set", "a conflict between two people, both partly right",
+            "a mistake the player or their people made earlier comes to light", "papers, rules or an inspection", "somebody has already fixed it themselves, and badly",
+            "a request for a favour that is awkward to refuse", "a success that brings a new trouble", "a temptation: quick, profitable and not quite honest",
+            "a choice between two people or clients who need help at the same time", "a coincidence outside: weather, street works, a holiday, news in town"
+        )
+
+        /** How many of the latest incidents a model must not tell again. */
+        private const val PAST = 25
+
         /** Depth is how much of the past the world remembers. */
         fun turnPrompt(s: CareerState, depth: AiDepth = AiDepth.STANDARD, random: Random = Random.Default): String {
             val hidden = breakdown(s, random)
             val isNight = CareerEngine().isNight(s.time)
-            val waiting = s.open.mapNotNull { o -> (EventBank.builtIn[o.eventId] ?: s.custom.firstOrNull { it.id == o.eventId })?.title } + s.custom.map { it.title }
+            val engine = CareerEngine()
+            val waiting = s.open.mapNotNull { o -> engine.event(s, o)?.let { engine.text(s, it.title, o.who, o.uid) } } + s.custom.map { it.title }
             val subject = subject(s, random)
             return AiPrompt.CAREER_TURN.text(
                 "player" to chapters[s.chapter], "clock" to clock(s), "day" to s.day, "entities" to Director.actions(s, EventBank.builtIn),
                 "secrets" to s.entities.filter { it.secret.isNotBlank() }.joinToString("\n") { "- hidden reason of ${it.id} (${if (it.isSecretKnown) "the player knows it" else "the player does not know it; hint at it by behaviour, never state it"}): ${it.secret}" },
                 "history" to history(s, when (depth) { AiDepth.FAST -> 6; AiDepth.STANDARD -> 12; AiDepth.DEEP -> 30 }),
                 "promises" to s.promises.joinToString("; ") { "to ${it.who}: ${it.text}" }, "waiting" to waiting.distinct().joinToString("; "),
+                "past" to (s.incidents.takeLast(PAST).map { it.title } - waiting.toSet()).distinct().joinToString("; "), "angle" to if (isNight) "" else angles.random(random),
                 "debts" to s.debts.sortedBy { it.since }.joinToString("; ") { d -> "${EventBank.builtIn.debts[d.id]} (since day ${(d.since / CareerState.DAY).toInt() + 1}, #${d.cause})" },
                 "breakdown" to hidden?.text(), "subject" to subject, "night" to isNight, "alone" to !s.hasContract, "money" to s.money, "offers" to if (isNight) "" else offers(s, random)
             )

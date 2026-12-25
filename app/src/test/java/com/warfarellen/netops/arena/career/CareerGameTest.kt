@@ -134,7 +134,8 @@ class CareerGameTest {
             g.refresh()
             val open = g.state().open.firstOrNull() ?: return@repeat
             val event = g.engine.event(g.state(), open)!!
-            val best = event.choices.indices.filter { g.engine.block(g.state(), event.choices[it]) == null }.first()
+            // Neither hours nor strength are left: the event waits for the morning or goes unanswered.
+            val best = event.choices.indices.firstOrNull { g.engine.block(g.state(), event.choices[it]) == null } ?: return@repeat
             g.decide(open.uid, best)
         }
         val save = g.saved.first()

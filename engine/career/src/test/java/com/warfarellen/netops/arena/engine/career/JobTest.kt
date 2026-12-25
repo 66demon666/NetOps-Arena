@@ -166,4 +166,30 @@ class JobTest {
         println("SOLO idle lost ${idle.count { it.isLost }} days ${idle.map { it.day }.average()} ${idle.groupingBy { it.status }.eachCount()}")
         assertTrue(idle.all { it.isLost })
     }
+
+    /** Small favours between jobs are a help, not a living. */
+    @Test
+    fun `nobody lives on events alone`() {
+        val ends = (1L..60L).map { seed ->
+            var s = start(seed)
+            repeat(4 * 90) {
+                s = engine.tick(s, s.lastWall + 6 * HOUR, 0).state
+                s.open.forEach { o -> engine.event(s, o)?.let { e -> e.choices.firstOrNull { engine.block(s, it) == null && engine.work(it) == null }?.let { c -> s = engine.decide(s, o.uid, e.choices.indexOf(c)).state } } }
+            }
+            s
+        }
+        println("SOLO events lost ${ends.count { it.isLost }}/60 contract ${ends.count { it.hasContract }} days ${ends.map { it.day }.average()} money ${ends.map { it.money }.average()}")
+        assertTrue(ends.count { it.isLost } >= 45)
+    }
+
+    /** Without those a decision brings back. */
+    private fun List<String>.own() = filter { !EventBank.builtIn[it]!!.isChained }
+
+    @Test
+    fun `a beginner hardly hears the same story twice`() {
+        val games = (1L..60L).map { live(it, 80, Start.TECH) }.map { it.usedEvents.own() } + (1L..60L).map { live(it, 25, Start.TECH) }.map { it.usedEvents.own() }
+        val again = games.sumOf { it.size - it.toSet().size }
+        println("REPEAT ${again * 100 / games.sumOf { it.size }}% of ${games.sumOf { it.size }}, different ${games.flatten().toSet().size}, the most ${games.flatMap { g -> g.groupingBy { it }.eachCount().filterValues { n -> n > 1 }.toList() }.groupBy({ it.first }, { it.second }).toList().sortedByDescending { it.second.sum() }.take(8)}")
+        assertTrue(again * 100 / games.sumOf { it.size } <= 5)
+    }
 }

@@ -16,17 +16,21 @@ class FirmTest {
     private fun CareerState.with(id: String, stat: Stat, value: Int) = copy(entities = entities.map { if (it.id == id) it.with(stat, value) else it })
     private fun rich(seed: Long = 1) = start(seed).with("company", Stat.MONEY, 500)
     private fun CareerState.act(vararg effects: String) = effects.fold(this) { s, e -> engine.apply(s, Effect.parse(e)!!, 0).first }
-    private fun hired(s: CareerState, id: String, d: Dept) = s.act("candidate:$id").let { engine.hire(it, id, d, "x").state }
+    /** All of it takes more than one day; the tests are not about that. */
+    private fun CareerState.rested() = with("me", Stat.HOURS, 24)
+    private fun hired(s: CareerState, id: String, d: Dept) = s.rested().act("candidate:$id").let { engine.hire(it, id, d, "x").state }
 
     /** One way to wire everything: a VLAN for the closed servers, one for the sites. */
     private val wiring = "wire:my_router-my_switch, wire:my_desk-my_switch, wire:my_phone-my_switch, wire:my_lab-my_switch, wire:my_backup-my_switch, wire:my_monitor-my_switch, wire:my_hosting-my_router, " +
         "wire:my_install-my_switch, wire:my_support-my_switch, wire:my_sales-my_switch, vlan:my_lab@20, vlan:my_backup@20, close:0-20, vlan:my_hosting@30, close:1-30, close:20-30"
-    private fun wired(s: CareerState): CareerState {
+    private fun wired(s: CareerState): CareerState = wire(s.rested())
+    /** Honestly: only with the hours that are left. */
+    private fun wire(s: CareerState): CareerState {
         val world = Firm.world(s, s.base)
         val net = wiring.split(", ").fold(Net()) { n, c -> n.with(NetChange.parse(c)!!, world) }.within(world)
         return engine.rebuildBase(s, net, "x").state
     }
-    private fun full(seed: Long = 1) = wired(Firm.shop.fold(rich(seed)) { s, n -> engine.buy(s, n.node.id, "x").state })
+    private fun full(seed: Long = 1) = wired(Firm.shop.fold(rich(seed)) { s, n -> engine.buy(s.rested(), n.node.id, "x").state })
 
     @Test
     fun `nodes give nothing until they are wired, and all of them can work together`() {
@@ -76,7 +80,7 @@ class FirmTest {
         assertFalse("nobody to lead", engine.canLead(s, "emp_gleb"))
         s = hired(s, "emp_kira", Dept.INSTALL)
         assertFalse(engine.canLead(s, "emp_kira"))
-        val led = engine.promote(s, "emp_gleb", "x").state
+        val led = engine.promote(s.rested(), "emp_gleb", "x").state
         assertEquals("emp_gleb", led.heads[Dept.INSTALL])
         assertTrue(Firm(led).power(Dept.INSTALL) > Firm(s).power(Dept.INSTALL) && Firm(led).salaries == Firm(s).salaries + 1)
         assertTrue(engine.assign(led, "emp_gleb", Dept.SALES, "x").state.heads.isEmpty())
@@ -134,13 +138,14 @@ class FirmTest {
             }
             if (!engine.isNight(s.time) && s.isRunning && s["me"]!![Stat.HOURS] >= 3) {
                 s = engine.studied(s, random, 80)
-                order.firstOrNull { !s.has(it) }?.let { id -> if (s.money > Firm.of(id)!!.price + 15) s = wired(engine.buy(s, id, "x").state) }
+                s = wire(s)
+                order.firstOrNull { !s.has(it) }?.let { id -> if (s.money > Firm.of(id)!!.price + 15) s = wire(engine.buy(s, id, "x").state) }
                 s.of(EntityKind.OWN).forEach { if (!it.isUp || it[Stat.CONDITION] < 40) s = engine.renew(s, it.id, "x").state }
                 if (s.has("my_lab") && s.money > 40 && s.of(EntityKind.STAFF).size < 8) {
                     if (s.candidates.isEmpty()) s = engine.recruit(s, "x").state
                     s.candidates.firstOrNull()?.let { c ->
                         val need = staff.minByOrNull { d -> Firm(s).staff(d).size * 10 + d.ordinal }!!
-                        s = wired(engine.hire(s, c.id, need, "x").state)
+                        s = wire(engine.hire(s, c.id, need, "x").state)
                     }
                 }
                 Dept.entries.filter { s.heads[it] == null }.forEach { d -> Firm(s).staff(d).firstOrNull { engine.canLead(s, it.id) }?.let { s = engine.promote(s, it.id, "x").state } }
