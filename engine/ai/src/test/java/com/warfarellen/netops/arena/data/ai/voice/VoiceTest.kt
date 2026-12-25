@@ -134,6 +134,28 @@ class VoiceTest {
     }
 
     @Test
+    fun `Fish Audio gets the model in a header and counts bytes`() = runBlocking {
+        val fish = voice(VoiceService.FISH)
+        read(fish.copy(modelName = "s3-pro"), "Да [x]") { Answer(body = mp3, type = "audio/mpeg") }.getOrThrow()
+        val (request, _) = sent.single()
+        assertEquals("https://api.fish.audio/v1/tts", request.url.toString())
+        assertEquals("s3-pro", request.header("model"))
+        assertEquals("Bearer key", request.header("Authorization"))
+        assertEquals("a bracket would be a direction for the voice", "Да (x)", body().getString("text"))
+        assertEquals(fish.voice, body().getString("reference_id"))
+        assertEquals(8, calls.single().usage!!.characters)
+        assertEquals(15.0, AiPrices.standard(fish.host, "s3-pro")!!.characters, 1e-9)
+        assertEquals(0.0, AiPrices.standard(fish.host, "s3-pro-free")!!.characters, 1e-9)
+        val catalog = client { r -> Answer(if (r.url.queryParameter("self") != null) """{"items":[{"_id":"own","title":"Мой"}]}""" else """{"items":[{"_id":"b","title":"Б "}]}""") }
+            .catalog(fish).getOrThrow()
+        assertEquals(listOf("own" to "Мой", "b" to "Б"), catalog.voices.map { it.id to it.title })
+        val left = client { Answer("""{"credit":"9.5","available_credit":"9.5"}""") }.balance(fish)!!.getOrThrow()
+        assertEquals(AiBalance.Left(listOf(AiBalance.Amount(9.5, "USD"))), left)
+        // Its address in the format of OpenAI refuses words about how to read.
+        assertFalse(VoiceModel(api = VoiceApi.OPENAI, baseUrl = "https://api.fish.audio/compat/v1", modelName = "fish-audio/s3-pro").hasStyle)
+    }
+
+    @Test
     fun `an answer that is not sound is an error`() {
         val own = VoiceModel(api = VoiceApi.OPENAI, baseUrl = "https://voice.example/v1", modelName = "m", voice = "v")
         assertTrue(read(own) { Answer("""{"error":{"message":"no such voice"}}""") }.isFailure)

@@ -475,6 +475,8 @@ private const val TOKENS_PER_HOUR = 25 * 3600
 @Composable
 private fun priceText(voice: VoiceModel): String {
     val price = AiPrices.standard(voice.host, voice.modelName) ?: return stringResource(R.string.voice_price_unknown)
+    if (price.characters == 0.0 && price.output == 0.0) return stringResource(R.string.voice_price_free)
+    if (voice.service == VoiceService.FISH) return stringResource(R.string.voice_price_bytes, money(price.characters))
     return if (price.characters > 0) stringResource(R.string.voice_price_characters, money(price.characters))
     else stringResource(R.string.voice_price_hour, money(price.output * TOKENS_PER_HOUR / 1_000_000))
 }

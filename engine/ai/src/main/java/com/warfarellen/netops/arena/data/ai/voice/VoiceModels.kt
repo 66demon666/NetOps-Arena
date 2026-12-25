@@ -10,7 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** How a service is asked to read a text aloud. */
-enum class VoiceApi { GEMINI, OPENAI, ELEVENLABS, YANDEX, GROK, MINIMAX }
+enum class VoiceApi { GEMINI, OPENAI, ELEVENLABS, FISH, YANDEX, GROK, MINIMAX }
 
 /** A voice of a service: the name it is asked for by, and what the player reads. */
 data class VoiceChoice(val id: String, val title: String = id)
@@ -52,6 +52,20 @@ enum class VoiceService(
         ),
         listOf(VoiceChoice("JBFqnCBsd6RMkjVDRZzb", "George"), VoiceChoice("EXAVITQu4vr4xnSDxMaL", "Sarah")),
         "Ключу нужны права на синтез речи, список голосов и данные пользователя: по ним видно остаток символов."
+    ),
+    FISH(
+        "Fish Audio", VoiceApi.FISH, "https://api.fish.audio", "https://fish.audio/app/api-keys/",
+        // The free one is the same model within what the service calls fair use.
+        listOf(AiPresetModel("s3-pro-free", AiModelTier.BALANCED), AiPresetModel("s3-pro", AiModelTier.BALANCED)),
+        // Voices the service has made itself.
+        listOf(
+            VoiceChoice("e2e94a830c6143f3a2ab60e1b0d16aec", "Максим, мужской, учитель"), VoiceChoice("4c8bbaafa0be4b6bb2cc81bfa84326ef", "Павел, мужской, глубокий"),
+            VoiceChoice("55ece81d65564775ab448bab3b525599", "Игорь, мужской, спокойный"), VoiceChoice("de9a2c99fcee4dfbbaec90327eab36d8", "Егор, мужской, спокойный"),
+            VoiceChoice("b871e425b6c0442baa5cf73f6c336bbe", "Артём, мужской, чёткий"), VoiceChoice("3e18ecf10d624b01a936dcc3308e8dfa", "Алексей, мужской, дружелюбный"),
+            VoiceChoice("6d23d3209d6849e0b24ddae6f734afe9", "Екатерина, женский, деловой"), VoiceChoice("911cdc7841634850ba72d88f5ed8c576", "Кира, женский, мягкий"),
+            VoiceChoice("bf75c2e80b0e441485eeec20330a75fa", "Полина, женский, чёткий"), VoiceChoice("eaa6d52cef3348c9b186df4d9f828449", "Надежда, женский, тёплый")
+        ),
+        "Модель s3-pro-free бесплатна в пределах разумного использования. Другой голос: загрузите список или вставьте ID со страницы голоса на fish.audio."
     ),
     YANDEX(
         "Yandex SpeechKit", VoiceApi.YANDEX, "https://tts.api.cloud.yandex.net", "https://console.yandex.cloud",
@@ -132,7 +146,8 @@ data class VoiceModel(
     val hasStyle: Boolean
         get() = when (api) {
             VoiceApi.GEMINI -> GEMINI_WITH_STYLE.containsMatchIn(modelName)
-            VoiceApi.OPENAI -> service == null || "gemini" in modelName || "fish-audio" in modelName
+            // Fish Audio answers in the format of OpenAI too, but refuses this field.
+            VoiceApi.OPENAI -> host != VoiceService.FISH.host && (service == null || "gemini" in modelName)
             else -> false
         }
 
@@ -154,7 +169,7 @@ data class VoiceModel(
     }
 
     /** Leaves the services: everything is typed by hand. */
-    fun manual(api: VoiceApi): VoiceModel = copy(api = api, baseUrl = "", modelName = "", voice = "", voiceTitle = "")
+    fun manual(api: VoiceApi): VoiceModel = copy(api = api, baseUrl = "", modelName = "", voice = "", voiceTitle = "", style = "")
 
     companion object {
         const val DEFAULT_STYLE = "Спокойный дружелюбный преподаватель, ровный темп, паузы между мыслями"
@@ -264,6 +279,13 @@ internal object VoicePrices {
             else -> null
         }
         VoiceService.YANDEX -> YANDEX
+        // For bytes: [VoiceClient] counts them instead of characters, as the bill does.
+        VoiceService.FISH -> when (model) {
+            "s3-pro", "s2.1-pro", "s2-pro" -> AiPrice(0.0, 0.0, 0.0, characters = 15.0)
+            "drama-3" -> AiPrice(0.0, 0.0, 0.0, characters = 50.0)
+            "s3-pro-free" -> AiPrice(0.0, 0.0, 0.0)
+            else -> null
+        }
         VoiceService.GROK -> if (model == GROK_MODEL) AiPrice(0.0, 0.0, 0.0, characters = 15.0) else null
         VoiceService.MINIMAX -> when {
             !model.startsWith("speech-") -> null

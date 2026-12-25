@@ -21,6 +21,8 @@
     <string name="voice_style_about">Своими словами: темп, настроение, манера</string>
     <string name="voice_price_hour">По цене сервиса: около %1$s за час звучания</string>
     <string name="voice_price_characters">По цене сервиса: %1$s за 1 млн символов</string>
+    <string name="voice_price_bytes">По цене сервиса: %1$s за 1 млн байт. Русская буква занимает 2 байта, журнал тоже считает байты.</string>
+    <string name="voice_price_free">Модель бесплатная</string>
     <string name="voice_price_unknown">Цена этой модели приложению неизвестна</string>
     <string name="voice_listen">Прослушать</string>
     <string name="voice_stop">Остановить</string>

@@ -166,6 +166,13 @@ class VoiceClient internal constructor(private val http: LlmHttp) {
                 val reply = post("$base/text-to-speech/${voice.voice.trim()}?output_format=mp3_44100_64", voice, body)
                 VoiceAudio.of(reply.bytes, reply.headers["Content-Type"]) to { characters }
             }
+            VoiceApi.FISH -> {
+                // Words in square brackets are directions for the voice there.
+                val asked = text.replace('[', '(').replace(']', ')')
+                val body = JSONObject().put("text", asked).put("reference_id", voice.voice.trim()).put("format", "mp3").put("mp3_bitrate", 64)
+                val reply = post("$base/v1/tts", voice, body)
+                VoiceAudio.of(reply.bytes, reply.headers["Content-Type"]) to { TokenUsage(characters = asked.encodeToByteArray().size) }
+            }
             VoiceApi.YANDEX -> {
                 val body = JSONObject().put("text", text).put("hints", JSONArray().put(JSONObject().put("voice", voice.voice.trim())))
                     .put("outputAudioSpec", JSONObject().put("containerAudio", JSONObject().put("containerAudioType", "MP3")))
@@ -280,6 +287,13 @@ class VoiceClient internal constructor(private val http: LlmHttp) {
                     list(get("$base/voices", voice), "voices").map { VoiceChoice(it.optString("voice_id"), it.optString("name")) }
                 )
             }
+            VoiceApi.FISH -> {
+                // The open library is full of copies of famous people's voices, so only voices made by description and
+                // licensed ones are offered, after the player's own.
+                val found = list(get("$base/model?self=true&page_size=100", voice), "items") +
+                    list(get("$base/model?language=ru&source=voice_design&source=licensed&page_size=100", voice), "items")
+                VoiceCatalog(VoiceService.FISH.models.map { it.name }, found.map { VoiceChoice(it.optString("_id"), it.optString("title").trim()) })
+            }
             VoiceApi.GROK -> VoiceCatalog(
                 VoiceService.GROK.models.map { it.name },
                 list(get("$base/tts/voices", voice), "voices").map { VoiceChoice(it.optString("voice_id"), it.optString("name")) }
@@ -296,6 +310,10 @@ class VoiceClient internal constructor(private val http: LlmHttp) {
             AiBalance.Characters(
                 o.getLong("character_count"), o.getLong("character_limit"), o.optLong("next_character_count_reset_unix").takeIf { it > 0 }?.times(1000)
             )
+        }
+        voice.service == VoiceService.FISH -> asking {
+            val o = JSONObject(get("${voice.baseUrl.trim().trimEnd('/')}/wallet/self/api-credit", voice))
+            AiBalance.Left(listOf(AiBalance.Amount(o.getString("credit").toDouble(), "USD")))
         }
         voice.service == VoiceService.OPENROUTER -> asking { AiBalance.parse(AiService.OPENROUTER, get(AiBalance.path(AiService.OPENROUTER)!!, voice)) }
         else -> null
@@ -327,6 +345,7 @@ class VoiceClient internal constructor(private val http: LlmHttp) {
             VoiceApi.GEMINI -> header("x-goog-api-key", key)
             VoiceApi.ELEVENLABS -> header("xi-api-key", key)
             VoiceApi.YANDEX -> header("Authorization", "Api-Key $key")
+            VoiceApi.FISH -> header("Authorization", "Bearer $key").header("model", voice.modelName.trim())
             else -> header("Authorization", "Bearer $key")
         }
     }
