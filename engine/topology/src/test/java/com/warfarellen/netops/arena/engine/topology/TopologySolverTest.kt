@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.engine.topology
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.model.NodeConfigRequirement
 import com.warfarellen.netops.arena.model.TopologyGraph
 import com.warfarellen.netops.arena.model.TopologyLinkSpec
@@ -15,7 +16,9 @@ import com.warfarellen.netops.arena.model.TopologyObjective
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class TopologySolverTest {
     private val engine = ModularTopologyEngine()
     private val solver = TopologySolver(engine)

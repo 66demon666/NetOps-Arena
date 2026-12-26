@@ -1,0 +1,291 @@
+=== topic
+domain: MODERN_PROTOCOLS
+tier: 2
+title: Load balancing
+short: Balancing
+about: L4 and L7, health checks, the client address, anycast and an overload that kills servers one by one
+needs: top_dns_tcp, top_nat_conntrack
+protocol: proto_tcp
+=== intro
+One server of four broke. The load balancer dutifully sends it a quarter of the requests, because port 443 is open and “everything is green”. Users see an error on every fourth click.
+
+Spreading traffic is easy. It is hard to understand in time that a server cannot cope any more, and not to finish off the others.
+=== step 1 L4 and L7: an address or a request
+**L4** sees addresses and ports. It chooses a server once per connection and passes packets on. It is fast, any protocol will do.
+
+**L7** accepts the connection itself, reads the request and opens its own connection to a server. It can choose by site name, path, cookie. It is slower but smarter.
+
+```sequence
+Client -> L7: TCP and TLS
+Client -> L7: GET /cart
+note: Choose the cart group, a live server
+L7 -> Server 3: GET /cart, X-Forwarded-For
+Server 3 --> L7: 200
+L7 --> Client: 200
+```
+
+| Task | Level |
+|---|---|
+| /api to some servers, /img to others | L7 |
+| Database, mail, games | L4 |
+| Repeat a failed request | L7 |
+| Millions of packets per second | L4 |
+
+### The HTTP/2 and gRPC trap
+A client opens **one** long connection and sends thousands of requests over it. L4 chose a server once, and the whole load went there. New servers stand idle. You need L7, which splits requests, not connections.
+
+@q You need to send /api and /static to different server groups. Which balancing level do you need? => l7 | 7 | layer 7 ## L4 does not see the request path.
+@q Two gRPC servers were added behind L4, but the load did not move. What exactly does L4 spread? => connections | connection | tcp connections ## The old connections stayed on the old servers.
+@pair L4 == Chooses a server for a connection
+@pair L7 == Chooses a server for every request
+@pair gRPC behind L4 == A client’s whole load on one server
+@pair A database == L4 suits it
+=== step 1 Alive or only pretending
+| Check | Proves |
+|---|---|
+| ping | The network is on |
+| TCP connect | The port is listened on |
+| HTTP 200 on /health | The application answers |
+| /health checks the database | The application can work |
+
+The deeper the check, the more honest and **dangerous** it is. If /health of all servers depends on one database, a one-second database failure will turn off **all** servers at once. So people separate “I am alive” and “I am ready”, and shared dependencies are not counted or are counted softly.
+
+### How long until a decision
+Interval 5 s, threshold 3 failures: the server is excluded after 10–15 seconds. All this time its share of requests fails. A **passive** check reacts faster: the balancer looks at real responses and temporarily excludes a server after several 5xx.
+
+### If everyone is ill
+When “everyone is dead” a good balancer sends traffic to **everyone** (panic mode): most likely the check is lying, not the whole fleet.
+
+@q A check every 10 seconds, 3 failures in a row are needed. For how many seconds, in the worst case, does a broken server get traffic? => 30 ## The failure could have happened right after a successful check.
+@q All servers check one shared database in /health. The database blinked for 20 seconds. What percentage of servers may be excluded? => 100 | 100% ## The dependency is shared, so all checks fail.
+@pair TCP check == Will not notice error 500
+@pair Passive check == Looks at real responses
+@pair Panic mode == Send to everyone if everyone is “dead”
+@pair A shared dependency in health == Excludes all servers at once
+=== step 2 Who came: the client address
+Behind L7 a server sees the balancer’s address. The real address is passed in:
+- **X-Forwarded-For** or `Forwarded` for HTTP;
+- **PROXY protocol** for any TCP: a line with addresses before the data.
+
+PROXY protocol is turned on **on both sides at once**. If the balancer sends it and the server does not expect it: the server log has “bad request” and garbage `PROXY TCP4 198.51.100.7 ...`. If the server expects it and the balancer does not send it: connections hang or break.
+
+### Should you trust the header
+A client can send `X-Forwarded-For: 1.2.3.4` itself. The balancer will add the real address **on the right**:
+```
+X-Forwarded-For: 1.2.3.4, 198.51.100.7
+```
+You can believe only the part that **your** devices added: count from the right, skipping your own proxies. Taking the first on the left means letting anyone pass themselves off as an administrator.
+
+### Stickiness
+A session in a server’s memory requires the client to return to the same place (**sticky**). A hash of the address is bad: a whole office sits behind one NAT. A cookie is better. Better still is to keep the session separately (Redis), then the servers are interchangeable.
+
+@q X-Forwarded-For: 10.0.0.1, 203.0.113.9, 10.5.0.2. Your own proxy is 10.5.0.2. Which address do you treat as the client’s? => 203.0.113.9 ## Go from the right, skip your own proxies.
+@q The nginx log has a line “PROXY TCP4 …” and a 400 response. On which side was support not turned on? => server | on the server | the server | nginx | server side ## The balancer already sends the header.
+@pair X-Forwarded-For == The client address in an HTTP header
+@pair PROXY protocol == The client address for any TCP
+@pair The first on the left in XFF == A client can forge it
+@pair The session in separate storage == Stickiness is not needed
+=== step 2 Take a server out and not drop the clients
+Turning a server off at once means breaking all its connections. The right way is to **wait** (drain):
+
+```flow
+Mark the server: send no new ones
+Wait until old requests finish
+Stop the application
+Update and start
+Warm up and return with a small weight
+```
+
+Long connections (WebSocket, downloads) may never finish. A limit is set, for example 5 minutes, and the client is asked to reconnect.
+
+### Algorithms
+- **round robin**: in turn. Bad if requests differ in weight.
+- **least connections**: to where fewer are active. Takes slow ones into account.
+- **random of two**: take two at random and choose the less busy one. Almost as good and needs no overall picture.
+- **consistent hash**: one key to one server. When a server is added only 1/N of the keys will move. Needed for caches.
+
+### The danger of an empty server
+A new server has 0 connections, and least connections floods it. The cache is cold, it is slow, it gets excluded. **slow start** cures this: the weight grows gradually.
+
+@q A cache of 4 servers, consistent hash. A fifth was added. About what percentage of keys will move? => 20 | 20% ## The new server takes 1/5 of the keys.
+@q A fresh server is overloaded at once with least connections. Which mode helps? => slow start | slow-start | slowstart ## The weight grows gradually.
+@pair Drain == Give no new ones, wait for the old ones
+@pair Least connections == Takes slow requests into account
+@pair Consistent hash == Keeps the cache when the number of servers changes
+@pair An ordinary remainder of division == When the number of servers changes almost everything moves
+@order You are updating a server behind a load balancer. :: Stop new connections ;; Wait for the old ones to finish ;; Update the application ;; Check it directly ;; Return it with a small weight ;; Raise the weight to normal
+=== step 3 A cascade: falling one by one
+Four servers are loaded at 80%. One fell, the remaining ones get 80 × 4 / 3 ≈ **107%**. They slow down, the check fails, the second one is excluded. Now it is 160%. In a minute all are down, though only one broke.
+
+The rule: to survive the loss of one of N, the usual load must be below **(N − 1) / N**. For 4 that is 75%, and with a margin 60%.
+
+### Retries finish it off
+A server answered with an error, the balancer repeated the request three times, the application before it three times too. One click turned into **nine** requests just when the servers are in trouble. You need a retry budget (no more than 10% above normal), a pause with a random addition and retries only of safe requests.
+
+### Anycast
+One address is announced over BGP from several sites. A client gets to the nearest one **in BGP’s opinion**, not by the map.
+
+The main rule: a site must **withdraw** the route when its service died. The router is alive, BGP is alive, the route is in place, but there is nobody to answer: the region fell into a black hole, and DNS will not help here. The route is tied to a health check: a service on the server (ExaBGP, BIRD) announces the address only while the application answers.
+
+@q Five servers. What is the highest load percentage of each that lets you survive the loss of one without overload? => 80 | 80% ## (5 − 1) / 5.
+@q Three levels, 2 tries at each. How many requests will the last service get from one click in the worst case? => 8 ## 2 × 2 × 2.
+@pair Cascade == The load of the fallen one brings down the others
+@pair Retry budget == Keeps retries from multiplying the load
+@pair Anycast == One address from several sites
+@pair A route without a health check == A black hole for a whole region
+@order A cascade failure is in full swing. Put the actions in order. :: Limit incoming requests ;; Turn off retries ;; Return the excluded servers ;; Wait for a stable delay ;; Remove the limit smoothly ;; Recalculate the spare capacity
+=== points
+- L4 splits connections, L7 splits requests.
+- A TCP check will not notice an application that answers with an error.
+- The client address in X-Forwarded-For is read from the right, skipping your own proxies.
+- PROXY protocol is turned on on both sides.
+- Margin: the load is below (N − 1) / N.
+- An anycast route must disappear together with the service.
+=== cli
+# HAProxy
+echo "show stat" | socat stdio /run/haproxy.sock | cut -d, -f1,2,5,18,19
+echo "set server web/s3 state drain" | socat stdio /run/haproxy.sock
+# nginx, IPVS
+nginx -T | grep -A8 upstream
+ipvsadm -Ln --stats
+# Check a server past the load balancer
+curl --resolve app.example.com:443:10.5.0.13 https://app.example.com/health
+birdc show route export upstream1
+=== sources
+RFC 7239 — Forwarded HTTP Extension
+HAProxy — The PROXY protocol, versions 1 & 2
+RFC 4786 — Operation of Anycast Services (BCP 126)
+RFC 9110 — HTTP Semantics
+=== guide man_load_balancing
+The balancer is green, the users are unhappy.
+@fault Every Nth request has an error => for i in 11 12 13 14; do curl -so /dev/null -w "$i %{http_code}\n" http://10.5.0.$i/health; done => You will find the ill server past the balancer.
+@fault All servers went off at once => curl -s http://10.5.0.11/health => The check depends on a shared database or cache.
+@fault New servers are empty => ipvsadm -Ln => Old long connections. gRPC needs L7.
+@fault You see the balancer’s address => tail access.log => Take the address from X-Forwarded-For, counting from the right.
+@fault It does not come back after a failure => grep -c retry gateway.log => Retries multiply the load. Turn them off first.
+@num Margin: the load is below (N − 1) ÷ N
+@num Retries multiply at every level
+@num PROXY protocol is turned on on both sides
+=== task lb_tcp_check_lies 1 2
+title: Every fourth request has an error
+text: The balancer thinks all servers are healthy. Enter the name of the server that must be taken out.
+cli:
+haproxy> show stat
+web  s1  UP  L4OK   5xx: 12
+web  s2  UP  L4OK   5xx: 9
+web  s3  UP  L4OK   5xx: 88120
+web  s4  UP  L4OK   5xx: 14
+$ for i in 1 2 3 4; do curl -so /dev/null -w "s$i %{http_code}\n" http://10.5.0.1$i/health; done
+s1 200
+s2 200
+s3 500
+s4 200
+hint: Server name
+answer: s3
+why: s3 answers with code 500, but the check is at level L4: the port is open, so it is “OK”. Besides taking the server out, you need to replace the check with HTTP that expects code 200.
+ref: HAProxy
+=== task lb_real_client 1 3
+title: Whose address is this
+text: You need to block an offender. Your proxies are 10.5.0.2 and 10.5.0.3. Enter the address that must be blocked.
+cli:
+access.log
+remote_addr=10.5.0.3
+X-Forwarded-For: 8.8.8.8, 198.51.100.77, 10.5.0.2
+"POST /login" 401
+hint: IPv4 address
+answer: 198.51.100.77
+why: Read from the right: 10.5.0.2 is your own proxy, and it was this proxy that saw and added the next one, 198.51.100.77. The client sent the address 8.8.8.8 itself to confuse you. Blocking 10.5.0.3 would cut off everyone.
+ref: RFC 7239
+=== task lb_capacity 1 5
+title: Will we survive the loss of a server
+text: Six identical servers are loaded at 70%. One fell. Enter the load of the others in percent.
+hint: A whole number
+answer: 84
+why: The total work is 70 × 6 = 420, five share it: 420 / 5 = 84%. The service will survive, but the margin is small: after losing a second one it will be 105%, and a cascade starts.
+ref: BCP 126
+=== task lb_proxy_protocol 2 3
+title: All requests became error 400
+text: To get the client address an administrator changed the balancer, and the site stopped working. Enter the parameter missing in the listen directive on nginx.
+cli:
+haproxy.cfg
+  server s1 10.5.0.11:80 send-proxy
+nginx error.log
+  client sent invalid request while reading client request line,
+  client: 10.5.0.2, request: "PROXY TCP4 198.51.100.7 10.5.0.2 51122 80"
+nginx.conf
+  listen 80 reuseport;
+  real_ip_header X-Forwarded-For;
+hint: One word
+answer: proxy_protocol
+why: HAProxy with send-proxy sends a PROXY line before the request, and nginx takes it for a bad request. You need `listen 80 proxy_protocol`, and also `real_ip_header proxy_protocol` and a list of trusted addresses. reuseport has nothing to do with it. Both sides should be changed at the same time.
+ref: PROXY protocol
+=== task lb_grpc_sticky 2 1
+title: Servers were added, it got no easier
+text: A gRPC service was grown from 2 to 6 servers. Enter the balancing level to move to.
+cli:
+$ kubectl top pods
+grpc-1   980m    grpc-2   965m
+grpc-3     4m    grpc-4     5m
+grpc-5     4m    grpc-6     3m
+$ ipvsadm -Ln
+TCP 10.96.7.7:50051 lc
+ -> 10.244.1.11:50051  ActiveConn 40
+ -> 10.244.2.12:50051  ActiveConn 40
+ -> 10.244.3.13:50051  ActiveConn 0
+$ ss -tan dst 10.96.7.7 | grep -c ESTAB
+80      # the connections were opened 6 days ago
+hint: L and a digit
+answer: l7 | 7
+why: Clients hold 80 old connections, and all requests go over them. The least connections algorithm (lc) is already set, but it has nothing to choose: there are no new connections. L7 splits separate gRPC requests between all servers. Restarting the clients or limiting the connection lifetime helps temporarily.
+ref: RFC 9113
+=== task lb_health_shared_db 2 2
+title: Everyone went off at once
+text: The failure lasted 8 seconds, but the site was down for 2 minutes. Enter the dependency that must be removed from the /health check.
+cli:
+10:00:00 db: failover started
+10:00:06 lb: s1,s2,s3,s4 -> DOWN (health 503)
+10:00:08 db: failover complete
+10:02:07 lb: s1,s2,s3,s4 -> UP
+$ curl -s s1/health
+{"disk":"ok","config":"ok","db":"fail","cache":"ok"}      # at 10:00:05
+$ curl -s s1/
+<html>...catalog from cache...</html>  200                # at 10:00:05
+lb: check interval 3s, fall 2, rise 40
+hint: A name from the JSON
+answer: db | database | the database
+why: The database switchover took 8 seconds, but all servers answered 503, and the balancer excluded them together. The return requires 40 successful checks of 3 seconds, that is 2 minutes. The catalog from the cache could have worked all this time. The shared database is checked by separate monitoring, and the rise threshold is reduced.
+ref: HAProxy
+=== task hc_tap_anycast_bgp_node 3 5
+title: One region disappeared
+text: The anycast address 192.0.2.53 is announced from three sites. Only Asia does not work. Tap the node that creates the black hole.
+cli:
+probe-eu$ dig @192.0.2.53 example.com   -> NOERROR  nsid=fra1
+probe-us$ dig @192.0.2.53 example.com   -> NOERROR  nsid=nyc1
+probe-asia$ dig @192.0.2.53 example.com -> timed out
+probe-asia$ traceroute 192.0.2.53
+ 4  tokyo-isp 12 ms    5  edge.sin1 38 ms    6  * * *
+sin1-edge# show ip bgp 192.0.2.53/32 | include from|best
+ from 10.9.0.11 (dns-sin1), valid, best
+dns-sin1$ systemctl is-active bird named
+active
+failed
+hops:
+fra1 / named active
+nyc1 / named active
+!sin1 / bird active, named failed
+tokyo-isp / transit
+why: On dns-sin1 the named service fell, but bird keeps announcing 192.0.2.53. BGP considers this site the best for Asia, and queries come to where there is nobody to answer. The transit is healthy: the trace reached edge.sin1. The announcement must depend on a check of DNS itself, then the route will disappear, and Asia will go to another site.
+ref: RFC 4786
+=== task lb_retry_storm 3 5
+title: The service is unwell, and it is being finished off
+text: The database slowed down for a minute, but the orders service has not come back for an hour. Enter how many times retries increase the number of requests to the orders service in the worst case.
+cli:
+mobile app : retries = 1        (1 request + 1 retry)
+gateway    : num_retries = 2    (1 + 2)
+cart       : max_attempts = 4   (attempts in total)
+orders     : cpu 100%, p99 = 30s, timeout in cart = 2s
+traffic orders: usually 500 rps, now 11800 rps
+new users: no change
+answer: 24
+why: Attempts multiply: 2 × 3 × 4 = 24. The observed 11,800 / 500 ≈ 23.6 confirms it. Note: the app and the gateway state the number of retries, while cart states the total number of attempts. Retry at one level only, with a budget and a random pause, and when overloaded a service should answer quickly with a refusal.
+ref: RFC 9110

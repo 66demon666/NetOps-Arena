@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tracks_filter_label">Показать</string>
+    <string name="manual_filter_domain">Область</string>
+    <string name="topic_level_label">Практика по уровню</string>
+</resources>

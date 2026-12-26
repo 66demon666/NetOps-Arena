@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_title">Язык приложения</string>
+    <string name="language_caption">Язык экранов, уроков, задач и игр. ИИ тоже будет писать на нём</string>
+    <string name="language_system">Как в телефоне</string>
+    <string name="language_change">Сменить язык?</string>
+    <string name="language_change_text">Приложение перезапустится. Идущая генерация ИИ остановится, готовое сохранится.</string>
+    <string name="language_restart">Перезапустить</string>
+    <string name="language_cancel">Отмена</string>
+</resources>

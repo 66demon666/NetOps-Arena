@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.engine.career
 
+import com.warfarellen.netops.arena.model.AppLanguage
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -153,7 +154,7 @@ data class CareerState(
 
 object CareerCodec {
     fun encode(s: CareerState): String = JSONObject().apply {
-        put("v", 2); put("seed", s.seed); put("time", s.time); put("lastWall", s.lastWall); put("onClock", s.isOnClock); put("status", s.status.name); put("free", s.isFreePlay)
+        put("v", 2); put("lang", AppLanguage.current.tag); put("seed", s.seed); put("time", s.time); put("lastWall", s.lastWall); put("onClock", s.isOnClock); put("status", s.status.name); put("free", s.isFreePlay)
         put("chapter", s.chapter); put("handled", s.handled); put("nextEventAt", s.nextEventAt); put("nextId", s.nextId)
         put("facts", JSONArray(s.facts.toList())); put("used", JSONArray(s.usedEvents))
         put("entities", s.entities.array { e ->
@@ -246,8 +247,27 @@ object CareerCodec {
         val known = if (read.has("city")) read else read.copy(entities = read.entities + EventBank.builtIn.entity("city")!!)
         val grown = if (o.has("grade")) known else Growth.earned(known)
         val wired = grown.copy(net = o.optJSONObject("net")?.let { Net.fromJson(it) } ?: Net.default(known))
-        if (read.isOnClock) wired else wired.stretched(o.optInt("from", 9), o.optInt("to", 21))
+        // Games saved before the app learned English carry no language.
+        val worded = if (o.optString("lang", AppLanguage.RU.tag) == AppLanguage.current.tag) wired else wired.reworded()
+        if (read.isOnClock) worded else worded.stretched(o.optInt("from", 9), o.optInt("to", 21))
     }.getOrNull()
+
+    /**
+     * The game in the present language of the app: names of people and things come from the lists again. Events have
+     * only ids in a saved game, but the words chosen for them are dropped. What is already written in the log stays.
+     */
+    private fun CareerState.reworded(): CareerState = copy(
+        entities = entities.map { e ->
+            val listed = EventBank.builtIn.entity(e.id) ?: Firm.people.firstOrNull { it.id == e.id }
+            val own = Firm.of(e.id).takeIf { e.kind == EntityKind.OWN }
+            when {
+                listed != null -> e.copy(name = listed.name, role = listed.role, secret = listed.secret)
+                own != null -> e.copy(name = own.node.name, role = own.gives)
+                else -> e
+            }
+        },
+        open = open.map { it.copy(cast = it.cast.filterKeys { key -> key == CareerEngine.CLIENT }) }
+    )
 
     /** Older versions counted only the working hours: their days become real ones. */
     private fun CareerState.stretched(from: Int, to: Int): CareerState {

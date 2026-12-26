@@ -1,8 +1,8 @@
 package com.warfarellen.netops.arena.podcast
 
 import com.warfarellen.netops.arena.data.content.course.CourseBank
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.ui.coach.CourseBuilder
-import com.warfarellen.netops.arena.ui.text.AppText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

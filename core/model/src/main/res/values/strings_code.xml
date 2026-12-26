@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="code_your_interests_are_spread_evenly">your interests are spread evenly</string>
+    <string name="code_too_little_data_solve_more_tasks_or_fill">too little data: solve %1$s more tasks or fill in “About me”</string>
+    <string name="code_in_about_me">in “About me”: %1$s</string>
+    <string name="code_of_solved_tasks_are_in_this_track">%1$s%% of solved tasks are in this track</string>
+</resources>

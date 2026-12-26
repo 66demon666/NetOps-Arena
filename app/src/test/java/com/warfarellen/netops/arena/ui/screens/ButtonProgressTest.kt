@@ -19,6 +19,7 @@ import com.warfarellen.netops.arena.engine.subnet.ModularSubnetEngine
 import com.warfarellen.netops.arena.ui.NetOpsUiState
 import androidx.test.core.app.ApplicationProvider
 import com.warfarellen.netops.arena.data.ai.AssistantAction
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.ui.coach.AssistantUiState
 import com.warfarellen.netops.arena.ui.coach.ChatMessage
 import com.warfarellen.netops.arena.ui.coach.CoachState
@@ -30,7 +31,6 @@ import com.warfarellen.netops.arena.ui.coach.StepperAiUiState
 import com.warfarellen.netops.arena.ui.coach.TopicCourse
 import com.warfarellen.netops.arena.ui.coach.TopicGenUiState
 import com.warfarellen.netops.arena.ui.components.BUSY_SPINNER_TAG
-import com.warfarellen.netops.arena.ui.text.AppText
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
 import org.junit.Before
 import org.junit.Rule

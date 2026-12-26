@@ -1,12 +1,15 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.data.ai.AiSettingsPlan.Reason
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class AiSettingsPlanTest {
     private val gemini = "https://generativelanguage.googleapis.com/v1beta"
     private val pro = AiModel("pro1", AiProvider.OPENAI_COMPATIBLE, "sk-secret-1", "deepseek-v4-pro", "https://api.deepseek.com")

@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.content
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.data.content.course.CourseBank
 import com.warfarellen.netops.arena.data.content.course.FactTaskGenerator
 import com.warfarellen.netops.arena.model.ChallengeType
@@ -7,7 +8,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class CourseBankTest {
 
     @Test

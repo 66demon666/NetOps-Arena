@@ -1,5 +1,7 @@
 package com.warfarellen.netops.arena.data.ai.voice
 
+import com.warfarellen.netops.arena.model.AiLanguage
+import com.warfarellen.netops.arena.model.AppLanguage
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiBalance
 import com.warfarellen.netops.arena.data.ai.AiCall
@@ -162,7 +164,7 @@ class VoiceClient internal constructor(private val http: LlmHttp) {
             VoiceApi.ELEVENLABS -> {
                 val body = JSONObject().put("text", text).put("model_id", voice.modelName.trim())
                 // This one finds out the language itself and refuses the field.
-                if ("multilingual_v2" !in voice.modelName) body.put("language_code", "ru")
+                if ("multilingual_v2" !in voice.modelName) body.put("language_code", AppLanguage.current.tag)
                 val reply = post("$base/text-to-speech/${voice.voice.trim()}?output_format=mp3_44100_64", voice, body)
                 VoiceAudio.of(reply.bytes, reply.headers["Content-Type"]) to { characters }
             }
@@ -186,13 +188,13 @@ class VoiceClient internal constructor(private val http: LlmHttp) {
                 VoiceAudio.of(joined(chunks), null) to { TokenUsage(characters = blocks * YANDEX_BLOCK) }
             }
             VoiceApi.GROK -> {
-                val body = JSONObject().put("text", text).put("voice_id", voice.voice.trim()).put("language", "ru")
+                val body = JSONObject().put("text", text).put("voice_id", voice.voice.trim()).put("language", AppLanguage.current.tag)
                     .put("output_format", JSONObject().put("codec", "mp3").put("sample_rate", 24_000).put("bit_rate", 64_000))
                 val reply = post("$base/tts", voice, body)
                 VoiceAudio.of(reply.bytes, reply.headers["Content-Type"]) to { characters }
             }
             VoiceApi.MINIMAX -> {
-                val body = JSONObject().put("model", voice.modelName.trim()).put("text", text).put("stream", false).put("language_boost", "Russian")
+                val body = JSONObject().put("model", voice.modelName.trim()).put("text", text).put("stream", false).put("language_boost", AiLanguage.nameOf(AppLanguage.current.locale))
                     .put("voice_setting", JSONObject().put("voice_id", voice.voice.trim()))
                     .put("audio_setting", JSONObject().put("format", "mp3").put("sample_rate", 32_000).put("bitrate", 64_000))
                 val reply = JSONObject(post("$base/t2a_v2", voice, body).bytes.decodeToString())
@@ -266,7 +268,7 @@ class VoiceClient internal constructor(private val http: LlmHttp) {
                 val names = models.firstOrNull { it.optString("id") == voice.modelName.trim() }?.optJSONArray("supported_voices")
                 val voices = names?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
                 val known = VoiceService.GEMINI.voices.associateBy { it.id }
-                VoiceCatalog(models.map { it.optString("id") }.sorted(), russianFirst(voices).map { known[it] ?: VoiceChoice(it) })
+                VoiceCatalog(models.map { it.optString("id") }.sorted(), ownFirst(voices).map { known[it] ?: VoiceChoice(it) })
             } else {
                 // Not a part of the format, but many servers have it.
                 val voices = runCatching { JSONObject(get("$base/audio/voices", voice)).getJSONArray("voices") }
@@ -291,7 +293,7 @@ class VoiceClient internal constructor(private val http: LlmHttp) {
                 // The open library is full of copies of famous people's voices, so only voices made by description and
                 // licensed ones are offered, after the player's own.
                 val found = list(get("$base/model?self=true&page_size=100", voice), "items") +
-                    list(get("$base/model?language=ru&source=voice_design&source=licensed&page_size=100", voice), "items")
+                    list(get("$base/model?language=${AppLanguage.current.tag}&source=voice_design&source=licensed&page_size=100", voice), "items")
                 VoiceCatalog(VoiceService.FISH.models.map { it.name }, found.map { VoiceChoice(it.optString("_id"), it.optString("title").trim()) })
             }
             VoiceApi.GROK -> VoiceCatalog(
@@ -336,7 +338,11 @@ class VoiceClient internal constructor(private val http: LlmHttp) {
         return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
     }
 
-    private fun russianFirst(voices: List<String>) = voices.sortedByDescending { it.startsWith("ru-") || it.startsWith("Russian") }
+    /** Voices made for the language of the app come first. */
+    private fun ownFirst(voices: List<String>): List<String> {
+        val name = if (AppLanguage.current == AppLanguage.RU) "Russian" else "English"
+        return voices.sortedByDescending { it.startsWith("${AppLanguage.current.tag}-") || it.startsWith(name) }
+    }
 
     private fun request(url: String, voice: VoiceModel): Request.Builder = Request.Builder().url(url).apply {
         val key = voice.apiKey.trim()

@@ -1,10 +1,13 @@
 package com.warfarellen.netops.arena.data.content
 
+import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.content.course.CourseFactPair
 import com.warfarellen.netops.arena.data.content.course.CourseFactSequence
 import com.warfarellen.netops.arena.data.content.course.CourseFactValue
 import com.warfarellen.netops.arena.data.content.course.CourseSectionContent
 import com.warfarellen.netops.arena.data.content.course.TopicCourseContent
+import com.warfarellen.netops.arena.model.AppLanguage
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.ChallengeQuestion
 import com.warfarellen.netops.arena.model.ChallengeType
 import com.warfarellen.netops.arena.model.GameMode
@@ -25,7 +28,7 @@ data class BuiltInTopic(
 )
 
 /**
- * Built-in lessons and tasks, one text file per topic in `resources/builtin` (order in `index.txt`).
+ * Built-in lessons and tasks, one text file per topic in `resources/builtin` (Russian) and `resources/builtin-en` (order in `index.txt`).
  * The format is described in `docs/builtin-content.md`. Content is read from the app itself, not
  * copied into the database, so an update reaches existing installs while progress stays keyed by id.
  */
@@ -40,7 +43,7 @@ object BuiltInContent {
     val questions: List<ChallengeQuestion> by lazy { topics.flatMap { it.questions } }
 
     private fun read(name: String): String {
-        val stream = checkNotNull(BuiltInContent::class.java.classLoader?.getResourceAsStream("$DIR/$name")) {
+        val stream = checkNotNull(BuiltInContent::class.java.classLoader?.getResourceAsStream("${AppLanguage.current.dir(DIR)}/$name")) {
             "Missing built-in content file $name"
         }
         return stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -158,7 +161,7 @@ object BuiltInContentParser {
             domain = topic.domain,
             topicId = topic.id,
             section = ManualSection.GUIDE,
-            title = "Шпаргалка: ${topic.titleRu}",
+            title = AppText.get(R.string.code_cheat_sheet, topic.titleRu),
             summary = summary.joinToString("\n").trim(),
             cliSnippet = course.diagnostics,
             keyPoints = marked.filter { it.startsWith("@num ") }.map { it.removePrefix("@num ").trim() },

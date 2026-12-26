@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="profile_sec_progress">Прогресс</string>
-    <string name="profile_sec_achievements">Достижения</string>
-    <string name="profile_sec_settings">Настройки</string>
+    <string name="profile_sec_progress">Progress</string>
+    <string name="profile_sec_achievements">Awards</string>
+    <string name="profile_sec_settings">Settings</string>
 </resources>

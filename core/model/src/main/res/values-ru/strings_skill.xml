@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="skill_leading">Руководить</string>
+    <string name="skill_answering_in_an_interview">Отвечать на собеседовании</string>
+    <string name="skill_spotting_mistakes">Замечать ошибки</string>
+    <string name="skill_explaining_simply">Объяснять просто</string>
+    <string name="skill_troubleshooting">Поиск неисправностей</string>
+    <string name="skill_services_and_transport">Сервисы и транспорт</string>
+    <string name="skill_addressing_and_subnets">Адресация и подсети</string>
+    <string name="skill_switching_and_vlans">Коммутация и VLAN</string>
+</resources>

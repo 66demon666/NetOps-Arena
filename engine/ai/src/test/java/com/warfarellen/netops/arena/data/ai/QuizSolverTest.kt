@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.model.ChallengeQuestion
 import com.warfarellen.netops.arena.model.ChallengeType
 import com.warfarellen.netops.arena.model.GameMode
@@ -9,7 +10,9 @@ import com.warfarellen.netops.arena.model.TopologyHop
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class QuizSolverTest {
     private fun q(type: ChallengeType, build: (ChallengeQuestion) -> ChallengeQuestion = { it }) = build(
         ChallengeQuestion(

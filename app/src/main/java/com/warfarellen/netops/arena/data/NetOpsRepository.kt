@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data
 
+import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiCacheMode
 import com.warfarellen.netops.arena.data.ai.AiCachePrefs
 import com.warfarellen.netops.arena.data.ai.CurriculumArticleDto
@@ -38,6 +39,7 @@ import com.warfarellen.netops.arena.engine.anatomy.DeviceArchitectureSpec
 import com.warfarellen.netops.arena.engine.anatomy.DeviceArchitectureType
 import com.warfarellen.netops.arena.engine.anatomy.PacketTraversalScenario
 import com.warfarellen.netops.arena.engine.anatomy.ProtocolLabCodec
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.CategoryInfo
 import com.warfarellen.netops.arena.model.ChallengeQuestion
 import com.warfarellen.netops.arena.model.ChallengeType
@@ -62,6 +64,12 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+
+/** Whether a question came from AI and was saved by itself. Its label is in the language the app had then. */
+fun isAiCached(id: String, sourceLabel: String): Boolean =
+    id.startsWith("ai_cache_") || AI_CACHE_LABELS.any { sourceLabel.startsWith(it, ignoreCase = true) }
+
+private val AI_CACHE_LABELS = listOf("AI Кеш", "AI cache")
 
 class NetOpsRepository(
     private val dao: NetOpsDao,
@@ -780,11 +788,12 @@ class NetOpsRepository(
 
             val modelTag = q.sourceLabel
                 .removePrefix("AI Кеш •")
+                .removePrefix("AI cache •")
                 .removePrefix("AI")
                 .trim()
                 .trim('(', ')')
                 .ifBlank { "LLM" }
-            val cacheSource = "AI Кеш • $modelTag"
+            val cacheSource = AppText.get(R.string.code_ai_cache, modelTag)
 
             val persistedQuestion = q.copy(
                 id = resolvedId,
@@ -880,14 +889,14 @@ class NetOpsRepository(
             subtitleRu = builtIn?.subtitleRu ?: "",
             sourceLabel = "Built-in"
         )
-        snapshotBefore(ContentKind.CATEGORY, categoryId, "Трек")
+        snapshotBefore(ContentKind.CATEGORY, categoryId, AppText.get(R.string.code_track))
         dao.upsertCustomCategory(
             base.copy(trackTagsCsv = Specialization.toggleToken(base.trackTagsCsv, spec, inTrack, defaultIn))
         )
     }
 
     suspend fun deleteCustomCategory(categoryId: String) = atomic {
-        snapshotBefore(ContentKind.CATEGORY, categoryId, "Удаление")
+        snapshotBefore(ContentKind.CATEGORY, categoryId, AppText.get(R.string.code_deletion))
         val builtIn = NetworkDomain.entries.firstOrNull { it.name == categoryId }
         if (builtIn != null) {
             dao.upsertCustomCategory(
@@ -917,7 +926,7 @@ class NetOpsRepository(
     }
 
     suspend fun deleteCustomTopic(topicId: String) = atomic {
-        snapshotBefore(ContentKind.TOPIC, topicId, "Удаление")
+        snapshotBefore(ContentKind.TOPIC, topicId, AppText.get(R.string.code_deletion))
         val builtIn = TopicMapBank.findTopic(topicId)
         if (builtIn != null) {
             dao.upsertCustomTopic(
@@ -1158,7 +1167,7 @@ class NetOpsRepository(
 
             val keptIds = pack.questions.mapTo(HashSet()) { it.id }
             was.questions.filter { it.id !in keptIds }.forEach { q ->
-                snapshotBefore(ContentKind.QUESTION, q.id, "Проверка курса")
+                snapshotBefore(ContentKind.QUESTION, q.id, AppText.get(R.string.code_course_check))
                 dao.deleteCustomQuestion(q.id)
             }
             val oldIds = was.questions.mapTo(HashSet()) { it.id }
@@ -1169,7 +1178,7 @@ class NetOpsRepository(
             val stored = article?.let { articles[it.id] }
             val untouched = stored != null && !stored.isDeleted && stored.summary == was.article?.summary && stored.sectionsJson == was.article?.sectionsJson
             if (article != null && article != was.article && untouched && pack.topic.id !in inStudy) {
-                snapshotBefore(ContentKind.ARTICLE, article.id, "Проверка курса")
+                snapshotBefore(ContentKind.ARTICLE, article.id, AppText.get(R.string.code_course_check))
                 dao.upsertCustomArticle(packArticleToEntity(article, article.id))
             }
         }
@@ -1228,13 +1237,13 @@ class NetOpsRepository(
 
     private suspend fun unhideBuiltInCategory(categoryId: String) {
         if (dao.getCustomCategoriesOnce().none { it.id == categoryId && it.isDeleted }) return
-        snapshotBefore(ContentKind.CATEGORY, categoryId, "Импорт")
+        snapshotBefore(ContentKind.CATEGORY, categoryId, AppText.get(R.string.code_import))
         dao.deleteCustomCategory(categoryId)
     }
 
     private suspend fun unhideBuiltInTopic(topicId: String) {
         if (dao.getCustomTopicsOnce().none { it.id == topicId && it.isDeleted }) return
-        snapshotBefore(ContentKind.TOPIC, topicId, "Импорт")
+        snapshotBefore(ContentKind.TOPIC, topicId, AppText.get(R.string.code_import))
         dao.deleteCustomTopic(topicId)
     }
 
@@ -1252,7 +1261,7 @@ class NetOpsRepository(
     fun isBuiltInQuestion(questionId: String): Boolean = questionId in builtInQuestionIds
 
     suspend fun deleteOrHideQuestion(questionId: String) = atomic {
-        snapshotBefore(ContentKind.QUESTION, questionId, "Удаление")
+        snapshotBefore(ContentKind.QUESTION, questionId, AppText.get(R.string.code_deletion))
         val builtIn = builtInQuestionById[questionId]
         if (builtIn != null) {
             dao.upsertCustomQuestions(listOf(questionToEntity(builtIn, isDeleted = true)))
@@ -1285,7 +1294,7 @@ class NetOpsRepository(
     }
 
     suspend fun deleteOrHideArticle(articleId: String) = atomic {
-        snapshotBefore(ContentKind.ARTICLE, articleId, "Удаление")
+        snapshotBefore(ContentKind.ARTICLE, articleId, AppText.get(R.string.code_deletion))
         val builtIn = builtInArticleById[articleId]
         if (builtIn != null) {
             dao.upsertCustomArticle(articleToEntity(builtIn, isDeleted = true))
@@ -1329,7 +1338,7 @@ class NetOpsRepository(
         anatomyJson: String,
         sourceLabel: String = "AI Anatomy"
     ) = withContext(Dispatchers.IO) {
-        snapshotBefore(ContentKind.ARTICLE, article.id, "ИИ")
+        snapshotBefore(ContentKind.ARTICLE, article.id, AppText.get(R.string.code_ai))
         dao.upsertCustomArticle(
             articleToEntity(
                 article = article.copy(
@@ -1366,7 +1375,7 @@ class NetOpsRepository(
     }
 
     suspend fun deleteOrHideProtocol(protocolId: String) = withContext(Dispatchers.IO) {
-        snapshotBefore(ContentKind.LAB_ITEM, protocolId, "Удаление")
+        snapshotBefore(ContentKind.LAB_ITEM, protocolId, AppText.get(R.string.code_deletion))
         val builtIn = builtInProtocolById[protocolId]
         if (builtIn != null) {
             dao.upsertCustomLabItem(
@@ -1425,7 +1434,7 @@ class NetOpsRepository(
         archType: DeviceArchitectureType,
         scenarioId: String
     ) = withContext(Dispatchers.IO) {
-        snapshotBefore(ContentKind.LAB_ITEM, scenarioId, "Удаление")
+        snapshotBefore(ContentKind.LAB_ITEM, scenarioId, AppText.get(R.string.code_deletion))
         val found = engines.anatomy.findScenarioById(scenarioId)
         if (found != null) {
             dao.upsertCustomLabItem(
@@ -1462,7 +1471,7 @@ class NetOpsRepository(
         dao.upsertSavedTopology(
             SavedTopologyEntity(
                 id = cleanId,
-                title = normalized.title.ifBlank { "Топология" },
+                title = normalized.title.ifBlank { AppText.get(R.string.code_topology) },
                 description = normalized.description,
                 graphJson = engines.topology.exportJson(normalized),
                 sourceLabel = sourceLabel,
@@ -1473,7 +1482,7 @@ class NetOpsRepository(
     }
 
     suspend fun deleteSavedTopology(id: String) = withContext(Dispatchers.IO) {
-        snapshotBefore(ContentKind.TOPOLOGY, id, "Удаление")
+        snapshotBefore(ContentKind.TOPOLOGY, id, AppText.get(R.string.code_deletion))
         dao.deleteSavedTopology(id)
     }
 
@@ -1581,7 +1590,7 @@ class NetOpsRepository(
     // ==================== CONTENT REVISIONS (history + rollback) ====================
 
     private fun originOf(sourceLabel: String): String =
-        if (sourceLabel.contains("AI", ignoreCase = true) || sourceLabel.contains("ИИ")) "ИИ" else "Вручную"
+        if (sourceLabel.contains("AI", ignoreCase = true) || sourceLabel.contains("ИИ")) AppText.get(R.string.code_ai) else AppText.get(R.string.code_by_hand)
 
     /** Stores the current custom row of an item (or an empty marker) before it is overwritten. */
     private suspend fun snapshotBefore(kind: ContentKind, itemId: String, origin: String) {
@@ -1598,7 +1607,7 @@ class NetOpsRepository(
                 ?.let { it.id to ContentRevisionCodec.encode(it) }
             ContentKind.TOPOLOGY -> dao.getSavedTopologiesOnce().firstOrNull { it.id == itemId }
                 ?.let { it.title to ContentRevisionCodec.encode(it) }
-        } ?: ("Исходная версия" to "")
+        } ?: (AppText.get(R.string.code_original_version) to "")
         dao.insertRevision(
             ContentRevisionEntity(kind = kind.name, itemId = itemId, title = title, snapshotJson = json, origin = origin)
         )
@@ -1611,7 +1620,7 @@ class NetOpsRepository(
     suspend fun restoreRevision(revisionId: Long): Boolean = atomic {
         val rev = dao.getRevision(revisionId) ?: return@atomic false
         val kind = runCatching { ContentKind.valueOf(rev.kind) }.getOrNull() ?: return@atomic false
-        snapshotBefore(kind, rev.itemId, "Откат")
+        snapshotBefore(kind, rev.itemId, AppText.get(R.string.code_rollback))
         val empty = rev.snapshotJson.isBlank()
         when (kind) {
             ContentKind.QUESTION -> if (empty) dao.deleteCustomQuestion(rev.itemId)
@@ -1752,7 +1761,7 @@ class NetOpsRepository(
         durationSec: Int
     ) {
         awardLabXp(
-            modeTitle = "Живая сеть (AI)",
+            modeTitle = AppText.get(R.string.code_live_network_ai),
             topicLabel = topicLabel,
             xpEarned = xpEarned,
             correctCount = if (solvedCleanly) 1 else 0,

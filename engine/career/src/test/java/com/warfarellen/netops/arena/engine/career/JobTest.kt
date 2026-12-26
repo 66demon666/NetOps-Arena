@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.engine.career
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.engine.career.CareerState.Companion.DAY
 import com.warfarellen.netops.arena.engine.career.CareerState.Companion.HOUR
 import org.junit.Assert.assertEquals
@@ -9,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.json.JSONObject
 import kotlin.random.Random
+import org.junit.runner.RunWith
 
 /** The office of the first client as the tests of its network need it: nothing earned, nothing learnt. */
 internal fun CareerState.withOffice(): CareerState = CareerEngine().apply(this, Effect.Contract, 0).first.let { s ->
@@ -24,6 +26,7 @@ internal fun CareerEngine.studied(state: CareerState, random: Random, skill: Int
     return s
 }
 
+@RunWith(AndroidJUnit4::class)
 class JobTest {
     private val engine = CareerEngine()
     private val wall = 20_000L * DAY + 9 * HOUR

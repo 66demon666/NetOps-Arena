@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.engine.anatomy
 
+import com.warfarellen.netops.arena.model.AppText
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -75,7 +76,7 @@ object AnatomyJsonCodec {
         return try {
             val clean = extractJsonObject(raw)
             if (clean.isBlank()) {
-                return Result.failure(IllegalArgumentException("Пустой JSON схемы анатомии"))
+                return Result.failure(IllegalArgumentException(AppText.get(R.string.device_empty_anatomy_diagram_json)))
             }
             val root = JSONObject(clean)
             val archType = parseArchType(root.optString("architectureType"), fallbackType)
@@ -86,8 +87,8 @@ object AnatomyJsonCodec {
 
             val scObj = root.optJSONObject("scenario") ?: root
             val scenarioId = scObj.optString("id").ifBlank { "custom_anatomy_${java.util.UUID.randomUUID().toString().take(8)}" }
-            val titleRu = scObj.optString("titleRu").ifBlank { root.optString("titleRu").ifBlank { "Процесс обработки в ASIC/CPU" } }
-            val subtitleRu = scObj.optString("subtitleRu").ifBlank { "Пошаговый разбор прохождения пакета через аппаратные блоки" }
+            val titleRu = scObj.optString("titleRu").ifBlank { root.optString("titleRu").ifBlank { AppText.get(R.string.device_processing_in_the_asic_cpu) } }
+            val subtitleRu = scObj.optString("subtitleRu").ifBlank { AppText.get(R.string.device_a_packets_way_through_the_hardware_blocks) }
             val outcome = parseOutcome(scObj.optString("outcome"), PacketFlowOutcome.FAST_PATH)
 
             val stepsArr = scObj.optJSONArray("steps") ?: JSONArray()
@@ -96,7 +97,7 @@ object AnatomyJsonCodec {
                     val item = stepsArr.optJSONObject(i) ?: continue
                     val rawCompId = item.optString("componentId").trim()
                     val resolvedCompId = resolveComponentId(rawCompId, archSpec, validIds, fallbackComponentId)
-                    val actionTitle = item.optString("actionTitleRu").ifBlank { "Этап ${i + 1}" }
+                    val actionTitle = item.optString("actionTitleRu").ifBlank { AppText.get(R.string.device_stage, i + 1) }
                     val detail = item.optString("detailRu").ifBlank { actionTitle }
                     add(
                         PacketStepState(
@@ -115,7 +116,7 @@ object AnatomyJsonCodec {
                 }
             }
             if (steps.isEmpty()) {
-                return Result.failure(IllegalArgumentException("В схеме анатомии должен быть хотя бы 1 шаг"))
+                return Result.failure(IllegalArgumentException(AppText.get(R.string.device_an_anatomy_diagram_needs_at_least_1_step)))
             }
 
             val tablesArr = scObj.optJSONArray("hardwareTables") ?: JSONArray()
@@ -142,7 +143,7 @@ object AnatomyJsonCodec {
                     if (cols.isNotEmpty() && rows.isNotEmpty()) {
                         add(
                             HardwareTableSnapshot(
-                                tableTitleRu = tblObj.optString("tableTitleRu").ifBlank { "Аппаратная таблица ASIC" },
+                                tableTitleRu = tblObj.optString("tableTitleRu").ifBlank { AppText.get(R.string.device_asic_hardware_table) },
                                 columns = cols,
                                 rows = rows
                             )
@@ -162,10 +163,10 @@ object AnatomyJsonCodec {
                 steps = steps,
                 hardwareTables = tables,
                 checkQuestionRu = scObj.optString("checkQuestionRu")
-                    .ifBlank { "Нажмите на ключевой аппаратный блок, принимающий решение в этом сценарии:" },
+                    .ifBlank { AppText.get(R.string.device_tap_the_key_hardware_block_that_makes_the) },
                 checkTargetComponentId = targetCompId,
                 checkExplanationRu = scObj.optString("checkExplanationRu")
-                    .ifBlank { "Проверьте роль выбранного блока между Data Plane и Control Plane." }
+                    .ifBlank { AppText.get(R.string.device_check_the_role_of_the_chosen_block_between) }
             )
 
             Result.success(
@@ -176,7 +177,7 @@ object AnatomyJsonCodec {
                 )
             )
         } catch (e: Exception) {
-            Result.failure(IllegalArgumentException("Ошибка разбора схемы анатомии: ${e.message}"))
+            Result.failure(IllegalArgumentException(AppText.get(R.string.device_could_not_parse_the_anatomy_diagram, e.message)))
         }
     }
 

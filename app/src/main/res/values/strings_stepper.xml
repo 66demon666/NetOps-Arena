@@ -1,26 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Protocol debugger: the reference texts around an exchange. -->
 <resources>
-    <string name="stepper_intro">Выберите протокол и листайте обмен по одному сообщению: что в полях, как меняются состояния и почему. Во вкладке «Справка» собраны автомат состояний, таймеры и типовые сбои.</string>
-    <string name="stepper_tab_exchange">Обмен</string>
-    <string name="stepper_tab_guide">Справка</string>
-    <string name="stepper_run_label">Сценарий</string>
-    <string name="stepper_start_hint">Нажмите «Далее» или любое сообщение на схеме.</string>
-    <string name="stepper_lost">Сообщение не дошло или отброшено: состояние получателя не изменилось.</string>
-    <string name="stepper_fields">Поля сообщения</string>
-    <string name="stepper_whole_exchange">Весь обмен</string>
-    <string name="stepper_fault_cause">Причина и что проверить</string>
-    <string name="stepper_fault_evidence">Как это выглядит</string>
-    <string name="stepper_ask_title">Разобрать глубже с ИИ</string>
-    <string name="stepper_ask_hint">Свой вопрос по шагу, необязательно</string>
-    <string name="stepper_ask_more">Подробнее о шаге</string>
-    <string name="stepper_ask_send">Спросить</string>
-    <string name="stepper_guide_states">Состояния</string>
-    <string name="stepper_guide_timers">Таймеры и повторы</string>
-    <string name="stepper_guide_faults">Типовые сбои</string>
-    <string name="stepper_guide_more">Читать дальше</string>
-    <string name="stepper_guide_topic">Тема курса</string>
-    <string name="stepper_guide_exit">Переход: %1$s</string>
-    <string name="stepper_guide_empty">Для этого обмена ещё нет описания состояний и таймеров.</string>
-    <string name="stepper_guide_write">Составить с ИИ</string>
+    <string name="stepper_intro">Choose a protocol and step through the exchange one message at a time: what the fields hold, how the states change and why. The “Reference” tab has the state machine, timers and typical failures.</string>
+    <string name="stepper_tab_exchange">Exchange</string>
+    <string name="stepper_tab_guide">Reference</string>
+    <string name="stepper_run_label">Scenario</string>
+    <string name="stepper_start_hint">Tap “Next” or any message on the diagram.</string>
+    <string name="stepper_lost">The message was lost or dropped: the receiver’s state did not change.</string>
+    <string name="stepper_fields">Message fields</string>
+    <string name="stepper_whole_exchange">The whole exchange</string>
+    <string name="stepper_fault_cause">The cause and what to check</string>
+    <string name="stepper_fault_evidence">What it looks like</string>
+    <string name="stepper_ask_title">Go deeper with AI</string>
+    <string name="stepper_ask_hint">Your own question about the step, optional</string>
+    <string name="stepper_ask_more">More about the step</string>
+    <string name="stepper_ask_send">Ask</string>
+    <string name="stepper_guide_states">States</string>
+    <string name="stepper_guide_timers">Timers and retries</string>
+    <string name="stepper_guide_faults">Typical failures</string>
+    <string name="stepper_guide_more">Read on</string>
+    <string name="stepper_guide_topic">Course topic</string>
+    <string name="stepper_guide_exit">Transition: %1$s</string>
+    <string name="stepper_guide_empty">This exchange has no description of states and timers yet.</string>
+    <string name="stepper_guide_write">Write it with AI</string>
 </resources>

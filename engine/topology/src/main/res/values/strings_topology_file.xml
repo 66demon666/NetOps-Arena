@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="topology_file_topology">Topology</string>
+    <string name="topology_file_could_not_parse_the_topology_json">Could not parse the topology JSON: %1$s</string>
+    <string name="topology_file_no_nodes_found_in_the_json_the_nodes_array">No nodes found in the JSON (the nodes array is empty)</string>
+</resources>

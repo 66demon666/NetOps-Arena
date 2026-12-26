@@ -1,6 +1,5 @@
 package com.warfarellen.netops.arena.ui.screens
 
-import com.warfarellen.netops.arena.ui.text.AppText
 
 import com.warfarellen.netops.arena.R
 
@@ -79,6 +78,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.CategoryInfo
 import com.warfarellen.netops.arena.model.DomainMastery
 import com.warfarellen.netops.arena.model.TopicHealth

@@ -199,7 +199,7 @@ object MarkdownLite {
     private fun italicEnd(text: String, open: Int): Int {
         if (open > 0 && (text[open - 1].isLetterOrDigit() || text[open - 1] == '*')) return -1
         val first = text.getOrNull(open + 1) ?: return -1
-        if (!first.isLetterOrDigit() && first !in "«\"(`") return -1
+        if (!first.isLetterOrDigit() && first !in "«“\"(`") return -1
         var j = open + 1
         while (j < text.length) {
             when {

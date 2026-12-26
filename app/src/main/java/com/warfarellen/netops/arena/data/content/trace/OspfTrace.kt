@@ -1,5 +1,7 @@
 package com.warfarellen.netops.arena.data.content.trace
 
+import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.ProtocolTrace
 import com.warfarellen.netops.arena.model.TraceFault
 import com.warfarellen.netops.arena.model.TraceField
@@ -15,138 +17,138 @@ private const val RFC = "https://www.rfc-editor.org/rfc/rfc2328"
 
 /** Point-to-point link 10.0.12.0/30; R1 is 1.1.1.1, R2 is 2.2.2.2, so R2 becomes master. Links to RFC 2328 use page anchors: it has none for sections. */
 internal fun ospfTrace() = ProtocolTrace(
-    id = "trace_ospf", titleRu = "OSPF: формирование соседства", rfcRef = "RFC 2328, п. 10",
-    summaryRu = "От первого Hello до Full на линке точка-точка. Router ID: R1 = 1.1.1.1, R2 = 2.2.2.2. Состояние под роутером показывает, как он видит соседа.",
+    id = "trace_ospf", titleRu = AppText.get(R.string.trace_ospf_ospf_forming_an_adjacency), rfcRef = AppText.get(R.string.trace_ospf_rfc_2328_sec_10),
+    summaryRu = AppText.get(R.string.trace_ospf_from_the_first_hello_to_full_on_a_point_to),
     actors = listOf(A, B),
     initialStates = mapOf(A to "Down", B to "Down"),
     steps = listOf(
-        TraceStep(A, B, "Hello (соседей нет)", "R1 шлёт Hello на 224.0.0.5. R2 узнал о соседе, но себя в его списке не нашёл: слышит ли R1 его, неизвестно.",
+        TraceStep(A, B, AppText.get(R.string.trace_ospf_hello_no_neighbors), AppText.get(R.string.trace_ospf_r1_sends_a_hello_to_224_0_0_5_r2_has),
             mapOf(A to "Down", B to "Init"),
             fields = listOf(
-                TraceField("Router ID", "1.1.1.1", "Одинаковый ID у двух роутеров не даёт поднять соседство."),
-                TraceField("Area ID", "0.0.0.0", "Должна совпасть у обеих сторон."),
-                TraceField("Hello / Dead", "10 / 40 с", "Должны совпасть, иначе Hello отбрасывается."),
-                TraceField("Neighbor", "пусто", "Список Router ID, чьи Hello слышит отправитель.")
+                TraceField("Router ID", "1.1.1.1", AppText.get(R.string.trace_ospf_the_same_id_on_two_routers_keeps_the)),
+                TraceField("Area ID", "0.0.0.0", AppText.get(R.string.trace_ospf_must_match_on_both_sides)),
+                TraceField("Hello / Dead", AppText.get(R.string.trace_ospf_10_40_s), AppText.get(R.string.trace_ospf_must_match_otherwise_the_hello_is_dropped)),
+                TraceField("Neighbor", AppText.get(R.string.trace_ospf_empty), AppText.get(R.string.trace_ospf_the_list_of_router_ids_whose_hellos_the))
             )),
-        TraceStep(B, A, "Hello (вижу 1.1.1.1)", "R1 нашёл себя в списке, значит связь двусторонняя. На линке точка-точка он сразу переходит дальше, в ExStart; здесь 2-Way показан отдельным шагом.",
+        TraceStep(B, A, AppText.get(R.string.trace_ospf_hello_i_see_1_1_1_1), AppText.get(R.string.trace_ospf_r1_has_found_itself_in_the_list_so_the),
             mapOf(A to "2-Way", B to "Init"),
             fields = listOf(
-                TraceField("Router ID", "2.2.2.2", "Больше, чем у R1. Это решит, кто станет master."),
-                TraceField("Neighbor", "1.1.1.1", "R2 слышит R1.")
+                TraceField("Router ID", "2.2.2.2", AppText.get(R.string.trace_ospf_higher_than_r1s_this_will_decide_who)),
+                TraceField("Neighbor", "1.1.1.1", AppText.get(R.string.trace_ospf_r2_hears_r1))
             )),
-        TraceStep(A, B, "Hello (вижу 2.2.2.2)", "Теперь и R2 уверен, что связь двусторонняя.",
+        TraceStep(A, B, AppText.get(R.string.trace_ospf_hello_i_see_2_2_2_2), AppText.get(R.string.trace_ospf_now_r2_is_also_sure_that_the_link_is_two),
             mapOf(A to "2-Way", B to "2-Way"),
-            fields = listOf(TraceField("Neighbor", "2.2.2.2", "R1 слышит R2."))),
-        TraceStep(A, B, "DBD (I, M, MS) seq=100", "Каждый сначала объявляет себя master. R2 видит, что ID соседа меньше его собственного, и не уступает.",
+            fields = listOf(TraceField("Neighbor", "2.2.2.2", AppText.get(R.string.trace_ospf_r1_hears_r2)))),
+        TraceStep(A, B, "DBD (I, M, MS) seq=100", AppText.get(R.string.trace_ospf_at_first_each_one_declares_itself_the),
             mapOf(A to "ExStart", B to "ExStart"),
             fields = listOf(
-                TraceField("Interface MTU", "1500", "Если MTU соседа больше своего, DBD отбрасывается."),
-                TraceField("I, M, MS", "1, 1, 1", "Первый пакет, будет продолжение, считаю себя master."),
-                TraceField("DD sequence", "100", "Предложение R1. Останется номер того, кто станет master."),
-                TraceField("LSA headers", "нет", "Первый DBD всегда пустой.")
+                TraceField("Interface MTU", "1500", AppText.get(R.string.trace_ospf_if_the_neighbors_mtu_is_larger_than_ours)),
+                TraceField("I, M, MS", "1, 1, 1", AppText.get(R.string.trace_ospf_first_packet_more_to_come_i_consider)),
+                TraceField("DD sequence", "100", AppText.get(R.string.trace_ospf_r1s_offer_the_number_of_whoever_becomes)),
+                TraceField("LSA headers", AppText.get(R.string.trace_ospf_none), AppText.get(R.string.trace_ospf_the_first_dbd_is_always_empty))
             )),
-        TraceStep(B, A, "DBD (I, M, MS) seq=500", "R1 видит больший Router ID и соглашается быть slave: берёт номер соседа. Для него переговоры закончены.",
+        TraceStep(B, A, "DBD (I, M, MS) seq=500", AppText.get(R.string.trace_ospf_r1_sees_a_higher_router_id_and_agrees_to),
             mapOf(A to "Exchange", B to "ExStart"),
             fields = listOf(
-                TraceField("Router ID", "2.2.2.2", "Master становится роутер с большим ID. К роли DR это не относится."),
-                TraceField("DD sequence", "500", "С этого номера пойдёт обмен.")
+                TraceField("Router ID", "2.2.2.2", AppText.get(R.string.trace_ospf_the_router_with_the_higher_id_becomes_the)),
+                TraceField("DD sequence", "500", AppText.get(R.string.trace_ospf_the_exchange_will_start_with_this_number))
             )),
-        TraceStep(A, B, "DBD seq=500 (заголовки LSA)", "R1 отвечает номером master и описывает свою базу. Для R2 это подтверждение роли, и он тоже переходит в Exchange.",
+        TraceStep(A, B, AppText.get(R.string.trace_ospf_dbd_seq_500_lsa_headers), AppText.get(R.string.trace_ospf_r1_answers_with_the_masters_number_and),
             mapOf(A to "Exchange", B to "Exchange"),
             fields = listOf(
-                TraceField("I, M, MS", "0, 0, 0", "Не первый, последний у меня, я slave."),
-                TraceField("DD sequence", "500", "Slave повторяет номер master и так подтверждает его пакет."),
-                TraceField("LSA headers", "1.1.1.1, seq 0x80000004", "Только заголовки: по ним сосед решит, что ему нужно.")
+                TraceField("I, M, MS", "0, 0, 0", AppText.get(R.string.trace_ospf_not_the_first_my_last_one_i_am_the_slave)),
+                TraceField("DD sequence", "500", AppText.get(R.string.trace_ospf_the_slave_repeats_the_masters_number_and)),
+                TraceField("LSA headers", "1.1.1.1, seq 0x80000004", AppText.get(R.string.trace_ospf_headers_only_from_them_the_neighbor))
             )),
-        TraceStep(B, A, "DBD (MS) seq=501 (заголовки LSA)", "R2 описывает свою базу. R1 подтверждает и заканчивает обмен. У соседа есть LSA, которых у R1 нет, поэтому дальше Loading.",
+        TraceStep(B, A, AppText.get(R.string.trace_ospf_dbd_ms_seq_501_lsa_headers), AppText.get(R.string.trace_ospf_r2_describes_its_database_r1_acknowledges),
             mapOf(A to "Loading", B to "Exchange"),
             fields = listOf(
-                TraceField("I, M, MS", "0, 0, 1", "Продолжения не будет, отправитель master."),
-                TraceField("DD sequence", "501", "Номер увеличивает только master.")
+                TraceField("I, M, MS", "0, 0, 1", AppText.get(R.string.trace_ospf_nothing_more_to_come_the_sender_is_the)),
+                TraceField("DD sequence", "501", AppText.get(R.string.trace_ospf_only_the_master_increases_the_number))
             )),
-        TraceStep(A, B, "DBD seq=501 (пустой)", "Подтверждение последнего DBD. У R2 тоже закончился обмен, и ему тоже нужны чужие LSA.",
+        TraceStep(A, B, AppText.get(R.string.trace_ospf_dbd_seq_501_empty), AppText.get(R.string.trace_ospf_acknowledgment_of_the_last_dbd_r2_has),
             mapOf(A to "Loading", B to "Loading"),
-            fields = listOf(TraceField("DD sequence", "501", "Повтор номера master работает как подтверждение."))),
-        TraceStep(A, B, "LSR (нужна LSA 2.2.2.2)", "R1 просит полные версии LSA, которые увидел в заголовках. R2 отправляет такой же запрос навстречу.",
+            fields = listOf(TraceField("DD sequence", "501", AppText.get(R.string.trace_ospf_repeating_the_masters_number_works_as_an)))),
+        TraceStep(A, B, AppText.get(R.string.trace_ospf_lsr_lsa_2_2_2_2_needed), AppText.get(R.string.trace_ospf_r1_asks_for_full_versions_of_the_lsas_it),
             mapOf(A to "Loading", B to "Loading"),
             fields = listOf(
-                TraceField("LS type", "1 (Router-LSA)", "Описание роутера и его линков."),
-                TraceField("Link State ID", "2.2.2.2", "Какую именно LSA прислать."),
-                TraceField("Advertising Router", "2.2.2.2", "Кто её создал.")
+                TraceField("LS type", "1 (Router-LSA)", AppText.get(R.string.trace_ospf_description_of_the_router_and_its_links)),
+                TraceField("Link State ID", "2.2.2.2", AppText.get(R.string.trace_ospf_which_lsa_exactly_to_send)),
+                TraceField("Advertising Router", "2.2.2.2", AppText.get(R.string.trace_ospf_who_created_it))
             )),
-        TraceStep(B, A, "LSU (LSA 2.2.2.2)", "R1 получил всё, что просил. Список запросов пуст: Full.",
+        TraceStep(B, A, "LSU (LSA 2.2.2.2)", AppText.get(R.string.trace_ospf_r1_has_received_everything_it_asked_for),
             mapOf(A to "Full", B to "Loading"),
             fields = listOf(
-                TraceField("LS age", "1 с", "Возраст растёт до 3600 с, после чего LSA удаляется."),
-                TraceField("LS sequence", "0x80000007", "Больше номер, свежее LSA."),
-                TraceField("Links", "10.0.12.0/30, cost 1", "Из этого SPF построит путь.")
+                TraceField("LS age", AppText.get(R.string.trace_ospf_1_s), AppText.get(R.string.trace_ospf_the_age_grows_up_to_3600_s_after_which_the)),
+                TraceField("LS sequence", "0x80000007", AppText.get(R.string.trace_ospf_a_higher_number_means_a_fresher_lsa)),
+                TraceField("Links", "10.0.12.0/30, cost 1", AppText.get(R.string.trace_ospf_spf_will_build_a_path_from_this))
             )),
-        TraceStep(A, B, "LSU (LSA 1.1.1.1)", "Ответ на запрос R2. Обе базы совпали, можно считать маршруты.",
+        TraceStep(A, B, "LSU (LSA 1.1.1.1)", AppText.get(R.string.trace_ospf_the_answer_to_r2s_request_both_databases),
             mapOf(A to "Full", B to "Full"),
-            fields = listOf(TraceField("LS sequence", "0x80000004", "Тот же номер, что был в заголовке."))),
-        TraceStep(B, A, "LSAck", "Каждую LSA нужно подтвердить, иначе её пришлют снова через 5 секунд. Состояние соседства это не меняет.",
+            fields = listOf(TraceField("LS sequence", "0x80000004", AppText.get(R.string.trace_ospf_the_same_number_that_was_in_the_header)))),
+        TraceStep(B, A, "LSAck", AppText.get(R.string.trace_ospf_every_lsa_must_be_acknowledged_otherwise),
             mapOf(A to "Full", B to "Full"),
-            fields = listOf(TraceField("LSA headers", "1.1.1.1, seq 0x80000004", "Подтверждается конкретная версия LSA.")))
+            fields = listOf(TraceField("LSA headers", "1.1.1.1, seq 0x80000004", AppText.get(R.string.trace_ospf_a_specific_version_of_the_lsa_is))))
     ),
     faults = listOf(
         TraceFault(
-            "ospf_mtu", "Разный MTU: застряли в ExStart",
-            "Hello идут, ping работает, но соседство не доходит до Full.",
+            "ospf_mtu", AppText.get(R.string.trace_ospf_different_mtu_stuck_in_exstart),
+            AppText.get(R.string.trace_ospf_hellos_go_through_ping_works_but_the),
             listOf(
-                TraceStep(A, B, "DBD (I, M, MS) MTU=1500", "R2 принимает пакет: 1500 меньше его MTU. Уступать роль он не должен и ждёт ответа на свой DBD.", mapOf(A to "ExStart", B to "ExStart")),
-                TraceStep(B, A, "DBD (I, M, MS) MTU=9000", "R1 отбрасывает пакет: сосед может прислать больше, чем R1 способен принять.", mapOf(B to "ExStart"), lost = true,
-                    fields = listOf(TraceField("Interface MTU", "9000", "На интерфейсе R1 стоит 1500."))),
-                TraceStep(A, B, "DBD (I, M, MS) MTU=1500 (повтор)", "Каждые 5 секунд обе стороны повторяют одно и то же.", mapOf(A to "ExStart", B to "ExStart"))
+                TraceStep(A, B, "DBD (I, M, MS) MTU=1500", AppText.get(R.string.trace_ospf_r2_accepts_the_packet_1500_is_less_than), mapOf(A to "ExStart", B to "ExStart")),
+                TraceStep(B, A, "DBD (I, M, MS) MTU=9000", AppText.get(R.string.trace_ospf_r1_drops_the_packet_the_neighbor_may_send), mapOf(B to "ExStart"), lost = true,
+                    fields = listOf(TraceField("Interface MTU", "9000", AppText.get(R.string.trace_ospf_the_r1_interface_is_set_to_1500)))),
+                TraceStep(A, B, AppText.get(R.string.trace_ospf_dbd_i_m_ms_mtu_1500_retry), AppText.get(R.string.trace_ospf_every_5_seconds_both_sides_repeat_the_same), mapOf(A to "ExStart", B to "ExStart"))
             ),
-            "Hello маленькие и MTU не несут, поэтому проходят. Дальше DBD с большим MTU отбрасывается, и роли не распределяются. Сделайте MTU одинаковым на обеих сторонах. Команда ip ospf mtu-ignore убирает только проверку: большие LSU всё равно могут теряться. Если больший MTU стоит у роутера с меньшим ID, у него будет видно Exchange, а у соседа ExStart.",
+            AppText.get(R.string.trace_ospf_hellos_are_small_and_do_not_carry_the_mtu),
             evidence = "R1# show ip ospf neighbor\nNeighbor ID  State       Interface\n2.2.2.2      EXSTART/ -  Gi0/0\n\nR1# debug ip ospf adj\nNbr 2.2.2.2 has larger interface MTU",
             initialStates = mapOf(A to "2-Way", B to "2-Way")
         ),
         TraceFault(
-            "ospf_oneway", "Hello идут только в одну сторону",
-            "R2 видит R1, но R1 не видит R2.",
+            "ospf_oneway", AppText.get(R.string.trace_ospf_hellos_go_only_one_way),
+            AppText.get(R.string.trace_ospf_r2_sees_r1_but_r1_does_not_see_r2),
             listOf(
-                TraceStep(A, B, "Hello (соседей нет)", "R2 получает Hello от R1.", mapOf(B to "Init")),
-                TraceStep(B, A, "Hello (вижу 1.1.1.1)", "На R1 входящий ACL не пропускает OSPF.", mapOf(B to "Init"), lost = true),
-                TraceStep(A, B, "Hello (соседей нет)", "R1 так и не услышал R2, поэтому список соседей пуст, и R2 остаётся в Init.", mapOf(B to "Init"))
+                TraceStep(A, B, AppText.get(R.string.trace_ospf_hello_no_neighbors), AppText.get(R.string.trace_ospf_r2_receives_a_hello_from_r1), mapOf(B to "Init")),
+                TraceStep(B, A, AppText.get(R.string.trace_ospf_hello_i_see_1_1_1_1), AppText.get(R.string.trace_ospf_the_inbound_acl_on_r1_does_not_let_ospf), mapOf(B to "Init"), lost = true),
+                TraceStep(A, B, AppText.get(R.string.trace_ospf_hello_no_neighbors), AppText.get(R.string.trace_ospf_r1_has_still_not_heard_r2_so_the_neighbor), mapOf(B to "Init"))
             ),
-            "Init читается так: я слышу соседа, но он меня нет. Проблема на пути к другому роутеру, а не к этому. На R1 проверьте входящий ACL (протокол IP 89, адрес 224.0.0.5), аутентификацию и доставку multicast.",
-            evidence = "R2# show ip ospf neighbor\nNeighbor ID  State    Interface\n1.1.1.1      INIT/ -  Gi0/0\n\nR1# show ip ospf neighbor\n(пусто)"
+            AppText.get(R.string.trace_ospf_init_reads_like_this_i_hear_the_neighbor),
+            evidence = AppText.get(R.string.trace_ospf_r2_show_ip_ospf_neighbor_neighbor_id_state)
         ),
         TraceFault(
-            "ospf_timers", "Не совпали таймеры Hello",
-            "Линк поднят, но соседа нет в списке ни на одной стороне.",
+            "ospf_timers", AppText.get(R.string.trace_ospf_hello_timers_do_not_match),
+            AppText.get(R.string.trace_ospf_the_link_is_up_but_neither_side_has_a),
             listOf(
-                TraceStep(A, B, "Hello (Hello 30, Dead 120)", "R2 сравнил таймеры со своими и отбросил пакет.", mapOf(A to "Down"), lost = true,
-                    fields = listOf(TraceField("Hello / Dead", "30 / 120 с", "У R2 настроено 10 / 40."))),
-                TraceStep(B, A, "Hello (Hello 10, Dead 40)", "R1 делает то же самое.", mapOf(B to "Down"), lost = true)
+                TraceStep(A, B, "Hello (Hello 30, Dead 120)", AppText.get(R.string.trace_ospf_r2_compared_the_timers_with_its_own_and), mapOf(A to "Down"), lost = true,
+                    fields = listOf(TraceField("Hello / Dead", AppText.get(R.string.trace_ospf_30_120_s), AppText.get(R.string.trace_ospf_r2_is_set_to_10_40)))),
+                TraceStep(B, A, "Hello (Hello 10, Dead 40)", AppText.get(R.string.trace_ospf_r1_does_the_same), mapOf(B to "Down"), lost = true)
             ),
-            "Пустой список при рабочем линке означает, что Hello приходят, но не принимаются. Должны совпасть таймеры, область, тип области и аутентификация. На broadcast-линке должна совпасть и маска. Таймеры часто расходятся, когда на сторонах разный тип сети: по умолчанию 10/40 у broadcast и point-to-point, 30/120 у non-broadcast.",
+            AppText.get(R.string.trace_ospf_an_empty_list_on_a_working_link_means_that),
             evidence = "R2# debug ip ospf hello\nMismatched hello parameters\n  from 10.0.12.1\nDead R 120 C 40, Hello R 30 C 10"
         )
     ),
     guide = TraceGuide(
         states = listOf(
-            TraceState("Down", "От соседа давно ничего не слышно.", "Пришёл Hello → Init."),
-            TraceState("Attempt", "Только для NBMA: сосед задан вручную, роутер сам шлёт ему Hello.", "Пришёл Hello → Init."),
-            TraceState("Init", "Hello соседа приходят, но нашего Router ID в них нет.", "Наш ID появился в списке → 2-Way или сразу ExStart."),
-            TraceState("2-Way", "Связь двусторонняя. На broadcast-сети два роутера, которые не DR и не BDR, остаются здесь навсегда, и это нормально.", "Нужна полная смежность → ExStart."),
-            TraceState("ExStart", "Стороны решают, кто master и с какого номера начнётся обмен.", "Роли согласованы → Exchange."),
-            TraceState("Exchange", "Идёт обмен заголовками LSA в пакетах DBD.", "Обмен закончен → Loading, а если запрашивать нечего, сразу Full."),
-            TraceState("Loading", "Роутер запрашивает недостающие LSA целиком.", "Список запросов пуст → Full."),
-            TraceState("Full", "Базы совпадают, соседство участвует в расчёте маршрутов.", "Пропали Hello → Down. Ошибка в номере DBD → ExStart.")
+            TraceState("Down", AppText.get(R.string.trace_ospf_nothing_has_been_heard_from_the_neighbor), AppText.get(R.string.trace_ospf_a_hello_arrives_init)),
+            TraceState("Attempt", AppText.get(R.string.trace_ospf_only_for_nbma_the_neighbor_is_set_by_hand), AppText.get(R.string.trace_ospf_a_hello_arrives_init)),
+            TraceState("Init", AppText.get(R.string.trace_ospf_the_neighbors_hellos_arrive_but_our_router), AppText.get(R.string.trace_ospf_our_id_appears_in_the_list_2_way_or)),
+            TraceState("2-Way", AppText.get(R.string.trace_ospf_the_link_is_two_way_on_a_broadcast_network), AppText.get(R.string.trace_ospf_full_adjacency_is_needed_exstart)),
+            TraceState("ExStart", AppText.get(R.string.trace_ospf_the_sides_decide_who_is_the_master_and), AppText.get(R.string.trace_ospf_the_roles_are_agreed_exchange)),
+            TraceState("Exchange", AppText.get(R.string.trace_ospf_lsa_headers_are_being_exchanged_in_dbd), AppText.get(R.string.trace_ospf_the_exchange_is_over_loading_or_full_at)),
+            TraceState("Loading", AppText.get(R.string.trace_ospf_the_router_requests_the_missing_lsas_in), AppText.get(R.string.trace_ospf_the_request_list_is_empty_full)),
+            TraceState("Full", AppText.get(R.string.trace_ospf_the_databases_match_the_adjacency_takes), AppText.get(R.string.trace_ospf_hellos_are_gone_down_an_error_in_the_dbd))
         ),
         timers = listOf(
-            TraceTimer("HelloInterval", "10 с", "На NBMA 30 с. Значение должно совпасть у соседей."),
-            TraceTimer("RouterDeadInterval", "40 с", "Обычно четыре Hello. Столько OSPF ждёт, если линк не упал физически; быстрее замечает BFD."),
-            TraceTimer("RxmtInterval", "5 с", "Повтор неподтверждённых DBD, LSR и LSU."),
-            TraceTimer("LSRefreshTime / MaxAge", "30 / 60 мин", "Роутер обновляет свои LSA каждые 30 минут. Не обновлённая за час LSA удаляется.")
+            TraceTimer("HelloInterval", AppText.get(R.string.trace_ospf_10_s), AppText.get(R.string.trace_ospf_30_s_on_nbma_the_value_must_match_on_both)),
+            TraceTimer("RouterDeadInterval", AppText.get(R.string.trace_ospf_40_s), AppText.get(R.string.trace_ospf_usually_four_hellos_this_is_how_long_ospf)),
+            TraceTimer("RxmtInterval", AppText.get(R.string.trace_ospf_5_s), AppText.get(R.string.trace_ospf_retry_of_unacknowledged_dbd_lsr_and_lsu)),
+            TraceTimer("LSRefreshTime / MaxAge", AppText.get(R.string.trace_ospf_30_60_min), AppText.get(R.string.trace_ospf_a_router_refreshes_its_lsas_every_30))
         ),
         links = listOf(
-            TraceLink("RFC 2328, 10.1: состояния соседа", "$RFC#page-83"),
-            TraceLink("RFC 2328, 10.3: автомат соседства", "$RFC#page-89"),
-            TraceLink("RFC 2328, 10.6: приём DBD и проверка MTU", "$RFC#page-99"),
-            TraceLink("RFC 2328, A.3: форматы пакетов", "$RFC#page-190")
+            TraceLink(AppText.get(R.string.trace_ospf_rfc_2328_10_1_neighbor_states), "$RFC#page-83"),
+            TraceLink(AppText.get(R.string.trace_ospf_rfc_2328_10_3_adjacency_state_machine), "$RFC#page-89"),
+            TraceLink(AppText.get(R.string.trace_ospf_rfc_2328_10_6_receiving_a_dbd_and_the_mtu), "$RFC#page-99"),
+            TraceLink(AppText.get(R.string.trace_ospf_rfc_2328_a_3_packet_formats), "$RFC#page-190")
         ),
         topicId = "top_ospf_core"
     )

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tracks_courses_segment">Курсы · %1$d</string>
-    <string name="tracks_all_topics_segment">Все темы · %1$d</string>
-    <string name="tracks_start_topic">Начать: %1$s (%2$s)</string>
-    <string name="tracks_continue_topic">Продолжить: %1$s (%2$s)</string>
+    <string name="tracks_courses_segment">Courses · %1$d</string>
+    <string name="tracks_all_topics_segment">All topics · %1$d</string>
+    <string name="tracks_start_topic">Start: %1$s (%2$s)</string>
+    <string name="tracks_continue_topic">Continue: %1$s (%2$s)</string>
 </resources>

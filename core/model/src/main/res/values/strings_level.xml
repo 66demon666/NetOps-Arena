@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="level_tcp_tls_quic_http3_dns_dnssec_load">TCP, TLS, QUIC/HTTP3, DNS/DNSSEC, load balancing and application services</string>
+    <string name="level_l5_l7_protocols">L5–L7 protocols</string>
+    <string name="level_vpn_nac_802_1x_firewalls_rpki_protection">VPN, NAC/802.1X, firewalls, RPKI, protection from DDoS and spoofing</string>
+    <string name="level_network_security">Network security</string>
+    <string name="level_clos_fabrics_vxlan_evpn_kubernetes">Clos fabrics, VXLAN/EVPN, Kubernetes networking, overlay and underlay</string>
+    <string name="level_data_center_and_clouds">Data center and clouds</string>
+    <string name="level_ospf_bgp_ip_addressing_ecmp_service">OSPF/BGP, IP addressing, ECMP, service provider and backbone networks</string>
+    <string name="level_routing_and_transport">Routing and transport</string>
+    <string name="level_switching_vlan_stp_lacp_addressing">Switching, VLAN/STP/LACP, addressing, physical layer, ASICs and device performance</string>
+    <string name="level_l1_l2_and_hardware">L1–L2 and hardware</string>
+    <string name="level_evenly_across_all_areas_from_l1_to">Evenly across all areas: from L1 to applications</string>
+    <string name="level_generalist">Generalist</string>
+    <string name="level_designing_networks_from_scratch_justifying">Designing networks from scratch, justifying trade-offs and reviewing other people’s designs</string>
+    <string name="level_multi_step_incidents_fault_tolerance_evpn">Multi-step incidents, fault tolerance, EVPN/VXLAN, hardware performance</string>
+    <string name="level_diagnosis_from_logs_and_dumps_building">Diagnosis from logs and dumps, building topologies to spec, BGP/OSPF, VPN</string>
+    <string name="level_basic_protocols_addressing_typical_access">Basic protocols, addressing, typical access faults and confident CLI use</string>
+</resources>

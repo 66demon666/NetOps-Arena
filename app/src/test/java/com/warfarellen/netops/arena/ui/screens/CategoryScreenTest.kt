@@ -1,12 +1,15 @@
 package com.warfarellen.netops.arena.ui.screens
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.model.NetworkDomain
 import com.warfarellen.netops.arena.model.TopicHealth
 import com.warfarellen.netops.arena.model.TopicMasteryState
 import com.warfarellen.netops.arena.model.TopicNode
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class CategoryScreenTest {
     private fun topic(id: String, cat: String, tier: Int, health: TopicHealth, attempts: Int = 0) = TopicMasteryState(
         topic = TopicNode(id = id, domain = NetworkDomain.ROUTING_L3, categoryId = cat, tier = tier, titleRu = id, shortLabel = id, descriptionRu = ""),

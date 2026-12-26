@@ -1,5 +1,8 @@
 package com.warfarellen.netops.arena.engine.career
 
+import com.warfarellen.netops.arena.model.AppText
+
+
 /** What the player is good at. Every job and repair belongs to one direction, and only work in it teaches it. */
 enum class Field {
     SWITCHING, ROUTING, SERVICES, SECURITY;
@@ -40,9 +43,9 @@ data class Gear(val id: String, val name: String, val gives: String, val price: 
         const val CONSOLE = "tool_console"
         const val ANALYZER = "tool_analyzer"
         val all = listOf(
-            Gear(KIT, "Обжимка и тестер кабеля", "Кабели и коммутаторы в заказах от второй сложности.", 10),
-            Gear(CONSOLE, "Ноутбук с консольным кабелем", "Маршрутизаторы и защита в заказах от второй сложности.", 20),
-            Gear(ANALYZER, "Анализатор трафика", "Сетевые службы от второй сложности и все заказы третьей. При поиске поломки на час приходится вдвое больше проверок.", 40)
+            Gear(KIT, AppText.get(R.string.code_crimper_and_cable_tester), AppText.get(R.string.code_cables_and_switches_in_jobs_from), 10),
+            Gear(CONSOLE, AppText.get(R.string.code_laptop_with_a_console_cable), AppText.get(R.string.code_routers_and_security_in_jobs_from), 20),
+            Gear(ANALYZER, AppText.get(R.string.code_traffic_analyzer), AppText.get(R.string.code_network_services_from_difficulty_two_and), 40)
         )
         fun of(id: String): Gear? = all.firstOrNull { it.id == id }
         fun neededFor(plan: JobPlan): List<Gear> = if (plan.level < 2) emptyList() else setOfNotNull(
@@ -160,5 +163,5 @@ fun CareerEngine.answerExam(state: CareerState, isRight: Boolean, title: String)
     return step(state.copy(exam = null), title, 0) { s, _ ->
         if (next.right >= Growth.TO_PASS) s.copy(grade = exam.grade) to listOf(Shown(s["me"]!!.name, null, 0, Shown.Note.GRADE))
         else s.copy(talks = s.talks + ("exam" to s.day)) to listOf(Shown(s["me"]!!.name, null, 0, Shown.Note.EXAM_FAILED))
-    }.let { t -> t.copy(state = t.state.copy(log = t.state.log.dropLast(1) + t.state.log.last().copy(result = "Верных ответов: ${next.right} из ${Growth.QUESTIONS}."))) }
+    }.let { t -> t.copy(state = t.state.copy(log = t.state.log.dropLast(1) + t.state.log.last().copy(result = AppText.get(R.string.code_correct_answers_of, next.right, Growth.QUESTIONS)))) }
 }

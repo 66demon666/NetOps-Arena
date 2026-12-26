@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="headers_form_128_fix_64_pn1_2_pn0_1_0xc3_binary">Form(128) + Fix(64) + PN1(2) + PN0(1) = `0xC3` (двоичное `1100_0011`), что ровно соответствует первому байту `c3` в нашем hex-дампе!</string>
+    <string name="headers_build_the_first_flags_byte_of_a_quic">Соберите старший байт флагов пакета `QUIC Initial`: Long Header (`Form=1`), `Fixed=1`, тип пакета `Initial` (код 0), `Reserved=0` и 4-байтная длина Packet Number (`PN=3` в младших 2 битах):</string>
+    <string name="headers_build_the_first_byte_of_the_quic_long">Соберите старший байт QUIC Long Initial Header</string>
+    <string name="headers_rfc_9000_section_14_1_requires_at_least">RFC 9000 Section 14.1 требует минимум 1200 байт UDP payload для пакетов Initial, что сразу гарантирует работу с базовым IPv6/QUIC MTU и исключает усиление трафика до подтверждения адреса клиента.</string>
+    <string name="headers_enter_the_minimum_size_in_bytes">Введите минимальный размер в байтах</string>
+    <string name="headers_1200_bytes">1200 байт</string>
+    <string name="headers_to_prevent_udp_amplification_ddos_and">Чтобы предотвратить UDP Amplification DDoS и сразу проверить путь MTU, RFC 9000 обязывает клиента дополнять (padding) UDP payload первого `QUIC Initial` пакета минимум до скольких байт?</string>
+    <string name="headers_minimum_size_of_a_quic_initial_packet">Минимальный размер QUIC Initial пакета</string>
+    <string name="headers_the_destination_connection_id_dcid">Destination Connection ID (DCID) идентифицирует QUIC-сессию независимо от IP и UDP-порта источника (Connection Migration).</string>
+    <string name="headers_in_tcp_a_session_is_tied_to_the_4_tuple_ip">В TCP сессия привязана к 4-tuple (IP+Port), поэтому при смене сети она рвётся. Нажмите на поле QUIC-заголовка, которое позволяет сохранять соединение и маршрутизировать его на нужный бэкенд даже после смены IP клиента:</string>
+    <string name="headers_connection_migration_on_a_switch_from_wi">Миграция соединения при смене Wi-Fi -&gt; 5G</string>
+    <string name="headers_l4_anycast_nlb_load_balancers_must_take">В L4 Anycast/NLB-балансировщиках маршрутизация UDP/443 должна учитывать байты DCID, иначе при смене IP клиента балансировщик отправит пакеты на другой бэкенд!</string>
+    <string name="headers_the_main_connection_identifier_instead_of">Главный идентификатор соединения вместо 4-tuple (IP+Port)! Именно DCID позволяет балансировщикам и серверу сохранять TCP-аналог сессии при смене IP/порта клиента (Wi-Fi -&gt; 5G / NAT rebinding).</string>
+    <string name="headers_lets_the_transport_evolve_safely_without">Позволяет безопасно эволюционировать транспорт без окостенения (protocol ossification) на NAT/FW.</string>
+    <string name="headers_quic_protocol_version_0x00000001_v1">Версия протокола QUIC (0x00000001 = v1; 0x6b3343cf = v2 RFC 9369; 0x00000000 = Version Negotiation).</string>
+    <string name="headers_the_first_initial_packet_must_be_padded_to">Начальный Initial-пакет обязан дополняться padding минимум до 1200 байт для защиты от amplification-атак и проверки PMTU.</string>
+    <string name="headers_sets_the_phase_of_the_tls_1_3_handshake">Задаёт фазу TLS 1.3 handshake внутри QUIC (в Initial-пакетах даже ClientHello зашифрован начальным ключом от DCID!).</string>
+    <string name="headers_packets_with_fixed_0_are_dropped_except">Пакеты с Fixed=0 отбрасываются (кроме Version Negotiation).</string>
+    <string name="headers_lets_you_tell_quic_from_stun_rtp_dtls_on">Позволяет отличать QUIC от STUN/RTP/DTLS на одном UDP-порту.</string>
+    <string name="headers_1_must_be_1_under_rfc_9000">1 (должен быть равен 1 по RFC 9000)</string>
+    <string name="headers_some_dpi_firewalls_mistakenly_cut_all">Часть DPI-фаерволов ошибочно режет все неизвестные UDP/443 пакеты, вызывая откат HTTP/3 -&gt; TCP.</string>
+    <string name="headers_switches_the_format_the_long_header">Переключает формат: Long Header несёт Version и два ID во время handshake, Short Header минимален (~1 байт + DCID) для рабочих данных.</string>
+    <string name="headers_a_modern_encrypted_transport_over_udp_443">Современный зашифрованный транспорт поверх UDP/443. Использует Long Header (handshake) и Short Header (данные), а также Connection ID для миграции между Wi-Fi и LTE без обрыва сессии.</string>
+    <string name="headers_quic_header_rfc_9000">QUIC Заголовок (RFC 9000)</string>
+    <string name="headers_ospf_runs_directly_over_ip_protocol_89_to">OSPF работает напрямую поверх IP Protocol 89 (на multicast 224.0.0.5 AllSPFRouters и 224.0.0.6 AllDRouters).</string>
+    <string name="headers_enter_the_ip_protocol_number">Введите номер IP-протокола</string>
+    <string name="headers_ospfv2_uses_neither_tcp_nor_udp_it_is">OSPFv2 не использует ни TCP, ни UDP — он инкапсулируется напрямую в IPv4. Какое десятичное значение поля `Protocol` в заголовке IPv4 соответствует OSPF?</string>
+    <string name="headers_which_ip_protocol_does_ospfv2_use">Какой IP Protocol использует OSPFv2?</string>
+    <string name="headers_the_router_id_32_bits_bytes_4_7_must_be">Router ID (32 бита, байты 4..7) должен быть уникальным для каждого OSPF-роутера; наивысший Router ID выигрывает tie-breaker при выборах DR/BDR и NSSA ABR Translator.</string>
+    <string name="headers_tap_the_ospfv2_header_field_that_decides">Нажмите на поле заголовка OSPFv2, которое определяет победителя при равенстве Priority на выборах DR/BDR и единственного транслятора Type-7-&gt;Type-5 в NSSA:</string>
+    <string name="headers_dr_bdr_and_nssa_translator_election">Выборы DR/BDR и NSSA-транслятора</string>
+    <string name="headers_the_e_bit_0x02_means_the_ability_to_accept">Бит `E` (0x02) означает способность принимать AS-External Type-5 LSA. Если у соседа зона настроена как Stub (E=0), Hello-пакеты отклоняются.</string>
+    <string name="headers_in_the_ospfv2_options_byte_dn_o_dc_ea_n_p">В байте Options OSPFv2 (`DN O DC EA N/P MC E MT`) флаг `E` (External Routing Capability) активен в обычной зоне и сброшен в Stub/NSSA. Выставьте байт Options для обычной зоны:</string>
+    <string name="headers_build_the_options_byte_for_a_normal_not">Соберите байт Options для обычной (не Stub) зоны OSPF</string>
+    <string name="headers_if_the_area_is_a_stub_on_one_side_e_0_and">Если с одной стороны зона Stub (E=0), а с другой обычная (E=1), соседство никогда не поднимется!</string>
+    <string name="headers_area_capability_flags_the_e_bit">Флаги возможностей зоны: бит `E` (ExternalRoutingCapability=1 для обычной зоны, 0 для Stub), бит `N` (NSSA).</string>
+    <string name="headers_a_wrong_md5_key_blocks_the_adjacency">Ошибка MD5-ключа блокирует соседство ещё до появления в `show ip ospf neighbor`.</string>
+    <string name="headers_ospf_checksum_and_cryptographic">Контрольная сумма и параметры криптоаутентификации OSPF.</string>
+    <string name="headers_an_area_id_mismatch_silently_drops_hello">Несовпадение Area ID молча отбрасывает Hello-пакеты.</string>
+    <string name="headers_ospf_area_identifier_must_match_exactly_on">Идентификатор зоны OSPF. Должен строго совпадать на обоих концах линка.</string>
+    <string name="headers_a_duplicate_router_id_within_one_area_or">Дубликат Router-ID внутри одной области или в одной топологии ломает SPF и вызывает шторм перегенерации LSA.</string>
+    <string name="headers_unique_32_bit_router_identifier_in_the">Уникальный 32-битный идентификатор роутера в домене OSPF. Победитель выборов DR/BDR и NSSA translator при равенстве приоритета.</string>
+    <string name="headers_must_fit_into_the_interface_ip_mtu_or_be">Должна укладываться в IP MTU интерфейса (или быть согласована в DBD).</string>
+    <string name="headers_length_of_the_ospf_packet_without_the_ip">Длина OSPF-пакета без IP-заголовка.</string>
+    <string name="headers_0x002c_44_bytes">0x002c -&gt; 44 байта</string>
+    <string name="headers_it_is_in_type_2_dbd_that_the_interface_mtu">Именно в Type 2 (DBD) проверяется Interface MTU на этапе ExStart/Exchange.</string>
+    <string name="headers_ospf_packet_type">Тип пакета OSPF.</string>
+    <string name="headers_the_ip_protocol_number_is_89_here">IP protocol number при этом = 89.</string>
+    <string name="headers_ospf_version">Версия OSPF.</string>
+    <string name="headers_2_ospfv2_for_ipv4_3_for_ospfv3">2 (OSPFv2 для IPv4; 3 для OSPFv3)</string>
+    <string name="headers_the_24_byte_ospfv2_header_goes_directly">24-байтный заголовок OSPFv2 (идёт напрямую поверх IP protocol 89 без TCP/UDP, часто на multicast 224.0.0.5/6) и ключевые параметры Hello-пакета.</string>
+    <string name="headers_ospfv2_header_and_hello">OSPFv2 Заголовок и Hello</string>
+    <string name="headers_16_bytes_of_marker_2_bytes_of_length_1">16 байт Marker + 2 байта Length + 1 байт Type = ровно 19 байт.</string>
+    <string name="headers_enter_the_number_of_bytes">Введите число байт</string>
+    <string name="headers_19_bytes">19 байт</string>
+    <string name="headers_look_at_the_bgp_4_header_bytes_0_18_how">Взгляните на заголовок BGP-4 (байты 0..18). Сколько ровно байт занимает пустое сообщение `KEEPALIVE` (только общий заголовок)?</string>
+    <string name="headers_length_of_a_bgp_keepalive_message">Длина BGP KEEPALIVE сообщения</string>
+    <string name="headers_the_type_field_byte_18_1_open_2_update_3">Поле Type (байт 18): 1=OPEN, 2=UPDATE, 3=NOTIFICATION (с Error Code/Subcode), 4=KEEPALIVE, 5=ROUTE-REFRESH.</string>
+    <string name="headers_tap_the_field_of_the_common_bgp_header">Нажмите на поле общего заголовка BGP, значение `3` в котором сигнализирует о критической ошибке (NOTIFICATION) и разрыве соседства:</string>
+    <string name="headers_how_do_you_tell_a_route_announcement_from">Как отличить анонс маршрутов от сброса сессии?</string>
+    <string name="headers_optional_bit_7_0x80_transitive_bit_6_0x40">Optional (bit 7 = 0x80) + Transitive (bit 6 = 0x40) = `0xC0`. Это позволяет сообществам (Communities) проходить через транзитные AS, даже если какой-то роутер их не обрабатывает.</string>
+    <string name="headers_bgp_community_code_8_and_large_community">BGP Community (Code 8) и Large Community (Code 32) являются Optional и Transitive атрибутами без флагов Partial и Extended Length. Выставьте байт Attr Flags:</string>
+    <string name="headers_build_path_attribute_flags_for_optional">Соберите флаги Path Attribute для Optional Transitive</string>
+    <string name="headers_if_the_address_family_is_not_negotiated">Если не согласован Address Family (Capability в OPEN), MP_REACH_NLRI не работает.</string>
+    <string name="headers_a_24_prefix_takes_1_3_4_bytes_in_mp_bgp">Префикс /24 занимает 1+3 = 4 байта! В MP-BGP (IPv6, EVPN, VPNv4) переносится внутри атрибутов MP_REACH_NLRI (14) и MP_UNREACH_NLRI (15).</string>
+    <string name="headers_compact_encoding_masklen_1b_prefix_bytes">Компактное кодирование: &lt;MaskLen 1B&gt;&lt;Prefix bytes&gt;</string>
+    <string name="headers_a_syntax_error_in_a_path_attribute_from">Ошибка в синтаксисе Path Attribute с соседней AS вызывает session reset (или Treat-as-Withdraw по RFC 7606).</string>
+    <string name="headers_path_attribute_code_local_pref_5_is">Код атрибута пути. LOCAL_PREF (5) допустим только в iBGP, а MED (4) по умолчанию не передаётся дальше соседней AS.</string>
+    <string name="headers_an_unknown_optional_non_transitive">Если Unknown Optional Non-Transitive атрибут не понят, он просто тихо отбрасывается; если Transitive — пробрасывается с битом Partial=1.</string>
+    <string name="headers_the_4_top_bits_o_optional_t_transitive">4 старших бита: O (Optional), T (Transitive — передаётся другим AS), P (Partial), E (Extended 2-byte length).</string>
+    <string name="headers_0x40_optional_0_transitive_1_well_known">0x40 -&gt; Optional=0, Transitive=1 (Well-known Mandatory, напр. AS_PATH)</string>
+    <string name="headers_notification_type_3_means_the_session_is">NOTIFICATION (Type 3) означает немедленный сброс сессии с кодом ошибки (Error Code / Subcode).</string>
+    <string name="headers_bgp_message_type">Тип сообщения BGP.</string>
+    <string name="headers_a_keepalive_is_always_exactly_19_bytes">Keepalive всегда имеет длину ровно 19 байт (только заголовок).</string>
+    <string name="headers_total_length_of_the_bgp_message_from_19_to">Общая длина BGP-сообщения от 19 до 4096 байт.</string>
+    <string name="headers_0x003b_59_bytes_max_4096b_or_65535_with">0x003b -&gt; 59 байт (макс 4096B, или 65535 с Extended Msg RFC 8654)</string>
+    <string name="headers_losing_marker_synchronization_leads_to_a">Рассинхронизация Marker приводит к NOTIFICATION (Message Header Error).</string>
+    <string name="headers_filled_with_ones_so_that_bgp_message">Заполняется единицами для обнаружения границ BGP-сообщений в потоке TCP.</string>
+    <string name="headers_16_bytes_of_solid_0xff_synchronization_in">16 байт сплошных 0xFF (синхронизация в потоке TCP)</string>
+    <string name="headers_marker_16_bytes_0xff_ff">Marker (16 байт = 0xFF...FF)</string>
+    <string name="headers_the_19_byte_bgp_4_header_16b_marker_length">19-байтный заголовок BGP-4 (16B Marker + Length + Type) и структура Path Attributes в UPDATE с битами Optional/Transitive/Partial/Extended.</string>
+    <string name="headers_bgp_4_header_and_update">BGP-4 Заголовок и UPDATE</string>
+    <string name="headers_enter_the_decimal_vni">Введите десятичный VNI</string>
+    <string name="headers_the_3_highlighted_vni_bytes_are_00_27_74">Выделенные 3 байта VNI содержат `00 27 74`. Переведите это 24-битное значение в десятичную систему и введите номер VNI:</string>
+    <string name="headers_decode_the_24_bit_vni_from_a_dump">Декодируйте 24-битный VNI из дампа</string>
+    <string name="headers_the_outer_udp_source_port_is_filled_with_a">Outer UDP Source Port заполняется 16-битным хешем внутреннего 5-tuple, поэтому Spine-коммутаторы видят разные UDP Src Port и раскидывают потоки по разным ECMP-линкам.</string>
+    <string name="headers_the_outer_vtep_ips_are_the_same_for_all">Внешние IP VTEP одинаковы для всех потоков между двумя стойками. Нажмите на поле внешнего заголовка, куда VTEP записывает хеш внутреннего потока для ECMP-балансировки на Spine:</string>
+    <string name="headers_how_is_vxlan_balanced_over_ecmp_in_a_spine">Как VXLAN балансируется по ECMP в Spine-Leaf?</string>
+    <string name="headers_the_i_bit_is_at_position_3_value_0x08">Бит `I` стоит на позиции 3 (значение `0x08`, двоичное `0000_1000`). Если он сброшен, принимающий VTEP считает VNI невалидным и дропает кадр.</string>
+    <string name="headers_in_the_8_bit_flags_field_of_the_vxlan">В 8-битном поле Flags заголовка VXLAN (формат `R R R R I R R R`) зарезервированные биты равны 0, а флаг валидности VNI (`I`) должен быть активен. Выставьте верный байт:</string>
+    <string name="headers_build_the_first_byte_of_vxlan_flags">Соберите первый байт VXLAN Flags</string>
+    <string name="headers_the_header_of_the_inner_guest_l2_frame">За ним сразу начинается заголовок внутреннего гостевого L2-кадра.</string>
+    <string name="headers_the_last_reserved_byte_before_the_inner">Последний резервный байт перед внутренним Ethernet Destination MAC.</string>
+    <string name="headers_a_mismatched_vni_or_evpn_route_target_on">Несогласованный VNI или EVPN Route-Target на разных Leaf блокирует L2/L3-связность.</string>
+    <string name="headers_24_bit_segment_identifier_up_to_16_777_216">24-битный идентификатор сегмента (до 16 777 216 изолированных сетей вместо 4094 у 802.1Q VLAN!).</string>
+    <string name="headers_uninitialized_bits_in_this_area_lead_to">Неинициализированные биты в этой области приводят к дропу на строгих VTEP.</string>
+    <string name="headers_three_reserved_bytes_filled_with_zeros_gbp">Три зарезервированных байта (заполняются нулями; в GBP/Cisco ACI здесь переносят Security Group Tag!).</string>
+    <string name="headers_if_the_i_bit_is_0_the_receiving_vtep_must">Если бит I=0, принимающий VTEP обязан отбросить пакет.</string>
+    <string name="headers_the_only_mandatory_bit_in_standard_vxlan">Единственный обязательный бит в стандартном VXLAN — флаг I (Instance), подтверждающий валидность VNI. В VXLAN-GPE задействуются соседние биты.</string>
+    <string name="headers_0x08_i_bit_bit_3_0000_1000_1">0x08 -&gt; бит I (bit 3, 0000_1000) = 1</string>
+    <string name="headers_for_ipv6_under_rfc_8200_the_udp_checksum">Для IPv6 по RFC 8200 UDP checksum не может быть 0 без специального исключения RFC 6935/6936.</string>
+    <string name="headers_rfc_7348_recommends_0x0000_for_vxlan_over">По RFC 7348 для VXLAN over IPv4 рекомендуется 0x0000 (внутренний Ethernet/TCP уже имеют контрольные суммы).</string>
+    <string name="headers_0x0000_ignored_for_ipv4_vxlan">0x0000 (игнорируется для IPv4 VXLAN)</string>
+    <string name="headers_different_ports_4789_vs_8472_on_a_linux">Разница портов 4789 vs 8472 между Linux VTEP и коммутатором тихо ломает инкапсуляцию.</string>
+    <string name="headers_the_standard_vxlan_port_is_udp_4789_old">Стандартный порт VXLAN — UDP/4789 (у старых VMware NSX встречался 8472).</string>
+    <string name="headers_if_the_src_port_is_fixed_a_broken_vtep_all">Если фиксировать Src Port (сломанный VTEP), весь трафик упадёт на один Spine-линк.</string>
+    <string name="headers_the_vtep_hashes_the_inner_flow_and_puts">VTEP вычисляет хеш от внутреннего потока и кладёт его в Outer Src Port! Благодаря этому Spine/Leaf Underlay балансирует разные сессии по ECMP.</string>
+    <string name="headers_the_8_byte_vxlan_header_on_top_of_outer">8-байтный заголовок VXLAN поверх Outer UDP/4789. Добавляет 50 байт оверхеда к внутреннему L2-кадру и использует VTEP UDP Source Port как энтропию для ECMP.</string>
+    <string name="headers_vxlan_encapsulation_rfc_7348">VXLAN Инкапсуляция (RFC 7348)</string>
+    <string name="headers_next_header_58_0x3a_is_icmpv6_blocking">Next Header = 58 (0x3a) — это ICMPv6. Блокировка ICMPv6 ломает не только ping6, но и Neighbor Discovery (замену ARP), SLAAC и Packet Too Big (PMTUD)!</string>
+    <string name="headers_enter_the_protocol_name">Введите название протокола</string>
+    <string name="headers_byte_6_is_0x3a_58_in_decimal_which_vital">Байт 6 равен `0x3a` (58 в десятичной). Какой жизненно важный протокол управления IPv6 (заменяющий ARP и выполняющий SLAAC/PMTUD) имеет номер 58?</string>
+    <string name="headers_identify_next_header_by_hex">Определите Next Header по Hex</string>
+    <string name="headers_the_20_bit_flow_label_rfc_6437_together">20-битный Flow Label (RFC 6437) вместе с Src/Dst IP образует 3-tuple для ECMP/LAG хеширования даже без заглядывания в Extension Headers или зашифрованные порты.</string>
+    <string name="headers_when_l4_ports_are_hidden_inside_ipsec_esp">Когда L4-порты скрыты внутри IPsec ESP, транзитный Spine-коммутатор всё равно может равномерно балансировать потоки по 3-tuple. Нажмите на 20-битное поле, созданное специально для этого:</string>
+    <string name="headers_ecmp_hashing_of_encrypted_traffic_in_ipv6">ECMP-хеширование зашифрованного трафика в IPv6</string>
+    <string name="headers_srv6_puts_128_bit_sids_from_the_segment">В SRv6 в Destination Address подставляются 128-битные SIDы из Segment Routing Header.</string>
+    <string name="headers_128_bit_destination_address_including_an">128-битный адрес назначения (включая SRv6 SID!).</string>
+    <string name="headers_2001_db8_or_ff02_1_for_all_nodes">2001:db8::... (или ff02::1 для All Nodes)</string>
+    <string name="headers_destination_ipv6_128_bits">Destination IPv6 (128 бит)</string>
+    <string name="headers_slaac_ndp_often_uses_the_fe80_link_local">Для SLAAC/NDP часто используется fe80:: link-local как Next-Hop.</string>
+    <string name="headers_128_bit_address_of_the_sender">128-битный адрес отправителя.</string>
+    <string name="headers_source_ipv6_128_bits">Source IPv6 (128 бит)</string>
+    <string name="headers_for_ndp_ra_rs_ns_na_rfc_4861_requires_a">Для NDP (RA/RS/NS/NA) RFC 4861 требует Hop Limit строго 255 — защита от удалённой подделки!</string>
+    <string name="headers_the_counterpart_of_the_ipv4_ttl_on">Аналог IPv4 TTL. При уменьшении до 0 генерирует ICMPv6 Type 3 Time Exceeded, а пересчёт CRC НЕ требуется.</string>
+    <string name="headers_some_acls_on_asics_break_on_a_long_chain">Некоторые ACL на ASIC ломаются при длинной цепочке Extension Headers.</string>
+    <string name="headers_gives_the_type_of_the_next_header_l4_or_an">Указывает тип следующего заголовка (L4 или IPv6 Extension Header, например Segment Routing Header 43).</string>
+    <string name="headers_if_there_are_extension_headers_inside_they">Если внутри Extension Headers, они включаются в Payload Length.</string>
+    <string name="headers_length_of_everything_after_the_fixed_40">Длина ВСЕГО, что идёт после фиксированных 40 байт базового заголовка IPv6 (в отличие от IPv4 Total Length!).</string>
+    <string name="headers_0x0028_40_bytes_extension_hdrs_l4">0x0028 -&gt; 40 байт (Extension Hdrs + L4)</string>
+    <string name="headers_devices_on_the_way_that_clear_the_flow">Обнуление Flow Label средними устройствами ухудшает балансировку зашифрованных потоков.</string>
+    <string name="headers_a_20_bit_flow_label_clos_fabrics_and_lsrs">20-битная метка потока! Используется Clos-фабриками и LSR для ECMP/LAG-хеширования (включая зашифрованный IPsec ESP, где порты не видны!).</string>
+    <string name="headers_allows_end_to_end_qos_without">Позволяет применять сквозной QoS без пересчёта чексуммы.</string>
+    <string name="headers_the_exact_counterpart_of_tos_dscp_ecn_in">Полный аналог TOS/DSCP+ECN из IPv4.</string>
+    <string name="headers_the_ethertype_in_ethernet_must_be_0x86dd">EtherType в Ethernet при этом должен быть 0x86DD.</string>
+    <string name="headers_ipv6_version">Версия IPv6.</string>
+    <string name="headers_the_fixed_40_byte_ipv6_header_with_no">Фиксированный 40-байтный заголовок IPv6 без Checksum и без фрагментации на транзитных роутерах. Содержит 20-битный Flow Label для ECMP и цепочку Next Header.</string>
+    <string name="headers_ipv6_header_rfc_8200">IPv6 Заголовок (RFC 8200)</string>
+    <string name="headers_enter_the_decimal_port">Введите десятичный порт</string>
+    <string name="headers_look_at_the_highlighted_bytes_2_3_01_bb">Посмотрите на выделенные байты 2..3 (`01 bb`). Какой десятичный порт назначения указан в этом TCP-пакете?</string>
+    <string name="headers_decode_the_destination_port_from_hex">Декодируйте порт назначения из Hex</string>
+    <string name="headers_the_16_bit_window_size_field_bytes_14_15">16-битное поле Window Size (байты 14..15) задаёт максимальный объём неподтверждённых данных, который готов принять получатель (до 64 КБ без WScale или до ~1 ГБ с Window Scale).</string>
+    <string name="headers_tap_the_tcp_header_field_through_which_the">Нажмите на поле TCP-заголовка, которое ограничивает отправку со стороны получателя (и масштабируется опцией WScale из RFC 7323):</string>
+    <string name="headers_finding_the_rwin_field_when_the_sender_is">Поиск поля RWIN при `rwnd_limited`</string>
+    <string name="headers_psh_0x08_bit_3_ack_0x10_bit_4_the_sum_0x18">PSH = 0x08 (бит 3), ACK = 0x10 (бит 4). Сумма `0x18` (0001_1000) — самый частый флаг в рабочих TLS/HTTP-пакетах.</string>
+    <string name="headers_the_application_has_sent_an_http_request">Приложение отправило HTTP-запрос, и стек просит немедленно передать буфер без ожидания накопления сегментов. Включите комбинацию `PSH + ACK`:</string>
+    <string name="headers_build_the_flags_for_pushing_data_at_once">Соберите флаги немедленной передачи данных (PSH+ACK)</string>
+    <string name="headers_syn_bit_1_0x02_ack_bit_4_0x10_together">SYN = бит 1 (0x02), ACK = бит 4 (0x10). Вместе `0x10 | 0x02 = 0x12` (двоичное 0001_0010).</string>
+    <string name="headers_the_client_has_sent_a_syn_0x02_set_the">Клиент прислал SYN (`0x02`). Выставьте нужные биты в байте 13 (`Flags`), чтобы сервер ответил валидным пакетом `SYN+ACK`:</string>
+    <string name="headers_build_the_tcp_flags_byte_for_syn_ack">Соберите байт флагов TCP для SYN+ACK</string>
+    <string name="headers_if_a_nat_or_load_balancer_loses_wscale">Если пропустить WScale в NAT/балансировщике без перезаписи SYN, эффективное окно упрётся в 64 КБ!</string>
+    <string name="headers_sent_in_syn_syn_ack_they_negotiate_mss">Передаются в SYN/SYN-ACK: согласуют MSS (Kind=2), SACK (Kind=4), Timestamps (Kind=8) и Window Scale (Kind=3).</string>
+    <string name="headers_with_snat_dnat_the_router_must_recalculate">При SNAT/DNAT роутер обязан пересчитать и TCP Checksum. При включённом TSO/GRO в tcpdump сумма может выглядеть битой (offload!).</string>
+    <string name="headers_covers_the_tcp_header_the_data_and_the_ip">Покрывает TCP-заголовок, данные И псевдо-заголовок IP (Src IP, Dst IP, Proto, Len).</string>
+    <string name="headers_0x4d21_includes_the_ip_pseudo_header">0x4d21 (включает IP pseudo-header!)</string>
+    <string name="headers_if_ss_ti_shows_rwnd_limited_the_client_has">Если `ss -ti` показывает rwnd_limited, клиент обнулил или зажал окно -&gt; скорость падает.</string>
+    <string name="headers_advertised_receive_window_rwin_after_the">Объявляемое окно приёма (RWIN). После SYN масштабируется на 2^wscale (RFC 7323) — до 1 ГБ!</string>
+    <string name="headers_8_control_flags_cwr_ece_urg_ack_psh_rst">8 управляющих флагов: CWR, ECE, URG, ACK, PSH, RST, SYN, FIN.</string>
+    <string name="headers_non_standard_use_gets_broken_by_strict_dpi">Нестандартное использование ломается строгими DPI.</string>
+    <string name="headers_4_reserved_bits_ns_used_to_be_the_9th_bit">Зарезервированные 4 бита (ранее NS был 9-м битом).</string>
+    <string name="headers_the_payload_starts_where_data_offset">От Data Offset начинается полезная нагрузка (например, TLS ClientHello).</string>
+    <string name="headers_tcp_header_length_in_32_bit_words_minimum">Длина TCP-заголовка в 32-битных словах. Минимум 5 (20B), в SYN с опциями обычно 10 (40B).</string>
+    <string name="headers_0xa_10_words_40_bytes_20b_20b_options">0xA = 10 слов -&gt; 40 байт (20B + 20B Options)</string>
+    <string name="headers_valid_only_when_the_ack_flag_is_1_on_loss">Валидно ТОЛЬКО когда флаг ACK=1. При потерях без SACK требует дублей ACK (3 DupACK -&gt; Fast Retransmit).</string>
+    <string name="headers_the_next_byte_expected_from_the_other_side">Следующий ожидаемый байт от собеседника (кумулятивное подтверждение).</string>
+    <string name="headers_0x00000000_valid_with_ack_1">0x00000000 (валидно при ACK=1)</string>
+    <string name="headers_an_rst_attack_is_possible_if_the_attacker">RST-атака возможна, если злоумышленник угадает или подсмотрит текущий Seq в окне.</string>
+    <string name="headers_the_isn_in_a_syn_packet_or_the_number_of">ISN в SYN-пакете или номер первого байта данных в текущем сегменте.</string>
+    <string name="headers_used_to_find_the_connection_state_in_the">Участвует в поиске состояния соединения в таблице nf_conntrack.</string>
+    <string name="headers_port_of_the_target_service_part_of_the_5">Целевой порт сервиса. Входит в 5-tuple для ECMP-хеширования и conntrack.</string>
+    <string name="headers_running_out_of_ephemeral_ports_on_a_snat">Исчерпание ephemeral ports на SNAT-шлюзе на один Dst IP+Port вызывает ошибки подключения.</string>
+    <string name="headers_ephemeral_port_of_the_client_on_linux">Эфемерный порт клиента (в Linux обычно 32768..60999).</string>
+    <string name="headers_20_bytes_of_the_tcp_header_32_bit_seq_ack">20+ байт заголовка TCP: 32-битные Seq/Ack, Data Offset, 8 битов Control Flags, Window Size (с Window Scaling!) и ключевые TCP Options (MSS, SACK, Timestamps).</string>
+    <string name="headers_tcp_header_and_flags">TCP Заголовок и Флаги</string>
+    <string name="headers_the_low_nibble_0x7_is_ihl_7_32_bit_words">Нижний нибл `0x7` — это IHL = 7 32-битных слов. Так как 1 слово = 4 байта, длина заголовка равна 7 * 4 = 28 байт (20B база + 8B IP Options).</string>
+    <string name="headers_28_bytes">28 байт</string>
+    <string name="headers_if_the_first_byte_of_an_ipv4_packet_in_a">Если первый байт IPv4-пакета в дампе равен `0x47` (вместо обычного `0x45`), сколько БАЙТ занимает этот IPv4-заголовок (с учётом IP Options)?</string>
+    <string name="headers_first_byte_analysis_ipv4_header_length">Анализ 1-го байта: длина заголовка IPv4</string>
+    <string name="headers_bit_6_second_from_the_left_weight_0x40_is">Бит 6 (второй слева, вес 0x40) — это DF (Don\'t Fragment). Байт 6 со значением 0x40 и Offset=0 означает: фрагментация запрещена; если пакет больше MTU линка, роутер шлёт ICMP Type 3 Code 4.</string>
+    <string name="headers_byte_6_of_the_ipv4_header_holds_the_3_top">Байт 6 заголовка IPv4 содержит 3 старших бита флагов (`RF`, `DF`, `MF`) и 5 старших бит смещения фрагмента (`0`). Включите ТОЛЬКО бит запрета фрагментации (`DF=1`, используется при Path MTU Discovery):</string>
+    <string name="headers_build_the_flags_byte_for_pmtud_df_1">Соберите байт флагов для PMTUD (DF = 1)</string>
+    <string name="headers_ttl_time_to_live_byte_8_goes_down_at_every">TTL (Time To Live, байт 8) уменьшается на каждом L3-хопе. В отличие от IPv6 (где чексуммы заголовка нет), IPv4-роутер пересчитывает Header Checksum на каждом скачке.</string>
+    <string name="headers_every_l3_router_decreases_this_8_bit_field">Каждый L3-роутер уменьшает это 8-битное поле на 1 (при достижении 0 шлёт ICMP Type 11) и обязан пересчитать Header Checksum. Нажмите на это поле:</string>
+    <string name="headers_decrement_at_every_hop_and_the_new">Декремент на каждом хопе и пересчёт CRC</string>
+    <string name="headers_changed_by_dnat_in_the_prerouting_chain">Изменяется при DNAT в цепочке PREROUTING до принятия решения о маршрутизации.</string>
+    <string name="headers_destination_ipv4_address_used_for_the">IPv4-адрес назначения, по которому выполняется Longest Prefix Match (LPM) в FIB.</string>
+    <string name="headers_with_strict_urpf_and_asymmetric_routing">При Strict uRPF и асимметричном роутинге пакет отбрасывается по Source IP.</string>
+    <string name="headers_ipv4_address_of_the_sender_subject_to_snat">IPv4-адрес отправителя. Подвергается SNAT/MASQUERADE и проверке Strict/Loose uRPF.</string>
+    <string name="headers_in_ipv6_this_field_was_removed_completely">В IPv6 это поле полностью удалили ради ускорения пересылки на роутерах.</string>
+    <string name="headers_checksum_of_the_ipv4_header_only">Контрольная сумма ТОЛЬКО IPv4-заголовка. Пересчитывается на каждом L3-хопе после декремента TTL!</string>
+    <string name="headers_an_acl_for_ipsec_must_allow_not_only_udp">В ACL для IPsec пропускают не только UDP/500 и 4500, но и Protocol 50 (ESP).</string>
+    <string name="headers_says_which_l4_protocol_or_tunnel_is_inside">Определяет инкапсулированный протокол L4 или туннель.</string>
+    <string name="headers_with_ebgp_gtsm_ttl_security_the_router">При eBGP GTSM (TTL Security) роутер ожидает TTL=255 и дропает пакеты с меньшим значением.</string>
+    <string name="headers_time_to_live_every_l3_router_decreases_it">Time To Live — каждый L3-маршрутизатор уменьшает на 1; при 0 отправляет ICMP Time Exceeded (Type 11).</string>
+    <string name="headers_a_firewall_without_fragment_reassembly">Фаервол без фрагмент-сборки не видит TCP/UDP порты во 2-м фрагменте (Offset &gt; 0).</string>
+    <string name="headers_fragment_offset_in_8_byte_blocks_from_the">Смещение фрагмента в 8-байтовых блоках от начала полезной нагрузки первого пакета.</string>
+    <string name="headers_0_one_unit_8_bytes">0 (шаг единиц = 8 байт!)</string>
+    <string name="headers_df_1_plus_icmp_type_3_code_4_blocked_on_a">DF=1 + блокировка ICMP Type 3 Code 4 на Firewall вызывает PMTUD Blackhole.</string>
+    <string name="headers_bit_0_reserved_0_bit_1_df_dont_fragment">Бит 0 (Reserved=0), бит 1 = DF (Don\'t Fragment), бит 2 = MF (More Fragments).</string>
+    <string name="headers_above_10g_the_16_bit_id_wraps_so_fast_that">При скорости &gt;10G быстрое переполнение 16-битного ID при фрагментации может ломать сборку пакетов.</string>
+    <string name="headers_datagram_identifier_that_the_receiver_uses">Идентификатор дейтаграммы для сборки IP-фрагментов на стороне получателя.</string>
+    <string name="headers_lets_you_tell_the_real_l3_size_from">Позволяет отделить реальный L3-размер от Ethernet padding в коротких кадрах.</string>
+    <string name="headers_full_size_of_the_ipv4_packet_header_data">Полный размер IPv4-пакета (заголовок + данные), максимум 65535 байт.</string>
+    <string name="headers_0x0054_84_bytes_ip_hdr_payload">0x0054 -&gt; 84 байта (IP Hdr + Payload)</string>
+    <string name="headers_broken_middleboxes_clear_the_ect_flag_or">Сломанные middlebox-ы обнуляют или дропают пакеты с флагом ECT.</string>
+    <string name="headers_explicit_congestion_notification_10_01_ecn">Explicit Congestion Notification: 10/01 = ECN-Capable, 11 = CE (Congestion Experienced — сигнал снизить окно без дропа пакета!).</string>
+    <string name="headers_mismatched_qos_policies_on_a_trunk_reset">Несовпадение QoS-политик на транке сбрасывает DSCP в 0 (Best Effort).</string>
+    <string name="headers_diffserv_code_point_for_qos_marking_of">DiffServ Code Point для QoS-маркировки классов трафика (EF=46 для VoIP, AF41=34).</string>
+    <string name="headers_with_ip_options_ihl_5_makes_some_older">При наличии IP Options IHL &gt; 5 заставляет часть старых ASIC отправлять пакет в CPU (punt path)!</string>
+    <string name="headers_internet_header_length_in_32_bit_words">Internet Header Length в 32-битных словах. Минимум 5 (20B), максимум 15 (60B с IP Options).</string>
+    <string name="headers_5_5_4_20_bytes">5 -&gt; 5 * 4 = 20 байт</string>
+    <string name="headers_a_wrong_version_is_dropped_at_once_by_the">Неверная версия мгновенно дропается аппаратным парсером.</string>
+    <string name="headers_protocol_version_4_for_ipv4">Версия протокола (4 для IPv4).</string>
+    <string name="headers_the_basic_20_byte_ipv4_header_32_bit_words">Базовый 20-байтный заголовок IPv4: 32-битные слова, биты DF/MF и 13-битный Fragment Offset (с шагом 8 байт!), TTL и Protocol ID.</string>
+    <string name="headers_ipv4_header_rfc_791">IPv4 Заголовок (RFC 791)</string>
+    <string name="headers_bytes_16_17_are_08_00_which_protocol_type">Байты 16..17 равны `08 00`. Какой протокол (введите название, напр. ARP/IPv4/IPv6/MPLS) инкапсулирован в кадр?</string>
+    <string name="headers_identify_the_l3_protocol_by_ethertype">Определите L3-протокол по EtherType</string>
+    <string name="headers_bytes_14_15_0x2064_the_mask_of_the_lower">Байты 14..15 = 0x2064. Маска нижних 12 бит: 0x2064 &amp; 0x0FFF = 0x064. В десятичной системе 6*16 + 4 = 100 (VLAN 100), а верхние 3 бита (0x2 -&gt; 001) задают PCP = 1.</string>
+    <string name="headers_enter_the_decimal_vlan_id">Введите десятичный VLAN ID</string>
+    <string name="headers_look_at_the_2_highlighted_tci_bytes_20_64">Изучите выделенные 2 байта TCI (`20 64`), где старшие 4 бита занимают PCP и DEI, а нижние 12 бит задают VLAN ID. Какой десятичный номер VLAN закодирован в этом кадре?</string>
+    <string name="headers_decoding_the_vlan_id_from_a_dump">Декодирование VLAN ID из дампа</string>
+    <string name="headers_tpid_tag_protocol_identifier_sits_at_byte">TPID (Tag Protocol Identifier) стоит на смещении байт 12–13. Значение 0x8100 означает стандартный C-VLAN тег, 0x88A8 — сервис-провайдерский S-VLAN (QinQ 802.1ad).</string>
+    <string name="headers_before_parsing_vlan_tags_the_switch_reads">Перед разбором VLAN-меток коммутатор считывает 16-битный идентификатор протокола тегирования, чтобы понять формат (802.1Q или QinQ) и смещение реального EtherType. Нажмите на это поле в схеме:</string>
+    <string name="headers_detecting_a_qinq_tag_on_a_trunk">Обнаружение QinQ-метки на транке</string>
+    <string name="headers_a_growing_fcs_crc_error_counter_almost">Рост счётчика FCS/CRC errors почти всегда означает битый оптический трансивер/патч-корд или duplex mismatch.</string>
+    <string name="headers_the_minimum_payload_is_46b_42b_with_802_1q">Минимальный размер полезной нагрузки 46B (42B с 802.1Q) ради доведения кадра минимум до 64B (включая 4B FCS).</string>
+    <string name="headers_in_raw_dumps_0x8100_stands_where_the">При анализе raw-дампов 0x8100 стоит на месте EtherType, смещая сам EtherType на +4 байта.</string>
+    <string name="headers_says_which_l3_protocol_is_carried_inside">Определяет протокол L3-инкапсуляции внутри полезной нагрузки Ethernet.</string>
+    <string name="headers_ethertype_16_bits">EtherType (16 бит)</string>
+    <string name="headers_adds_4_bytes_to_a_standard_frame_1518_1522">Добавляет +4 байта к стандартному кадру (1518 -&gt; 1522 байта L2); без поддержки Baby Giants возможны дропы.</string>
+    <string name="headers_12_bit_vlan_identifier_range_1_4094_0">12-битный идентификатор VLAN (диапазон 1..4094; 0 — priority-tagged, 4095 — зарезервирован).</string>
+    <string name="headers_vlan_id_12_bits">VLAN ID (12 бит)</string>
+    <string name="headers_frames_with_dei_1_are_the_first_to_hit">Кадры с DEI=1 первыми попадают под WRED/Tail-Drop при микро-всплесках.</string>
+    <string name="headers_marks_a_frame_that_may_be_dropped_under">Признак допустимости отбрасывания кадра при перегрузке (ранее CFI).</string>
+    <string name="headers_dei_1_bit">DEI (1 бит)</string>
+    <string name="headers_voice_or_control_traffic_without_cos_trust">Голосовой/управляющий трафик без доверия CoS (mls qos trust cos) сбрасывается в общую очередь.</string>
+    <string name="headers_priority_code_point_3_bits_of_l2_qos">Priority Code Point — 3 бита L2 QoS приоритета (0..7) для очередей коммутатора.</string>
+    <string name="headers_pcp_3_bits">PCP (3 бита)</string>
+    <string name="headers_if_the_device_is_set_to_s_tag_0x88a8_802">Если оборудование настроено на S-Tag 0x88A8 (802.1ad), а сосед шлёт 0x8100, кадр интерпретируется неверно.</string>
+    <string name="headers_the_tag_protocol_identifier_tells_the">Tag Protocol Identifier сигнализирует сетевому чипу, что следующие 2 байта — это VLAN-тег, а реальный EtherType сдвинут дальше.</string>
+    <string name="headers_0x8100_802_1q_c_tag_0x88a8_for_the_qinq_s">0x8100 (802.1Q C-Tag; 0x88A8 для QinQ S-Tag)</string>
+    <string name="headers_tpid_16_bits">TPID (16 бит)</string>
+    <string name="headers_the_same_source_mac_on_two_ports_causes">Одинаковый Source MAC с двух портов вызывает MAC Flapping и кратковременный блэкхол трафика.</string>
+    <string name="headers_mac_of_the_sender_this_is_the_field_a">MAC отправителя. Именно по этому полю коммутатор изучает (MAC learning) привязку адреса к входному порту и VLAN.</string>
+    <string name="headers_source_mac_48_bits">Source MAC (48 бит)</string>
+    <string name="headers_if_the_cam_table_is_full_or_ages_out">Если CAM-таблица переполнена или устарела раньше ARP, коммутатор выполняет Unknown Unicast Flooding во все порты VLAN.</string>
+    <string name="headers_hardware_address_of_the_receiver_the">Аппаратный адрес получателя. Младший бит 1-го байта (I/G bit): 0 = Unicast, 1 = Multicast/Broadcast (01:00:5e:... для IPv4 multicast, ff:ff:ff:ff:ff:ff для broadcast).</string>
+    <string name="headers_00_1b_21_bb_4a_10_unicast_i_g_bit_0">00:1b:21:bb:4a:10 (Unicast; бит I/G = 0)</string>
+    <string name="headers_destination_mac_48_bits">Destination MAC (48 бит)</string>
+    <string name="headers_the_structure_of_an_l2_frame_with_a_vlan">Структура L2-кадра с VLAN-тегом (4 байта: TPID 0x8100 + TCI). Понимая смещения, легко ловить QinQ, mismatch Native VLAN и проблемы CoS.</string>
+</resources>

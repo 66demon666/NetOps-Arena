@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="net_ops_view_model_topo_trivial">Исходная схема уже удовлетворяет всем требованиям — задача некорректна и не засчитывается</string>
+    <string name="net_ops_view_model_topo_ai_trivial">ИИ дважды прислал задачу без решения (исходная схема уже подходит или нет проверок). Попробуйте другое ТЗ.</string>
+</resources>

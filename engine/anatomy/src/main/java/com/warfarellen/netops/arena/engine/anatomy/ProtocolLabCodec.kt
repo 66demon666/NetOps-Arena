@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.engine.anatomy
 
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.HeaderField
 import com.warfarellen.netops.arena.model.HeaderRow
 import com.warfarellen.netops.arena.model.NetworkDomain
@@ -93,7 +94,7 @@ object ProtocolLabCodec {
         return try {
             val clean = extractJsonObject(raw)
             if (clean.isBlank()) {
-                return Result.failure(IllegalArgumentException("Пустой JSON протокола"))
+                return Result.failure(IllegalArgumentException(AppText.get(R.string.device_empty_protocol_json)))
             }
             val root = JSONObject(clean)
             val id = root.optString("id").trim().ifBlank {
@@ -101,12 +102,12 @@ object ProtocolLabCodec {
             }
             val name = root.optString("name").trim()
             if (name.isBlank()) {
-                return Result.failure(IllegalArgumentException("Укажите название протокола (name)"))
+                return Result.failure(IllegalArgumentException(AppText.get(R.string.device_enter_a_protocol_name_name)))
             }
             val layerBadge = root.optString("layerBadge").trim().ifBlank { "L4 • Custom" }
             val rfcRef = root.optString("rfcRef").trim().ifBlank { "Custom RFC" }
             val domain = parseDomain(root.optString("domain"), fallbackDomain)
-            val summaryRu = root.optString("summaryRu").trim().ifBlank { "Пользовательский разбор заголовка $name" }
+            val summaryRu = root.optString("summaryRu").trim().ifBlank { AppText.get(R.string.device_custom_dissection_of_the_header, name) }
 
             val rawBytes = jsonArrayToStrings(root.optJSONArray("sampleBytes"))
             val sampleBytes = rawBytes.map { byteStr ->
@@ -139,7 +140,7 @@ object ProtocolLabCodec {
                                     byteIndices = bStart..bEnd,
                                     sampleDecodedValue = fObj.optString("sampleDecodedValue").trim().ifBlank { "0x00" },
                                     descriptionRu = fObj.optString("descriptionRu").trim().ifBlank { fName },
-                                    failurePitfallRu = fObj.optString("failurePitfallRu").trim().ifBlank { "Проверьте корректность поля" },
+                                    failurePitfallRu = fObj.optString("failurePitfallRu").trim().ifBlank { AppText.get(R.string.device_check_that_the_field_is_correct) },
                                     wiresharkFilter = fObj.optString("wiresharkFilter").trim().ifBlank { "frame" },
                                     accentTag = fObj.optString("accentTag").trim().ifBlank { "cyan" }
                                 )
@@ -164,7 +165,7 @@ object ProtocolLabCodec {
                                 byteIndices = 0..maxByteIdx.coerceAtMost(3),
                                 sampleDecodedValue = sampleBytes.take(4).joinToString(" "),
                                 descriptionRu = summaryRu,
-                                failurePitfallRu = "Проверяйте длины полей и порядок байт (Big Endian).",
+                                failurePitfallRu = AppText.get(R.string.device_check_field_lengths_and_byte_order_big),
                                 wiresharkFilter = "frame",
                                 accentTag = "cyan"
                             )
@@ -204,8 +205,8 @@ object ProtocolLabCodec {
                         PacketDissectChallenge(
                             id = cObj.optString("id").trim().ifBlank { "${id}_c_${cIdx + 1}" },
                             kind = kind,
-                            title = cObj.optString("title").trim().ifBlank { "Разбор ${cIdx + 1}" },
-                            promptRu = cObj.optString("promptRu").trim().ifBlank { "Изучите битовую сетку и дайте точный ответ." },
+                            title = cObj.optString("title").trim().ifBlank { AppText.get(R.string.device_dissection, cIdx + 1) },
+                            promptRu = cObj.optString("promptRu").trim().ifBlank { AppText.get(R.string.device_study_the_bit_grid_and_give_an_exact) },
                             highlightBytes = highlight,
                             targetFieldId = resolvedTarget,
                             expectedAnswers = expected,
@@ -213,7 +214,7 @@ object ProtocolLabCodec {
                             registerTitle = cObj.optString("registerTitle", ""),
                             bitLabels = bitLabels,
                             targetBitMask = cObj.optInt("targetBitMask", 0).coerceIn(0, 255),
-                            postMortemRu = cObj.optString("postMortemRu").trim().ifBlank { "Проверьте смещение поля и hex-байты." }
+                            postMortemRu = cObj.optString("postMortemRu").trim().ifBlank { AppText.get(R.string.device_check_the_field_offset_and_the_hex_bytes) }
                         )
                     )
                 }
@@ -236,7 +237,7 @@ object ProtocolLabCodec {
                 )
             )
         } catch (e: Exception) {
-            Result.failure(IllegalArgumentException("Ошибка разбора JSON протокола: ${e.message}"))
+            Result.failure(IllegalArgumentException(AppText.get(R.string.device_could_not_parse_the_protocol_json, e.message)))
         }
     }
 

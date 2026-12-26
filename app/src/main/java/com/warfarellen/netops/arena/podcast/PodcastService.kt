@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.podcast
 
+import com.warfarellen.netops.arena.AppLocale
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -30,6 +31,8 @@ import kotlinx.coroutines.launch
  * session, so the notification, the lock screen, headset buttons and car audio control playback.
  */
 class PodcastService : Service() {
+
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
 
     private lateinit var session: MediaSession
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.engine.subnet.ModularSubnetEngine
 import com.warfarellen.netops.arena.engine.topology.ModularTopologyEngine
 import kotlinx.coroutines.CompletableDeferred
@@ -20,7 +21,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class AiUsageTest {
     private val calls = mutableListOf<AiCall>()
     private val deepSeek = AiConfig(AiProvider.OPENAI_COMPATIBLE, "secret", "deepseek-flash", "https://api.deepseek.com")

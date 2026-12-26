@@ -536,6 +536,10 @@ fun ProfileScreen(
                 }
                 }
 
+                if (section == PROFILE_SETTINGS_SECTION) {
+                    item(key = "profile_language", contentType = "language") { com.warfarellen.netops.arena.ui.components.LanguageCard() }
+                }
+
                 if (section == PROFILE_SETTINGS_SECTION && backupCard != null) {
                     item(key = "profile_backup", contentType = "backup") { backupCard() }
                 }

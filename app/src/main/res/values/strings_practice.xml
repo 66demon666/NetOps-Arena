@@ -1,23 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="practice_title">Практика</string>
-    <string name="practice_subtitle">Выберите цель, а не режим</string>
-    <string name="practice_quick_title">Быстрая тренировка</string>
-    <string name="practice_quick_caption">Короткие серии на 5 минут: тренировка, квиз от ИИ, без подсказок</string>
-    <string name="practice_drill_kind">Тип тренировки</string>
-    <string name="practice_incidents_title">Инциденты</string>
-    <string name="practice_schemes_title">Схемы</string>
-    <string name="practice_hood_title">Под капотом</string>
-    <string name="practice_tools_title">Инструменты</string>
-    <string name="practice_hood_wire">Заголовки пакетов</string>
-    <string name="practice_hardcore_title">Без подсказок</string>
-    <string name="workshop_title">Мастерская</string>
-    <string name="workshop_subtitle">Правка задач, уроков и топологий</string>
-    <string name="workshop_bank_open">Открыть банк задач</string>
-    <string name="today_continue">Продолжить</string>
-    <string name="today_start">Начать</string>
-    <string name="today_more_today">Ещё на сегодня</string>
-    <string name="session_more">Ещё</string>
-    <string name="learn_tab_topics">Курсы</string>
-    <string name="workshop_where">Править задачи и уроки, история, кэш задач ИИ</string>
+    <string name="practice_title">Practice</string>
+    <string name="practice_subtitle">Choose a goal, not a mode</string>
+    <string name="practice_quick_title">Quick practice</string>
+    <string name="practice_quick_caption">Short 5-minute sets: practice, AI quiz, no hints</string>
+    <string name="practice_drill_kind">Type of practice</string>
+    <string name="practice_incidents_title">Incidents</string>
+    <string name="practice_schemes_title">Diagrams</string>
+    <string name="practice_hood_title">Under the hood</string>
+    <string name="practice_tools_title">Tools</string>
+    <string name="practice_hood_wire">Packet headers</string>
+    <string name="practice_hardcore_title">No hints</string>
+    <string name="workshop_title">Workshop</string>
+    <string name="workshop_subtitle">Edit tasks, lessons and topologies</string>
+    <string name="today_continue">Continue</string>
+    <string name="today_start">Start</string>
+    <string name="today_more_today">More for today</string>
+    <string name="session_more">More</string>
+    <string name="learn_tab_topics">Courses</string>
+    <string name="workshop_where">Edit tasks and lessons, history, AI task cache</string>
 </resources>

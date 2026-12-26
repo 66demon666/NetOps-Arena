@@ -1,29 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="archive_incident_run">Инцидент: %1$s</string>
-    <string name="archive_talk_run">Разговор: %1$s</string>
-    <string name="archive_ai_scheme">ИИ</string>
-    <string name="archive_incidents">Ваши инциденты</string>
-    <string name="archive_incidents_caption">Сохраняются сами. Открыть или продолжить можно без нового запроса</string>
-    <string name="archive_talks">Ваши разговоры</string>
-    <string name="archive_open">не закончен · %1$s</string>
-    <string name="archive_done">закончен · %1$s</string>
-    <string name="archive_delete">Удалить «%1$s»</string>
-    <string name="archive_horizon">Карточки от ИИ</string>
-    <string name="archive_leave_title">Выйти из разговора?</string>
-    <string name="archive_leave_text">Разговор сохранится. Продолжить его можно из списка «Ваши разговоры».</string>
-    <string name="archive_leave_yes">Выйти</string>
+    <string name="archive_incident_run">Incident: %1$s</string>
+    <string name="archive_talk_run">Talk: %1$s</string>
+    <string name="archive_ai_scheme">AI</string>
+    <string name="archive_incidents">Your incidents</string>
+    <string name="archive_incidents_caption">Saved automatically. You can open or continue them without a new request</string>
+    <string name="archive_talks">Your talks</string>
+    <string name="archive_open">unfinished · %1$s</string>
+    <string name="archive_done">finished · %1$s</string>
+    <string name="archive_delete">Delete “%1$s”</string>
+    <string name="archive_horizon">Cards from AI</string>
+    <string name="archive_leave_title">Leave the talk?</string>
+    <string name="archive_leave_text">The talk will be saved. You can continue it from the list “Your talks”.</string>
+    <string name="archive_leave_yes">Leave</string>
 
-    <string name="assistant_settings_undo">Вернуть прежние настройки</string>
-    <string name="assistant_settings_done">Настройки ИИ изменены:\n%1$s</string>
-    <string name="assistant_settings_nothing">Менять нечего: настройки уже такие.</string>
-    <string name="assistant_settings_thinking">Размышления</string>
+    <string name="assistant_settings_undo">Bring the previous settings back</string>
+    <string name="assistant_settings_done">AI settings changed:\n%1$s</string>
+    <string name="assistant_settings_nothing">Nothing to change: the settings are already like that.</string>
+    <string name="assistant_settings_thinking">Thinking</string>
     <string name="assistant_settings_line">%1$s: %2$s → %3$s</string>
-    <string name="assistant_settings_unknown_mode">нет режима «%1$s»</string>
-    <string name="assistant_settings_unknown_model">нет сохранённой модели «%1$s»</string>
-    <string name="assistant_settings_no_key">у модели %1$s нет ключа</string>
-    <string name="assistant_settings_unknown_value">непонятное значение «%1$s»</string>
-    <string name="assistant_settings_sampling">модель не даёт менять параметр «%1$s»</string>
-    <string name="assistant_settings_no_thinking">%1$s не умеет размышлять</string>
-    <string name="assistant_settings_always_thinks">у %1$s размышления не отключаются, будет самый низкий уровень</string>
+    <string name="assistant_settings_unknown_mode">there is no mode “%1$s”</string>
+    <string name="assistant_settings_unknown_model">there is no saved model “%1$s”</string>
+    <string name="assistant_settings_no_key">model %1$s has no key</string>
+    <string name="assistant_settings_unknown_value">cannot understand the value “%1$s”</string>
+    <string name="assistant_settings_sampling">the model does not let you change “%1$s”</string>
+    <string name="assistant_settings_no_thinking">%1$s cannot think</string>
+    <string name="assistant_settings_always_thinks">thinking cannot be turned off for %1$s, the lowest level will be used</string>
 </resources>

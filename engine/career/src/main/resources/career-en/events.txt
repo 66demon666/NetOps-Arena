@@ -1,0 +1,3739 @@
+# Format: docs/career-events.md
+=== wifi_slow
+likelier: wifi1.load>75, wifi1.condition<40
+chapter: 1-2
+needs: !fact:wifi_ok
+from: users
+title: “Wi-Fi does not work!”
+text: Accounting complains: after lunch everything hangs. There is one access point for 15 people, and it is on the same channel as three neighboring ones.
+* Check the air and change the channel | hours 1
+  = users.trust+4, wifi1.load-15, me.tech+2
+  > The channel is freer, the complaints died down. The free check took an hour.
+* Buy a second access point and separate the channels | hours 2 | money 12
+  = users.trust+8, wifi1.load-35, me.tech+2, fact:wifi_ok
+  > Now people have enough of both signal and channels.
+* Reboot the access point and say it is fixed
+  = users.trust-2, later:wifi_slow_again@8
+  > It helped for half a day. The cause is still there.
+-
+  = users.trust-8, boss.trust-4
+  > Accounting went to the director on their own. Now it is the director’s problem, and that means yours.
+
+=== wifi_slow_again
+chapter: 1-4
+chained: yes
+from: boss
+title: Wi-Fi hangs again
+text: The director came with a laptop: “You said you had fixed it.” A meeting with a client fell through.
+* Admit that you did not treat the cause and add a second access point | hours 2 | money 12
+  = boss.trust+3, users.trust+6, wifi1.load-35, me.soft+3, fact:wifi_ok
+  > An honest answer and a fix worked better than excuses.
+* Blame the neighbors’ networks for everything
+  = boss.trust-6, users.trust-3
+  > It is true, but it sounds like an excuse.
+-
+  = boss.trust-10, users.trust-6
+  > The director shares internet from a phone and tells everyone why.
+
+=== no_scheme
+chapter: 1
+once: yes
+from: self
+title: Nobody knows what is plugged in where
+text: There is a tangle of wires in the cabinet. There is no plan, the labels have worn off. Everything works for now, but any fault will turn into an excavation.
+* Spend an evening labeling the cables and drawing a plan | hours 4
+  = me.tech+4, fact:has_scheme
+  > A boring evening. It will pay off when something breaks.
+* Put it off until quieter times
+  = debt:no_scheme
+  > There are no quieter times, but you do not know that yet.
+-
+  = debt:no_scheme
+  > The cabinet was closed. The tangle is still there.
+
+=== loop
+likelier: users.trust<35
+chapter: 1-2
+urgent: yes
+from: monitor
+needs: !has:router2
+on: add:mini1, wire:switch1-mini1, wire:mini1-wifi1
+title: The whole network stopped
+text: Nothing opens for anyone. All the lights on the switch blink at once. Ten minutes ago someone “tidied up the wires” in the meeting room.
+* Find the loop on the map and pull out the extra cable | hours 1 | work break_loop
+  = users.trust+6, boss.trust+3, me.tech+4
+  > It was a loop: frames were running in a circle. Everyone is surprised that one wire was to blame.
+* Reboot the switch | hours 1
+  = users.trust-6, boss.trust-4, unloop
+  > A minute later it all happened again: the loop is still there. The cable was found an hour later.
+* Buy a managed switch with loop protection | hours 3 | money 25 | need tech 14
+  = users.trust+3, boss.trust+2, switch1.condition=100, me.tech+5, unloop, fact:managed, stp:switch1
+  > The cable was pulled out, and the new switch with STP will not let a loop bring the network down again.
+-
+  = users.trust-14, boss.trust-12, unloop
+  > The office stood still for two hours. The cleaner found the cable.
+
+=== loop_blind
+chapter: 1-3
+urgent: yes
+from: monitor
+needs: debt:no_scheme
+title: A floor is gone, and it is unclear why
+text: Half of the people have no network. A cable came loose somewhere, but there is no plan and there are no labels. You will have to check the wires one by one.
+* Search by hand | hours 4
+  = users.trust-5, me.energy-8, me.tech+2
+  > Found it. With a plan ten minutes would have been enough.
+* Search and label every cable on the way | hours 6
+  = users.trust-7, me.energy-12, me.tech+4, pay:no_scheme, fact:has_scheme
+  > It took longer, but this is the last time.
+-
+  = users.trust-14, boss.trust-10
+  > People went home. The director worked out how much the day cost.
+
+=== no_backup_talk
+chapter: 1
+once: yes
+from: users
+title: “Do we have backups?”
+text: Marina from accounting has read about a virus that encrypts files. Five years of everything are on the server. There are no backups.
+* Set up backups to a separate disk that is disconnected after writing | hours 3 | money 10
+  = users.trust+3, me.tech+3, fact:has_backup
+  > Backups run every night. A virus cannot encrypt a disconnected disk.
+* Turn on a copy into the next folder on the same server | hours 1
+  = users.trust+2, debt:no_backup
+  > Marina is calm. In vain: if the disk dies, the copies die too.
+* Say that viruses will not come to us
+  = debt:no_backup, me.soft-1
+  > Marina wrote your answer down with the date.
+-
+  = debt:no_backup, users.trust-2
+  > Marina never got an answer.
+
+=== disk_dies
+chapter: 1-3
+urgent: yes
+from: monitor
+needs: debt:no_backup
+title: The file server clicks and falls silent
+text: The disk died together with five years of accounting. There are no real backups.
+* Send the disk to data recovery | hours 2 | money 45
+  = users.trust-6, boss.trust-6, server1.condition=70, pay:no_backup, fact:has_backup
+  > Almost everything came back. The recovery bill hangs in the director’s office as a reminder. Backups are set up now.
+* Restore what is on people’s computers | hours 8
+  = users.trust-12, boss.trust-10, me.energy-15, server1.condition=70, pay:no_backup, fact:has_backup
+  > Two thirds were put together piece by piece. The rest is being typed in again.
+-
+  = users.trust-25, boss.trust-25
+  > The reports could not be restored. The company is paying a fine.
+
+=== disk_dies_ok
+chapter: 1-3
+once: yes
+urgent: yes
+from: monitor
+needs: fact:has_backup
+title: The file server’s disk died
+text: The server does not come up. Last night’s backup is on a separate disk.
+* Put in a new disk and restore the backup | hours 3 | money 8
+  = users.trust+10, boss.trust+10, server1.condition=100, me.tech+3
+  > Everything works by lunch. For the first time the director asks what else is worth doing in advance.
+* Bring the folders up on your computer, replace the disk later | hours 1
+  = users.trust+5, later:own_pc_server@20, me.tech+1
+  > People are working in forty minutes. Now your computer is a server, and you must not turn it off.
+-
+  = users.trust-12, boss.trust-10
+  > There was a backup, but nobody except you knew where.
+
+=== own_pc_server
+chapter: 1-4
+chained: yes
+from: users
+title: You turned your computer off, and the shared folders disappeared
+text: The temporary solution has lived longer than planned.
+* Finally replace the disk in the server | hours 2 | money 8
+  = server1.condition=100, users.trust+2
+  > The folders are back in place.
+* Never turn the computer off again
+  = users.trust-3, debt:shadow_server
+  > There is a sticker on the monitor: “DO NOT TURN OFF”. A proven technology.
+-
+  = users.trust-9, boss.trust-5
+  > Half a day without files because of a PC that was off.
+
+=== default_password
+chapter: 1-2
+once: yes
+from: self
+title: The router’s password is admin
+text: You got into the router on the first try. Its management is open from the internet too.
+* Change the password, close management from outside, update the firmware | hours 1
+  = me.tech+3, router1.condition+5
+  > An hour of work closed the most common door for break-ins.
+* Only change the password
+  = debt:open_admin, me.tech+1
+  > Better than it was. The sign-in page is still visible to the whole internet.
+-
+  = debt:open_admin
+  > The password stayed. Any handbook knows it.
+
+=== router_hacked
+chapter: 1-3
+urgent: yes
+from: users
+needs: debt:open_admin
+title: A strange page opens instead of the bank
+text: For everyone in the office the bank’s site asks to “confirm the card”. Someone changed the DNS addresses on the router.
+* Turn off the internet, reset the router, change all passwords | hours 3
+  = users.trust-4, boss.trust-2, me.tech+4, pay:open_admin
+  > An hour without internet. The money is safe, management from outside is closed.
+* Just put the old DNS back | hours 1
+  = users.trust-4, boss.trust-3, later:router_hacked@14
+  > The bank’s site is real. But whoever changed the DNS can still get in.
+-
+  = users.trust-18, boss.trust-20, company.money-25
+  > Money left the account. It will not be returned.
+
+=== printer
+likelier: users.trust<35
+chapter: 1-3
+needs: !fact:printer_ok
+from: users
+title: The printer prints every other time
+text: Marina is sure it is the network. DHCP gives the printer its address, and it changes sometimes.
+* Reserve the address for the printer in DHCP | hours 1
+  = users.trust+4, me.tech+2, fact:printer_ok
+  > The address no longer changes. Marina brought cookies.
+* Set the printer up again on her computer
+  = users.trust+1
+  > It works. Until the next change of address.
+* Say that printers are not your business
+  = users.trust-5, me.soft-1
+  > Formally you are right. There will be no cookies.
+-
+  = users.trust-4
+  > Marina prints at the neighbors’.
+
+=== boss_cheap
+likelier: boss.trust<40, company.money<15
+chapter: 1-2
+needs: !has:router2
+from: boss
+title: “Why buy it if it works?”
+text: You asked for money for a proper router. The director does not understand what is wrong with a cheap home one.
+* Work out what an hour of office downtime costs and show the figure | hours 2
+  = boss.trust+6, me.soft+4, company.money+30, later:buy_router@4
+  > An hour of downtime costs more than the router. It is harder to argue with figures.
+* Explain about the CPU, NAT and the connection table
+  = boss.trust-1, me.soft+1
+  > The director nodded. Gave no money.
+* Agree to wait
+  = debt:weak_router
+  > The director is pleased. The router is not complaining either, so far.
+-
+  = boss.trust-3, debt:weak_router
+  > The talk did not take place.
+
+=== buy_router
+chapter: 1-3
+chained: yes
+from: supplier1
+needs: !has:router2
+title: Which router do we take?
+text: The money has been allocated. TechnoSklad offers three options.
+* A mid-range one, with a margin and a warranty | hours 2 | money 30
+  = add:router2, router1.condition-20, pay:weak_router, supplier1.trust+4, me.tech+3
+  > It is set up, and the rules are moved over. The old router lies in the cabinet as a spare.
+* The most expensive one in the catalog | hours 3 | money 60
+  = add:router2, pay:weak_router, supplier1.trust+8, boss.trust-5, me.tech+3
+  > It works beautifully and is 3% loaded. The director has seen the bill.
+* A used one from a classifieds site | hours 3 | money 9 | chance 55
+  = add:router2, router2.condition=55, pay:weak_router, me.tech+4
+  > You were lucky: it works. There is no warranty, and no spare parts either.
+  != boss.trust-4, me.tech+1
+  !> It did not turn on. The seller no longer answers.
+-
+  = supplier1.trust-5, debt:weak_router
+  > The offer expired, the money went on furniture.
+
+=== router_overload
+likelier: router1.load>70, router1.condition<40
+chapter: 1-3
+urgent: yes
+from: monitor
+needs: debt:weak_router, !has:router2
+title: The internet disappears every hour
+text: The router gets hot and hangs. There are more connections than it can remember. The office has two video calls and a Windows update going.
+* Limit the updates and extra connections | hours 2 | need tech 16
+  = users.trust+2, router1.condition-5, me.tech+3
+  > It is holding. This is a bandage, not a cure.
+* Buy a proper router today, without haggling | hours 2 | money 36
+  = add:router2, pay:weak_router, users.trust+5, boss.trust-2
+  > The hurry cost extra money, but the network is alive.
+* Reboot it on a schedule
+  = users.trust-6
+  > A minute of silence every hour. People have learned to freeze.
+-
+  = users.trust-12, boss.trust-8
+  > Two days without proper internet.
+
+=== isp_down
+likelier: isp1.quality<55
+chapter: 1-4
+urgent: yes
+from: monitor
+needs: !has:isp2
+title: There is no internet, the provider’s line is silent
+text: Gorodok has an outage. They promise to fix it “during the day”. You have no second link.
+* Share internet from a phone with the most important people | hours 1
+  = users.trust+3, boss.trust+4, me.soft+2, debt:single_isp
+  > The cash desk and accounting work. The others are drinking tea.
+* Urgently connect a backup link | hours 3 | money 20
+  = add:isp2, company.income-1, users.trust+4, boss.trust+4, me.tech+3, pay:single_isp
+  > More expensive than a planned one. But nobody will notice the next break.
+* Wait for the provider
+  = users.trust-7, boss.trust-5, debt:single_isp
+  > They waited until evening.
+-
+  = users.trust-12, boss.trust-10, debt:single_isp
+  > Nobody knew what was happening and when it would end. That made people angrier than the break itself.
+
+=== isp_down_ok
+likelier: isp1.quality<55
+chapter: 2-4
+from: monitor
+needs: has:isp2
+title: The main link is down, we work over the backup
+text: It switched over by itself. Users noticed nothing. Neither did the director.
+* Write the director briefly that an outage passed unnoticed, and why
+  = boss.trust+7, me.soft+3
+  > Invisible work became visible. This is exactly how the next budget is defended.
+* Check whether the backup is enough for everyone | hours 1
+  = isp2.quality+3, me.tech+2, users.trust+2
+  > Video calls are a bit cramped, you limited the updates.
+-
+  = isp2.quality-5
+  > A day later the main link came back. Nobody learned that you had saved everyone.
+
+=== office_party_speaker
+chapter: 1-2
+needs: net:reach guests server1
+cast: thing/what = Speaker/a smart speaker | Game console/a game console | Photo frame/a digital photo frame | Garland/a garland with Wi-Fi
+from: users
+title: {thing} in the network
+text: Someone brought {what} and connected it to the work Wi-Fi. People from the street connect to the device.
+* Make a separate guest network | hours 2 | work split_guests
+  = users.trust+4, me.tech+4
+  > Guests and their toys live separately, they cannot reach the server.
+* Forbid it and take it away
+  = users.trust-6, me.soft-1
+  > The rule is clear to everyone. There is no more love than before.
+-
+  = debt:flat_network
+  > The device has settled in. A smart kettle came after it.
+
+=== flat_network_virus
+chapter: 2-4
+urgent: yes
+from: monitor
+needs: debt:flat_network
+title: A virus went through the whole network
+text: One infected laptop sees everyone: the server, the cash desks, the printers. There are no walls inside the network.
+* Disconnect the infected part and cure them one by one | hours 5
+  = users.trust-5, me.energy-8, me.tech+3
+  > It was stopped at seven computers.
+* After the cure divide the network into VLANs | hours 8 | need tech 20 | work split_office
+  = users.trust-6, me.energy-10, me.tech+6, pay:flat_network
+  > It took a while, but the next infection will stay in its own room.
+-
+  = users.trust-20, boss.trust-15, company.money-20
+  > The office has been stopped for two days.
+
+=== learn_evening
+likelier: users.trust>65
+chapter: 1-3
+needs: calm:now, clock:15-21
+cast: book = a book on routing | a book on how TCP works | a folder of other people’s outage reviews
+from: self
+title: A free evening
+text: For the first time in a week nothing is burning. An unfinished book is on the desk: {book}.
+* Study | hours 3
+  = me.tech+6, me.energy-4
+  > What seemed like magic fell into place in your head.
+* Get some sleep
+  = me.energy+15
+  > In the morning half of the problems turned out not to be problems.
+* Read about negotiations and people | hours 2
+  = me.soft+6, me.energy-3
+  > It turns out that “you do not understand” is a bad way to start.
+-
+  = me.energy+5
+  > The evening went by on the phone.
+
+=== promo_1
+chapter: 1
+chained: yes
+from: boss
+hours: 12
+title: The company is opening a branch
+text: Viktor Pavlovich: “You are our network engineer now. We are replacing the switch under the desk with a managed one. In a month we open a second office, and people there must work the same way as here. I will give you a budget, but I will ask about it.”
+* Agree and ask for a list of requirements at once
+  = promote, company.money+90, company.income+8, add:branch_router, add:branch_vpn, fact:managed, switch1.condition+30, boss.trust+4, me.soft+3
+  > You got a position, a budget and a sheet of questions to which the director had no answers.
+* Agree and ask for more money
+  = promote, company.money+120, company.income+8, add:branch_router, add:branch_vpn, fact:managed, switch1.condition+30, boss.trust-4
+  > You got the money. They remembered that you asked.
+-
+  = promote, company.money+60, company.income+6, add:branch_router, add:branch_vpn, fact:managed, switch1.condition+30, boss.trust-10
+  > The branch was opened without you, but you are the one responsible anyway.
+
+=== branch_mtu
+chapter: 2-3
+from: users
+needs: has:branch_vpn
+title: Not everything opens in the branch
+text: Mail and chat work, but big files and some sites hang over the tunnel. Ping goes through.
+* Reduce the MSS on the tunnel | hours 1 | need tech 18
+  = users.trust+7, branch_vpn.quality+15, me.tech+4
+  > Big packets did not fit into the tunnel. One line, and everything came alive.
+* Ask the provider to check the line | hours 1
+  = users.trust-3, later:branch_mtu@10
+  > The provider answered that the line is fine. They are right: it is about the packet size.
+* Buy a more expensive link | hours 1 | money 25
+  = users.trust-1, company.income-2, me.tech+1, later:branch_mtu@10
+  > It got faster, but files hang just the same.
+-
+  = users.trust-8, branch_vpn.quality-10
+  > The branch carries files on USB sticks.
+
+=== fast_or_right
+likelier: boss.trust<40
+chapter: 2-3
+cast: whom/what = partners/the warehouse system | franchisees/the catalog and stock | a contractor/the ticket system
+from: boss
+title: “We need it by Monday”
+text: The director promised {whom} access to {what}. The right way needs a separate segment and rules. The quick way is to open the port to everyone.
+* Give access only from the needed addresses | hours 3
+  = boss.trust+4, me.tech+3
+  > Three hours instead of five minutes. Nobody else sees the system from outside.
+* Open the port to everyone, close it later
+  = boss.trust+6, debt:open_port
+  > The director is delighted with the speed. The word “later” is written in pencil.
+* Say honestly that it will be safe only on Wednesday | hours 1
+  = boss.trust-2, me.soft+4
+  > The director is unhappy with the date, but called and explained it personally. The world did not collapse.
+-
+  = boss.trust-12
+  > On Monday the director blushed for two.
+
+=== open_port_scan
+chapter: 2-4
+urgent: yes
+from: monitor
+needs: debt:open_port
+title: Someone is hammering at the warehouse server
+text: Forty thousand sign-in attempts in a night. The port opened “for a while” was found in two days.
+* Close it to everyone except the partner, change the passwords | hours 2
+  = pay:open_port, me.tech+3, boss.trust-1
+  > They did not get in. The log shows that they were close.
+* Move the service to a non-standard port | hours 1
+  = later:open_port_scan@16
+  > It was quiet for one evening. All ports are scanned, not only the well-known ones.
+-
+  = users.trust-12, boss.trust-18, company.money-30, pay:open_port
+  > The warehouse database was encrypted, and they are asking for a ransom.
+
+=== supplier_discount
+likelier: supplier1.trust>60
+chapter: 2-4
+cast: sale = 40 | 35 | 50
+from: supplier1
+title: A discount until Friday
+text: TechnoSklad: “Switches minus {sale}%, two days left.” The model is discontinued, there will be no more updates.
+* Refuse and ask the price of a current model | hours 1
+  = supplier1.trust+3, supplier1.price-5, me.soft+3
+  > The salesperson was checking whether you understand what you are buying. You do.
+* Buy some to have in stock | hours 1 | money 18
+  = supplier1.trust+6, debt:old_gear
+  > A good deal, if you do not look into the list of vulnerabilities.
+-
+  = supplier1.trust-4
+  > The discount is gone. The salesperson is offended.
+
+=== old_gear_bug
+chapter: 2-4
+from: self
+needs: debt:old_gear
+title: A hole was found in the switches bought at a discount
+text: The vulnerability is critical, there will be no fix: the model is not supported.
+* Replace them | hours 4 | money 40
+  = pay:old_gear, boss.trust-3, me.tech+2
+  > The discount cost more than the full price.
+* Close access to management and put them in the replacement plan | hours 2
+  = pay:old_gear, me.tech+4, boss.trust+2
+  > The risk is reduced to a reasonable level, the replacement is in next year’s budget.
+-
+  = boss.trust-6
+  > The audit found the hole before you told anyone about it.
+
+=== power_out
+likelier: device.condition<35
+chapter: 1-3
+urgent: yes
+from: monitor
+needs: !has:ups1
+title: The power blinked
+text: The power came back in a minute. The router is coming up, and the server is checking its disk and is in no hurry.
+* Wait and buy a UPS | hours 2 | money 14
+  = add:ups1, users.trust-1, boss.trust+2, me.tech+1
+  > Nobody will notice the next blink.
+* Wait and be glad that it turned out fine | hours 1
+  = users.trust-3, server1.condition-15
+  > It turned out fine. The disk did not like it.
+-
+  = users.trust-9, server1.condition-30
+  > The server waited half a day for someone to press a key.
+
+=== config_backup
+chapter: 2
+once: yes
+from: self
+title: The settings live only on the devices
+text: If the branch router dies, everything will have to be remembered. There are already three screens of rules on it.
+* Set up a nightly save of the configurations | hours 3
+  = fact:has_configs, me.tech+4
+  > Every night the settings go into an archive, you can see who changed what.
+* Save them once by hand | hours 1
+  = debt:stale_configs, me.tech+1
+  > There is a file. It is right as of today.
+-
+  = debt:no_configs
+  > You have a good memory. For now.
+
+=== branch_router_dead
+chapter: 2-4
+urgent: yes
+from: monitor
+needs: debt:no_configs, has:branch_router
+title: The branch router does not turn on
+text: The branch stands still. There is a spare one, but nobody has the settings.
+* Restore them from memory | hours 7
+  = users.trust-12, boss.trust-8, me.energy-12, branch_router.condition=90, pay:no_configs, fact:has_configs, me.tech+4
+  > Everything came alive by night. This time you saved the settings.
+* Just connect the branch to the internet | hours 2
+  = users.trust-6, down:branch_vpn, later:branch_no_vpn@6, branch_router.condition=90
+  > There is mail, there are no shared folders.
+-
+  = users.trust-20, boss.trust-15
+  > The branch did not work for three days.
+
+=== branch_no_vpn
+chapter: 2-4
+chained: yes
+from: users
+title: A branch without shared folders
+text: People send documents through personal mail. The tunnel is still down.
+* Bring the tunnel up again | hours 3
+  = up:branch_vpn, users.trust+4, pay:no_configs, fact:has_configs, me.tech+3
+  > The folders are back. The settings are now saved every night.
+-
+  = users.trust-12, boss.trust-8, up:branch_vpn
+  > A draft contract went to the wrong recipient. A hired technician brought the tunnel up.
+
+=== branch_router_dead_ok
+chapter: 2-4
+once: yes
+urgent: yes
+from: monitor
+needs: fact:has_configs, has:branch_router
+title: The branch router does not turn on
+text: The branch stands still. There is a spare one on the shelf and yesterday’s settings in the archive.
+* Load the settings into the spare one and take it there | hours 2
+  = users.trust+8, boss.trust+8, branch_router.condition=100, me.tech+2
+  > Two hours including the road. The director tells friends about it.
+-
+  = users.trust-12, boss.trust-10
+  > There was an archive, but nobody knew what to do.
+
+=== friday_change
+likelier: me.energy<35
+chapter: 2-4
+needs: clock:14-20
+cast: what = one small change on the router | one line in the access rules | one new route to the branch
+from: self
+title: “It is just one line”, and the day is ending
+text: A trifle is left: {what}. If something goes wrong, you will have to fix it at night.
+* Move it to the morning and write down how to roll back
+  = me.soft+2, me.energy+5, me.tech+1
+  > The evening was quiet. In the morning ten minutes were enough.
+* Do it now with an automatic rollback | hours 1 | need tech 25
+  = me.tech+4, boss.trust+2
+  > The rollback was not needed, but with it you slept soundly.
+* Do it now, it is one line | hours 1 | chance 60
+  = boss.trust+2, me.tech+1
+  > You were lucky.
+  != users.trust-8, boss.trust-5, me.energy-15
+  !> Not that line. Access to the router was lost, you spent the night in the server room.
+-
+  = boss.trust-2
+  > The change was forgotten. In the morning you were reminded of it.
+
+=== client_joins
+chapter: 2-3
+once: yes
+from: boss
+title: The pharmacies need internet for their cash desks
+text: A neighboring pharmacy chain is ready to pay for a link through you. The money is good. The cash desks need a connection around the clock.
+* Take them with a contract: response time, what is included and what is not | hours 3
+  = add:client1, later:client_wiring@3, company.income+3, boss.trust+5, me.soft+4
+  > Both sides know what to expect.
+* Take them on your word of honor
+  = add:client1, later:client_wiring@3, company.income+3, boss.trust+6, debt:no_sla
+  > The money came at once. Nobody discussed what counts as an outage.
+* Refuse: there is no backup, we will let them down
+  = boss.trust-3, me.soft+2
+  > The director is upset. But nobody will call you at night.
+-
+  = boss.trust-6
+  > The pharmacies went to someone else.
+
+=== no_sla_fight
+chapter: 2-4
+from: client1
+needs: debt:no_sla, has:client1
+title: The pharmacies demand compensation
+text: The cash desks stood still for 20 minutes at night. The client thinks you owe them for a month. The contract says nothing about it, because there is no contract.
+* Apologize, refund one day and sign a contract | hours 2 | money 6
+  = client1.trust+8, pay:no_sla, me.soft+5
+  > A cheap lesson. Now 20 minutes are written down as acceptable.
+* Stand your ground
+  = client1.trust-20, boss.trust-3
+  > Formally you owe nothing. The client will remember it.
+* Pay as much as they ask | money 25
+  = client1.trust+5, boss.trust-6
+  > The client is satisfied and ready to demand more.
+-
+  = client1.trust-30, boss.trust-6
+  > The pharmacies are looking for another provider.
+
+=== client_leaves
+chapter: 2-4
+from: client1
+needs: has:client1, client1.trust<25
+title: The pharmacies are leaving
+text: “We have found someone who picks up the phone.” The last month is already paid for.
+* Come in person and listen | hours 3 | chance 50
+  = client1.trust=50, me.soft+4
+  > It mattered more to them that you came than what you promised.
+  != drop:client1, company.income-3, me.soft+2
+  !> Too late. But you learned the real reason: nobody warned them about maintenance.
+* Let them go
+  = drop:client1, company.income-3, boss.trust-5
+  > Minus a client, minus the income.
+-
+  = drop:client1, company.income-3, boss.trust-8
+  > The director learned about the termination from accounting.
+
+=== single_isp_talk
+chapter: 2-3
+from: self
+needs: debt:single_isp, !has:isp2
+title: A backup link, planned this time
+text: After the last break you can choose a second provider calmly: without a hurry it is cheaper.
+* Connect another provider’s link by another route | hours 3 | money 12
+  = add:isp2, company.income-1, pay:single_isp, me.tech+3
+  > A different provider, and the cable comes from the other side of the building. One excavator will not tear both.
+* Take a second link from the same Gorodok | hours 1 | money 6
+  = debt:fake_reserve, pay:single_isp, me.tech+1
+  > Cheap. Both cables lie in one trench.
+-
+  = boss.trust-1
+  > The choice is put off until the next break.
+
+=== fake_reserve_cut
+chapter: 2-4
+urgent: yes
+from: monitor
+needs: debt:fake_reserve
+title: An excavator tore both links
+text: The main and the backup ran in one trench. There is no internet at all.
+* Bring up LTE and order another provider | hours 3 | money 22
+  = add:isp2, company.income-1, pay:fake_reserve, users.trust-3, me.tech+3
+  > Now the backup is real.
+* Wait until the cable is spliced
+  = users.trust-12, boss.trust-10
+  > Nine hours. The director now says the word “backup” with a special tone.
+-
+  = users.trust-16, boss.trust-14
+  > Nobody explained to people what was happening.
+
+=== promo_2
+chapter: 2
+chained: yes
+from: boss
+hours: 12
+title: “You cannot manage alone”
+text: The company has grown to a hundred people, and there is a core switch in the server room. The director gives you a junior engineer’s position to fill and makes you a senior. At the interviews Pavel seemed the best: knows little, learns fast.
+* Hire Pavel and set aside time for training | hours 2
+  = promote, add:pavel, add:core1, pavel.trust+10, company.money+120, company.income+10, me.soft+4
+  > The first week Pavel slows you down. Then starts closing tickets alone.
+* Hire Pavel and hand over all the tickets at once
+  = promote, add:pavel, add:core1, pavel.stress+30, company.money+120, company.income+10, debt:untrained
+  > Freedom! Pavel is drowning, but says nothing about it.
+-
+  = promote, add:pavel, add:core1, pavel.trust-15, company.money+90, company.income+8, boss.trust-6
+  > Pavel was hired without you and still does not know who the manager is.
+
+=== junior_silent
+chapter: 3-4
+from: pavel
+needs: has:pavel
+title: Pavel has been sitting over a task for three days
+text: “Almost done” has been the answer since Monday. The task takes three hours.
+* Sit down beside Pavel and ask to see what has been tried | hours 1
+  = pavel.trust+10, pavel.stress-10, pavel.skill+6, reveal:pavel, me.soft+4
+  > Pavel got stuck in the first hour and was afraid to say. Now you know why.
+* Take it away and do it yourself | hours 3
+  = pavel.trust-8, pavel.stress+5, me.energy-5
+  > It is ready by evening. Pavel learned nothing except not being trusted.
+* Ask in front of everyone when it will be ready
+  = pavel.trust-15, pavel.stress+20, me.soft-2
+  > “Tomorrow”, Pavel answers. It is not true, and you both know it.
+-
+  = pavel.stress+15, users.trust-5
+  > By Friday the task was done neither by Pavel nor by you, but by the person who had asked for it.
+
+=== delegate
+likelier: me.energy<40
+chapter: 3-4
+with: staff
+from: self
+title: You will do it in an hour, {who} in a day
+text: Twenty workplaces must be moved to another segment. It is easier to do it yourself. It was the same last time.
+* Hand it over and agree on a check halfway | hours 1
+  = $who.skill+6, $who.trust+6, $who.stress+4, me.soft+4
+  > It took longer. Next time nobody will ask you, and that is good.
+* Do it yourself | hours 2
+  = me.energy-6, users.trust+2, debt:bottleneck
+  > Fast and right. And so it is every time.
+* Hand it over and do not check | chance skill
+  = $who.skill+4, $who.trust+4
+  > It was done without you.
+  != users.trust-8, $who.stress+12, $who.trust-3
+  !> Ten people are without a network for half a day. {who} learns about the mistake from the users.
+-
+  = users.trust-6
+  > The move was put off, the sales department is sitting on the floor.
+
+=== bottleneck_vacation
+chapter: 3-4
+from: self
+needs: debt:bottleneck
+title: Without you nothing moves
+text: You were ill for one day, and four tasks stopped. Everyone is waiting for what you will say.
+* Hand out areas and write down who decides what | hours 3
+  = pay:bottleneck, me.soft+5, me.energy+10
+  > The first week they call anyway. Then they stop.
+* Work from home with a fever | hours 4
+  = me.energy-20, users.trust+3
+  > Everyone is satisfied except your body.
+-
+  = users.trust-7, boss.trust-5
+  > The director asks why the department equals one person.
+
+=== night_calls
+likelier: staff.stress>60
+chapter: 3-4
+with: staff
+from: $who
+title: {who}: “I did not sleep last night again”
+text: Three night calls in a week, and all of them went to one person. Two of the three could have waited until morning.
+* Introduce on-call turns, time off after a night and remove extra alerts | hours 3
+  = $who.trust+10, $who.stress-20, me.soft+5, boss.trust-1
+  > Now only what needs a person wakes people at night.
+* Pay extra | money 8
+  = $who.trust+5, $who.stress-4
+  > The money was accepted. It did not add any sleep.
+* Say that it is the same for everyone
+  = $who.trust-14, $who.stress+12
+  > The talk ended faster than it began.
+-
+  = $who.trust-12, $who.stress+18
+  > There are no more complaints about it. And that is a bad sign.
+
+=== blame
+likelier: boss.trust<40
+chapter: 3-4
+with: staff
+from: boss
+urgent: yes
+hours: 2
+title: “Who did this?”
+text: A change without approval brought the branch down for forty minutes. The connection is already back. The director demands a name. The author of the change: {who}.
+* Say that you are responsible and bring a review with measures | hours 2
+  = $who.trust+14, $who.stress-5, boss.trust+3, me.soft+5
+  > The director got not someone to blame but a cause and a date for the fix. The team heard it.
+* Give the name
+  = boss.trust+4, $who.trust-22, $who.stress+20, debt:fear
+  > The director is satisfied. Next time users will tell you about a mistake.
+* Avoid answering
+  = boss.trust-6, $who.trust+3
+  > The director decided that you do not know yourself.
+-
+  = boss.trust-12, $who.stress+10
+  > The director found someone to blame without you.
+
+=== hidden_mistake
+chapter: 3-4
+urgent: yes
+from: monitor
+needs: debt:fear, kind:staff
+title: A failure was hidden for two hours
+text: Someone made a mistake in a firewall rule and tried to fix it silently. After last time people do not admit things here.
+* Fix it and announce: there will be no punishment for honest reporting | hours 2
+  = users.trust-5, pay:fear, me.soft+5, boss.trust-2
+  > A week later you get a message for the first time: “I think I made a mistake.”
+* Find them and punish | hours 2
+  = users.trust-5, boss.trust+2, me.soft-3
+  > You found them. The others became more careful. Not with changes but with telling about them.
+-
+  = users.trust-14, boss.trust-10
+  > The branch stood still for half a day.
+
+=== budget_reserve
+likelier: company.money<30
+chapter: 3-4
+from: boss
+needs: !has:core2, has:core1
+title: “A second core? But it works”
+text: The whole office rests on one switch. The director sees a second one like it in the request and does not understand what to pay for.
+* Show it: probability, hours of downtime, money, three price options | hours 3 | need soft 25
+  = boss.trust+7, company.money+110, later:buy_core@4, me.soft+5
+  > The director chose the middle option. People like to choose, not to agree.
+* Scare them with a catastrophe
+  = boss.trust-4, debt:single_core
+  > “You promise the end of the world every year”, said the director.
+* Write the risk down and ask for a signature under the refusal | hours 1
+  = boss.trust-2, me.soft+3, fact:signed_risk, debt:single_core
+  > The signature is there. The director became thoughtful but gave no money.
+-
+  = debt:single_core
+  > The request lies in the “later” folder.
+
+=== buy_core
+chapter: 3-4
+chained: yes
+from: supplier1
+needs: !has:core2
+on: add:core2
+title: The core switch will arrive in a week
+text: It is left to decide how to bring the second node into a working network.
+* At night, by a plan, checking every step | hours 5 | money 90 | work core_pair
+  = up:core1, core1.load-25, pay:single_core, me.tech+4, me.energy-6
+  > At 02:40 you turned the first node off. Nobody noticed anything.
+* In the daytime, quickly | hours 2 | money 90 | chance 50
+  = wire:gw-core2, wire:core2-switch1, wire:core2-switch2, wire:core1-core2, stp:core1, stp:core2, up:core1, core1.load-25, pay:single_core, me.tech+3
+  > It passed. Do not do it like that again.
+  != wire:gw-core2, wire:core2-switch1, wire:core2-switch2, wire:core1-core2, stp:core1, stp:core2, up:core1, core1.load-25, pay:single_core, users.trust-10, boss.trust-8
+  !> The second node became the STP root, and the network was rebuilding in front of everyone.
+-
+  = drop:core2, stp:core1, up:core1, supplier1.trust-10, boss.trust-6, debt:single_core
+  > The money went back into the general budget.
+
+=== core_dead
+chapter: 3-4
+urgent: yes
+from: monitor
+needs: debt:single_core, !has:core2
+on: down:core1
+title: The core is dead
+text: A hundred people have no network, the phones are silent too. There is no second node.
+* Build a temporary core from what is in the cabinet | hours 6 | need tech 30 | work bypass_core
+  = users.trust-10, boss.trust-4, me.energy-12, me.tech+5, core1.condition=50, later:buy_core@8, company.money+90
+  > In five hours it was running. The money for a second node was found the same evening.
+* Buy one with delivery today at any price | hours 4 | money 160
+  = add:core2, wire:gw-core2, wire:core2-switch1, wire:core2-switch2, wire:core1-core2, stp:core1, stp:core2, up:core1, core1.condition=70, pay:single_core, users.trust-8, boss.trust-8
+  > It was delivered by evening at a double price.
+-
+  = up:core1, users.trust-28, boss.trust-25
+  > The company did not work for two days.
+
+=== boss_eta
+likelier: boss.trust<40
+chapter: 3-4
+urgent: yes
+hours: 1
+from: boss
+title: “When will it be fixed?” Every ten minutes
+text: The link to the branch is down, the team is looking for the cause. The director calls for the fifth time and distracts the person who is fixing it.
+* Take the calls yourself and write every half an hour, even if there is no news | hours 1
+  = boss.trust+8, users.trust+3, me.soft+5
+  > The director stopped calling. It was certainty that was needed, not the repair.
+* Name a time at random: “In 15 minutes” | chance 30
+  = boss.trust+6
+  > You guessed right.
+  != boss.trust-12, me.soft+1
+  !> An hour passed. Now nobody believes you even about what you know for sure.
+* Give the engineer’s phone number, let the director ask
+  = boss.trust+1, users.trust-5
+  > The engineer spent twenty minutes explaining instead of fixing.
+-
+  = boss.trust-10
+  > The director took the silence for confusion.
+
+=== rude_expert
+likelier: oleg.stress>60, oleg.trust<35
+chapter: 4
+from: oleg
+needs: has:oleg, has:pavel
+title: Oleg called Pavel’s question idiotic
+text: In front of everyone, in the common chat. Technically Oleg was right. Pavel has been silent since then.
+* Talk to Oleg in private: what was said, what it led to, what is needed | hours 1
+  = oleg.trust+4, pavel.trust+6, pavel.stress-6, me.soft+6
+  > Oleg muttered about not having thought of that. The next question was answered with a diagram.
+* Make a remark in the same chat
+  = oleg.trust-15, pavel.trust+3, me.soft-1
+  > Fair and public. Now two are silent.
+* Do not interfere: they are adults
+  = pavel.trust-12, pavel.stress+12
+  > There are fewer questions in the chat. More mistakes.
+-
+  = pavel.trust-15, pavel.stress+15
+  > Pavel updated a résumé.
+
+=== oleg_knowledge
+chapter: 4
+from: self
+needs: has:oleg
+title: Only Oleg understands the core
+text: There is no documentation. The answer to a request to describe the setup is: “Everything is clear there.” If Oleg leaves, you will be left with a black box.
+* Talk one on one and ask what is worrying Oleg | hours 2 | need soft 30
+  = oleg.trust+14, oleg.stress-10, reveal:oleg, me.soft+5, fact:shared_core
+  > It was a fear of becoming unnecessary. You offered Oleg the role of a mentor, and the diagram appeared in a week.
+* Have a second engineer do the work on the core together with Oleg | hours 1
+  = oleg.trust-3, oleg.stress+5, fact:shared_core, me.soft+3
+  > Oleg grumbles, but now two people understand the core.
+* Order the documentation to be written by Friday
+  = oleg.trust-14, debt:bus_factor
+  > By Friday a file of three lines appeared.
+-
+  = debt:bus_factor
+  > Everything is clear. To Oleg.
+
+=== oleg_vacation
+chapter: 4
+urgent: yes
+from: monitor
+needs: debt:bus_factor
+title: The core is failing, Oleg is on a plane
+text: OSPF neighbors on the core break every five minutes. Only a person who cannot be reached knows why it was done this way.
+* Work it out yourselves from the configuration | hours 6 | need tech 35
+  = users.trust-8, me.tech+6, me.energy-10, pay:bus_factor, fact:shared_core
+  > One side had a different MTU. You described the core along the way.
+* Roll the core back to last month’s settings | hours 3 | chance 55
+  = users.trust-5, boss.trust-2
+  > It helped. What was broken remained a mystery.
+  != users.trust-14, boss.trust-10
+  !> Together with the failure the new sales department was rolled back too.
+* Wait for the landing
+  = users.trust-15, boss.trust-10
+  > Seven hours. Oleg fixed it from a phone in a minute and asked for a raise.
+-
+  = users.trust-20, boss.trust-15
+  > The company learned what “irreplaceable” means.
+
+=== irina_offer
+likelier: irina.trust<45, irina.stress>60
+chapter: 4
+from: irina
+needs: has:irina
+title: Irina asks for ten minutes
+text: It is “just to discuss plans”. Irina has never asked for a meeting before.
+* Ask what is missing, and listen | hours 1
+  = reveal:irina, irina.trust+12, me.soft+5, later:irina_decides@14
+  > There is an offer from elsewhere. An area of their own matters more to Irina than money.
+* Offer a raise at once | money 15
+  = irina.trust+5, company.income-1, later:irina_decides@14
+  > Irina asked for time to think. It seems it was not about money.
+* Move it to next week
+  = irina.trust-16, later:irina_decides@6
+  > Next week Irina arranged a meeting. With the HR department.
+-
+  = irina.trust-20, later:irina_decides@4
+  > Ten minutes were not found.
+
+=== irina_decides
+chapter: 4
+chained: yes
+from: irina
+needs: has:irina
+title: Irina’s decision
+text: The other offer expires today.
+* Hand over security completely: the plan, the budget, the decisions | hours 1 | need soft 30
+  = irina.trust+15, irina.skill+5, me.soft+4
+  > Irina stayed and a week later brought the plan you had never got round to.
+* Rely on what has already been done | chance trust
+  = irina.trust+5
+  > Irina stays: “I am heard here.”
+  != drop:irina, boss.trust-5, debt:no_security
+  !> Irina leaves. Politely and for good.
+-
+  = drop:irina, boss.trust-6, debt:no_security
+  > A pass and a list of passwords are on the desk.
+
+=== security_block
+chapter: 4
+from: irina
+needs: has:irina
+title: Security is closing remote access
+text: Irina demands that remote management of the network be turned off: that is how the neighbors were hacked. Without it the people on duty are powerless at night.
+* Agree: access through a separate server, a second factor, a record of actions | hours 4
+  = irina.trust+8, me.tech+4, me.soft+4, boss.trust+2
+  > Irina needed control, you needed access. They are not the same thing, and that is why you agreed.
+* Obey
+  = irina.trust+5, users.trust-4, debt:no_remote
+  > It is safe. At night people now go there by taxi.
+* Refuse: I am responsible for the work
+  = irina.trust-14, debt:open_remote
+  > The access stayed. Irina wrote a memo.
+-
+  = irina.trust-10, users.trust-3, debt:no_remote
+  > Irina closed the access alone. The person on duty found out at midnight.
+
+=== no_remote_night
+chapter: 4
+urgent: yes
+from: monitor
+needs: debt:no_remote
+title: Night, a failure, no access
+text: The person on duty sees the outage on the screen but can do nothing. It is forty minutes to the server room.
+* Go there, and in the morning set up a safe way in | hours 5 | money 12
+  = users.trust-6, me.energy-10, pay:no_remote, me.tech+3
+  > It was fixed at 4:30. In the daytime an access server with a second factor appeared.
+* Wait until morning
+  = users.trust-12, boss.trust-8
+  > The morning began with a queue at your desk.
+-
+  = users.trust-15, boss.trust-10
+  > The person on duty decided it was none of their business.
+
+=== freeze
+likelier: boss.trust<40
+chapter: 3-4
+from: boss
+title: A change during the freeze
+text: It was agreed to change nothing until New Year. The sales department asks for “just one” new site before the sale, the director is for it.
+* Refuse, but offer a temporary LTE router without touching the network | hours 2 | money 8
+  = boss.trust+5, users.trust+3, me.soft+5
+  > Sales got a site, the network was not touched.
+* Agree | hours 3 | chance 55
+  = boss.trust+7, users.trust+2
+  > It turned out fine. The word “freeze” means nothing now.
+  != boss.trust-10, users.trust-12
+  !> The sale went by without cash desks. Everyone remembered what the freeze was for.
+* Refuse: a rule is a rule
+  = boss.trust-8, me.soft-1
+  > You are right. Someone’s nephew connected the site.
+-
+  = boss.trust-8, debt:shadow_it
+  > The site was connected without you.
+
+=== shadow_it_found
+chapter: 3-4
+from: monitor
+needs: debt:shadow_it
+title: A foreign router in your network
+text: It hands out addresses you never gave. Some people have no network. Sales put it there.
+* Disconnect it, turn on DHCP protection and make them a proper site | hours 4
+  = pay:shadow_it, users.trust+4, me.tech+4, me.soft+2
+  > The router was taken away, and so was the reason it appeared.
+* Disconnect it and scold them
+  = pay:shadow_it, users.trust-6, me.soft-1
+  > The next one will be hidden better.
+-
+  = users.trust-10
+  > Now two of you hand out addresses.
+
+=== monitoring
+chapter: 3
+once: yes
+from: self
+title: You learn about failures from people
+text: Every time a user is the first to call. There is no monitoring.
+* Install monitoring and set up only the important alerts | hours 5 | money 10
+  = fact:has_monitoring, me.tech+5, boss.trust+3
+  > A day later it showed a link that had been losing packets for a month.
+* Install it and turn on all alerts at once | hours 3
+  = debt:alert_flood, me.tech+3
+  > Four hundred emails a day. People have learned not to read them.
+-
+  = users.trust-4
+  > Your monitoring is called Marina, and Marina is not on duty at night.
+
+=== alert_missed
+chapter: 3-4
+urgent: yes
+from: users
+needs: debt:alert_flood
+title: There was an alert. Nobody saw it
+text: An email about a full disk came yesterday among 380 others. Today telephony stopped.
+* Free up space and leave twenty important alerts | hours 4
+  = pay:alert_flood, fact:has_monitoring, users.trust-4, me.tech+3
+  > Silence in the mailbox now means something.
+* Free up space | hours 1
+  = users.trust-6
+  > Telephony works. Tomorrow there will be 390 emails.
+-
+  = users.trust-14, boss.trust-8
+  > The phones were silent until evening.
+
+=== monitoring_saves
+chapter: 3-4
+from: monitor
+needs: fact:has_monitoring
+title: Errors on a port are growing
+text: Users have not noticed anything yet, but the graph of CRC errors on the uplink is creeping up. It looks like a cable or a connector.
+* Replace the cable in the evening | hours 1 | money 1
+  = users.trust+4, boss.trust+2, me.tech+2
+  > The outage did not happen. People do not talk about such things, and they should.
+* Watch it
+  = later:crc_down@12
+  > A beautiful graph. It is growing.
+-
+  = later:crc_down@8
+  > The warning closed by itself, like the door it was knocking on.
+
+=== crc_down
+chapter: 3-4
+chained: yes
+urgent: yes
+from: users
+title: A floor lost its connection
+text: That very cable. The graph had warned you.
+* Replace it now | hours 1 | money 1
+  = users.trust-5, me.tech+1
+  > Five minutes of work and two hours of downtime before it.
+-
+  = users.trust-13, boss.trust-9
+  > The floor worked from phones.
+
+=== review_team
+likelier: staff.trust<40, staff.stress>65
+chapter: 3-4
+with: staff
+from: self
+title: Time for a one-on-one talk
+text: {who} works next to you every day, but the two of you have not talked about anything except tasks for a long time.
+* Ask how things are and let them speak | hours 1
+  = $who.trust+8, $who.stress-8, reveal:$who, me.soft+4
+  > Half an hour, and you learned what no report contains.
+* Go through the task list | hours 1
+  = $who.trust+1, me.soft+1
+  > The list has been discussed.
+* Cancel it: the deadlines are burning
+  = $who.trust-6
+  > For the third time in a row.
+-
+  = $who.trust-5
+  > The meeting disappeared from the calendar.
+
+=== train_team
+likelier: staff.trust>65
+chapter: 3-4
+with: staff
+from: $who
+title: {who} asks to go on a course
+text: The course costs money and three working days. After it the person will be worth more on the market.
+* Pay and ask them to tell the team about it afterwards | hours 1 | money 14
+  = $who.skill+14, $who.trust+12, $who.stress-6, me.soft+3
+  > “What if we train people and they leave?” It is worse if we do not train them and they stay.
+* Suggest studying in the evenings
+  = $who.trust-6, $who.stress+8
+  > The suggestion was valued at its true worth.
+-
+  = $who.trust-9
+  > There was no answer, and the enrollment closed.
+
+=== audit
+chapter: 4
+once: yes
+from: boss
+title: An audit in a week
+text: The auditor will ask for a network diagram, a list of access rights and a change log.
+* Prepare honestly and close the holes on the map | hours 5 | work audit_zones
+  = boss.trust+7, me.tech+2, me.soft+4
+  > The auditor found what you had already shown yourself. That is a different conversation.
+* Draw a pretty picture | hours 3 | chance 35
+  = boss.trust+8
+  > It passed. The holes are where they were.
+  != boss.trust-18, company.money-40
+  !> The auditor asked to see one port from the diagram. It did not exist.
+-
+  = boss.trust-15, company.money-30
+  > The audit was met empty-handed.
+
+=== dc_congestion
+likelier: dc_link.load>75
+chapter: 4
+from: monitor
+needs: has:dc_link
+title: The data center link is full in the evenings
+text: From 18:00 to 21:00 the load is 98%. Copying of data coincided with the evening reports.
+* Move the copying to the night and give it a low priority | hours 2
+  = dc_link.load-25, users.trust+5, me.tech+4
+  > It is free, and the link is enough again.
+* Widen the link | hours 1 | money 60
+  = dc_link.load-35, company.income-2, users.trust+4
+  > It helped. The copying now fills the wider link a little later.
+-
+  = users.trust-8, dc_link.quality-10
+  > Reports are now made in the morning. With swearing.
+
+=== vendor_lunch
+likelier: supplier1.trust<40
+chapter: 4
+from: supplier1
+title: A supplier invites you to lunch
+text: TechnoSklad invites you to a good restaurant a week before your equipment tender.
+* Thank them and refuse until the tender is over
+  = supplier1.trust+2, boss.trust+4, me.soft+3
+  > The supplier was not offended: it was not their first such offer.
+* Go: a lunch does not commit you to anything
+  = supplier1.trust+8, boss.trust-6, debt:conflict
+  > It was tasty. A competitor learned about it before the dessert.
+-
+  = supplier1.trust-3
+  > The invitation was left without an answer.
+
+=== conflict_found
+chapter: 4
+from: boss
+needs: debt:conflict
+title: The director got a photo from the lunch
+text: You and the supplier who won the tender.
+* Tell everything and hand the tender decision over to a committee | hours 2
+  = boss.trust-4, pay:conflict, me.soft+4
+  > Unpleasant. But the matter is closed, and you are trusted again.
+* Say that it is a coincidence
+  = boss.trust-18, pay:conflict
+  > The director chose the most uncomfortable version.
+-
+  = boss.trust-22, pay:conflict
+  > Silence is an answer too.
+
+=== hire
+likelier: staff.stress>65, me.energy<35
+chapter: 3-4
+from: self
+needs: !has:svetlana
+title: There are not enough people
+text: There are twice as many tickets. There is money for one person. Svetlana came to the interview: calm, with experience in monitoring.
+* Hire | hours 3 | money 20
+  = add:svetlana, company.income-3, me.soft+3
+  > Tickets are closed on the same day again.
+* We will manage on our own
+  = me.energy-10, debt:understaffed
+  > You are managing. Until someone falls ill.
+-
+  = debt:understaffed
+  > Svetlana started work at the neighbors’.
+
+=== understaffed_sick
+likelier: staff.stress>60
+chapter: 3-4
+from: self
+needs: debt:understaffed, kind:staff
+with: staff
+title: {who} is on sick leave
+text: There is nobody to replace them. Tickets pile up, vacations are at risk.
+* Tell users honestly that answers will take longer, and put off what can wait | hours 1
+  = users.trust-2, $who.trust+6, me.soft+4
+  > Unpleasant but clear. People are patient when they know for how long.
+* Close everything yourself | hours 8
+  = me.energy-18, users.trust+4
+  > A hero. In the second week like this heroes are usually taken away by ambulance.
+* Ask them to come in with a fever
+  = $who.trust-20, $who.stress+20
+  > They came. This will not be forgotten.
+-
+  = users.trust-10, $who.stress+5
+  > The queue of tickets became a local legend.
+
+=== promo_3
+chapter: 3
+chained: yes
+from: boss
+hours: 12
+title: You are the head of the department now
+text: A second city, a data center and two more people in the team: Oleg built the core, Irina is responsible for security. The director said briefly: “You do not need to configure things by hand any more. It has to work without you.”
+* Start by getting to know people: talk to everyone | hours 3
+  = promote, add:oleg, add:irina, add:dc_link, add:backup_srv, oleg.trust+8, irina.trust+8, company.money+250, company.income+15, me.soft+5
+  > In one day you learned more than from all the documents.
+* Start with a new order: procedures from Monday
+  = promote, add:oleg, add:irina, add:dc_link, add:backup_srv, oleg.trust-10, irina.trust-4, company.money+250, company.income+15
+  > The order is in place. Oleg read as far as page two.
+-
+  = promote, add:oleg, add:irina, add:dc_link, add:backup_srv, oleg.trust-12, irina.trust-12, company.money+200, company.income+12, boss.trust-8
+  > The team got to know each other. Without you.
+
+=== promo_4
+chapter: 4
+chained: yes
+from: boss
+hours: 12
+title: A year has passed
+text: The director closes the folder with the annual report: “Tell me. What worked, what did not, and what do you want next?”
+* Tell about the team’s successes and about your own mistakes
+  = promote, boss.trust+8, me.soft+5
+  > “Now you are a real manager,” said the director.
+* Tell only about the victories
+  = promote, boss.trust+2
+  > The director nodded and opened the list of outages.
+-
+  = promote, boss.trust-5
+  > The report was read without you.
+
+=== device_worn
+chapter: 1-4
+chained: yes
+urgent: yes
+with: device
+from: monitor
+on: down:$who
+title: {who}: failure from wear
+text: The device had been working at its limit for a long time and stopped. {cut}
+* Repair it yourselves | hours 3
+  = up:$who, $who.condition=60, users.trust-4, me.tech+2
+  > You cleaned it and replaced the power supply. It will serve a while longer.
+* Replace it with a new one | hours 2 | money 25
+  = up:$who, $who.condition=100, users.trust-2
+  > A new device and a clear conscience.
+-
+  = up:$who, $who.condition=40, users.trust-14, boss.trust-10
+  > An outside technician repaired it. The bill was sent to the director.
+
+=== staff_quits
+chapter: 3-4
+chained: yes
+with: staff
+from: $who
+title: {who} puts a resignation letter on the desk
+text: “I am tired. It is not about money.”
+* Ask why and offer to change the workload | hours 2 | chance 45
+  = $who.trust=45, $who.stress=45, reveal:$who, me.soft+4
+  > The letter stayed in your drawer. So did the promise to change the workload.
+  != drop:$who, me.soft+3, debt:understaffed
+  !> Too late. This should have been talked about a month ago.
+* Sign it
+  = drop:$who, debt:understaffed, boss.trust-3
+  > Minus one person. The others saw it.
+-
+  = drop:$who, debt:understaffed, boss.trust-5
+  > For two weeks you pretended there was no letter.
+
+=== untrained_drop
+chapter: 3-4
+needs: debt:untrained, has:pavel
+from: pavel
+title: Pavel has forty open tickets
+text: Half of them Pavel did not understand but did not say so. The oldest one is two weeks old.
+* Go through the queue together and show when to call for help | hours 3
+  = pay:untrained, pavel.trust+12, pavel.stress-20, pavel.skill+8, me.soft+4
+  > By evening six were left. Pavel wrote down: “call if you are stuck for an hour”.
+* Hurry Pavel up
+  = pavel.stress+15, pavel.trust-8, users.trust-3
+  > Thirty-five were closed. Twelve of them were opened again.
+-
+  = users.trust-10, pavel.stress+18
+  > Users write straight to you.
+
+=== stale_restore
+chapter: 2-4
+urgent: yes
+needs: debt:stale_configs, has:branch_router
+from: monitor
+title: There are settings, but old ones
+text: The branch router was reset. The archive holds a file saved ages ago. Since then the addresses and the tunnel have changed.
+* Load the old one and add what is missing | hours 4
+  = users.trust-7, me.tech+3, pay:stale_configs, fact:has_configs
+  > Half of the work was done by the file, the other half came back to memory. Saving is nightly now.
+-
+  = users.trust-16, boss.trust-10
+  > The branch looked for its settings for two days.
+
+=== open_remote_breach
+chapter: 4
+urgent: yes
+needs: debt:open_remote
+from: monitor
+title: A sign-in to the network from a foreign address at 3 a.m.
+text: Someone got in with the password of a dismissed employee. Irina’s memo is lying on your desk.
+* Close the access, change the passwords, add a second factor | hours 5
+  = pay:open_remote, me.tech+3, boss.trust-4, me.soft+2
+  > You made it before the guest worked out where they were.
+* Change only this password | hours 1
+  = later:open_remote_breach@14, boss.trust-2
+  > The other passwords of dismissed employees still work.
+-
+  = users.trust-15, boss.trust-20, company.money-40, pay:open_remote
+  > The guest worked it out.
+
+=== no_security_phish
+chapter: 4
+urgent: yes
+needs: debt:no_security
+from: users
+title: Nine people opened an email “from the director”
+text: It asked them to sign in through a link at once. Three entered their passwords. Irina used to watch for this.
+* Reset the passwords, warn everyone, appoint someone responsible | hours 4
+  = pay:no_security, users.trust-3, me.soft+3, me.tech+2
+  > It turned out fine. Now there is someone to watch for it.
+-
+  = users.trust-14, boss.trust-14, company.money-30
+  > A bill with someone else’s bank details left from accounting’s mailbox.
+
+=== shadow_server_off
+chapter: 1-4
+needs: debt:shadow_server
+from: users
+title: The cleaner pulled the plug
+text: The “DO NOT TURN OFF” sticker was on the monitor, not on the plug. The shared folders are gone.
+* Move the folders to a server | hours 2 | money 8
+  = pay:shadow_server, server1.condition=100, users.trust-2
+  > The temporary solution is over.
+* Plug it back in and add a second sticker
+  = users.trust-5
+  > Now the plug is labeled too.
+-
+  = users.trust-10
+  > There were no folders until evening.
+
+=== own_loop
+chapter: 1-4
+chained: yes
+urgent: yes
+from: monitor
+title: A loop that you built
+text: The network stopped. The map shows a loop of switches, and none of them has STP. This time nobody in the meeting room plugged the cable in.
+* Remove the loop on the map | hours 1 | work break_loop
+  = users.trust-3, me.tech+4
+  > The network came alive. Now you look at the map first and take a cable after that.
+* Pull cables out until it works | hours 2
+  = unloop, users.trust-8, me.energy-5
+  > It worked after the third cable. Which one it was will become clear later.
+-
+  = unloop, users.trust-14, boss.trust-12
+  > The director pulled the cable out. In person.
+
+=== second_floor
+chapter: 2-3
+once: yes
+from: boss
+title: The second floor moves in on Monday
+text: Twenty new employees. The desks are assembled, the switch is on the wall, but nobody has run a cable to the rest of the network.
+on: add:switch2
+hours: 8
+* Plan it and connect it yourself | hours 3 | work connect_floor
+  = users.trust+7, boss.trust+4, me.tech+4
+  > On Monday people sat down and started working. Nobody said thank you, and that is the best mark.
+* Call a contractor | money 18
+  = wire:switch2-switch1, users.trust+5
+  > They connected it in an hour. How exactly stayed in the contractor’s head.
+-
+  = wire:switch2-switch1, users.trust-12, boss.trust-8
+  > The floor shared internet from phones for a day. Then someone threw a cable across the floor.
+
+=== branch_open
+chapter: 2
+once: yes
+from: users
+needs: has:branch_router
+title: The branch is open, the folders are not visible
+text: The new office has internet, but the shared folders do not open. The branch network is separated from the work one, and it is for you to decide whether that is right.
+* Open exactly what is needed | hours 2 | work branch_access
+  = users.trust+7, me.tech+5
+  > The branch works with the folders. Guests in the main office do not know about the branch.
+* Open everything to everyone, as long as it works | hours 1
+  = open:1-50, users.trust+4, debt:flat_network
+  > It worked at once and for everyone. For absolutely everyone.
+* Let them send files by email
+  = users.trust-7
+  > By evening there were nine versions of one contract in the mail.
+-
+  = open:1-50, users.trust-10, boss.trust-5, debt:flat_network
+  > An accountant’s friend “fixed everything”. Nobody wrote down what was opened.
+
+=== client_wiring
+chapter: 2-4
+chained: yes
+from: self
+needs: has:client1
+title: The pharmacies’ cash desks are in your switch
+text: An installer plugged the cash desks into the first free port. Now they are in the same network as your accounting.
+* Separate the client | hours 2 | work client_apart
+  = client1.trust+6, me.tech+4
+  > Someone else’s cash desks live apart. Both sides sleep better.
+* Later, it works as it is
+  = debt:open_client
+  > It works. The cash desks see your accounting, accounting sees the cash desks.
+-
+  = debt:open_client
+  > The port was labeled in pencil: “pharmacies?”.
+
+=== client_breach
+chapter: 2-4
+urgent: yes
+from: client1
+needs: debt:open_client, has:client1
+title: Your documents are on the pharmacies’ cash desks
+text: A cashier opened the network neighborhood and found a folder called “Salaries”. The pharmacies ask which of their data can be seen from your side.
+* Admit it and separate the client’s network | hours 3 | work client_apart
+  = client1.trust-4, boss.trust-3, pay:open_client, me.tech+4, me.soft+3
+  > An unpleasant talk and a correct setup. The client stayed.
+* Put a password on the folder and pretend everything is fine | hours 1
+  = client1.trust-12, boss.trust-4
+  > The folder is closed. The network is still shared.
+-
+  = client1.trust-25, boss.trust-12
+  > The pharmacies told your other clients about it.
+
+=== repair
+chapter: 1-4
+chained: yes
+urgent: yes
+with: device
+from: monitor
+title: {who}: not responding
+text: Monitoring lost contact. A person standing next to it says the lights are off. {cut}
+* Go and repair it yourself | hours 3
+  = up:$who, $who.condition+20, me.tech+2
+  > The power supply. A spare one was found, and in an hour everything worked.
+* Call a technician today | money 15
+  = up:$who, $who.condition+30
+  > The technician came, replaced it and left. The bill arrived faster than the technician.
+-
+  = up:$who, users.trust-10, boss.trust-6
+  > It turned on by itself by evening. Nobody knows why it had turned off.
+
+=== repair_link
+chapter: 1-4
+chained: yes
+urgent: yes
+with: link
+from: monitor
+title: {who}: the link is down
+text: Packets do not get through. The provider is silent so far. {cut}
+* Press the provider until it is fixed | hours 2
+  = up:$who, users.trust-2, me.soft+2
+  > It was fixed in two hours and four calls.
+* Pay for an urgent visit | money 12
+  = up:$who, users.trust+2
+  > The crew found the break in forty minutes.
+-
+  = up:$who, users.trust-10, boss.trust-6
+  > The link came up by evening. People called you all day and could not get through.
+
+=== promise_due
+chapter: 1-4
+chained: yes
+with: staff
+from: $who
+title: {who} remembers your promise
+text: “{promise}”. That is what you said. The time has come.
+* Keep the promise
+  = $who.trust+8, me.soft+2
+  > Said and done. This is remembered better than any speech.
+* Honestly ask for more time | chance trust
+  = $who.trust-2, later:promise_due@10
+  > “All right, but I will remember it,” you heard.
+  != $who.trust-9
+  !> “I see,” you heard. It was the worst possible “I see”.
+-
+  = $who.trust-15
+  > Nobody reminded you. They drew their conclusions.
+
+=== device_dies
+likelier: device.condition<35
+chapter: 1-4
+urgent: yes
+with: device
+from: monitor
+on: down:$who
+title: {who}: connection lost
+text: The device stopped responding without warning. {cut}
+* Work it out on the spot | hours 2 | chance 65
+  = up:$who, $who.condition+10, me.tech+2
+  > It had hung after a power surge. A restart, a look at the log, a note for the future.
+  != up:$who, $who.condition-15, users.trust-5, me.energy-5, me.tech+1
+  !> It turned on at the third try, but you did not find what was wrong.
+* Put in a temporary one and buy a new one | hours 1 | money 22
+  = up:$who, $who.condition=100, users.trust+2
+  > The temporary one worked until evening, then the new one came.
+* Reboot and forget
+  = up:$who, $who.condition-30
+  > It works. For now.
+-
+  = up:$who, users.trust-6, boss.trust-4, $who.condition-10
+  > Someone unplugged it and plugged it back in. Everyone remembered that you did not come.
+
+=== link_dies
+likelier: link.quality<50
+chapter: 1-4
+urgent: yes
+with: link
+from: monitor
+on: down:$who
+title: {who}: the link is gone
+text: There is no signal from the provider’s side. {cut}
+* Call support until you win | hours 2
+  = up:$who, $who.quality+5, me.soft+1
+  > They found a burnt port on their node. You remembered the name of an engineer who knows the job.
+* Pay for an urgent visit | money 12
+  = up:$who, $who.quality+10, users.trust+2
+  > The crew arrived in an hour.
+* Wait, they will fix it themselves
+  = up:$who, users.trust-6, $who.quality-10
+  > They fixed it by evening, without explanations.
+-
+  = up:$who, users.trust-6, boss.trust-4, $who.quality-10
+  > The link came back by itself, but the questions for you remained.
+
+=== virus_guest
+likelier: net:reach guests server1
+chapter: 1-4
+from: monitor
+on: outbreak:guests
+title: A virus came from a guest’s phone
+text: A guest connected to Wi-Fi, and their phone started trying everything it could reach. The Network section shows how far it got.
+* Disconnect what is infected and cure it | hours 3
+  = clean, me.tech+2
+  > Everything is checked, the passwords are changed. The less guests can see, the fewer evenings like this.
+* Call in specialists | money 20
+  = clean, users.trust+2
+  > In one evening they went through all the computers and left a ten-page report.
+* Reboot the access point, it will pass by itself
+  = users.trust-4, wifi1.load+10
+  > The guest left. The virus stayed wherever it had managed to get.
+-
+  = users.trust-6, boss.trust-4
+  > Files started to disappear, and the director learned about it.
+
+=== virus_mail
+likelier: users.trust<35
+chapter: 2-4
+from: users
+on: outbreak:accounting
+title: “I opened a bill, but it did not open”
+text: Someone in accounting opened an email attachment, and the computer started sending something across the network. The Network section shows how far it got.
+* Disconnect what is infected and cure it | hours 4
+  = clean, me.tech+3
+  > Everything is cured. The email was sent around to everyone as an example.
+* Call in specialists | money 30
+  = clean, users.trust+2
+  > They managed it in an evening and asked you not to do that again.
+* Clean one computer | hours 1
+  = users.trust-4
+  > This computer is clean. You did not look at the others.
+-
+  = users.trust-7, boss.trust-5
+  > In the morning accounting could not open a single file.
+
+=== credit_due
+chapter: 1-4
+chained: yes
+from: supplier1
+title: Time to pay for the delay
+text: TechnoSklad reminds you: the money for the equipment was promised for today.
+* Pay | money 29
+  = supplier1.trust+5
+  > Paid on time. They will agree to the next delay more willingly.
+* Ask for another week
+  = supplier1.trust-10, supplier1.price+5, later:credit_due@48
+  > They agreed, but the voice became colder and the prices higher.
+-
+  = company.money-32, supplier1.trust-20, supplier1.price+15
+  > The money was taken under the contract together with a penalty.
+
+=== ask_boss
+chapter: 1-4
+chained: yes
+from: boss
+title: A request to the director
+text: The director gives to those the director trusts. Every request spends a part of that trust.
+* Money for equipment, 30k ₽ | chance 110
+  = company.money+30, boss.trust-6
+  > “Fine. But show me later what it went on.”
+  != boss.trust-4
+  !> “First show me what the last money gave us.”
+* Raise the daily network budget | chance 90
+  = company.income+2, boss.trust-10
+  > The budget was raised. Now every failure will cost you a stricter talk.
+  != boss.trust-5
+  !> “Too early. We will come back to it when the network stops going down.”
+* A day off without calls | chance 125
+  = me.energy+20, boss.trust-3
+  > The phone was silent all day. It turns out that is possible.
+  != boss.trust-2
+  !> “And who will answer if something stops?”
+-
+  = boss.trust-1
+  > You changed your mind.
+
+=== ask_supplier
+chapter: 1-4
+chained: yes
+from: supplier1
+title: A request to the supplier
+text: The supplier helps regular customers. Every favor spends a part of the trust.
+* A discount | chance 105
+  = supplier1.price-12, supplier1.trust-8
+  > “Only for you, and only because you pay on time.”
+  != supplier1.trust-3
+  !> “With orders this small? I cannot.”
+* Deliver the order earlier | chance 120
+  = rush:orders, supplier1.trust-6
+  > The truck was turned around to you. It will be there a day earlier.
+  != supplier1.trust-3
+  !> “The warehouse will not manage it, wait for your turn.”
+* Pay later: 25k ₽ now, 29k back | chance 105
+  = company.money+25, supplier1.trust-5, later:credit_due@48
+  > The paper is signed. They will remind you of the date.
+  != supplier1.trust-4
+  !> “First close what you already owe.”
+-
+  = supplier1.trust-1
+  > You changed your mind.
+
+=== ask_staff
+chapter: 1-4
+chained: yes
+with: staff
+from: $who
+title: A request: {who}
+text: A person agrees to extra work if they trust you.
+* Take over a part of today’s work | chance 120
+  = me.hours+4, $who.stress+12
+  > “All right, I will sort it out.” Your day became four hours shorter.
+  != $who.trust-4, $who.stress+4
+  !> “I am up to my ears in my own work.”
+* Learn something new at the company’s expense | money 10 | chance 130
+  = $who.skill+8, $who.trust+4
+  > The course is done, and half of the questions are now solved without you.
+  != $who.trust-1
+  !> “Not now, I cannot keep up as it is.”
+* Rest for a couple of days | hours 2 | chance 150
+  = $who.stress-20, $who.trust+4
+  > The work for these days is yours, but the person came back a different one.
+  != $who.stress-5
+  !> “I would rather finish this, or it will be worse later.”
+-
+  = $who.trust-1
+  > You changed your mind.
+
+=== ask_client
+chapter: 1-4
+chained: yes
+with: client
+from: $who
+title: A request: {who}
+text: A client pays for peace of mind. Every request reminds them that they can leave.
+* Pay more | chance 90
+  = $who.income+1, $who.trust-10
+  > The new rate is signed. Now they expect no failures at all.
+  != $who.trust-6
+  !> “We were just looking at an offer from your neighbors.”
+* Praise you to the director | chance 110
+  = boss.trust+7, $who.trust-3
+  > The director forwarded the client’s letter to you with one word: “Nice.”
+  != $who.trust-2
+  !> “When there is a reason to, certainly.”
+-
+  = $who.trust-1
+  > You changed your mind.
+
+=== net_fault
+chapter: 1-4
+from: users
+on: fault:any
+likelier: router1.condition<40, switch1.condition<40, users.trust<35
+title: {complaint}
+text: {symptom}
+* Take the tools and find the cause | work find_fault
+  = mend, users.trust+6, me.tech+4
+  > The cause is found and removed. You can explain what exactly broke, and people noticed that.
+* Reboot everything in a row and hope | hours 2 | chance 25
+  = mend, users.trust+1
+  > It worked after the reboot. You do not know why.
+  != users.trust-4, me.energy-3
+  !> The reboot also cut off those for whom everything was working. The complaint is still there.
+* Call a contractor | money 9
+  = mend, users.trust+2
+  > The contractor found the cause in an hour and sent a bill. Explained nothing to you.
+-
+  = users.trust-6, boss.trust-1
+  > Nobody came. People work as best they can and wait.
+
+=== net_fault_team
+chapter: 1-4
+with: staff
+from: users
+on: fault:any
+likelier: users.trust<35
+title: {complaint}
+text: {symptom} {who} is here now and can take it on.
+* Find the cause yourself | work find_fault
+  = mend, users.trust+6, me.tech+3
+  > The cause is found and removed. You can explain what exactly broke, and people noticed that.
+* Hand it over: {who} | chance skill
+  = mend, $who.skill+4, $who.trust+3, $who.stress+6, users.trust+4
+  > {who} finds the cause and writes a short report so that anyone can manage next time.
+  != $who.stress+12, $who.trust-2, users.trust-4
+  !> {who} checks the wrong place and does not find the cause by evening.
+* Search together and show how | hours 3
+  = mend, $who.skill+7, $who.trust+5, users.trust+4, me.soft+2
+  > You think aloud, {who} presses the buttons. The cause was found, and next time it will be found without you.
+-
+  = users.trust-8, $who.trust-3
+  > Nobody took it on. {who} was waiting for your word.
+
+=== boss_cuts
+chapter: 1-4
+from: boss
+needs: boss.trust<35
+likelier: boss.trust<35
+title: “It is easier for me to hire a contractor”
+text: The director found a firm that promises to do the same for half the money, and does not see what you are paid for.
+* Show the log: what broke, what you prevented and what the downtime would have cost | hours 3 | need soft 14
+  = boss.trust+14, me.soft+3
+  > You brought figures instead of hurt feelings. The director did not call the contractor back.
+* Agree to a smaller budget and stay
+  = company.income-1, boss.trust+8
+  > You were kept. There is less money every day now.
+* Remind the director that everything will stop without you
+  = boss.trust-6, me.soft+1
+  > The director nodded and wrote down the contractor’s phone number.
+-
+  = boss.trust-5
+  > The contractor came to look at your server room.
+
+=== boss_gives
+chapter: 1-4
+from: boss
+needs: boss.trust>68
+likelier: boss.trust>75
+title: “I have a little money left”
+text: The director is pleased and ready to give the department the rest of the quarter’s budget. It must be decided today.
+* Ask for a reserve to replace old equipment
+  = company.money+18
+  > The money came. It is left to decide what to replace first.
+* Ask for a permanent line in the budget | chance 60
+  = company.income+2
+  > Now the money comes every day, not when someone is in the mood.
+  != company.money+6
+  !> The director is not ready for a permanent line, but gave a little.
+* Suggest a bonus for those who helped you
+  = users.trust+5, me.soft+2
+  > People remembered who had thought of them.
+-
+  = boss.trust-5
+  > The advertising department took the rest.
+
+=== users_letter
+chapter: 1-4
+from: users
+needs: users.trust<32
+likelier: users.trust<32
+title: A joint letter to the director
+text: The employees collected everything that annoys them about the network and signed it. The letter has not been sent yet: they let you read it first.
+* Gather people and go through the list honestly | hours 3
+  = users.trust+12, me.soft+3, me.energy-4
+  > Half of the list turned out to be the same trouble. The letter was not sent.
+* Fix the three loudest points in an evening | hours 5 | need tech 16
+  = users.trust+15, me.tech+2, me.energy-6
+  > Three points were crossed out in front of everyone.
+* Ask them not to send it
+  = users.trust-3, boss.trust-4
+  > They sent it and added that you had asked them not to.
+-
+  = users.trust-3, boss.trust-5
+  > The letter is on the director’s desk.
+
+=== users_cake
+chapter: 1-4
+from: users
+needs: users.trust>70
+likelier: users.trust>80
+title: They brought you a pie
+text: People noticed that the network had stopped reminding them of itself. Someone offers to help: to collect complaints in one place so that you are not bothered with trifles.
+* Agree and show what to write down | hours 1
+  = me.energy+10, me.soft+3
+  > Trifles now come once a day in one list.
+* Thank them and go back to work
+  = me.energy+5, users.trust+2
+  > It was a cherry pie.
+-
+  = users.trust-4
+  > The pie was eaten without you.
+
+=== tired_mistake
+chapter: 1-4
+from: self
+needs: me.energy<30
+likelier: me.energy<20
+title: You pressed the wrong thing
+text: Your eyes are closing. You have just rebooted the wrong device, and noticed it by the silence in the office.
+* Admit it at once and go to sleep
+  = users.trust-3, me.energy+18, me.soft+1
+  > The device came up by itself. You slept well for the first time in a week.
+* Blame a power surge and go on working | chance 50
+  = me.energy-3
+  > Nobody checked.
+  != users.trust-7, boss.trust-6, me.energy-3
+  !> Your name and the time are in the device’s log.
+* Check the rest too, since you are awake | hours 3
+  = me.tech+2, me.energy-8, users.trust+2
+  > You found two more mistakes. Both yours, both made late in the evening.
+-
+  = users.trust-4, me.energy+6
+  > You fell asleep at the desk. The phone rang for a long time.
+
+=== no_money
+chapter: 1-4
+from: supplier1
+needs: company.money<6
+likelier: company.money<0
+title: A bill with nothing to pay it with
+text: The supplier reminds you of the bill for consumables. The department’s account is almost empty.
+* Arrange to pay in parts | chance 60
+  = supplier1.trust+3, later:bill_due@16, me.soft+2
+  > They gave you two weeks and asked you not to disappear.
+  != supplier1.trust-6, supplier1.price+5
+  !> You were refused, and it was remembered.
+* Ask the director for money and explain what the last money went on | hours 1
+  = company.money+10, boss.trust-5
+  > The director gave the money and asked you to plan ahead from now on.
+* Sell old equipment from the store room | hours 2
+  = company.money+6
+  > The shelf is empty, the bill is closed. There are no spare parts any more.
+-
+  = supplier1.trust-12, supplier1.price+10
+  > The supplier raised your prices.
+
+=== staff_edge
+chapter: 1-4
+with: staff
+from: $who
+needs: staff.stress>65
+likelier: staff.stress>65
+title: {who} snapped during a call
+text: A member of your team shouted at someone from sales and then got scared by it. {who} is sitting in the corridor and does not come back in.
+* Go out, listen and send them home until tomorrow | hours 1
+  = $who.stress-22, $who.trust+8, users.trust-2, me.soft+3
+  > You apologized to sales yourself. Tomorrow everything started again, but more calmly.
+* Take over a part of their tasks | hours 3
+  = $who.stress-15, $who.trust+4, me.energy-6
+  > You got their whole queue.
+* Make a remark in front of everyone
+  = $who.stress+12, $who.trust-12, users.trust+2
+  > Sales are satisfied. The team is silent.
+-
+  = $who.stress+10, $who.trust-8, users.trust-4
+  > Nobody came up.
+
+=== jam
+chapter: 1-4
+from: users
+needs: full:cable
+likelier: full:cable
+title: At three in the afternoon everything stops
+text: Every day at the same time the network barely moves, and by evening it lets go. Nothing is broken: the narrowest place does not have enough speed.
+* Limit the internet for guests | hours 1
+  = limit:guests, users.trust+3, me.tech+1
+  > Guests watch videos in poor quality, the cash desk and mail work.
+* Pay the provider for a faster plan | money 4
+  = wide:isp1, company.income-1, users.trust+4
+  > There is more room now, if it was tight exactly at the way out to the internet.
+* Open Traffic, find the narrow place and widen it later
+  = me.tech+2, later:jam@16
+  > You promised to look into it. They will ask in two days.
+-
+  = users.trust-7
+  > People started sharing internet from their phones.
+
+=== job_offer
+chapter: 1-4
+chained: yes
+from: self
+title: You are offered another job
+text: The interview went well, and they sent you an offer with a salary higher than your present one. The answer is needed today.
+* Show it to the director and ask for the same for the department | chance 65
+  = company.income+2, boss.trust+3, me.soft+2
+  > The director looked at the figure for a long time and agreed. The department’s budget grew.
+  != boss.trust-9
+  !> “If they want you, go.” You stayed, but the director remembered it.
+* Refuse and tell the director about it honestly
+  = boss.trust+7, users.trust+2
+  > The director did not expect it, and now knows what you are worth and that you chose to stay.
+* Take a day to think | hours 1
+  = me.energy+12, boss.trust-3
+  > You walked around the city and understood that you do not want to drop what you have started. Someone had time to start a rumor that you are leaving.
+-
+  = boss.trust-4
+  > The recruiter called the office number. The director picked up the phone.
+
+=== office_move_desk
+chapter: 1-4
+from: users
+cast: who/where = Marina/to the window | The HR department/to the next room | The designer/away from the printer | The storekeeper/to the door
+title: {who} is moving {where}
+text: The desk has already been moved, but the socket stayed in the old place. The cable is stretched across the passage at knee height.
+* Run a new line and label it | hours 2 | money 2
+  = users.trust+5, me.tech+1, practice:switching+1
+  > There is a number on the socket and the same number on the panel. In a year you will thank yourself.
+* Put a small switch under the desk | hours 1 | money 1
+  = users.trust+2, switch1.load+5
+  > It works. There are more of these switches under desks than you remember.
+* Press the cable down with a mat
+  = users.trust-1
+  > People trip over the mat less often.
+-
+  = users.trust-5
+  > The director tripped over the cable.
+
+=== office_ssl_warn
+chapter: 1-4
+from: users
+cast: site = the warehouse system | the mail | the timesheet
+title: “Your connection is not private”
+text: The browser complains when people open the page of {site}. The certificate expired at night, and half of the people click “proceed anyway” out of habit.
+* Issue a new one and turn on automatic renewal | hours 2
+  = users.trust+5, me.tech+3, practice:security+2
+  > The next renewal will happen without you. And without red screens.
+* Renew it by hand for a year | hours 1
+  = users.trust+3, me.tech+1
+  > Silence for a year. You will set a reminder later.
+* Send around instructions on where to click
+  = users.trust-3, server1.condition-5
+  > Now everyone can ignore warnings. Any warnings.
+-
+  = users.trust-6, boss.trust-3
+  > The director’s client saw the red screen before the director did.
+
+=== office_boss_phone
+chapter: 1-4
+from: boss
+title: The director lost a phone
+text: The phone holds work mail, chats with partners and a file called “Passwords”. The director is calling from someone else’s number and asks you to “just block the internet”.
+* Close the sessions, change the passwords, wipe the phone remotely | hours 2
+  = boss.trust+8, me.tech+2, practice:security+2
+  > By evening the phone was found in a taxi. Empty, as it should be.
+* Change only the mail password | hours 1
+  = boss.trust+3
+  > The mail is fine. The director remembered the “Passwords” file at night.
+* Explain that the internet in the phone is not yours
+  = boss.trust-7
+  > It is true. And it helped nobody.
+-
+  = boss.trust-10
+  > The partners got strange emails.
+
+=== office_big_file
+chapter: 1-4
+from: users
+cast: what/who = a 40-gigabyte layout/The designer | a month of video from the warehouse/The security guard | an archive of drawings/The draftsperson
+title: “The mail does not send”
+text: {who} is trying to attach {what} to an email. The seventh try is going on right now, and the link is busy.
+* Set up a shared folder with links and an expiry date | hours 2
+  = users.trust+6, me.tech+2, server1.load+5
+  > The emails became small, and the files lie in one place and disappear by themselves in a month.
+* Write it to a disk and send it by courier | money 1
+  = users.trust+3
+  > A courier on a bicycle overtook your internet.
+* Raise the limit in the mail | hours 1 | chance 35
+  = users.trust+2
+  > It went. The recipient had a big mailbox too.
+  != users.trust-5, isp1.load+10
+  !> The recipient’s server refused. The email is still trying to leave.
+-
+  = users.trust-5
+  > The file was cut into ninety parts and sent.
+
+=== office_smart_kettle
+chapter: 1-4
+from: monitor
+needs: !net:reach guests server1
+cast: thing = The kettle | The TV | The humidifier | The robot vacuum
+title: {thing} is knocking at the internal network
+text: Every minute the router’s rules drop the same address from the guest network. It is a home appliance with Wi-Fi.
+* See what it needs and leave it among the guests | hours 1
+  = me.tech+2, practice:security+2, boss.trust+2
+  > It is looking for its owner’s phone. Dividing the networks worked exactly as intended.
+* Disconnect it from Wi-Fi
+  = users.trust-3
+  > It is quiet. The owner took offense on its behalf.
+* Add an exception so that the log is not noisy
+  = users.trust+1, server1.condition-5
+  > The log is clean, and a small door appeared in the wall.
+-
+  = users.trust-3
+  > There are forty thousand identical lines in the log. The one that mattered was among them.
+
+=== office_night_update
+chapter: 1-4
+from: monitor
+title: An urgent update is out for the server
+text: It closes a vulnerability that is in the news. The update needs a reboot, and people are working.
+* Wait for the evening, save the settings and update | hours 2
+  = me.tech+3, server1.condition+10, practice:security+1
+  > The reboot took four minutes. The copy was not needed, and that is why it had to be there.
+* Update right now | hours 1 | chance 60
+  = me.tech+1
+  > Nobody had time to complain.
+  != users.trust-7
+  !> It came up in forty minutes. In the middle of the working day.
+* Put it off until the planned window
+  = users.trust-1
+  > There is no planned window in the calendar yet.
+-
+  = users.trust-4, boss.trust-3
+  > A friend told the director about the hole.
+
+=== office_time_drift
+chapter: 1-4
+from: users
+cast: who = Accounting | The warehouse | The HR department
+title: The clocks on the computers differ by seven minutes
+text: {who} cannot sign in: the server thinks the sign-in ticket was issued in the future. Nobody remembers where the computers take the time from.
+* Set up NTP: one source of your own for everyone | hours 1
+  = users.trust+5, me.tech+3, practice:services+2
+  > The time matches, sign-in works. The events in the logs fell into order too.
+* Set the clocks by hand
+  = users.trust+1
+  > It works. Until they drift again.
+* Suggest signing in under someone else’s name
+  = users.trust-4, boss.trust-3
+  > They are in. Who did what on that day can no longer be found out.
+-
+  = users.trust-7
+  > For half a day nobody could sign in although the passwords were right.
+
+=== office_exit_access
+chapter: 1-4
+from: boss
+cast: who = a sales manager | a storekeeper | a designer | an accounting assistant
+title: The person left, but the access stayed
+text: Yesterday {who} quit, and did it loudly. Today someone downloaded the “Clients” folder with that account.
+* Close the account, check the others and set up an order | hours 2
+  = boss.trust+7, me.tech+1, me.soft+2, practice:security+2
+  > Four more “living” former employees were found. Now HR writes to you on the same day.
+* Close only this one
+  = boss.trust+2
+  > One door is locked. You can guess about the others.
+* Write to them and ask them to delete it | chance 30
+  = me.soft+3, boss.trust+1
+  > They deleted it and apologized. You were lucky with the person.
+  != boss.trust-8
+  !> Your competitor answered.
+-
+  = boss.trust-10
+  > Clients started getting calls with someone else’s discounts.
+
+=== office_rack_heat
+chapter: 1-4
+from: monitor
+likelier: switch1.condition<50, server1.condition<50
+title: Forty-eight degrees in the cabinet
+text: Someone put boxes of paper on the equipment cabinet and covered it with a tablecloth. It looks nicer that way.
+* Clear it, put in a fan and a lock | hours 1 | money 3
+  = switch1.condition+15, server1.condition+10, users.trust-1
+  > Twenty-nine degrees. The tablecloth went back to its owner.
+* Ask them to remove the boxes
+  = switch1.condition+5, users.trust+1
+  > They did. And put a flower there.
+* Open the door and prop it with a chair
+  = switch1.condition+3, me.energy+1
+  > It is cooler. The power button is now at the height of people’s bags.
+-
+  = switch1.condition-20, server1.condition-15, users.trust-3
+  > By lunch the tablecloth had turned yellow.
+
+=== office_conference
+chapter: 1-4
+from: boss
+urgent: yes
+hours: 1
+cast: who = an investor | the main customer | the bank | a partner from Moscow
+title: A video call in twenty minutes, and the picture falls apart
+text: The director is meeting {who}. The voice sounds as if from under water: on the graph the jitter jumps to ninety milliseconds.
+* Connect the laptop by cable and give priority to voice | hours 1
+  = boss.trust+8, me.tech+3, practice:switching+1
+  > The voice is even. The director asked for the first time what a packet queue is.
+* Ask everyone to close their videos for half an hour
+  = boss.trust+4, users.trust-4
+  > The meeting went well. The office looked at the wall for half an hour.
+* Share internet from a phone | chance 60
+  = boss.trust+5
+  > The mobile network did not let you down.
+  != boss.trust-8
+  !> The director’s mother called in the middle of it.
+-
+  = boss.trust-11
+  > The meeting was finished by phone. A loud one.
+
+=== office_poe_budget
+chapter: 2-4
+from: users
+needs: has:switch2
+cast: thing = one more phone | one more camera | a second access point
+title: They turned on {thing}, and the next port went dark
+text: On the second floor the switch itself powers the devices over PoE. There are free ports, but the power has run out.
+* Count the watts and add a separate injector | hours 1 | money 3
+  = users.trust+5, me.tech+3, practice:switching+2
+  > Both work. A “watts” column appeared in the table.
+* Turn off power where it is not needed | hours 1
+  = users.trust+3, me.tech+2
+  > There is a margin. A small one.
+* Turn them on in turns
+  = users.trust-4
+  > There is a schedule now. Nobody likes the schedule.
+-
+  = users.trust-6, switch2.condition-5
+  > Devices go dark by themselves, different ones every day.
+
+=== office_vpn_abroad
+chapter: 2-4
+from: boss
+cast: place = from Istanbul | from a train | from a country house | from an airport
+title: The director cannot sign in to the mail {place}
+text: The protection decided that the sign-in was suspicious and blocked it. In an hour the director has to sign a contract.
+hours: 3
+* Check that it is really the director and give a one-time code | hours 1
+  = boss.trust+7, me.soft+2, practice:security+1
+  > You called back on the known number and read the code out. The contract was signed in time.
+* Turn the protection off for today
+  = boss.trust+5, users.trust-2, later:office_leak@12
+  > The director is in. Who else got in, you do not know yet.
+* Ask to sign it tomorrow
+  = boss.trust-6
+  > Tomorrow a competitor signed the contract.
+-
+  = boss.trust-10
+  > The director signed it in a strange café from a strange laptop.
+
+=== office_leak
+chapter: 2-4
+chained: yes
+from: monitor
+title: Someone signs in to the mail at night
+text: Since the evening when you turned the protection off, the log has had sign-ins from unknown addresses. Someone was reading the correspondence with the bank.
+* Close all sessions, bring the protection back and tell the director | hours 2
+  = boss.trust-3, me.soft+3, practice:security+2
+  > You were the first to tell. That is why the talk was about measures and not about you.
+* Close it and keep silent | hours 1 | chance 50
+  = me.energy-3
+  > Nobody found out. You know.
+  != boss.trust-14
+  !> The bank called the director first.
+-
+  = boss.trust-13, company.money-8
+  > One bill was paid to someone else’s account.
+
+=== office_two_truths
+chapter: 3-4
+with: staff
+from: $who
+title: {who} argues with you in front of everyone
+text: You suggest moving the work to the night, and you hear that daytime is safer: you can see if something breaks. Everyone is waiting for what you will say.
+* Ask for arguments and choose by them | hours 1
+  = $who.trust+10, $who.skill+3, me.soft+4
+  > You decided to do it in the daytime, but one floor at a time. The idea was not yours, and it was the best.
+* Insist on your own way
+  = $who.trust-8, me.energy-2
+  > It was done at night. In the morning users found what had broken.
+* Let the one who argues decide | chance skill
+  = $who.trust+8, $who.skill+4, users.trust+2
+  > It worked. Next time the arguing will be more confident.
+  != users.trust-5, $who.stress+8
+  !> It did not work. But it is their own mistake and not an imposed one.
+-
+  = $who.trust-10
+  > You said nothing, and everyone did it their own way.
+
+=== office_capacity_plan
+chapter: 3-4
+from: boss
+title: “How much do we need for next year?”
+text: The director wants one figure by evening. You know that there must be three.
+hours: 8
+* Count growth, wear and a margin, show three options | hours 3
+  = boss.trust+6, company.income+2, me.soft+4
+  > The director chose the middle one and dropped the cheap one after reading what it leaves out.
+* Take last year and add ten percent | hours 1
+  = boss.trust+2, company.money+10
+  > It was approved without reading. The core replacement will be remembered in March.
+* Name a figure with a double margin | chance 40
+  = company.money+35, boss.trust-2
+  > They gave half. Exactly as much as was needed.
+  != boss.trust-9
+  !> “Show me what it is made of.” It did not add up well.
+-
+  = boss.trust-8, company.income-1
+  > The finance department named the figure.
+
+=== bill_due
+chapter: 1-4
+chained: yes
+from: supplier1
+title: The time to pay for the consumables is up
+text: TechnoSklad sent that same bill again. With a date this time.
+* Pay | money 6
+  = supplier1.trust+5
+  > Closed on time. The supplier took you off the red list.
+* Work it off: set up their warehouse | hours 3
+  = supplier1.trust+7, practice:switching+1
+  > The bill was torn up. Their warehouse is in a network now, and you know what is in it.
+-
+  = company.money-8, supplier1.trust-10, supplier1.price+5
+  > The money was taken with a penalty.
+
+=== life_friend_discount
+chapter: 0-2
+life: yes
+from: city
+cast: who/shop = A classmate/a tire shop | A cousin/a pizzeria | A former neighbor/a shoe repair shop | A friend from the sports club/a gym
+title: “You are a friend, do it for free”
+text: {who} is opening {shop} and asks you to “throw in a couple of wires”. About money you hear only: “we will settle up later”.
+* Do it out of friendship | hours 3
+  = city.trust+5, me.energy-5
+  > Your friend told all the suppliers and neighbors about you. Did not offer any money.
+* Name a price with a discount | chance 65
+  = company.money+4, city.trust+2, me.soft+2
+  > You haggled and shook hands. The friendship survived.
+  != city.trust-2, me.soft+1
+  !> “What a businessperson you are.” Someone else got the job.
+* Refuse and recommend another technician
+  = me.soft+1
+  > Your friend shrugged. The evening stayed yours.
+-
+  = city.trust-4
+  > You did not answer. Your friend tells everyone that you have become too proud.
+
+=== life_late_payment
+chapter: 0-4
+life: yes
+from: city
+needs: done:1, !fact:prepay
+title: The client has not paid for over a week
+text: {client}: they accepted the work, praised it and disappeared. They answer messages with “next week for sure”.
+* Come and talk calmly | hours 2 | chance 70
+  = company.money+6, me.soft+2
+  > The money was found as soon as you sat down opposite.
+  != me.energy-4
+  !> The owner “stepped out for five minutes” and did not come back.
+* Turn off what you set up
+  = city.trust-7, company.money+6
+  > They paid in an hour. And told people exactly how you got the money.
+* Let it go and take payment in advance from now on
+  = me.soft+3, fact:prepay
+  > The lesson was not expensive. The first line of the next contract will be about payment in advance.
+-
+  = city.trust-2, me.energy-4
+  > There is no money, and you are the only one left angry.
+
+=== life_bad_review
+chapter: 0-4
+life: yes
+from: city
+needs: done:1
+likelier: city.trust<30
+title: One star out of five
+text: “Came, poked around, it broke in another place.” The review is signed: {client}.
+* Answer politely and come to have a look | hours 2
+  = city.trust+6, me.soft+2
+  > It really had broken in another place, but you fixed that too. There are five stars now.
+* Explain in reply that it is the client’s own fault
+  = city.trust-6
+  > There is an argument of forty messages under the review now. People read it more willingly than your ad.
+* Pay no attention
+  = city.trust-3
+  > The review is at the top.
+-
+  = city.trust-5
+  > Someone added: “I got no answer either.”
+
+=== life_course
+chapter: 0-3
+life: yes
+from: self
+cast: what = networking | network security | routing | Wi-Fi
+title: A course on {what} at a discount
+text: Until the end of the day the course costs a third of the price. The program is good, but it will take your evenings for two weeks.
+* Buy it and study | hours 2 | money 5
+  = me.tech+8, me.energy-6
+  > You knew half of it, but the second half explained the first.
+* Build a test bench from old equipment | hours 3 | chance 70
+  = me.tech+6, me.energy-3
+  > Two written-off switches and a laptop taught you just as well.
+  != me.tech+2, me.energy-6
+  !> The switch had been written off for a reason.
+* Not now
+  = me.energy+4
+  > The discount will of course come back in a week.
+-
+  = me.energy-1
+  > The email drowned among the others.
+
+=== life_tools
+chapter: 0-2
+life: yes
+once: yes
+from: self
+needs: job:taken, !has:tool_kit
+title: The crimper broke in the middle of a job
+text: A tool from a set for three hundred rubles fell apart in your hands. The cable cannot be made without it.
+* Buy a good set with a tester | money 10
+  = me.tech+2, buy:tool_kit
+  > Connectors now hold at the first try.
+* Take another cheap one | money 1
+  = me.energy-3, later:life_tools_again@20
+  > It works. For now.
+* Borrow one from someone you know | chance 60
+  = me.soft+1
+  > You got it for a week, with a request to bring it back in one piece.
+  != city.trust-2, me.energy-4
+  !> They need it on a job of their own. The customer waited until evening.
+-
+  = city.trust-4
+  > The customer waited for another technician.
+
+=== life_tools_again
+chapter: 0-4
+life: yes
+chained: yes
+from: city
+title: A cable you crimped fell off
+text: The client is holding the connector separately from the cable and waiting for an explanation.
+* Rent a good tool and redo it for free | hours 2 | money 2
+  = city.trust+4, me.tech+2
+  > You redid everything, not only this one. The client noticed.
+* Crimp it again with the same tool | hours 1 | chance 50
+  = city.trust+1
+  > This time it holds.
+  != city.trust-7
+  !> It fell off while you were still packing your bag.
+-
+  = city.trust-7
+  > The client called someone else and showed them your work.
+
+=== life_rival
+chapter: 0-3
+life: yes
+from: city
+needs: done:3
+cast: rival/how = a technician/by half | a crew/by a third | a student/to a third | a firm from the next district/almost by half
+title: A competitor cut the price {how}
+text: There is a new ad in the local chat: {rival}, “we will do the same but cheaper”. Two of your clients asked what you have to say to that.
+* Explain what people pay you for | chance 65
+  = city.trust+5, me.soft+3
+  > You showed photos of labeled cables. There were no questions left.
+  != city.trust-3, me.soft+1
+  !> They listened politely but were counting in their heads.
+* Lower the price | money 3
+  = city.trust+2
+  > The clients stayed. You will work just as much for less money.
+* Get to know the competitor and share the orders | hours 1
+  = offer:any, me.soft+2
+  > Your competitor does not like dealing with diagrams. You already have one such order.
+-
+  = city.trust-5
+  > The clients drew their own conclusion.
+
+=== life_sick
+chapter: 0-4
+life: yes
+likelier: me.energy<40
+from: self
+cast: what/why = A temperature of 38/Your head is not working | A bad back/You cannot bend down to a socket | A lost voice/There is no way to explain anything by phone
+title: {what}
+text: {why}, and people are waiting on the phone.
+* Stay in bed and warn everyone | hours 4
+  = me.energy+14, city.trust-1
+  > Almost everyone answered “get well soon”.
+* Work through it
+  = me.energy-14, me.tech+1
+  > The day passed in a fog. What you were setting up remains to be found out.
+-
+  = me.energy-8, city.trust-4
+  > You slept through both the day and the calls.
+
+=== life_scam
+chapter: 0-2
+life: yes
+once: yes
+from: city
+title: A very generous order
+text: A stranger is ready to pay double at once if you transfer six thousand “to the courier for the equipment”.
+* Transfer it: the money will come back with interest | money 6
+  = me.soft+2, me.energy-6
+  > The number no longer answers. There was no courier, of course.
+* Suggest meeting and signing a contract
+  = me.soft+2
+  > The stranger disappeared at the word “contract”.
+* Tell about it in the local chat | hours 1
+  = city.trust+5
+  > Three more people who had got the same message were found. You were thanked.
+-
+  = city.trust-1
+  > The stranger wrote to someone you know, and you could have warned them.
+
+=== life_flat
+chapter: 0
+life: yes
+from: city
+cast: where/near = on the microwave/an aquarium | in a metal cabinet/a meter | behind the TV/a wall-sized mirror | under the bathtub/a pipe
+title: A neighbor asks you to look at a router
+text: The internet “comes and goes”. The router is {where}, and next to it is {near}.
+* Move the router and show why | hours 1
+  = company.money+2, city.trust+4, me.soft+1
+  > The neighbor paid and told the whole building.
+* Advise rebooting it
+  = city.trust-2
+  > The neighbor reboots it three times a day and thinks of you.
+* Set it up again: channel, password, update | hours 2
+  = company.money+3, city.trust+5, me.tech+2
+  > Now it reaches even the balcony.
+-
+  = city.trust-3
+  > The neighbor called a technician from an ad on a lamppost.
+
+=== life_tax
+chapter: 0-1
+life: yes
+once: yes
+from: self
+needs: done:1
+title: It is time to work officially
+text: A client’s transfer came with the note “for the work”, and the bank politely asked what it was.
+* Register as self-employed | hours 2
+  = fact:official, city.trust+4, me.soft+2, company.money-1
+  > The receipts turned out to be simpler than the rumors about them. Firms started picking up the phone.
+* Ask clients not to write anything in transfers
+  = me.energy-3, later:life_tax_letter@30
+  > It is quiet so far.
+-
+  = me.energy-4, later:life_tax_letter@30
+  > The bank got no answer and remembered it.
+
+=== life_tax_letter
+chapter: 0-4
+life: yes
+chained: yes
+from: self
+title: A letter from the tax office
+text: They suggest that you explain the money coming to your card. The tone is calm so far.
+* Register and pay for the past | hours 2 | money 6
+  = fact:official, city.trust+2
+  > Unpleasant, but now you can sleep soundly.
+* Ask for more time | hours 2 | chance 50
+  = me.soft+2, later:life_tax_letter@40
+  > The inspector turned out to be human and gave you time.
+  != company.money-10
+  !> They charged a fine at once.
+-
+  = company.money-12, me.energy-6
+  > The account was blocked for a while, and the fine was taken from it.
+
+=== life_word
+chapter: 0-2
+life: yes
+from: city
+cast: shop = a fabric shop | a children’s club | a tailor’s workshop | a board game shop | a yoga studio
+likelier: city.trust>45
+title: “You were recommended to me”
+text: Someone is opening {shop} and asks how much it costs “to make everything work”. What exactly they want, they do not know themselves.
+* Ask ten questions and make a list | hours 1
+  = me.soft+3, offer:any, city.trust+2
+  > With the list in hand they sent a friend to you too.
+* Name a price by eye | chance 50
+  = company.money+5, city.trust+1
+  > You guessed right. You were both lucky.
+  != company.money-3, city.trust-3
+  !> You forgot about the second floor. You finished the job at your own expense.
+-
+  = city.trust-4
+  > They called the next person on the list.
+
+=== first_contract
+chapter: 0
+chained: yes
+life: yes
+from: city
+hours: 12
+title: The director of Polygraf wants to talk
+text: Viktor Pavlovich has heard about you from three different people. The company has an office for fifteen people, a home router, a switch under a desk and not a single person responsible for it all. The offer is a permanent maintenance contract.
+* Sign and start with an inspection | hours 2
+  = contract, company.income+6, company.money+22, supplier1.trust+5, me.soft+2, fact:signed
+  > Now you have a permanent client, an income every day and someone else’s network that you will answer for.
+* Haggle over the price | chance soft
+  = contract, company.income+8, company.money+28, boss.trust-3, me.soft+3, fact:signed
+  > The director winced and signed. You will cost more, and you will be asked more strictly.
+  != contract, company.income+5, company.money+18, boss.trust-6, fact:signed
+  !> “There are other technicians.” You signed on the director’s terms.
+* Ask for a day to think
+  = later:first_contract_last@10
+  > The director agreed to wait. Once.
+-
+  = city.trust-6, later:first_contract_last@30
+  > The director decided that you are busy. But has not found another technician yet.
+
+=== first_contract_last
+chapter: 0
+chained: yes
+life: yes
+from: city
+hours: 12
+title: The director of Polygraf is asking for the last time
+text: Viktor Pavlovich waited and called you back, but will not wait any longer. The company has an office for fifteen people, a home router, a switch under a desk and not a single person responsible for it all. The offer is a permanent maintenance contract.
+* Sign and start with an inspection | hours 2
+  = contract, company.income+6, company.money+22, supplier1.trust+5, me.soft+2, fact:signed
+  > Now you have a permanent client, an income every day and someone else’s network that you will answer for.
+* Haggle over the price | chance soft
+  = contract, company.income+8, company.money+28, boss.trust-3, me.soft+3, fact:signed
+  > The director winced and signed. You will cost more, and you will be asked more strictly.
+  != contract, company.income+5, company.money+18, boss.trust-6, fact:signed
+  !> “There are other technicians.” You signed on the director’s terms.
+-
+  = city.trust-6, later:first_contract_last@40
+  > The director decided that you are busy. But has not found another technician yet.
+
+=== own_down
+chapter: 0-4
+life: yes
+chained: yes
+from: monitor
+with: own
+title: {who}: not responding
+text: A node in your own network has gone silent. While it is down, it is of no use.
+hours: 10
+* Repair it yourself | hours 2 | chance tech
+  = up:$who, $who.condition+25, me.tech+1
+  > You took it apart, found a swollen capacitor and replaced it. It works.
+  != me.energy-5, $who.condition-10
+  !> Two hours for nothing: the power supply is alive but the board is not. You will have to buy a replacement in the My own network section.
+* Call a technician | money 5
+  = up:$who, $who.condition+40
+  > The technician managed it in an hour and advised you to wipe the dust off.
+* Wait, you can do without it
+  = me.energy+1
+  > The node is off. You can turn it on by repairing it in the My own network section.
+-
+  = me.energy-1
+  > The node is still off. You can turn it on by repairing it in the My own network section.
+
+=== own_fails
+chapter: 0-4
+life: yes
+from: monitor
+with: own
+on: down:$who
+title: {who}: an outage in your network
+text: A click, a burning smell, and the lights went out. The longer equipment works without care, the more often this happens.
+hours: 10
+* Repair it yourself | hours 2 | chance tech
+  = up:$who, $who.condition+30, me.tech+1
+  > You found the cause and resoldered a connector. The node is back in service.
+  != up:$who, $who.condition-15, me.energy-6
+  !> You got it going somehow, but it will not last long.
+* Buy a part and fit it | money 4 | hours 1
+  = up:$who, $who.condition+50
+  > The new part fits perfectly.
+-
+  = me.energy-2
+  > The node is off and of no use. You can start it by repairing it in the My own network section.
+
+=== own_bill
+chapter: 0-4
+life: yes
+from: self
+needs: has:my_router
+title: The electricity bill was a surprise
+text: Your rack heats the room around the clock. The bill grew by four thousand.
+* Pay and forget | money 4
+  = me.energy+1
+  > The bill is closed.
+* Clean it and set up power saving | hours 2 | money 1
+  = me.tech+2, my_router.condition+15
+  > The fans quieted down, the next bill will be smaller.
+-
+  = company.money-6, me.energy-2
+  > A bill with a penalty came.
+
+=== hosting_hacked
+chapter: 0-4
+life: yes
+from: monitor
+needs: perk:my_hosting
+likelier: !perk:my_backup
+title: A strange page on a client’s site
+text: Instead of a furniture catalog there is a casino ad. Someone got in through an old feedback form. The hosting is cut off from your desk, the intruder got no further than the site.
+hours: 5
+* Restore yesterday’s state and close the hole | hours 2 | chance tech
+  = city.trust+3, me.tech+3
+  > The site was back in an evening, the form was rewritten. The client told friends about it.
+  != city.trust-3, company.money-3
+  !> The site was brought up, but a night later the casino came back. You had to return a month’s money.
+* Turn the site off until tomorrow
+  = city.trust-4, my_hosting.condition-5
+  > The client saw an empty page before your email.
+-
+  = city.trust-9, company.money-4
+  > The casino stayed until morning. The client left and wrote a review.
+
+=== own_lab_demo
+chapter: 0-4
+life: yes
+once: yes
+from: self
+needs: perk:my_lab
+title: Someone wants to see your test bench
+text: A college teacher learned that you have built a real network at home and asks you to hold a class for a group.
+* Hold the class | hours 3
+  = city.trust+7, me.soft+4, candidate:any
+  > Twenty people, three hours of questions. At the end one of them came up and asked if you had a job to offer.
+* Charge for it | hours 3 | money 0 | chance soft
+  = company.money+8, city.trust+2
+  > The college found a budget, the group was pleased.
+  != city.trust-3, me.soft+1
+  !> The college was offended: they thought you did it for the love of it.
+-
+  = city.trust-2
+  > The group went to another place.
+
+=== walk_in
+chapter: 0-4
+life: yes
+from: self
+cast: who = A former cable TV installer | A college graduate | A salesperson from an electronics store | A person with three degrees and no experience
+needs: city.trust>35
+title: Someone from the street wants to work for you
+text: {who}. Heard about you from a client and came without an invitation. Is ready to start even tomorrow.
+* Have a proper talk | hours 1
+  = candidate:any, me.soft+1
+  > You agreed that they would wait for your decision. The application is in the Team section.
+* Say that you are not looking for people
+  = me.energy+1
+  > A nod, and off to your competitors.
+-
+  = city.trust-2
+  > They waited in the corridor and left. Now they tell others how you receive people.
+
+=== team_raise
+chapter: 0-4
+life: yes
+from: $who
+with: staff
+needs: staff.salary>0
+likelier: staff.trust<45
+title: {who} asks for a raise
+text: “I have worked out how much I bring in. And how much I get. Let us talk.”
+hours: 8
+* Add a thousand a day
+  = $who.salary+1, $who.trust+12
+  > You shook hands. The salary is higher from tomorrow.
+* A one-time bonus | money 6
+  = $who.trust+5
+  > The bonus was taken with a smile. The talk will most likely be repeated.
+* Explain why it is impossible now | chance soft
+  = $who.trust+2, me.soft+2
+  > You showed the figures. The honesty was appreciated.
+  != $who.trust-10, $who.stress+8
+  !> “I see,” and the door closed louder than usual.
+-
+  = $who.trust-14, $who.stress+6
+  > The silence was understood as a refusal.
+
+=== team_mistake
+chapter: 0-4
+life: yes
+from: $who
+with: staff
+needs: dept:install
+likelier: staff.stress>60
+title: {who} cut someone else’s cable
+text: A whole floor went dark at the client’s. The cable was not labeled, but nobody thought of asking either.
+hours: 4
+* Go and fix it together | hours 2
+  = $who.trust+8, $who.skill+4, city.trust+2
+  > By evening the floor was working, and the cables had labels.
+* Pay for the damage and talk tomorrow | money 7
+  = $who.trust+2, $who.stress+4
+  > The client took the money without questions.
+* Take it out of the salary
+  = $who.trust-16, $who.stress+10, company.money+2
+  > The money came back, the trust did not.
+-
+  = city.trust-8, $who.stress+12
+  > The client waited until night and called someone else.
+
+=== team_quarrel
+chapter: 0-4
+life: yes
+from: $who
+with: staff
+needs: dept:sales, dept:install
+title: Sales promised, installers cannot do it
+text: The client was sold “tomorrow by lunch”, and there is work for three days. {who} came to you with this.
+hours: 6
+* Gather both sides and agree on rules | hours 2 | chance soft
+  = $who.trust+8, $who.stress-8, me.soft+4
+  > Now only the one who will do the work names the date.
+  != $who.stress+8, me.energy-5
+  !> Two hours of mutual complaints. Everyone kept their own opinion.
+* Move the date and apologize to the client | hours 1
+  = city.trust-2, $who.trust+4
+  > The client grumbled and agreed.
+* Let the installers work at night
+  = $who.stress+18, $who.trust-8, company.money+5
+  > They made it. Nobody said hello in the morning.
+-
+  = city.trust-5, $who.stress+10
+  > They did not make it, and the client was the last to know.
+
+=== team_burnout
+chapter: 0-4
+life: yes
+from: $who
+with: staff
+needs: staff.stress>55
+title: {who} is falling asleep at the desk
+text: It is the third day of red eyes and mistakes in simple things.
+* Send them to rest for two days | money 2
+  = $who.stress-28, $who.trust+8
+  > A different person came back.
+* Move them to easier work | hours 1
+  = $who.stress-14, $who.trust+2
+  > It got quieter, but the tiredness has not gone anywhere.
+* Say that it is hard for everyone
+  = $who.stress+10, $who.trust-10
+  > Nobody will come to you with this any more.
+-
+  = $who.stress+14, $who.trust-6
+  > You did not notice. Everyone else did.
+
+=== team_idea
+chapter: 0-4
+life: yes
+from: $who
+with: staff
+needs: staff.trust>50
+title: {who} suggests doing it differently
+text: “We set up the same thing by hand every time. Give me a day, and I will make templates.”
+* Give a day | money 3
+  = $who.skill+6, $who.trust+8, me.tech+2
+  > The templates are ready, and a new order starts from the middle.
+* Do it together | hours 3
+  = $who.skill+8, $who.trust+10, me.tech+3
+  > You both learned something new.
+* Not now
+  = $who.trust-5
+  > The idea went into a drawer.
+-
+  = $who.trust-7
+  > There was no answer. Nobody brings ideas any more.
+
+=== team_poached
+chapter: 1-4
+life: yes
+from: $who
+with: staff
+needs: staff.skill>58
+title: Competitors are calling: {who}
+text: The offer is serious, and you are told about it honestly.
+hours: 8
+* Offer more
+  = $who.salary+2, $who.trust+10
+  > The answer is “I am staying”. The competitors raised their eyebrows.
+* Talk about what is interesting here | hours 1 | chance soft
+  = $who.trust+14, me.soft+3
+  > It turned out it was not about money.
+  != $who.trust-12
+  !> “I will think about it,” and the voice makes it clear how it will end.
+* Wish them good luck
+  = $who.trust-20
+  > The good luck was taken personally.
+-
+  = $who.trust-18, $who.stress+6
+  > You said nothing, and the competitors called again.
+
+=== sales_bigfish
+chapter: 0-4
+life: yes
+from: self
+needs: dept:sales, city.trust>45
+title: Sales brought in a chain of stores
+text: Eight locations, the same setup, they pay every month. They want a discount and an answer today.
+hours: 6
+* Agree to the discount | hours 1
+  = company.income+2, city.trust+2
+  > Small but steady money.
+* Hold the price | chance soft
+  = company.income+4, city.trust+4, me.soft+3
+  > You haggled and signed at your price.
+  != city.trust-2
+  !> They went where it was cheaper.
+* Refuse, there are not enough hands
+  = me.energy+2
+  > Honest but a pity.
+-
+  = city.trust-4
+  > By evening someone else had signed the contract.
+
+=== hosting_deep
+chapter: 0-4
+life: yes
+from: monitor
+needs: base:reach my_hosting my_internet, base:reach my_hosting my_desk
+title: Someone got to your desk from a client’s site
+text: An old form on the site was hacked, and the hosting and your desk are in the same network. On your work computer there are open folders that you did not open.
+urgent: yes
+* Pull the cable out and work it out | hours 3
+  = me.tech+4, city.trust-3, my_hosting.condition-10
+  > The strangers were thrown out. As long as the hosting and the desk see each other, it will happen again.
+* Pay a specialist | money 9
+  = me.tech+1, city.trust-1
+  > The specialist asked why the hosting was not separated. There was no answer.
+-
+  = company.money-12, city.trust-10, me.energy-8
+  > In the morning money was gone from your account, and clients got emails in your name.
+
+=== life_ladder
+chapter: 0-3
+life: yes
+from: city
+cast: place/where = A coffee shop/in the coffee shop | A hairdresser’s/at the hairdresser’s | A bakery/in the bakery | A vet clinic/in the vet clinic
+title: “There is just one cable to run”
+text: {place} is calling. On the spot it turns out that the cable goes under a four-meter ceiling, and the owners’ stepladder has three steps.
+* Rent a proper ladder | hours 2 | money 2
+  = company.money+4, city.trust+3, practice:switching+1
+  > The cable lies straight and in a duct. The ladder was returned by evening.
+* Run it along the baseboard the long way round | hours 3
+  = company.money+1, city.trust+1
+  > It came out twenty meters longer, still far from the hundred-meter limit.
+* Reach it from a chair | chance 45
+  = company.money+2
+  > It turned out fine. The owner held the chair all this time and prayed.
+  != me.energy-12, city.trust-2
+  !> The chair did not hold. Neither did your back.
+-
+  = city.trust-3
+  > A nephew ran the cable. Now it hangs {where} like a clothesline.
+
+=== life_landlord
+chapter: 0-3
+life: yes
+from: city
+cast: owner/what = The owner of the basement/the basement | The manager of the business center/the electrical room | The head of the residents’ association/the attic
+title: {owner} does not let you in
+text: The work has stopped: to run the cable you need to get into {what}. One person has the key and is “against it in principle”.
+* Show the plan and promise to clean up | hours 1 | chance soft
+  = city.trust+3, me.soft+3
+  > You were given a flashlight and shown an old pipe laid for cables.
+  != me.energy-4, me.soft+1
+  !> “Come back with a letter from the owner.” The letter took three days.
+* Pay for access | money 2
+  = me.soft+1
+  > The key was found at once.
+* Offer the client a radio bridge instead of a cable | hours 2
+  = me.tech+3, city.trust+1
+  > Two points look at each other across the yard. In heavy snow the speed drops, and you warned about it.
+-
+  = city.trust-4
+  > The client arranged it without you and told people who had not helped.
+
+=== life_crimp_order
+chapter: 0-2
+life: yes
+from: self
+needs: done:2
+title: One end by 568A, the other by 568B
+text: You are going through yesterday’s cables and see that the ends of one are crimped by different standards. An old device without auto-detection will not work with it.
+* Go and recrimp it before they call | hours 2
+  = city.trust+3, me.tech+2, practice:switching+1
+  > The customer was surprised that the technician came back without being asked. And remembered it.
+* Warn them by phone
+  = me.soft+1
+  > “It seems to work.” Almost all ports have Auto-MDIX now.
+* Say nothing | chance 70
+  = me.energy-1
+  > Nobody noticed.
+  != city.trust-5
+  !> There was an old cash register there. It did notice.
+-
+  = city.trust-1, me.energy-2
+  > You have been thinking about this cable for three evenings.
+
+=== life_client_password
+chapter: 0-4
+life: yes
+from: city
+needs: done:1
+title: A client sent the password to everything
+text: {client} drops the administrator’s login and password, the bank and the mail into the chat: “You need it more, so as not to bother me.”
+* Ask them to change it and make a separate account for you | hours 1
+  = city.trust+4, me.soft+2, practice:security+1
+  > The client grumbled until the news about the neighbors whose mail was stolen.
+* Delete the message and pretend you did not see it
+  = me.energy+1
+  > The password is still the same and lies in three more chats.
+* Save it in your notes, it may be useful | chance 60
+  = me.energy+2
+  > It was useful once.
+  != city.trust-7
+  !> The client lost some emails, and the first person they thought of was the one who had the password.
+-
+  = city.trust-2
+  > The client sent the same thing to another technician.
+
+=== life_old_admin
+chapter: 0-4
+life: yes
+from: city
+cast: firm/who = A dental clinic/the doctor | A car service/the mechanic | A children’s center/the director | A business card printer’s/the owner
+title: The former technician left and did not hand over the passwords
+text: {firm}: the network works, but nobody can sign in to the router. The last technician does not pick up the phone, and {who} wants to change the provider.
+* Reset it and set it up again, writing everything down in the client’s notebook | hours 3
+  = company.money+2, city.trust+4, practice:routing+2, me.tech+2
+  > Half a day without internet and one notebook that will outlive any technician.
+* Find the former technician and come to terms | hours 1 | chance 50
+  = company.money+1, city.trust+3, me.soft+2
+  > It was just a new phone number. The password came in a minute.
+  != me.energy-3
+  !> The answer was that the client still owed money, and the call ended.
+* Put your own router in front of the old one | hours 1
+  = company.money+1, me.tech+1, city.trust-2
+  > It worked with double NAT. A week later telephony stopped ringing.
+-
+  = city.trust-3
+  > They still live on the old plan.
+
+=== life_neighbour_channel
+chapter: 0-2
+life: yes
+from: city
+cast: house = in a nine-story block | in a new building full of studios | in a dormitory
+title: Twenty networks on one channel
+text: The customer lives {house}. Wi-Fi shows a full signal, but the video stops every minute. All the neighbors use the 2.4 GHz band.
+* Move to 5 GHz and explain about the walls | hours 1
+  = company.money+1, city.trust+4, me.tech+2
+  > It flies in the room. The signal is weaker in the kitchen, and you said so in advance.
+* Set channel 1, 6 or 11, whichever is quieter | hours 1
+  = company.money+1, city.trust+2, me.tech+1
+  > It became bearable. Until a new neighbor comes.
+* Turn the power up to the maximum
+  = company.money+1, city.trust-3
+  > The router can now be heard louder, but it hears the phones just as badly.
+-
+  = city.trust-2
+  > The customer bought an “antenna with a booster” at the market.
+
+=== life_two_routers
+chapter: 0-2
+life: yes
+from: city
+title: “We bought a second router, and everything is gone”
+text: A family put a second router for the far room and connected the two with a cable from LAN to LAN. Now half of the devices get addresses that have no internet.
+* Turn off DHCP on the second one and give it a free address | hours 1
+  = company.money+1, city.trust+4, practice:services+2
+  > The second router became just an access point. Only one hands out addresses.
+* Move the cable to the WAN port
+  = company.money+1, city.trust+1, me.tech+1
+  > There is internet. The printer in the far room is not visible now: there is NAT between the rooms.
+* Advise returning the router to the store
+  = city.trust-3
+  > They returned it. The far room is silent again.
+-
+  = city.trust-3
+  > For a week the family rebooted both routers in turn.
+
+=== life_night_call
+chapter: 0-3
+life: yes
+from: city
+needs: done:2
+title: “Sorry it is late, but this is urgent”
+text: A message from {client}: the opening is tomorrow at eight, and the payment terminal does not see the network. The voice sounds as if there have already been tears.
+hours: 3
+* Go now at the urgent rate | hours 2
+  = company.money+3, city.trust+5, me.energy-5
+  > A loose connector. Ten minutes of work and gratitude for years.
+* Guide them by phone | chance soft
+  = city.trust+4, company.money+1, me.soft+3
+  > “Do you see a light? It is off? Push the plug in until it clicks.” It clicked.
+  != city.trust-3
+  !> They pulled out the cash register’s cable as well. In the morning you had to go and fix both.
+* Come in the morning by seven | hours 1
+  = company.money+1, city.trust+1, me.energy-3
+  > You made it four minutes before the first customer.
+-
+  = city.trust-6
+  > They opened with a sign “Cash only”.
+
+=== life_grandpa
+chapter: 0-2
+life: yes
+from: city
+title: A grandfather with a box and a question
+text: A retired neighbor brought a box: an eight-port switch, a coil of cable and a request “so that my granddaughter can study”. The payment is homemade pies.
+* Do everything in an evening | hours 2
+  = city.trust+6, me.energy+3, practice:switching+1
+  > Your neighbor had repaired TVs for forty years and crimped the second end alone. Better than you.
+* Take the switch as payment | hours 2
+  = city.trust+2, practice:switching+2, me.tech+1
+  > The switch turned out to be a managed one. Your neighbor did not know that, you told them.
+* Refuse: you are not a charity
+  = city.trust-3
+  > A nod. By dinner the whole yard knew about it.
+-
+  = city.trust-2
+  > The box stood at your door for a while and disappeared.
+
+=== life_school_talk
+chapter: 0-4
+life: yes
+from: city
+cast: place = A school | A library | A job center
+title: You are invited to talk about your profession
+text: {place} is writing to you: they need a real person who will explain how the internet works. There is no money, but the hall will be full.
+* Come and show with ropes how packets travel | hours 2
+  = city.trust+5, me.soft+4, city.saturation-6
+  > Three people came up afterwards. One of them turned out to own a store.
+* Send a presentation
+  = city.trust-1
+  > It was read aloud. Nobody woke up.
+* Refuse: no time
+  = me.energy+1
+  > The evening passed quietly.
+-
+  = city.trust-2
+  > Your name stayed on the poster, and there was nobody on the stage.
+
+=== life_exclusive
+chapter: 0-3
+life: yes
+from: city
+needs: done:3
+cast: agent = real estate agent | building foreman | cash register dealer | alarm technician
+title: “Let me bring you clients”
+text: A local {agent} is ready to send you everyone who needs a network. For each one they want a tenth.
+* Agree and write down the terms | hours 1
+  = offer:any, city.saturation-8, me.soft+2, company.money-1
+  > The first client from them came on the same day.
+* Agree in words | chance 55
+  = offer:any, city.saturation-5
+  > It works. While they remember what you agreed on.
+  != city.trust-4
+  !> They promised people a discount in your name. You were the last to know.
+* Refuse
+  = me.soft+1
+  > They found another technician. Now they send people there.
+-
+  = city.trust-2, city.saturation+5
+  > They decided that you have enough work.
+
+=== life_neighbour_steals
+chapter: 0-2
+life: yes
+from: city
+title: “Someone is on our Wi-Fi”
+text: A client shows you a list of connected devices: it has a TV they do not own. The network password, they say, is “simple, so as not to forget it”.
+* Change the password, turn on WPA3 or WPA2 and turn off WPS | hours 1
+  = company.money+1, city.trust+4, practice:security+2
+  > The TV disappeared. The neighbor from upstairs was the first to say hello for the first time.
+* Add a filter by MAC addresses
+  = company.money+1, city.trust-1, me.tech+1
+  > It helped for a day. A MAC is faked faster than a password is typed.
+* Hide the network name
+  = company.money+1, city.trust-2
+  > The network hid from its owner. The neighbor can see it.
+-
+  = city.trust-3
+  > The neighbor finished watching the season.
+
+=== life_cheap_cable
+chapter: 0-3
+life: yes
+from: self
+needs: !fact:good_cable
+title: A coil of cable at half price
+text: At the market they sell three hundred meters of “copper” for half the usual price. The core is suspiciously light where it is cut: it looks like copper-clad aluminum.
+* Buy real copper | money 5
+  = city.trust+2, practice:switching+1, fact:good_cable
+  > It costs more, but cameras do not go dark over PoE and the wires do not break at bends.
+* Take the cheap coil | money 2
+  = company.money+1, later:life_cable_back@30
+  > You saved money on two orders.
+* Buy nothing, the leftovers will do
+  = me.energy+1
+  > The leftovers were only just enough.
+-
+  = me.energy-1
+  > A competitor bought the coil.
+
+=== life_cable_back
+chapter: 0-4
+life: yes
+chained: yes
+from: city
+title: The cameras go dark when it is cold
+text: A client complains: on the cable from that cheap coil the PoE cameras keep rebooting. Aluminum conducts worse, and too little voltage reaches the camera.
+* Replace it with copper at your own expense | hours 3 | money 4
+  = city.trust+4, me.tech+3
+  > You admitted that you had tried to save. The client appreciated it without showing it.
+* Put an injector closer to the cameras | hours 1 | money 2
+  = city.trust+1, me.tech+1
+  > The powered line became shorter, the cameras no longer blink.
+* Blame the cameras | chance 40
+  = city.trust-1
+  > The client bought new cameras. They go dark too, but less often.
+  != city.trust-8
+  !> Another technician cut the cable open and showed everything.
+-
+  = city.trust-7, review:1
+  > Someone broke into the store at night. There is no recording.
+
+=== life_favor_back
+chapter: 0-3
+life: yes
+from: city
+needs: city.trust>32
+cast: gift = an old server cabinet | three written-off laptops | a chair from a closed office
+title: You are offered things for free
+text: Someone you know is clearing a room and is ready to give away {gift}. You need to pick it up today.
+* Take it and strip it for parts | hours 2
+  = company.money+1, me.tech+2, me.energy-3
+  > Half for work, half for sale.
+* Help to move out the rest | hours 3
+  = city.trust+5, company.money+1, me.energy-5
+  > In a corner there was a business card of the owner of the next warehouse, and it went to you.
+* Refuse, there is nowhere to store it
+  = me.energy+1
+  > But you can still walk around at home.
+-
+  = city.trust-2
+  > Everything went to the dump.
+
+=== life_doc_request
+chapter: 0-4
+life: yes
+from: city
+needs: done:2
+title: “So what is plugged in where?”
+text: {client} asks for a diagram of what you did. You had drawn it on the router’s box, and the box was thrown away.
+* Come, trace the cables and draw it properly | hours 2
+  = city.trust+5, me.tech+2, practice:switching+1
+  > The sheet hangs inside the cabinet. The next technician will bless you.
+* Sketch it from memory | chance tech
+  = city.trust+3
+  > Your memory did not let you down.
+  != city.trust-4
+  !> They unplugged the wrong port by your diagram. The cash desk stopped.
+* Say that the diagram costs extra
+  = company.money+2, city.trust-3
+  > They paid. And underlined it in the review.
+-
+  = city.trust-4
+  > An electrician cut off an “extra” cable.
+
+=== life_burnt_evening
+chapter: 0-4
+life: yes
+from: self
+needs: me.energy<55
+title: The third dinner in a row at someone else’s cabinet
+text: Your friends have stopped inviting you: you will not come anyway. Today they invited you once more.
+* Go and turn the phone off
+  = me.energy+14, city.trust-1
+  > The world did not collapse. Two people wrote and waited until morning.
+* Go with the phone in your hand
+  = me.energy+5
+  > You went out to the stairs three times. Your friends were counting.
+* Refuse and go to sleep
+  = me.energy+9, me.soft-1
+  > You slept well. You are looking through the photos of the evening alone.
+-
+  = me.energy-4
+  > You never answered. Next time they will not invite you.
+
+=== life_rent_tool
+chapter: 0-4
+life: yes
+from: city
+needs: has:tool_kit
+title: Someone asks for your tools “for a couple of hours”
+text: A beginner asks for a crimper and a tester and says they will be back by evening. You remember being just like that.
+* Go along and show how it is done | hours 2
+  = me.soft+4, city.trust+4
+  > Your number was saved under the name “Teacher”.
+* Lend them on a word of honor | chance 60
+  = city.trust+3
+  > They came back clean and with a chocolate bar.
+  != tool_kit.condition-35, me.energy-2
+  !> They came back a week later. The crimper’s jaws are worn.
+* Do not lend them
+  = city.trust-1
+  > The beginner bought the same ones. It is probably for the best.
+-
+  = city.trust-2
+  > The beginner waited for an answer and was late for a first order.
+
+=== life_wrong_quote
+chapter: 0-4
+life: yes
+from: city
+needs: job:taken
+title: The customer adds “one more little thing”
+text: The job is taken and agreed on, and today they ask you to do cameras, a TV and a printer in the basement “while you are at it”. Not a word about extra pay.
+* Write down a list and price it separately | chance soft
+  = company.money+5, me.soft+3
+  > They paid extra and stopped calling it a little thing.
+  != city.trust-3, me.soft+1
+  !> “We thought it was included.” There was a bad aftertaste.
+* Do everything so as not to quarrel | hours 3
+  = city.trust+5, me.energy-4
+  > They love you. Now there will always be little things.
+* Refuse: that is not what was agreed
+  = city.trust-3
+  > You are right, and everyone felt it.
+-
+  = city.trust-4
+  > The silence was taken for agreement, and then for deceit.
+
+=== life_dug_cable
+chapter: 0-4
+life: yes
+from: city
+needs: done:3
+cast: who/what = Road workers/an excavator | Builders/a hammer drill | Gardeners/a spade | Rodents/teeth
+title: {who} got to your cable
+text: A message from {client}: the connection is gone. The cable was broken by {what}. Your work has nothing to do with it, but you are the one they call.
+* Come and restore it for money | hours 2
+  = company.money+6, city.trust+2, practice:switching+1
+  > You fixed it and laid it in a corrugated pipe. They will not get to it a second time.
+* Restore it for free since you installed it | hours 2
+  = city.trust+7, me.energy-2
+  > Nobody here expected that from a technician.
+* Explain by phone that the warranty does not cover it
+  = city.trust-3, me.soft+1
+  > True, but it did not make the network come back.
+-
+  = city.trust-5
+  > They called someone else, who twisted the wires together and wrapped them in tape.
+
+=== life_provider_blame
+chapter: 0-3
+life: yes
+from: city
+cast: isp = Gorodok | Magistral | DomSvyaz
+title: The provider says it is your fault
+text: The client’s speed is low. The support of {isp} checked “from their side” and advised changing the technician.
+* Connect a laptop straight to the provider’s cable and measure | hours 1
+  = city.trust+5, me.tech+2, practice:routing+1
+  > The speed is the same without the router. The result went to the provider, and they found the fault on their own side.
+* Believe it and set everything up again | hours 3
+  = me.energy-4, me.tech+1
+  > Everything is set up perfectly. The speed is the same.
+* Quarrel with support | chance 35
+  = city.trust+3
+  > You got a real engineer who moved the client to another port.
+  != me.energy-5, city.trust-1
+  !> Forty minutes of music and “your call is very important to us”.
+-
+  = city.trust-4
+  > The client followed the provider’s advice.
+
+=== life_dns_joke
+chapter: 0-4
+life: yes
+from: city
+cast: site = the bus timetable | the clinic’s site | the school’s site | the delivery page
+title: “There is internet, but sites do not open”
+text: The messenger works, but {site} does not open. Ping to 8.8.8.8 goes through, names are not found.
+* Check with nslookup and set a working DNS | hours 1
+  = company.money+1, city.trust+4, practice:services+2
+  > The provider’s name server was down. Ten minutes of work if you know where to look.
+* Reinstall the browser | hours 1
+  = company.money+1, city.trust-3
+  > The new browser fails to open sites much more beautifully.
+* Say it will pass by itself | chance 50
+  = me.energy+1
+  > The provider fixed DNS by lunch.
+  != city.trust-4
+  !> It did not pass. The client learned the word DNS from another technician.
+-
+  = city.trust-3
+  > For three days the client asked the driver for the timetable.
+
+=== life_camera_public
+chapter: 0-4
+life: yes
+from: self
+needs: done:2
+title: Someone’s cameras are visible to the whole internet
+text: You were looking for a router model and came across a live view of a warehouse in your city. The port is forwarded outside, the password is the default one.
+* Find the owner and show it in person | hours 1
+  = city.trust+4, offer:any, practice:security+1
+  > The owner turned pale, closed the laptop and asked when you could come.
+* Write anonymously
+  = me.energy+1
+  > The letter went to spam. The cameras keep broadcasting.
+* Post a picture in the chat as a warning
+  = city.trust-6, city.saturation-4
+  > People discussed not the cameras but you: whether you can be let near a network.
+-
+  = me.energy-2
+  > A week later the warehouse was robbed. You know how they chose the time.
+
+=== life_partner_job
+chapter: 0-3
+life: yes
+from: city
+needs: city.trust>30
+cast: job = the network in a gym | three floors of a hotel | a building materials warehouse
+title: A colleague invites you to a big job
+text: A technician you know is short of hands: {job}. They pay by the day, but they make all the decisions, and they do not label cables.
+* Go for a day | hours 6
+  = company.money+5, me.energy-7, practice:switching+2
+  > Your hands ache. But you saw how big jobs are done and how they should not be.
+* Go if we label the cables | hours 6 | chance soft
+  = company.money+5, city.trust+3, me.soft+2, me.energy-6
+  > “Fine, label them.” Later your labels helped your colleague too.
+  != me.soft+1
+  !> “I need an installer, not a philosopher.”
+* Refuse
+  = me.energy+2
+  > Your colleague managed and tells people that you are busy.
+-
+  = city.trust-2
+  > Your colleague waited for you on the site until ten.
+
+=== life_warranty
+chapter: 0-4
+life: yes
+from: city
+needs: done:3
+cast: thing/how = The router/burned out | The switch/went silent | The power supply/started to smell of burning
+title: {thing} {how} after a month
+text: {client} demands a replacement: you chose the device, the receipt is lost, the store shrugs.
+* Take it to the service center yourself | hours 2
+  = city.trust+4, me.soft+1
+  > They confirmed the warranty by the serial number even without a receipt.
+* Put in your own and take this one | money 3
+  = city.trust+6
+  > The client is working, and the burnt one is at your place: for connectors.
+* Remind them that they bought it
+  = city.trust-4
+  > You reminded them. They reminded everyone they know of it.
+-
+  = city.trust-6, review:2
+  > They bought the device from a competitor. Together with maintenance.
+
+=== life_storm
+chapter: 0-4
+life: yes
+from: self
+needs: done:3
+title: There was a thunderstorm at night
+text: The phone has not stopped since morning: ports burned out in three places where the cable ran outside without protection. You cannot make it to everyone.
+hours: 4
+* Visit everyone in turn and warn them about the times | hours 5
+  = company.money+4, city.trust+4, me.energy-6, city.saturation-5
+  > By evening all three were working. Two got surge protection and a grounded shield.
+* Take the most generous one | hours 2
+  = company.money+2, city.trust-3
+  > That client is pleased. The other two saw your car at the house.
+* Put everyone in one chat and help with advice | hours 1 | chance 55
+  = city.trust+3, me.soft+3
+  > Two managed with a spare port until tomorrow.
+  != city.trust-2
+  !> They quarreled in the chat over whose trouble was more important.
+-
+  = city.trust-7
+  > The storm has passed, but the hurt feelings stayed.
+
+=== life_static_ip
+chapter: 0-4
+life: yes
+from: city
+cast: device = The printer | The cash desk server | The video recorder
+title: {device} disappears every morning
+text: Its address was once typed in by hand, and it falls into the range that DHCP hands out. In the morning someone’s phone gets this address.
+* Exclude the address from the DHCP range | hours 1
+  = company.money+1, city.trust+4, practice:services+2
+  > The two devices no longer argue over one address.
+* Change the address to the next one | chance 40
+  = company.money+1, city.trust+1
+  > Nobody has taken the next address so far.
+  != city.trust-3, me.tech+1
+  !> Two days later another phone got it.
+* Forbid employees to use phones
+  = city.trust-4
+  > The problem disappeared together with respect for you.
+-
+  = city.trust-3
+  > Every morning starts with pulling out the plug.
+
+=== life_school_kid
+chapter: 0-2
+life: yes
+from: city
+title: “Make it so that he cannot play at night”
+text: A mother asks you to turn off her son’s internet after ten. The son stands next to her and smiles: he is already sharing it from his phone.
+* Set up a schedule and talk to both | hours 1
+  = company.money+1, city.trust+4, me.soft+3
+  > They agreed on eleven. The schedule was hardly needed.
+* Only set up a schedule
+  = company.money+1, me.tech+1
+  > A week later the son showed his mother how to get around it.
+* Show the son how networks work | hours 2
+  = city.trust+5, me.soft+2, me.energy-1
+  > He dropped the game for the router’s console. The mother is not sure that this is better.
+-
+  = city.trust-2
+  > At ten in the evening the mother turns off the main switch.
+
+=== life_bank_loan
+chapter: 0-2
+life: yes
+once: yes
+from: self
+needs: company.money<14
+title: The bank approved something you did not ask for
+text: They offer twenty-five thousand “to develop your business”. Thirty-one must be paid back.
+* Take it | hours 1
+  = company.money+25, later:life_loan_due@60
+  > The money is in the account. The date of repayment is circled in red.
+* Refuse
+  = me.soft+1, me.energy+1
+  > You are still small, but you owe nobody.
+* Ask people you know for less and without interest | chance soft
+  = company.money+8, city.trust-1
+  > They helped. And asked you not to hurry.
+  != city.trust-3
+  !> Everyone suddenly remembered urgent business.
+-
+  = me.energy-1
+  > The bank calls every day at nine in the morning.
+
+=== life_loan_due
+chapter: 0-4
+life: yes
+chained: yes
+from: self
+title: Time to pay the bank back
+text: The date has come: thirty-one thousand by the end of the day.
+hours: 10
+* Pay everything back | money 31
+  = me.energy+4
+  > The account is closed. You sleep better.
+* Extend it and pay only the interest | money 6
+  = later:life_loan_due@60
+  > The bank did not object. The bank never objects.
+-
+  = company.money-35, city.trust-5, me.energy-5
+  > They took it themselves, with a fine, and called your client.
+
+=== life_app_review
+chapter: 0-4
+life: yes
+from: city
+needs: city.trust>40
+title: They want to write about you
+text: The city site is making a story about technicians you can trust. They ask you to tell about your hardest case.
+* Tell about a mistake and how you fixed it | hours 1
+  = city.trust+6, me.soft+3, city.saturation-6
+  > Readers remembered not the mistake but that you came back.
+* Tell only about victories | hours 1
+  = city.trust+2, city.saturation-4
+  > It came out like an ad. And people scroll past it like an ad.
+* Ask for money for the interview
+  = city.trust-4
+  > They wrote about a competitor.
+-
+  = city.trust-2
+  > You are not on the list of technicians.
+
+=== life_data_found
+chapter: 0-4
+life: yes
+from: self
+needs: done:3
+title: Someone’s documents on a client’s old disk
+text: You took a computer for disposal, given to you by {client}. It holds passports and contracts for six years.
+* Wipe it with overwriting and send the client a confirmation | hours 1
+  = city.trust+5, practice:security+2
+  > The client did not know that deleted files can be recovered. Now they do.
+* Smash the disk with a hammer
+  = me.energy+2, city.trust+1
+  > Reliable and pleasant.
+* Format it quickly and sell it | money 0 | chance 70
+  = company.money+3
+  > The buyer did not look for anything.
+  != city.trust-10
+  !> The buyer found the passports and called their owners.
+-
+  = city.trust-2
+  > The disk lies on your desk and waits for someone’s hands.
+
+=== own_noise
+chapter: 0-4
+life: yes
+from: city
+needs: has:my_switch
+title: The neighbors complain about the hum
+text: The switch’s fans can be heard through the wall. A neighbor brought a printout of the noise law with one line underlined.
+* Move the rack to another wall and put it on rubber | hours 2
+  = city.trust+3, my_switch.condition+5
+  > The hum died down. The neighbor turned out to work from home too and asked for advice.
+* Replace the fans with quiet ones | money 3 | chance tech
+  = city.trust+2, me.tech+2
+  > You can hardly hear it.
+  != my_switch.condition-20, city.trust+1
+  !> It is quiet, but now it gets hot.
+* Answer that it is allowed in the daytime
+  = city.trust-4
+  > The neighbor bought a drill.
+-
+  = city.trust-4, me.energy-3
+  > A police officer came. The rack was called “mining”.
+
+=== own_monitor_lie
+chapter: 0-4
+life: yes
+from: monitor
+needs: perk:my_monitor
+cast: when = at exactly 03:00 | every six hours | at the start of every hour
+title: Monitoring is shouting, but everything works
+text: The alert comes {when} and goes out in a minute. The client has no complaints.
+* Compare it with the task schedule | hours 1
+  = me.tech+3, practice:services+1
+  > At that time a backup runs and fills the link. Ping is lost, people do not notice. The backups got a low priority.
+* Raise the alert threshold
+  = me.tech+1, my_monitor.condition-5
+  > Silence. You will not hear the next real loss either.
+* Turn the alert off until better times | chance 60
+  = me.energy+2
+  > Nothing happened.
+  != city.trust-6
+  !> The link went down for real, and you learned it from the client.
+-
+  = me.energy-4
+  > The phone wakes you up on schedule.
+
+=== own_guest_desk
+chapter: 0-4
+life: yes
+from: self
+needs: has:my_router
+title: A guest asks for your Wi-Fi password
+text: A client came to sign papers and wants to show photos from a phone. The phone, in the client’s own words, has “a bit of a virus”.
+* Set up a guest network, once and for all | hours 1
+  = city.trust+2, practice:security+2
+  > Guests get internet and see nothing of yours.
+* Give the password | chance 65
+  = city.trust+2
+  > The photos are nice.
+  != my_router.condition-15, me.energy-5
+  !> The phone spent half the night guessing the router’s password.
+* Share internet from your own phone
+  = city.trust+1
+  > It was slow, but separate.
+-
+  = city.trust-2
+  > The client sat in silence and looked for a signal by the window.
+
+=== team_birthday
+chapter: 0-4
+life: yes
+from: self
+with: staff
+title: {who} has a birthday today
+text: The payroll program remembered it, not you. There is still time before the end of the day.
+* Gather everyone for half an hour | hours 1 | money 1
+  = $who.trust+9, $who.stress-6, me.soft+2
+  > The cake is crooked, the speech is short, and it will be remembered for a long time.
+* Let them go home early
+  = $who.trust+6, $who.stress-10
+  > The best present for someone who never has time.
+* Congratulate them tomorrow
+  = $who.trust-3
+  > Tomorrow it already sounded like an apology.
+-
+  = $who.trust-6
+  > Only the program sent its congratulations.
+
+=== team_wrong_config
+chapter: 0-4
+life: yes
+from: $who
+with: staff
+needs: dept:support
+title: {who} deleted the wrong setting
+text: The client had no telephony for an hour. There was no copy of the settings, they were restored from memory. {who} came and told you about it first.
+* Thank them for honesty and introduce a rule: a copy first | hours 1
+  = $who.trust+10, $who.skill+4, me.soft+3, city.trust-1
+  > The rule hangs over the desk, and it was written by the one who made the mistake.
+* Refund the client for a day | money 3
+  = city.trust+3, $who.trust+2
+  > The client stayed. Nobody looked into the mistake.
+* Take away the right to change anything
+  = $who.trust-12, $who.stress+10
+  > There are no more mistakes. No work either: all changes wait for you.
+-
+  = city.trust-5, $who.stress+12
+  > Next time they will not tell you.
+
+=== team_remote
+chapter: 0-4
+life: yes
+from: $who
+with: staff
+title: {who} wants to work from home
+text: “Half of the tasks are done remotely anyway. Two days a week, and I will not spend three hours on the road.”
+* Set up a VPN with a second factor and try it for a month | hours 2
+  = $who.trust+9, $who.stress-14, practice:security+2
+  > It is quieter at home. Tickets are closed faster.
+* Allow it, open the access as it is | chance 55
+  = $who.trust+7, $who.stress-12
+  > No stranger has found this port so far.
+  != city.trust-6, me.energy-5
+  !> The remote desktop port was found in two days. The evening went on changing passwords.
+* Refuse
+  = $who.trust-7, $who.stress+4
+  > Three hours a day are now spent on being hurt.
+-
+  = $who.trust-9
+  > They waited a week for an answer. Now they wait for other offers.
+
+=== sales_promise_moon
+chapter: 0-4
+life: yes
+from: $who
+with: staff
+needs: dept:sales
+title: {who} promised a client “never to go down”
+text: The contract says “100% availability”. The client signed without looking, and you are reading it for the first time.
+* Call back and correct it to an honest 99.5% | hours 1 | chance soft
+  = city.trust+3, me.soft+3, $who.skill+3
+  > The client did the sums: that is up to two days of downtime a year. Agreed and thanked you for being direct.
+  != city.trust-3, company.money-2
+  !> The client asked for a discount for every tenth of a percent.
+* Leave it and hope | chance 45
+  = company.money+6
+  > A month passed without failures.
+  != company.money-8, city.trust-4
+  !> It went down for nine minutes. Under the contract you owe for everything.
+* Break the contract
+  = city.trust-4, $who.trust-5
+  > But no surprises.
+-
+  = company.money-4, $who.trust-2
+  > The very first failure cost you a penalty.

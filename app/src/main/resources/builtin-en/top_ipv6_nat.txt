@@ -1,0 +1,285 @@
+=== topic
+domain: SUBNETTING_IP
+tier: 2
+title: IPv6 in practice
+short: IPv6
+about: Addresses and neighbors, autoconfiguration with RA, mandatory ICMPv6 and failures that hide behind IPv4
+needs: top_ip_forwarding, top_dhcp
+protocol: proto_ipv6
+=== intro
+“We have no IPv6” is usually untrue. It is on on all computers, they already talk over `fe80::` addresses, and any laptop can declare itself the IPv6 gateway for the whole floor.
+
+The main difference from IPv4 is not the address length. There is no broadcast and no ARP here, routers do not fragment, and ICMP turned from a useful trifle into a supporting structure. Block it completely and you will break the network.
+=== step 1 Reading an address
+An address is 128 bits, eight groups of four hexadecimal digits. Two shortening rules:
+- leading zeros in a group are removed: `0db8` → `db8`;
+- **one** longest run of zero groups is replaced with `::`.
+
+`2001:0db8:0000:0000:0000:ff00:0042:8329` → `2001:db8::ff00:42:8329`
+
+| Start | What it is |
+|---|---|
+| 2000::/3 | Public addresses (GUA) |
+| fc00::/7, in fact fd… | Private addresses (ULA) |
+| fe80::/10 | Link addresses, present on every interface |
+| ff00::/8 | Multicast |
+| ::1 | The host itself |
+
+**Link-local** works only within a link, so an interface is added to it: `ping fe80::1%eth0`. These are the addresses that usually stand as the default gateway. This is normal.
+
+One interface has several addresses at once: link-local, a permanent one and a temporary one for privacy. The temporary one changes about once a day, so access by a list of client addresses is unreliable in IPv6.
+
+The standard network size is **/64**. You should not make it smaller: autoconfiguration will break. An organization usually gets a /48, and that is 65536 networks of /64.
+
+@q Shorten 2001:0db8:0000:0010:0000:0000:0000:0005. => 2001:db8:0:10::5 ## The longest run of zeros is on the right, we replace it with ::, the single zero on the left stays.
+@q How many /64 networks fit into a /56? => 256 ## 2^(64−56) = 256.
+@pair fe80::/10 == Works only on its own link
+@pair fd00::/8 == Private addressing, does not go to the internet
+@pair 2000::/3 == Public addresses
+@pair ff02::1 == All nodes on the link
+=== step 1 How a host configures itself
+A router sends a **Router Advertisement** (RA): “I am the gateway, the prefix here is this”. The host adds the second half of the address itself. This is **SLAAC**.
+
+```sequence
+Host -> All routers: Router Solicitation: is anyone there?
+Router --> All nodes: RA: prefix 2001:db8:5:30::/64, flags
+note: The host builds an address and checks whether it is taken
+Host -> Nodes with this address: Neighbor Solicitation: is it taken?
+note: Silence means that the address is free
+```
+
+### The flags decide where to take the rest
+| Flags | What the host does |
+|---|---|
+| A=1, M=0, O=0 | Address itself, DNS from the RA |
+| A=1, O=1 | Address itself, DNS over DHCPv6 |
+| M=1 | Address over DHCPv6 |
+
+> [!KEY] A host learns the gateway **only from an RA**. DHCPv6 does not carry it. A DHCPv6 server without an RA is useless.
+
+Android does not support getting an address over DHCPv6 in the usual form. A network with only M=1 will leave phones without IPv6.
+
+@q A host got an address over DHCPv6 but has no default route. Which message did not reach it? The abbreviation or in full. => ra | router advertisement ## In IPv6 the gateway is announced only in an RA.
+@q The prefix in the RA is /80, and Ethernet hosts do not configure themselves with SLAAC. What length is needed? => 64 | /64 ## The second half of the address takes 64 bits.
+@pair The M flag == Take the address from DHCPv6
+@pair The O flag == DHCPv6 has only extra settings
+@pair The A flag of a prefix == You can build an address yourself
+@order A host connected to an IPv6 network. Put the events in order. :: It creates an fe80:: address ;; It checks that the address is not taken ;; It asks for routers ;; It gets the prefix ;; It builds a global address ;; It checks that one for being taken too
+=== step 2 Neighbors without ARP and a dangerous filter
+Instead of ARP there is **NDP** on top of ICMPv6. The question “what MAC?” goes not to everyone but to a special multicast address that one or two hosts listen to.
+
+| ICMPv6 type | Name | What for |
+|---|---|---|
+| 133, 134 | RS, RA | To find the gateway and prefix |
+| 135, 136 | NS, NA | To find a neighbor’s MAC, to check if an address is taken |
+| 2 | Packet Too Big | To find the packet size |
+| 128, 129 | Echo | ping |
+
+The IPv4 habit of “deny ICMP” breaks everything here. Without 135 and 136 hosts will not find neighbors. Without 134 there will be no gateway. Without type 2 big transfers will hang.
+
+### Why Packet Too Big is mandatory
+IPv6 routers **do not fragment**. If a packet did not fit: drop it and tell the sender the size. If the message is lost, the sender will send the same big packet forever. The minimum MTU of any IPv6 link is **1280 bytes**.
+
+### A rogue RA
+Anyone can send an RA. A laptop with internet sharing does exactly that, and half of the floor goes through it. The protection is **RA Guard** on access ports.
+
+@q A firewall lets TCP and ICMPv6 echo through and cuts the rest of ICMPv6. Pages open partly, big files hang. The number of which ICMPv6 type is needed? => 2 | type 2 ## Packet Too Big: without it the sender will not learn about the smaller MTU.
+@q Up to what size (bytes) can you always send IPv6 packets without checking the path? => 1280 ## This is the minimum MTU mandatory for any IPv6 link.
+@pair Type 135 == Asks for a neighbor’s MAC
+@pair Type 134 == Announces the gateway and prefix
+@pair Type 2 == Says that a packet is too big
+@pair RA Guard == Does not let through rogue gateway announcements
+=== step 2 Two networks at once: where to look for the delay
+With **dual stack** a name has both A and AAAA. In the past a browser tried IPv6 and waited for a timeout. Now **Happy Eyeballs** works: it tries IPv6, after ~250 ms starts IPv4 in parallel and takes the first one that answered.
+
+So broken IPv6 is not seen as an outage. It looks like “everything is a bit slow”, while programs without Happy Eyeballs (utilities, old clients, backup agents) hang for a minute.
+
+### How to separate them
+```
+$ curl -4 -so /dev/null -w '%{time_connect}\n' https://example.com
+0.021
+$ curl -6 -so /dev/null -w '%{time_connect}\n' https://example.com
+curl: (28) Connection timed out
+```
+IPv4 is alive, IPv6 is not. Then the usual path: the address, the gateway, `traceroute -6`.
+
+### If there is no IPv4 inside
+Mobile networks and new data centers work on IPv6 only. A pair of **DNS64 + NAT64** leads to old sites: DNS makes up an AAAA with the prefix `64:ff9b::/96` and the IPv4 address inside, and the gateway translates. Applications where an IPv4 address is written in digits break: they need 464XLAT.
+
+@q curl -4 answers in 20 ms, curl -6 fails with a timeout, but the browser works. Which mechanism hides the problem? => happy eyeballs ## The browser tries IPv4 in parallel and takes the first answer.
+@q DNS64 returned 64:ff9b::c000:0221. Which IPv4 address is it? => 192.0.2.33 ## c0=192, 00=0, 02=2, 21=33.
+@pair Happy Eyeballs == Tries IPv6 and IPv4 almost at the same time
+@pair DNS64 == Creates an AAAA for a site that has only an A
+@pair NAT64 == Translates packets between IPv6 and IPv4
+@pair An IPv4 address in digits in an application == Does not work through DNS64
+=== step 3 Rolling out without surprises
+**Security.** The most common hole: the firewall is configured for IPv4, and there are no rules for IPv6 at all. NAT used to hide the hosts, and now each has a public address. The rule “only replies from outside” must be written explicitly.
+
+**The ICMPv6 minimum at the perimeter.** Let through types 1, 2, 3, 4 and, if you wish, echo. Types 133–137 must not pass through a router: they are legitimate only with hop limit 255, that is from a neighbor.
+
+**Exhausting the neighbor table.** A /64 has more addresses than all of IPv4. A scanner going through them makes the router look for each and fills the table. That is why links between routers use **/127**, and elsewhere the number of incomplete requests is limited.
+
+**Numbering.** A ULA (`fd…`) is chosen with a random part, not `fd00::/48`, otherwise a merger will repeat the story with 10.0.0.0/16.
+
+### The order of rolling out
+First rules and monitoring, then addresses, then DNS. An AAAA record turns on the flow of users, so it is the last.
+
+@q With which hop limit must a host accept NDP packets? => 255 ## A smaller value means that the packet passed through a router.
+@q Which prefix is put on a point-to-point link between IPv6 routers so as not to fear address scanning? Format /N. => /127 | 127 ## RFC 6164 allows /127 and names scanning as one of the reasons.
+@pair The AAAA record == Turns users on to IPv6, added last
+@pair Hop limit 255 in NDP == Proves that the sender is on this link
+@pair A firewall only for IPv4 == Hosts are open over IPv6
+@order You are turning on IPv6 for a public service. Put the steps in order. :: Get a prefix and make a plan ;; Set up firewall rules for IPv6 ;; Add monitoring over IPv6 ;; Assign addresses and routes ;; Check access from outside by address ;; Publish the AAAA record
+=== points
+- In IPv6 the gateway comes only from a Router Advertisement.
+- A network for hosts is always /64, a link between routers is /127.
+- You must not block all of ICMPv6: neighbors (135, 136), RA (134) and Packet Too Big (2) are needed.
+- IPv6 routers do not fragment packets, the minimum MTU is 1280.
+- Happy Eyeballs hides broken IPv6, check `curl -6` separately.
+- Firewall rules for IPv6 are written before addresses appear.
+=== cli
+# Linux
+ip -6 addr show dev eth0
+ip -6 route show default
+ip -6 neigh
+rdisc6 eth0
+tcpdump -ni eth0 icmp6
+curl -6 -v https://example.com
+# Cisco IOS-XE
+show ipv6 interface brief
+show ipv6 neighbors
+show ipv6 nd raguard policy
+=== sources
+RFC 8200 — Internet Protocol, Version 6
+RFC 4861 — Neighbor Discovery for IP version 6
+RFC 4862 — IPv6 Stateless Address Autoconfiguration
+RFC 4890 — Filtering ICMPv6 Messages in Firewalls
+RFC 8305 — Happy Eyeballs Version 2
+RFC 6052 — IPv6 Addressing of IPv4/IPv6 Translators
+=== guide man_ipv6_conntrack
+IPv6 is there but does not work.
+@fault There is only fe80:: => rdisc6 eth0 => No answer: the router sends no RA or port protection cuts it.
+@fault A neighbor is unreachable => ip -6 neigh => FAILED: a firewall closed ICMPv6, NDP does not work.
+@fault A site opens with a delay => curl -6 -v https://www.example.com => IPv6 is broken, the browser waits and moves to IPv4.
+@fault Big pages hang => tcpdump -ni eth0 'icmp6 and ip6[40] == 2' => No Packet Too Big: ICMPv6 is closed somewhere.
+@num fe80::/10 on the link, fc00::/7 inside the company, 2000::/3 on the internet
+@num An IPv6 router does not fragment, the smallest MTU is 1280
+@num /64 per network, /48 or /56 per site
+@num NAT64: 64:ff9b::/96
+=== task ip_ipv6_ula_vs_gua 1 1
+title: Sort out the server’s addresses
+text: A server has several addresses. Match each with what it is good for.
+pairs:
+fe80::5054:ff:fe11:aa02/64 == Talking only to neighbors on the link
+fd3c:91a2:77e0:10::15/64 == The company’s internal network
+2001:db8:77e0:10::15/64 == Access from the internet
+::1/128 == Programs talking inside the server
+why: The first digits show the purpose at once. `fe80` does not leave the link, `fd` is private addressing, addresses from 2000::/3 are public, `::1` is loopback. The block 2001:db8::/32 is reserved for examples in documentation.
+ref: RFC 4291 • RFC 4193
+=== task ip6_no_default 1 2
+title: There is IPv6 but no internet
+text: A server got a global address over DHCPv6 but cannot get out over IPv6. Which router message does not arrive? Enter the abbreviation or the full name.
+cli:
+$ ip -6 addr show eth0
+ inet6 2001:db8:5:30::a1/128 scope global
+ inet6 fe80::5054:ff:fe11:aa02/64 scope link
+$ ip -6 route show default
+(empty)
+$ tcpdump -ni eth0 icmp6
+fe80::5054:ff:fe11:aa02 > ff02::2: ICMP6, router solicitation
+fe80::5054:ff:fe11:aa02 > ff02::2: ICMP6, router solicitation
+hint: The answer to a router solicitation
+answer: ra | router advertisement
+why: The host asks for routers, but nobody answers. DHCPv6 gave the address but cannot carry the gateway: in IPv6 only a Router Advertisement announces it. Check whether RA is turned on on the interface and whether the switch cuts it.
+ref: RFC 4861
+=== task ip_ipv6_ndp_slaac 2 2
+title: Only some devices get addresses
+text: In a new network Windows laptops get a global IPv6 address, Android phones do not. Which prefix flag must be turned on on the router? Enter one letter.
+cli:
+$ rdisc6 eth0
+Hop limit                 : 64
+Stateful address conf.    : Yes        # M
+Stateful other conf.      : Yes        # O
+Router lifetime           : 1800 s
+ Prefix                   : 2001:db8:5:40::/64
+  On-link                 : Yes        # L
+  Autonomous address conf.: No         # A
+hint: One letter from the comments
+answer: a
+why: The network offers addresses only over DHCPv6 (M), and building an address yourself is forbidden (A = No). Windows takes its address from DHCPv6, Android cannot do that. With the A flag phones will configure themselves with SLAAC.
+ref: RFC 4862
+=== task ip6_rogue_ra 2 3
+title: Half of the floor goes through a laptop
+text: Some PCs lost internet over IPv6. The right gateway is fe80::1. Enter the switch port the offender is connected to.
+cli:
+pc$ ip -6 route show default
+default via fe80::1 dev eth0 metric 1024
+default via fe80::a8bb:ccff:fe00:77 dev eth0 metric 1024
+pc$ ip -6 neigh show fe80::a8bb:ccff:fe00:77
+fe80::a8bb:ccff:fe00:77 dev eth0 lladdr aa:bb:cc:00:00:77 router STALE
+ACC-2# show mac address-table | include aabb.cc00
+ 10  aabb.cc00.0071  Gi1/0/7
+ 10  aabb.cc00.0077  Gi1/0/17
+hint: Interface name
+answer: gi1/0/17 | gigabitethernet1/0/17 | 1/0/17
+why: The PC has two gateways, the second came from a rogue RA. Its MAC aa:bb:cc:00:00:77 is behind Gi1/0/17. On Gi1/0/7 there is a similar MAC ending in 71. To keep this from happening again, RA Guard is turned on on access ports.
+ref: RFC 6105
+=== task ip_pmtud_icmp_blackhole 2 3
+title: SSH logs in, a file does not copy
+text: A server is behind a tunnel with MTU 1420. The connection passes, big transfers hang. Tap the node whose configuration breaks the transfer.
+cli:
+client$ tracepath -6 srv        : pmtu 1500 ... no reply
+TUN-GW# show ipv6 traffic | include too big
+  Sent: 412 too big
+EDGE-FW# show access-list V6-IN
+ permit tcp any any established (91022 matches)
+ permit icmp any any nd-ns
+ permit icmp any any nd-na
+ permit icmp any any echo-reply (17 matches)
+ deny ipv6 any any (412 matches)
+SRV$ ip -6 link show eth0 : mtu 1500
+hops:
+client / MTU 1500
+!EDGE-FW / IPv6 filter
+TUN-GW / MTU 1420
+SRV / MTU 1500
+why: TUN-GW honestly sent 412 Packet Too Big messages, and EDGE-FW dropped exactly 412 packets with its last rule. The client does not know about the smaller MTU and repeats big packets. A smaller MTU on the tunnel is not a mistake in itself. ICMPv6 type 2 must be permitted.
+ref: RFC 4890 • RFC 8201
+=== task ip6_slow_backup 2 4
+title: The backup starts a minute later
+text: Every backup job waits about 60 seconds, then works normally. A browser on the same server opens the same address instantly. Which IP version does the agent try first? Enter the digit.
+cli:
+$ dig +short AAAA backup.corp.example
+fd3c:91a2:77e0:20::9
+$ dig +short A backup.corp.example
+10.7.0.9
+$ ping -c1 10.7.0.9             # 0.4 ms
+$ ping -c1 fd3c:91a2:77e0:20::9 # 100% packet loss, no answer
+hint: A digit
+answer: 6 | ipv6
+why: The name has both addresses, but the server’s IPv6 address does not answer. The agent without Happy Eyeballs waits for the IPv6 timeout and only then tries IPv4. A browser starts both tries almost at once. You need to fix IPv6 on the backup server or remove the wrong AAAA record.
+ref: RFC 8305
+=== task ip6_nat64_literal 3 4
+title: An IPv6-only network and a stubborn client
+text: A new segment works only on IPv6 with DNS64 and NAT64, the prefix is 64:ff9b::/96. Sites open, but an old agent connects to 198.51.100.20 by the address from its settings and fails. The setting accepts an IPv6 address too. What should be entered? The format is as in IPv6, the tail in hexadecimal.
+cli:
+agent.conf: server = 198.51.100.20
+agent.log : connect: Network is unreachable
+$ dig +short AAAA www.example.net
+64:ff9b::cb00:7105
+answer: 64:ff9b::c633:6414
+why: DNS64 helps only names, and an address in the settings bypasses DNS. The last 32 bits are the IPv4 address: 198 = c6, 51 = 33, 100 = 64, 20 = 14. We get 64:ff9b::c633:6414. It is more reliable to enter the server’s name, then DNS64 will do this itself.
+ref: RFC 6052
+=== task ip6_rollout_order 3 5
+title: A public service on two stacks
+text: IPv6 is being added to a service. Last time the AAAA appeared before the firewall rules, and the database was scanned within an hour. Put the steps in order.
+order:
+Repeat the IPv4 firewall rules for IPv6 and close everything else
+Permit the needed ICMPv6 types, including Packet Too Big
+Assign addresses to the load balancer and servers
+Check from outside that only the service port is open
+Connect availability checks over IPv6
+Publish the AAAA with a short TTL
+Raise the TTL after a week of observation
+why: An address becomes reachable from the internet at once, NAT no longer hides it, so rules go before addresses. A check from outside catches what is seen only from outside. The AAAA switches users over, and a short TTL lets you roll back quickly.
+ref: RFC 4890 • RFC 7381

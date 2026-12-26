@@ -1,0 +1,710 @@
+# English names and descriptions of the prompts, shown in the list of prompts. The texts are in ai-prompts.
+=== about_me
+title: The “About me” section
+about: Inserted wherever AI takes the player’s story about themselves into account.
+value text: what the player wrote about themselves
+=== about_player
+title: What AI knows about the player
+about: Inserted into tasks, incidents and the assistant’s answers.
+value rank: rank
+value xp: experience
+value strong: strong topics; may be empty
+value weak: weak topics and topics to review; may be empty
+value new: new topics; may be empty
+value level: measured level
+value rating: rating
+value certified: confirmed level
+value weakest: the weakest topics with ratings; may be empty
+value mistakes: mistakes not fixed yet; may be empty
+value specialization: specialization; empty for a generalist
+value specialization_about: what the specialization includes
+value about_me: the “About me” section; may be empty
+=== anatomy
+title: Device diagram for an article
+value title: article title
+value context: article text
+value device: device type, for example SWITCH_L2
+value request: extra request; may be empty
+=== anatomy_system
+title: Role of the author of device diagrams
+value blocks: the catalog of device blocks the app knows
+=== article
+title: Reference article
+about: A new article or an edit of an existing one.
+value existing: filled in when a ready article is edited
+value section: reference section (code)
+value section_title: reference section (name)
+value old_title: title of the article being edited
+value old_summary: its text
+value old_commands: its commands
+value old_key_points: its key facts
+value old_sources: its sources
+value old_section: its section
+value request: the player’s request
+value domain: area (code)
+value domain_title: area (name)
+value blocks: the catalog of device blocks; empty if no diagram is needed
+=== article_system
+title: Role of the reference author
+=== assistant_hint
+title: Hint steps
+about: The app itself decides which hint comes now.
+value first: filled in for the first hint
+value second: filled in for the second
+value third: filled in for the third
+=== assistant_incident
+title: Live incident for the assistant
+about: What the player sees in the incident. The assistant does not know the hidden cause.
+value title: incident title
+value alert: alert text
+value resolved: filled in if the player considers the incident closed
+value diagram: the diagram; may be empty
+value commands: the latest commands and output; may be empty
+value hints: how many hints were already given
+value max_hints: how many hints there are
+=== assistant_lookup_results
+title: The app’s answer to lookups
+value results: the app’s answers
+=== assistant_lookups
+title: The assistant’s lookups in the app
+about: Only at the “Deep” depth: the assistant itself asks the app for data.
+=== assistant_screen
+title: What is open on the screen
+about: Inserted into “Role of the assistant”.
+value screen: screen name
+value state: what is on it now; may be empty
+value task: the task the player is solving; may be empty
+value hints: how many hints were already given
+value max_hints: how many hints there are
+value incident: description of a live incident; may be empty
+=== assistant_settings
+title: AI settings for the assistant
+about: What the app answers to the assistant’s get_settings lookup: models, modes and your ratings. There are no keys here.
+value models: saved models, what they can do and their prices
+value modes: what is chosen now in every mode
+value ratings: your ratings and token use from the log; empty if there are no ratings
+value cache_mode: how AI tasks are saved
+=== assistant_system
+title: Role and rules of the assistant
+value tools: the shared prompt “Assistant actions”
+value lookups: the prompt “The assistant’s lookups in the app”; empty if the depth is not “Deep”
+value player: what the app knows about the player (JSON)
+value screen: what is open now
+=== assistant_tools
+title: Assistant actions
+about: What the assistant can offer with a button. The app knows the names and arguments in advance; new actions cannot be added this way.
+value visual_rules: the shared prompt “Pictures in lessons”
+=== career_director_system
+title: Role of the game director
+=== career_dispute
+title: A dispute about a mark
+value name: the other person’s name
+value talk: the whole conversation
+value mark: the mark and its meaning
+value quote: the words it was given for
+value objection: the player’s objection
+=== career_observer_system
+title: Role of the conversation observer
+=== career_person_system
+title: Role of the other person
+=== career_reply
+title: The other person’s line
+value name: name
+value role: position
+value player: who the player is now
+value character: what this person wants and will never agree to
+value trust: trust in the player
+value staff: fatigue and skill, if this is an employee
+value secret_known: a hidden reason the player already knows
+value secret: a hidden reason the person keeps to themselves
+value about: what is going on now
+value history: the latest log entries
+value promises: what the player promised this person
+value talk: the conversation up to this point
+value asked: questions the person has already asked
+=== career_talk_review
+title: Conversation review
+about: The model only finds marks and quotes. The game decides what they are worth.
+value name: the other person’s name
+value role: position
+value talk: the whole conversation
+value marks: a closed list of marks
+value promise_kinds: kinds of promises
+=== career_turn
+title: New incident
+about: One turn of the world: what changed by itself and which event came to the player. The game checks the actions and throws out the extra ones.
+value player: who the player is now
+value clock: game time
+value day: game day
+value entities: everything there is in the game and the allowed actions
+value secrets: hidden reasons of people’s behavior
+value history: the latest log entries
+value promises: the player’s promises
+value waiting: events already waiting for an answer
+value past: what has already happened and must not repeat
+value debts: postponed problems
+value breakdown: a hidden fault, if one came up
+value subject: what the incident must be about
+value angle: what kind of situation; comes up at random
+value night: it is night now
+value alone: the player has no regular client yet
+value money: how much money the player has
+value offers: job templates, if it is time to offer work
+=== category_arbiter
+title: Who is right in a dispute about an answer
+about: Sent when an independent solution differs from the author’s answer.
+value tasks: disputed tasks with two answers
+=== category_check
+title: Check of a whole section
+value title: section name
+value lessons: lessons with theory and tasks
+value some_checked: filled in on a repeated check: lessons without remarks are shown briefly
+=== category_fix
+title: Fixing a lesson of a section
+value category: section name
+value lesson: lesson name
+value tier: tier number of the lesson
+value description: lesson description
+value other_lessons: names of the other lessons
+value theory: lesson theory
+value theory_problem: what is wrong in the theory; empty if everything is right
+value has_sections: filled in if the theory is split into parts
+value bad_tasks: tasks to replace and the reasons; empty if there are none
+value bad_count: how many tasks to write
+value kept_tasks: tasks that stay in the course
+=== category_solve
+title: Independent solving of a section’s tasks
+value tasks: tasks without answers
+=== category_system
+title: Role of the course editor
+about: Checks a finished section as a whole.
+=== course_context
+title: The lesson’s place in the course
+about: Added to the lesson plan, to every part of it and to the tasks, so that lessons do not repeat each other.
+value other_lessons: the other lessons with their parts
+value tasks: tasks that are already in the course; may be empty
+=== course_lesson
+title: Lesson topic from the program
+about: Inserted as the topic when AI writes a whole section.
+value title: lesson name
+value focus: what the lesson is about; may be empty
+value number: lesson number
+value count: how many lessons there are in the section
+value course: section name
+=== design_review
+title: Diagram review
+value requirements: the player’s requirements; may be empty
+value diagram: the diagram (JSON)
+=== design_review_check
+title: Second check of the review
+about: Only at the “Deep” depth. Added to the review prompt.
+value draft: the first review (JSON)
+=== design_review_system
+title: Role and rubric of the architect
+value level: the level the diagram is checked against
+=== horizon
+title: “Horizon of the day” card
+value specialization: the player’s specialization
+value specialization_about: what the specialization includes
+value level: the player’s measured level
+value breadth: what percentage of the curriculum areas the player has already covered
+value about_me: the “About me” section; may be empty
+value recent: recent cards; may be empty
+value topics: curriculum topics with their ids
+=== horizon_system
+title: Role and rules of “Horizon of the day”
+=== incident_diagram
+title: The player changed the diagram
+about: Added to the player’s action if they edited the diagram on the bench.
+value action: the player’s action or command
+value diagram: the diagram after the edit (JSON)
+=== incident_format
+title: How the network answers commands
+about: Added to the simulator role after the incident starts. The app keeps the diagram, the model sends only changes.
+=== incident_judge
+title: Is the cause fixed
+about: An independent check before the win is counted (“Standard” and “Deep” depth).
+value hidden_cause: the hidden cause of the incident
+value actions: everything the player did, in order
+value output: the latest network output
+=== incident_judge_system
+title: Role of the incident judge
+=== incident_report
+title: Review after the ticket is handed in
+=== incident_start
+title: Start of an incident
+value topic: incident topic
+value difficulty: difficulty code
+value player: what the app knows about the player
+=== incident_step
+title: The player’s command
+about: The message with a command. How to answer it is described in the prompt “How the network answers commands”.
+value action: the player’s command or action
+value earlier: changes made earlier; filled in when the start of a long conversation is no longer sent
+value diagram: the diagram now (JSON); filled in together with the previous value
+=== incident_system
+title: Role and rules of the network simulator
+value difficulty: difficulty code
+value player: what the app knows about the player
+value topic: incident topic
+value level_rules: level rules; empty for “my level”
+value senior: filled in for the Senior level
+=== interview_assess
+title: Interview review
+value level: level
+value position: position
+value talk: the whole conversation
+value topics: conversation topics and the points that were expected
+=== interview_assessor_system
+title: Role of the assessor
+about: Prepares the review after the interview.
+=== interview_plan
+title: Interview plan
+value level: level of the vacancy
+value track: track of the vacancy
+value vacancy: text of the vacancy, if there is one
+value known: questions you have already been asked
+=== interview_reply
+title: The interviewer’s line
+about: How they react and what they clarify. The app decides how many follow-ups are allowed and when the next topic starts.
+value level: level of the vacancy
+value topic: name of the current topic
+value talk: the conversation on this topic
+value open_points: what the candidate has not said yet, with numbers
+value is_first: on for the first follow-up on the topic
+value can_ask: on if one more follow-up is allowed
+value asked: questions already asked or to be asked later
+value course: how the previous topics went
+value can_end: on if the interviewer may already finish
+=== interview_system
+title: Role of the interviewer
+about: Prepares questions and runs the interview.
+=== lab_kind_protocol
+title: Protocol for header dissection
+about: Inserted into “Role of the author of protocols and scenarios”.
+=== lab_kind_scenario
+title: Scenario for the packet’s path inside a device
+about: Inserted into “Role of the author of protocols and scenarios”.
+value device: device type
+value blocks: the catalog of internal device blocks
+=== lab_object
+title: Protocol or scenario
+value editing: filled in when a ready object is edited
+value sample: a sample or the object being edited (JSON)
+value request: the player’s request; may be empty
+=== lab_object_system
+title: Role of the author of protocols and scenarios
+about: For header dissection and for the packet’s path inside a device.
+value kind: what is being created and by which rules
+=== lesson_all_sections
+title: All parts at once
+about: Used instead of separate parts at the “Fast” depth.
+value lesson: lesson name
+value intro: lesson introduction
+value level: the reader’s level with its rules
+value course: the shared prompt “The lesson’s place in the course”; empty for a separate lesson
+value outline: the plan: parts and their goals
+=== lesson_gaps
+title: What the lesson lacks
+about: The “Extend the lesson” button: which parts to add.
+value lesson: lesson name
+value intro: lesson introduction
+value key_facts: key facts of the lesson; may be empty
+value existing: parts that already exist
+value level: the reader’s level with its rules
+value request: the player’s request; may be empty
+=== lesson_plan
+title: Lesson plan
+about: The first step: title, introduction, list of parts, key facts and sources.
+value topic: lesson topic
+value description: topic description; may be empty
+value level: the reader’s level with its rules
+value specialization: the player’s specialization; may be empty
+value extra: an extra request or the lesson’s place in the course; may be empty
+value section_count: how many parts, for example 6-9
+value outline: parts set by the course program; empty for a separate lesson
+=== lesson_review
+title: Fact check of a part
+about: Only at the “Deep” depth. The model names the wrong places, the app fixes them.
+value lesson: lesson name
+value section: part name
+value text: text of the part
+=== lesson_section
+title: One part of a lesson
+about: Sent separately for every part of the plan (“Standard” and “Deep” depth).
+value lesson: lesson name
+value intro: lesson introduction
+value existing: parts the lesson already has; empty for a new lesson
+value course: the shared prompt “The lesson’s place in the course”; empty for a separate lesson
+value outline: the whole plan with a mark on the part being written now
+value level: the reader’s level with its rules
+value section: part name
+value goal: the goal of the part from the plan
+value visual_rules: the shared prompt “Pictures in lessons”
+=== lesson_sources
+title: Source check
+value lesson: lesson name
+value candidates: sources named by the model, one per line
+=== lesson_system
+title: Role of the lesson author
+about: The shared role for all steps of a lesson: plan, parts, check, sources.
+=== lesson_visuals
+title: Pictures in lessons
+about: Which pictures the app can draw from text. Inserted into a lesson part and into the list of assistant actions.
+=== level_judge
+title: Measure the level of tasks
+about: The model describes every task, and the app works out the level from the description.
+value tasks: tasks with their text and answer
+=== level_judge_system
+title: Role of the level examiner
+=== level_labs
+title: Level rules for the packet builder and the protocol debugger
+value junior: filled in for the Junior level
+value middle: filled in for the Middle level
+value senior: filled in for the Senior and Architect levels
+=== level_lessons
+title: Level rules for lessons
+value junior: filled in for the Junior level
+value middle: filled in for the Middle level
+value senior: filled in for the Senior level
+value architect: filled in for the Architect level
+=== level_replace
+title: Replace tasks of the wrong level
+about: Added to the set prompt if the examiner rejected some of the tasks.
+value level: the level needed, a number from 1 to 3
+value rejected: rejected tasks and the reasons
+value junior: filled in for level 1
+value middle: filled in for level 2
+value senior: filled in for level 3
+=== level_tasks
+title: Level rules for tasks and incidents
+about: How tasks for Junior, Middle, Senior and Architect differ. Inserted wherever there are level rules.
+value junior: filled in for the Junior level
+value middle: filled in for the Middle level
+value senior: filled in for the Senior and Architect levels
+value architect: filled in for the Architect level
+=== lie_author_system
+title: Role of the author
+about: The one who writes the true text and spoils one statement.
+=== lie_check
+title: Step 3. Independent check
+about: Looks for all mistakes in the text. The task stays only if exactly the hidden one is found.
+value title: title of the text
+value statements: numbered statements, one of them false
+=== lie_correction
+title: Grading the player’s correction
+value title: title of the text
+value false_statement: the false statement
+value truth: what is right
+value proof: the proof
+value answer: the player’s words
+=== lie_dispute
+title: Review of the player’s objection
+value topic: topic of the text
+value statement: the statement the player argues with
+value objection: the player’s words
+=== lie_review_system
+title: Role of the judge
+about: Grades the player’s correction and looks into their objections.
+=== lie_solver_system
+title: Role of the checker
+about: An independent check: does not know where the lie is hidden.
+=== lie_spoil
+title: Step 2. Hide the lie
+about: One of the true statements is rewritten into a false one.
+value title: title of the text
+value statements: true statements with numbers
+value level: the player’s level
+=== lie_truth
+title: Step 1. The true text
+about: Six true statements; one of them will be spoiled later.
+value topic: the topic the player chose; empty for any topic
+value level: the reader’s level
+value problems: why the previous attempt was rejected; empty the first time
+=== module_format
+title: Format of a learning module
+about: Inserted into “Tasks and a diagram for a course lesson”. The same text is copied by the button for an external model in the curriculum.
+value topic: topic
+value topic_id: the topic in Latin letters for the id
+value short_topic: the start of the topic for a short name
+value category_id: section id
+value with_article: filled in if an article is needed too
+=== module_review
+title: Check of the lesson’s tasks
+about: Only at the “Deep” depth.
+value module: the finished module (JSON)
+=== module_system
+title: Role of the author of lesson tasks
+=== module_tasks
+title: Tasks and a diagram for a course lesson
+value tier: tier number of the topic
+value topic: lesson topic
+value outline: the lesson plan with part numbers
+value only_sections: numbers of the parts that lack tasks; empty for the first request
+value existing_tasks: tasks the lesson already has; empty for the first request
+value key_facts: key facts of the lesson
+value difficulty: difficulty, a number from 1 to 3
+value level_rules: level rules
+value new_category: id for a new section; empty if the section already exists
+value category_id: section id
+value category_title: section name
+value blocks: the catalog of device blocks the app knows
+value course_context: the shared prompt “The lesson’s place in the course”; empty for a separate lesson
+value format: the prompt “Format of a learning module”
+=== next_lesson
+title: Next lesson of a section
+about: The topic for the “Extend the section” button.
+value course: section name
+value existing: lessons that already exist
+=== output_language
+title: Language of the answer
+about: This rule is inserted into every prompt that has {{language_rule}}.
+value language: the language of the app in English, for example Russian
+=== packet_coach_system
+title: Role of the coach in the packet builder
+=== packet_review
+title: Review of mistakes in the packet builder
+value task: name and text of the task
+value spec: the brief
+value attempt: the player’s packet and the verdicts of the app
+value solution: the right order of layers and field values with explanations
+=== packet_task
+title: “Build the packet” task
+about: Packet layers, the brief and the fields the player fills in from it. Known facts (EtherType, protocol numbers, ports) are checked by the app itself.
+value request: what the player asked to build; empty for any topic
+value level: the player’s level
+value known_ids: names of protocols the app knows
+value problems: why the previous attempt was rejected; empty the first time
+=== packet_task_system
+title: Role of the task author
+about: The one who makes up the “Build the packet” task.
+=== question
+title: Create or fix one task
+value old_task: the task being edited; empty for a new one
+value request: the player’s request
+value domain: area (code)
+value type: kind of task (code)
+value difficulty: difficulty, a number from 1 to 3
+value level_rules: level rules
+=== question_system
+title: Role and rules of the task editor
+about: Workshop: a new task or an edit of a ready one.
+value task_types: the shared prompt “Kinds of tasks and their fields”
+=== quiz_critic
+title: Task critique
+about: Does the text give the answer away, and is there a second right answer.
+value level: the difficulty needed, a number from 1 to 3 or any
+value title: task title
+value scenario: text of the task
+value output: command output; may be empty
+value hint: a hint about the answer format; may be empty
+value options: options; may be empty
+value explanation: explanation
+value key: the right answer
+=== quiz_critic_system
+title: Role of the critic
+about: Only at the “Deep” depth.
+=== quiz_director
+title: Plan of a task set
+value count: how many tasks
+value topic: topic
+value level_rules: level rules; may be empty
+value player: what the app knows about the player
+value avoid: tasks that already exist; may be empty
+=== quiz_director_system
+title: Role of the set editor
+about: Only at the “Deep” depth: first the plan of the set, then the tasks.
+=== quiz_solver
+title: Independent solving of a task
+about: The model solves the task without knowing the answer. If its answer differs, the task is thrown out.
+value title: task title
+value scenario: text of the task
+value output: command output; may be empty
+value answer_format: answer format; may be empty
+value steps: steps for an ordering task; empty for other kinds
+value left: left items for a matching task; empty for other kinds
+value right: right items for a matching task
+value hops: path nodes for a fault finding task; empty for other kinds
+=== quiz_solver_set
+title: Independent solving of a task set
+about: All tasks of the set in one request. The text of every task comes from the prompt “Independent solving of a task”.
+value tasks: numbered tasks without answers
+=== quiz_solver_system
+title: Role of the independent solver
+=== quiz_system
+title: Role and rules of the task author
+value task_types: the shared prompt “Kinds of tasks and their fields”
+=== quiz_task_types
+title: Kinds of tasks and their fields
+about: Which tasks the app can check. Inserted into the prompts that write tasks.
+value domains: area codes
+=== quiz_tasks
+title: Task set
+value count: how many tasks
+value plan: the editor’s plan; empty if there is none
+value genres: genres to choose from; empty if there are fewer than three tasks
+value type_count: how many different kinds of tasks are needed
+value avoid: tasks that already exist; may be empty
+value topic: topic
+value difficulty: difficulty code
+value level_number: difficulty, a number from 1 to 3
+value level_rules: level rules; empty for “my level”
+value player: what the app knows about the player
+value genre: a genre hint; may be empty
+=== retry_bad_answer
+title: Retry: the answer did not fit
+about: Added to any prompt if the app could not read the previous answer or rejected it.
+value reason: what is wrong with the answer
+=== retry_cut_off
+title: Retry: the answer was cut off
+about: Added to any prompt if the previous answer was too long.
+=== support_ask
+title: The client works out why it happened
+about: How the client reacts to an explanation when everything already works. The app decides how many times they may ask again.
+value talk: the whole conversation
+value open_points: points you have not explained yet, with numbers
+value topic_question: the question being discussed now
+value can_ask: on if one more follow-up is allowed
+value asked: questions already asked or to be asked later
+=== support_author_system
+title: Role of the author of requests
+about: Makes up the fault, the client and the tasks for them.
+=== support_client_system
+title: Role of the client
+about: The one who writes to support.
+value name: the client’s name
+value client: what kind of person this is
+=== support_exam
+title: A week later
+value topic: topic of the request
+value talk: the whole conversation
+value problems: tasks with answer options
+=== support_exam_system
+title: Role of the client a week later
+about: Knows only what they heard from support.
+=== support_judge
+title: What the client understood
+about: Looks into the player’s latest message. This is how the app learns what the client saw and did.
+value client: what kind of person the client is
+value talk: the whole conversation
+value last: the latest message from support
+value cause: the real cause
+value checks: what the client can look at
+value acts: what the client can do
+value points: points of the explanation, with numbers
+=== support_judge_system
+title: Role of the observer
+about: Decides what exactly the player asked to do. The client in the conversation does not know about these notes.
+=== support_mentor_system
+title: Role of the shift lead
+about: Reviews your conversation with the client.
+=== support_plan
+title: Step 1. A new request
+about: The client, the fault, what they can check and do, and what they must be taught.
+value level: the player’s level
+value client: who is asking for help
+value topic: the topic, if the player gave one
+value area: a network area picked at random when no topic is given
+value known: requests that already exist
+value lesson: text of the lesson, if the player came from it
+=== support_reply
+title: The client’s answer
+about: The client tells in their own words what they saw and what came of it. That is all they know.
+value talk: the whole conversation
+value last: the latest message from support
+value now: what happened after this message
+value patience: how much patience is left
+=== support_review
+title: Conversation review
+value level: level
+value topic: topic of the request
+value talk: the whole conversation
+value topics: points the client had to hear
+value client: who asked for help
+value cause: the real cause
+value outcome: how the request ended
+=== support_solver
+title: Step 2. Check of the request
+about: If the checker found a mistake or chose another answer, the request is written again.
+value case: the complaint, the cause, the checks and the actions
+value problems: tasks with answer options
+=== support_solver_system
+title: Role of the checker
+about: Knows networks but does not know the right answers to the tasks.
+=== syllabus
+title: Program of a new section
+value topic: what the section is about
+value count: how many lessons
+=== syllabus_check
+title: Check of the section program for repeats
+about: Sent before the lessons are written (“Standard” and “Deep” depth), so that one topic does not get into several lessons.
+value course: section name
+value lessons: lessons with parts and their goals
+value repeats: repeats already found by code; may be empty
+=== syllabus_system
+title: Role of the author of a course program
+=== topic_focus
+title: Topic of tasks for a lesson
+about: Inserted into “Task set” when tasks are written for a course topic.
+value topic: topic name
+value category: section
+value description: topic description
+value lesson: lesson name; empty if there is no lesson
+value lesson_summary: lesson introduction
+value sections: lesson parts; may be empty
+value key_facts: main facts of the lesson; may be empty
+=== topology_draw
+title: Draw a diagram from a description
+about: Topology studio: a diagram from the player’s words. The “Copy the prompt” button copies the same text.
+value request: description of the diagram
+=== topology_draw_fix
+title: Fix the diagram
+about: Sent if the app found mistakes in the drawn diagram.
+value problems: the mistakes found, one per line
+=== topology_draw_system
+title: Role of the author of diagrams
+=== topology_repair
+title: Fix a topology task
+about: Added to the task prompt if the app could not solve it.
+value answer: the model’s previous answer
+value failed_checks: conditions that no solution could meet
+value level_problem: why the level is wrong
+=== topology_task
+title: Topology task
+value request: the topic or the brief
+value level: name of the difficulty
+value from_scratch: filled in if the network is built from scratch; empty if a ready one is fixed
+value fixed_level: filled in if a certain level is chosen, not “my level”
+value junior: filled in for the Junior level
+value middle: filled in for the Middle level
+value senior: filled in for the Senior level
+value with_solution: filled in only if the app itself found no solution and asks to show one
+=== topology_task_system
+title: Role and rules of the author of topology tasks
+=== topology_unsolved
+title: Retry if the task is already solved
+about: Added to the brief when the starting diagram meets all conditions at once.
+=== trace
+title: Message exchange for the debugger
+value request: which protocol or exchange; may be empty
+value level: the reader’s level with its rules
+value problems: why the previous attempt was rejected; empty the first time
+=== trace_explain
+title: Explaining a step in the protocol debugger
+value screen: what is on the screen now: the exchange, states, the message and its fields
+value exchange: all messages of the exchange
+value question: the player’s question; empty if they just ask to explain
+value started: filled in if at least one step is shown
+=== trace_explain_system
+title: Role of the helper in the protocol debugger
+=== trace_guide
+title: Protocol states and timers
+value title: exchange name
+value rfc: standard
+value exchange: messages of the exchange in order
+value states: names of the states to explain
+value problems: what was missing last time; empty the first time
+=== trace_guide_system
+title: Role of the author of the protocol reference
+=== trace_system
+title: Role of the author of the protocol debugger

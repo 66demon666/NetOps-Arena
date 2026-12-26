@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Protocol debugger: the reference texts around an exchange. -->
+<resources>
+    <string name="stepper_intro">Выберите протокол и листайте обмен по одному сообщению: что в полях, как меняются состояния и почему. Во вкладке «Справка» собраны автомат состояний, таймеры и типовые сбои.</string>
+    <string name="stepper_tab_exchange">Обмен</string>
+    <string name="stepper_tab_guide">Справка</string>
+    <string name="stepper_run_label">Сценарий</string>
+    <string name="stepper_start_hint">Нажмите «Далее» или любое сообщение на схеме.</string>
+    <string name="stepper_lost">Сообщение не дошло или отброшено: состояние получателя не изменилось.</string>
+    <string name="stepper_fields">Поля сообщения</string>
+    <string name="stepper_whole_exchange">Весь обмен</string>
+    <string name="stepper_fault_cause">Причина и что проверить</string>
+    <string name="stepper_fault_evidence">Как это выглядит</string>
+    <string name="stepper_ask_title">Разобрать глубже с ИИ</string>
+    <string name="stepper_ask_hint">Свой вопрос по шагу, необязательно</string>
+    <string name="stepper_ask_more">Подробнее о шаге</string>
+    <string name="stepper_ask_send">Спросить</string>
+    <string name="stepper_guide_states">Состояния</string>
+    <string name="stepper_guide_timers">Таймеры и повторы</string>
+    <string name="stepper_guide_faults">Типовые сбои</string>
+    <string name="stepper_guide_more">Читать дальше</string>
+    <string name="stepper_guide_topic">Тема курса</string>
+    <string name="stepper_guide_exit">Переход: %1$s</string>
+    <string name="stepper_guide_empty">Для этого обмена ещё нет описания состояний и таймеров.</string>
+    <string name="stepper_guide_write">Составить с ИИ</string>
+</resources>

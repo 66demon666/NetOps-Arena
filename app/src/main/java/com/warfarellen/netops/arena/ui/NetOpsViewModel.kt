@@ -4,13 +4,13 @@ import com.warfarellen.netops.arena.R
 
 import com.warfarellen.netops.arena.ui.components.titleRes
 import com.warfarellen.netops.arena.ui.text.AiErrorText
-import com.warfarellen.netops.arena.ui.text.AppText
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.warfarellen.netops.arena.data.NetOpsRepository
+import com.warfarellen.netops.arena.data.isAiCached
 import com.warfarellen.netops.arena.data.ai.LessonWriter
 import com.warfarellen.netops.arena.data.ai.LiveLesson
 import com.warfarellen.netops.arena.data.ArchiveKind
@@ -86,6 +86,7 @@ import com.warfarellen.netops.arena.work.AiTask
 import com.warfarellen.netops.arena.work.AiWork
 import com.warfarellen.netops.arena.work.AiWorkItem
 import com.warfarellen.netops.arena.data.ai.SeriesPlan
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.ui.screens.PlannedLesson
 import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
@@ -224,7 +225,7 @@ class NetOpsViewModel(
                 if (cq.id in builtInIds) hiddenBuiltIns.add(cq.id)
             } else {
                 activeCustomCount++
-                if (cq.sourceLabel.startsWith(AppText.get(R.string.quiz_manager_ai_kesh)) || cq.id.startsWith("ai_cache_")) aiCachedCount++
+                if (isAiCached(cq.id, cq.sourceLabel)) aiCachedCount++
             }
         }
 
@@ -1267,7 +1268,7 @@ class NetOpsViewModel(
 
         val packs = written.filterNotNull()
         val missing = lessons.size - packs.size
-        val withoutTasks = packs.filter { it.questions.isEmpty() }.map { "«${it.topic.titleRu}»" }
+        val withoutTasks = packs.filter { it.questions.isEmpty() }.map { AppText.get(R.string.quoted, it.topic.titleRu) }
         val incomplete = listOfNotNull(
             AiErrorText.of(lastError).takeIf { missing > 0 || withoutTasks.isNotEmpty() },
             AppText.get(R.string.work_course_incomplete, missing).takeIf { missing > 0 },
@@ -1372,7 +1373,7 @@ class NetOpsViewModel(
 
     /** Names the sections a lesson was saved without, on a new line; empty when there are none. */
     private fun AiWork.Handle.failedSectionsNote(): String {
-        val titles = liveDrafts.value[id].orEmpty().flatMap { it.sections }.filter { it.failed }.map { "«${it.title}»" }
+        val titles = liveDrafts.value[id].orEmpty().flatMap { it.sections }.filter { it.failed }.map { AppText.get(R.string.quoted, it.title) }
         return if (titles.isEmpty()) "" else "\n" + AppText.get(R.string.work_sections_failed, titles.joinToString(", "))
     }
 
@@ -2513,7 +2514,7 @@ class NetOpsViewModel(
             "weakest" to coach.skills.values.filter { it.answered >= 2 }.sortedBy { it.rating }.take(6)
                 .joinToString { "${titles[it.topicId] ?: it.topicId}: ${it.rating.toInt()} (${it.correct}/${it.answered})" },
             "mistakes" to state.unresolvedMistakeIds.mapNotNull { byId[it] }.take(6)
-                .joinToString("; ") { "«${it.title.take(60)}»" + (it.standardRef.takeIf { r -> r.isNotBlank() }?.let { r -> " [$r]" } ?: "") },
+                .joinToString("; ") { AppText.get(R.string.quoted, it.title.take(60)) + (it.standardRef.takeIf { r -> r.isNotBlank() }?.let { r -> " [$r]" } ?: "") },
             "specialization" to if (isGeneralist) null else spec.titleRu,
             "specialization_about" to if (isGeneralist) null else spec.descriptionRu,
             "about_me" to aboutMePrompt()

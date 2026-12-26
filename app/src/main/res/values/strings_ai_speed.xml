@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ai_speed_title">Скорость и качество генерации</string>
-    <string name="ai_speed_subtitle">Графики: как быстро отвечают модели и как вы оценили их ответы</string>
-    <string name="ai_speed_mode">Режим</string>
-    <string name="ai_speed_all_modes">Все режимы</string>
-    <string name="ai_speed_empty">За этот период нет успешных ответов, по которым можно посчитать скорость.</string>
-    <string name="ai_speed_rate">%1$s ток/с</string>
-    <string name="ai_speed_minutes">%1$d мин %2$d с</string>
-    <string name="ai_speed_by_model">Скорость моделей</string>
-    <string name="ai_speed_by_model_caption">Сколько токенов в секунду. Чем длиннее полоса, тем быстрее</string>
-    <string name="ai_speed_typical">обычно %1$s и %2$s токенов на ответ · запросов:\u00A0%3$d</string>
-    <string name="ai_speed_by_mode">Время ответа по режимам</string>
-    <string name="ai_speed_by_mode_caption">Обычное время одного ответа. Чем короче полоса, тем меньше ждать</string>
-    <string name="ai_speed_mode_row">обычно %1$s токенов · %2$s · запросов:\u00A0%3$d</string>
-    <string name="ai_speed_dots">Время и объём ответов</string>
-    <string name="ai_speed_dots_caption">Каждая точка это один ответ. Вверх: секунды, вправо: токены</string>
-    <string name="ai_speed_dots_tap">Нажмите на точку, чтобы увидеть этот ответ</string>
-    <string name="ai_speed_dots_description">График времени и объёма, ответов: %1$d. Те же данные есть в списках выше и ниже</string>
-    <string name="ai_speed_other_models">другие модели</string>
-    <string name="ai_speed_selected">%1$s · %2$s токенов (размышления %3$s) · %4$s</string>
-    <string name="ai_speed_about">Время считается от отправки запроса до полного ответа, вместе с очередью сервиса и повторами. В объём входят и размышления. «Обычно» значит медиана: половина ответов быстрее, половина медленнее. Ошибки, остановленные запросы и проверки подключения не учитываются.</string>
+    <string name="ai_speed_title">Generation speed and quality</string>
+    <string name="ai_speed_subtitle">Charts: how fast the models answer and how you rated their answers</string>
+    <string name="ai_speed_mode">Mode</string>
+    <string name="ai_speed_all_modes">All modes</string>
+    <string name="ai_speed_empty">There are no successful answers in this period to calculate speed from.</string>
+    <string name="ai_speed_rate">%1$s tok/s</string>
+    <string name="ai_speed_minutes">%1$d min %2$d s</string>
+    <string name="ai_speed_by_model">Model speed</string>
+    <string name="ai_speed_by_model_caption">Tokens per second. The longer the bar, the faster</string>
+    <string name="ai_speed_typical">usually %1$s and %2$s tokens per answer · requests:\u00A0%3$d</string>
+    <string name="ai_speed_by_mode">Answer time by mode</string>
+    <string name="ai_speed_by_mode_caption">Usual time of one answer. The shorter the bar, the less you wait</string>
+    <string name="ai_speed_mode_row">usually %1$s tokens · %2$s · requests:\u00A0%3$d</string>
+    <string name="ai_speed_dots">Answer time and size</string>
+    <string name="ai_speed_dots_caption">Each dot is one answer. Up: seconds, right: tokens</string>
+    <string name="ai_speed_dots_tap">Tap a dot to see that answer</string>
+    <string name="ai_speed_dots_description">Chart of time against size, answers: %1$d. The same data is in the lists above and below</string>
+    <string name="ai_speed_other_models">other models</string>
+    <string name="ai_speed_selected">%1$s · %2$s tokens (thinking %3$s) · %4$s</string>
+    <string name="ai_speed_about">Time runs from sending the request to the complete answer, including the service’s queue and retries. The size includes thinking. “Usually” means the median: half of the answers are faster, half are slower. Errors, stopped requests and connection tests are not counted.</string>
 </resources>

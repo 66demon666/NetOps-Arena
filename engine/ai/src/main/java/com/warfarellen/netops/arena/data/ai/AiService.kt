@@ -1,5 +1,7 @@
 package com.warfarellen.netops.arena.data.ai
 
+import com.warfarellen.netops.arena.engine.ai.R
+import com.warfarellen.netops.arena.model.AppText
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** What a suggested model is good for, compared with its neighbours. */
@@ -66,7 +68,7 @@ enum class AiService(
     QWEN(
         "Alibaba Qwen", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "https://modelstudio.console.alibabacloud.com/model/settings/api-key",
         listOf(AiPresetModel("qwen4-max", AiModelTier.STRONG), AiPresetModel("qwen3.8-flash", AiModelTier.FAST)),
-        keyHintRu = "Ключ создавайте в регионе Сингапур: у каждого региона свои ключи и свой адрес."
+        keyHintRu = AppText.get(R.string.code_create_the_key_in_the_singapore_region)
     ),
     GLM(
         "Z.ai GLM", "https://api.z.ai/api/paas/v4", "https://z.ai/manage-apikey/apikey-list",
@@ -90,7 +92,7 @@ enum class AiService(
             "anthropic/claude-sonnet-5.6", "openai/gpt-6.1-terra", "google/gemini-helium", "deepseek/deepseek-v4-pro-0813",
             "x-ai/grok-4.7", "moonshotai/kimi-k3.1-pro", "qwen/qwen4-max", "z-ai/glm-5.4", "minimax/minimax-m4", "mistralai/mistral-5-flash"
         ).map { AiPresetModel(it) },
-        keyHintRu = "Один ключ для моделей разных компаний."
+        keyHintRu = AppText.get(R.string.code_one_key_for_models_from_different)
     );
 
     companion object {

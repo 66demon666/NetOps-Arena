@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="track_studio_insert_json_template">Вставить шаблон JSON</string>
+    <string name="track_studio_insert_json_template">Insert a JSON template</string>
 </resources>

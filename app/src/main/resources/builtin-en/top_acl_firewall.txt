@@ -1,0 +1,296 @@
+=== topic
+domain: SECURITY_VPN
+tier: 1
+title: ACLs and firewalls
+short: ACL/firewall
+about: Rule order, connection state, zones and the asymmetric route that makes a firewall “break” the network
+needs: top_ip_forwarding, top_dns_tcp
+protocol: proto_tcp
+=== intro
+“It’s the firewall.” The most frequent guess in networking, and quite often a wrong one. To avoid guessing you need two skills: reading a rule list the way the device reads it, and telling “denied” from “did not see the start of the connection”.
+
+After this topic you will be able to prove in a couple of minutes whether the firewall is to blame.
+=== step 1 Top to bottom until the first match
+A rule list is checked **in order**. The first match decides, the rest are not read. At the end there is an invisible line “deny everything”.
+
+```
+ip access-list extended USERS
+ 10 permit tcp 10.20.0.0 0.0.255.255 any eq 443
+ 20 deny   ip  10.20.30.0 0.0.0.255 10.50.0.0 0.0.255.255
+ 30 permit ip  10.20.0.0 0.0.255.255 any
+```
+Host 10.20.30.5 goes to 10.50.0.9 over HTTPS. Line 20 wanted to deny it, but line 10 has already permitted it. This is **shadowing**: a specific rule stands below a general one.
+
+### Wildcard mask
+0 means “the bit must match”, 1 means “any”. For /24 it is 0.0.0.255, for /20 it is 0.0.15.255. It is found by subtraction: 255.255.255.255 minus the mask.
+
+### Counters
+```
+$ show ip access-lists USERS
+ 10 permit tcp ... eq 443 (48210 matches)
+ 20 deny   ip  ...        (0 matches)
+```
+Zero matches on a deny that should fire is a reason to check the order. Before a test remember the counter, run the test, look again: this shows **which** line decided the packet’s fate.
+
+@q The subnet mask is 255.255.240.0. What is the wildcard mask? => 0.0.15.255 ## 255 − 240 = 15.
+@q An ACL has one rule: permit tcp any any eq 22. ping does not get through. Which invisible rule stopped it? Write it as one command: the action, then the protocol and the addresses. => deny ip any any | deny any any ## It stands implicitly at the end of every list.
+@pair The first match == Decides the packet’s fate
+@pair Shadowing == A general rule stands above a specific one
+@pair The end of the list == A hidden deny of everything
+@pair Counter 0 on a needed deny == A reason to check the order
+=== step 1 A firewall with memory
+An ACL looks at every packet separately. For the server’s replies to come back, they must be permitted by a second rule. A **stateful** firewall remembers the connection and lets the replies through itself.
+
+```sequence
+Client -> Firewall: SYN to server:443
+note: A rule exists, create a session entry
+Firewall -> Server: SYN
+Server -> Firewall: SYN-ACK
+note: Entry found, no rule is needed for the reply
+Firewall -> Client: SYN-ACK
+```
+
+### Two kinds of “no”
+| The client sees | What happened |
+|---|---|
+| Timeout | The packet was silently dropped (drop) or lost |
+| Connection refused | An RST came: the port is closed or a reject rule fired |
+
+An instant refusal means that **there is a path to whoever answers**. A timeout does not tell you where the loss is.
+
+### Direction
+A rule is written for the **start** of a connection. Users open a website: you need “inside → outside”, not the other way round. The rule “outside → inside, source port 443” is a hole: the attacker chooses the source port.
+
+@q A client instantly gets “Connection refused”. Which TCP flag was sent to it? => rst | r ## There is a path both ways to whoever answers.
+@q A stateful firewall permits outbound HTTPS. How many separate rules are needed for the server’s replies? => 0 | zero | none ## The reply matches the session entry.
+@pair Drop == The client waits until the timeout
+@pair Reject == The client gets a refusal at once
+@pair Session entry == Lets replies through without a rule
+@pair Source port in a permit rule == Chosen by the attacker
+=== step 2 Asymmetry: the firewall sees half of the conversation
+Two exits from the network, two firewalls. The SYN left through FW1, and the SYN-ACK came back through FW2. For FW2 this is a reply to a connection that never existed, and it drops it.
+
+```flow
+The client sent a SYN
+FW1 created a session entry
+The server answered with a SYN-ACK
+The route back led to FW2
+FW2 did not find an entry and dropped the packet
+```
+
+### How to recognize it
+- in the firewall log: `TCP no SYN`, `out of state`, `Deny TCP (no connection)`;
+- in the capture on FW2 there is only a SYN-ACK, and no SYN;
+- `ping` may work if firewalls check ICMP less strictly.
+
+### How to cure it
+1. Make the path symmetric: with route priorities, Local Preference and a prepend.
+2. Join the firewalls into a cluster with a shared session table.
+3. NAT on every firewall: the reply comes back to where the address is.
+
+Turning off the state check (`tcp-state-bypass`, `loose`) is a crutch: for this traffic the firewall becomes a plain ACL.
+
+@q A capture on the firewall has a SYN-ACK from the server but no SYN from the client. What is wrong with the route? One word. => asymmetric | asymmetry | asymmetrical | it is asymmetric ## The request took a different path.
+@q The log says “Deny TCP (no connection) flags SYN ACK”, though a permit rule exists. A packet with which flag did the firewall not see? => syn ## The first SYN creates the session entry, and it took another path.
+@pair no connection, flags SYN ACK == The start of the connection passed by
+@pair A cluster with a shared session table == The second firewall knows about other connections
+@pair tcp-state-bypass == The firewall works as a plain ACL
+@order You suspect asymmetry. Put the checks in order. :: Take a capture on both firewalls ;; Find where the SYN is and where the SYN-ACK is ;; Look at the route to the server ;; Look at the route from the server to the client ;; Make the path symmetric
+=== step 2 Zones and the DMZ
+“Address → address” rules turn into thousands of lines. **Zones** bring order: every interface belongs to a zone, and the policy describes relations between zones.
+
+| From → to | By default |
+|---|---|
+| Internet → DMZ | Only published ports |
+| Internet → inside | Denied |
+| DMZ → inside | Only the needed port to the needed server |
+| Inside → DMZ | The needed ports |
+
+The point of a DMZ is in the third row. The web server will be hacked first. If everything is open from the DMZ, a hacked site means a hacked network.
+
+### A rule that is easy to check
+A good rule answers these questions: who, where to, port, why, until what date, who asked for it. Without the last three nobody will dare to delete it in a year.
+
+> [!WARN] A “temporary” any → any rule outlives the employee who added it. Set an expiry date right away.
+
+### Outbound traffic
+Malware needs a way out to its control server. A database server does not need the internet at all, and an outbound deny often stops an attack that the inbound rules let through.
+
+@q A web server in the DMZ talks to a PostgreSQL database in the inside network. How many destination ports must be opened from the DMZ? => 1 | one ## Only TCP 5432 to the database address.
+@q The web server in the DMZ is hacked, and there is one DMZ → inside rule: TCP 5432 to 10.50.0.9. How many inside machines can the attacker reach directly? => 1 | one ## An exact rule limits the damage to one database.
+@pair DMZ == Servers visible from outside
+@pair DMZ → inside network == The most important direction to restrict
+@pair A rule’s expiry date == Keeps temporary from becoming eternal
+=== step 3 Idle sessions, big logs
+### The session died silently
+An application keeps a database connection open all night and says nothing. After an hour the firewall forgets the session. In the morning the application sends a query, the firewall sees a packet without a SYN and throws it away. The application waits for minutes.
+
+The cure is **TCP keepalive** more often than the firewall timeout. In Linux the first probe is by default sent after 7200 seconds, and the firewall timeout is often 3600. So the default keepalive **does not help**.
+
+### The session table is full
+New connections are dropped, old ones work. Check how full it is and who filled it. Thousands of half-open sessions from different addresses look like a SYN flood, thousands from one inside address look like scanning or a broken application.
+
+### Proof instead of a guess
+```
+fw# packet-tracer input INSIDE tcp 10.20.0.5 50000 10.50.0.9 5432
+Phase: 3  Type: ACCESS-LIST  Result: DROP
+Config: access-group INSIDE_IN
+Drop-reason: (acl-drop) Flow is denied by configured rule
+```
+Almost every firewall has such a simulation. It shows the route, NAT and the rule. But the packet is invented by you: the real one could have come from another interface, so confirm it with a capture.
+
+@q The session timeout on the firewall is 3600 s, the application is silent for up to 2 hours. Which is the largest of 900, 3600, 7200 that suits keepalive? => 900 ## The probe must come before the firewall forgets the session.
+@q New connections do not open, old ones work. What is full? => session table | the session table | connection table | sessions | state table | conntrack table ## Entries for the old connections already exist.
+@pair A hang after a night of silence == The firewall forgot the session
+@pair Many half-open sessions from different addresses == Looks like a SYN flood
+@pair packet-tracer == A simulation, confirm it with a capture
+@order You need to prove whether the firewall is to blame. :: Write down addresses, port and time of the attempt ;; Run the packet through the simulation ;; Take a capture at the firewall’s input and output ;; Compare where the packet disappeared ;; Find the log line with the reason
+=== points
+- The first match works, at the end there is a hidden deny.
+- A timeout is a drop or a loss, an instant refusal means that the path exists.
+- A stateful firewall permits replies itself, the rule is written for the start of the connection.
+- “no connection” on a SYN-ACK means an asymmetric path.
+- From the DMZ to the inside open only the needed port to the needed server.
+- TCP keepalive must be shorter than the session timeout on the firewall.
+=== cli
+show ip access-lists USERS
+# Cisco ASA / FTD
+packet-tracer input INSIDE tcp 10.20.0.5 50000 10.50.0.9 5432
+show conn count
+capture CAP interface INSIDE match tcp host 10.20.0.5 any
+# Linux
+nft list ruleset
+nft monitor trace
+conntrack -L | wc -l
+=== sources
+RFC 2979 — Behavior of and Requirements for Internet Firewalls
+RFC 9293 — Transmission Control Protocol
+NIST SP 800-41 — Guidelines on Firewalls and Firewall Policy
+=== guide man_acl_firewall sw_acl_drop
+Is the firewall to blame: prove it in two minutes.
+@fault Timeout when connecting => nc -zv 10.50.0.9 5432 => Timeout: a drop or a loss. Refused: the path exists, the port is closed.
+@fault The rule exists but does not work => show ip access-lists USERS => Counter 0: a more general rule stands above.
+@fault no connection, flags SYN ACK => show conn address 203.0.113.80 => No entry: the SYN took another path.
+@fault Hangs after being idle => show running-config timeout => The firewall forgot the session. TCP keepalive is needed.
+@fault Old works, new does not => show conn count => The session table is full. Look for the source with the biggest number.
+@num The first match works, a deny stands at the end
+@num Linux keepalive is 7200 seconds by default
+@num A capture at the input and output proves where the packet disappeared
+=== task acl_shadowed_rule 1 1
+title: The deny does not work
+text: Host 10.20.30.5 was denied access to 10.50.0.0/16, but it opens a site there over HTTPS. Enter the number of the line that lets it through.
+cli:
+ip access-list extended USERS
+ 10 permit icmp any any
+ 20 permit tcp 10.20.0.0 0.0.255.255 any eq 443
+ 30 deny   ip 10.20.30.0 0.0.0.255 10.50.0.0 0.0.255.255
+ 40 permit ip any any
+hint: Line number
+answer: 20
+why: The address 10.20.30.5 is in 10.20.0.0/16, port 443 fits, so line 20 decides, and deny 30 is never reached. Line 30 must be put higher. Line 40 would permit it too, but it stands after the deny.
+ref: Cisco IOS ACL
+=== task acl_refused_or_drop 1 2
+title: Is the firewall to blame
+text: A colleague asks you to open port 8443 on the firewall: the application does not connect. Enter the IP address of the device that refused the connection.
+cli:
+client$ time nc -zv 10.50.0.9 8443
+nc: connect to 10.50.0.9 port 8443 failed: Connection refused
+real 0m0.004s
+fw (10.20.0.1) log: permit tcp 10.20.0.5 -> 10.50.0.9:8443
+srv# tcpdump -ni eth0 port 8443
+10.20.0.5.50122 > 10.50.0.9.8443: Flags [S]
+10.50.0.9.8443 > 10.20.0.5.50122: Flags [R.]
+hint: IPv4 address
+answer: 10.50.0.9
+why: The SYN reached the server, and the server itself answered with an RST: nobody listens on port 8443. The firewall let packets through both ways. Check the service and the address it listens on (`ss -ltnp`).
+ref: RFC 9293
+=== task acl_wildcard 1 1
+title: One line for four networks
+text: You need to describe the networks 10.8.16.0/24, 10.8.17.0/24, 10.8.18.0/24, 10.8.19.0/24 and nothing more in one ACL line. Enter the wildcard mask for the address 10.8.16.0.
+hint: Format x.x.x.x
+answer: 0.0.3.255
+why: Four /24 networks in a row, starting from 16 (a multiple of 4), add up to 10.8.16.0/22. The mask is 255.255.252.0, the wildcard is 0.0.3.255. The wildcard 0.0.7.255 would take in the extra networks 20–23.
+ref: Cisco IOS ACL
+=== task ovl_asym_routing_stateful 2 3
+title: The firewall drops the replies
+text: After a second link was added, some sites do not open. Tap the device that drops the packets.
+cli:
+FW1# show conn | include 203.0.113.80
+TCP outside 203.0.113.80:443 inside 10.20.0.5:51000, flags saA
+FW2# show logging | include 203.0.113.80
+%ASA-6-106015: Deny TCP (no connection) from 203.0.113.80/443
+ to 10.20.0.5/51000 flags SYN ACK on interface outside
+R-EDGE# show ip route 10.20.0.0
+ *  via 10.255.0.2 (FW2), metric 10
+    # backup route through FW1, metric 20, did not get into the table
+hops:
+Client / 10.20.0.5
+FW1 / outbound path
+R-EDGE / border
+!FW2 / return path
+why: The SYN left through FW1, and only FW1 has a session entry (it is waiting for the reply). The return route on R-EDGE prefers FW2, which did not see the SYN and dropped the SYN-ACK. You need to fix the route or join the firewalls into a cluster, not add a permit rule.
+ref: RFC 2979
+=== task fw_idle_timeout 2 5
+title: The first query hangs in the morning
+text: Every morning the first database query waits for minutes, then everything works. Enter the kernel parameter to lower on the application server.
+cli:
+fw# show running-config timeout
+timeout conn 1:00:00
+app$ sysctl -a | grep -E "keepalive|fin_timeout|syn_retries"
+net.ipv4.tcp_fin_timeout = 60
+net.ipv4.tcp_keepalive_intvl = 75
+net.ipv4.tcp_keepalive_probes = 9
+net.ipv4.tcp_keepalive_time = 7200
+net.ipv4.tcp_syn_retries = 6
+fw# show logging | include 5432
+Deny TCP (no connection) from 10.20.0.5/40022 to 10.50.0.9/5432 flags PSH ACK
+hint: Parameter name
+answer: net.ipv4.tcp_keepalive_time | tcp_keepalive_time
+why: The firewall forgets a silent session after an hour, and the first keepalive probe goes out after two hours. The time must be made less than 3600. intvl and probes work only after the first probe. The application must also turn on SO_KEEPALIVE on the socket.
+ref: tcp(7)
+=== task fw_dmz_breach 2 4
+title: An extra door from the DMZ
+text: The web server 172.16.5.10 needs only the database 10.50.0.9 on port 5432. Enter the number of the rule that must be removed.
+cli:
+# zone DMZ -> INSIDE
+1  permit tcp 172.16.5.10 10.50.0.9 5432      hits 991200
+2  permit udp 172.16.5.0/24 10.50.0.53 53     hits 40118
+3  permit tcp 172.16.5.0/24 10.50.0.0/16 any  hits 12     "temp migration"
+4  permit udp 172.16.5.0/24 10.50.0.123 123   hits 8800
+5  deny   ip  any any                         hits 5120
+hint: Rule number
+answer: 3
+why: Rule 3 opens any TCP port of any inside machine to the whole DMZ: hacking one site gives access to the network. The mark “temp” and 12 hits say that it was forgotten. DNS (2) and NTP (4) are limited to specific servers. Before removing it, look in the log at who made those 12 hits.
+ref: NIST SP 800-41
+=== task fw_table_full 3 5
+title: No new connections
+text: The firewall stopped opening new connections, the old ones are alive. Enter the address to start with.
+cli:
+fw# show conn count
+1999988 in use, 2000000 most used   (limit 2000000)
+fw# show cpu usage
+CPU utilization for 5 seconds = 31%
+fw# top sources by connections
+10.20.7.41     1412880   tcp dst port 445  state: SYN sent
+10.20.0.10      210400   tcp dst port 443  state: established   # proxy
+10.50.0.53       96210   udp dst port 53
+198.51.100.7     20110   tcp dst port 443  state: established
+fw# show conn address 10.20.7.41 | head
+10.20.7.41:50001 -> 10.77.1.1:445   SYN sent
+10.20.7.41:50002 -> 10.77.1.2:445   SYN sent
+answer: 10.20.7.41
+why: A workstation created 70% of the table: it tries addresses one after another on port 445, and all its sessions are half-open. This is how a worm or ransomware behaves. The proxy also holds many connections, but they are established, and that is its job. The host is isolated, its sessions are cleared, and then a session limit per source is set.
+ref: NIST SP 800-41
+=== task fw_change_order 3 1
+title: Close what is extra and do not stop the plant
+text: An any → any rule lived on the firewall for years. It must be replaced with exact ones without stopping work. There is no documentation. Put the steps in order.
+order:
+Turn on logging for the any → any rule
+Collect the real flows for a full work cycle, including the end of the month
+Agree the list of flows with the system owners
+Add exact rules above the general one
+Wait until the general rule’s counter stops growing
+Replace the general rule with a deny with logging
+Remove the old rule after an observation period
+why: Exact rules above the general one gradually take over the traffic, and what still hits the general one shows forgotten flows. The end of the month matters: some reports run once a month. A deny with logging lets you find what was missed quickly.
+ref: NIST SP 800-41

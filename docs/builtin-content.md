@@ -22,7 +22,11 @@ One file per topic, `<topic id>.txt`, listed in `index.txt`. Blocks start with `
     pairs:               left == right, one per line
     hops:                label / role, one per line; `!` marks the faulty one
 
+Languages: `builtin` holds Russian, `builtin-en` English. Both have the same files, blocks, ids and lines in the same order;
+only the texts differ. `TranslationTest` compares them.
+
 Rules:
+- Change both languages at once.
 - Never change or reuse a topic or task id: progress, bookmarks and user edits are stored by id.
 - Add new lesson steps at the end or accept that a passed step keeps its mark for the new text.
 - A task gives symptoms and evidence; its text, hint and title must not name the answer.

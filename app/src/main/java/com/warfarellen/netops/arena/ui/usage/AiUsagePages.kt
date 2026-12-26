@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.warfarellen.netops.arena.model.AppLanguage
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiBalance
@@ -53,7 +54,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val RUSSIAN = Locale("ru")
+private val LOCALE = AppLanguage.current.locale
 
 /** Cents and larger sums with two digits, smaller ones with as many as it takes to see something. */
 internal fun money(value: Double, currency: String = "USD"): String {
@@ -76,7 +77,7 @@ private fun price(value: Double): String = "$" + java.math.BigDecimal(value.toSt
 /** 1234567 as "1 234 567", with spaces that do not break the line. */
 internal fun count(value: Long): String = "%,d".format(Locale.ROOT, value).replace(',', '\u00A0')
 
-internal fun moment(millis: Long): String = SimpleDateFormat("d MMM, HH:mm", RUSSIAN).format(Date(millis))
+internal fun moment(millis: Long): String = SimpleDateFormat("d MMM, HH:mm", LOCALE).format(Date(millis))
 
 @Composable
 private fun activityTitle(activity: AiActivity?): String = stringResource(activity?.titleRes() ?: R.string.ai_usage_other)
@@ -349,8 +350,8 @@ private fun CallCard(call: AiCallEntity) = PlainCard {
         ) else stringResource(R.string.ai_usage_call_uncounted),
         style = MaterialTheme.typography.bodyMedium
     )
-    val seconds = "%.1f".format(RUSSIAN, call.durationMs / 1000.0)
-    Note(SimpleDateFormat("HH:mm:ss", RUSSIAN).format(Date(call.startedAtMillis)) + " · " + stringResource(R.string.ai_usage_call_seconds, seconds))
+    val seconds = "%.1f".format(LOCALE, call.durationMs / 1000.0)
+    Note(SimpleDateFormat("HH:mm:ss", LOCALE).format(Date(call.startedAtMillis)) + " · " + stringResource(R.string.ai_usage_call_seconds, seconds))
     if (call.isStopped) Note(stringResource(R.string.ai_usage_call_stopped), MaterialTheme.colorScheme.tertiary)
     if (call.error.isNotEmpty()) Note(call.error, MaterialTheme.colorScheme.error)
 }

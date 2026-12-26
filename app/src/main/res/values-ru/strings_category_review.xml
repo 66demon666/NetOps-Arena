@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="series_review">Проверяем курс целиком: повторы, ошибки и порядок уроков...</string>
+    <string name="series_fix">Исправляем урок %1$d из %2$d: «%3$s»...</string>
+    <string name="series_review_clean">Проверка курса: повторов и противоречий не найдено.</string>
+    <string name="series_review_duplicates">Убрано повторов: %1$d.</string>
+    <string name="series_review_broken">Убрано задач с ошибками: %1$d.</string>
+    <string name="series_review_new">Написано новых задач взамен: %1$d.</string>
+    <string name="series_review_theory">Исправлена теория в уроках: %1$d.</string>
+    <string name="series_review_order">Порядок уроков исправлен.</string>
+    <string name="series_review_unresolved">Осталось замечаний: %1$d.</string>
+    <string name="series_review_failed">ИИ-проверка курса не выполнена: %1$s.</string>
+</resources>

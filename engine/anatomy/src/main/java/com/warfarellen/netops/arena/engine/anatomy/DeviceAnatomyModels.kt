@@ -1,6 +1,7 @@
 package com.warfarellen.netops.arena.engine.anatomy
 
 import androidx.compose.runtime.Immutable
+import com.warfarellen.netops.arena.model.AppText
 
 enum class DeviceArchitectureType(
     val titleRu: String,
@@ -8,24 +9,24 @@ enum class DeviceArchitectureType(
     val chipsetSummaryRu: String
 ) {
     SWITCH_L2(
-        titleRu = "L2 Коммутатор",
+        titleRu = AppText.get(R.string.device_l2_switch),
         shortBadge = "L2 Switch",
         chipsetSummaryRu = "Cut-Through ASIC • CAM + PACL • CoPP + STP/LACP Control Plane"
     ),
     ROUTER_L3(
-        titleRu = "L3 Маршрутизатор",
+        titleRu = AppText.get(R.string.device_l3_router),
         shortBadge = "L3 Router",
         chipsetSummaryRu = "TCAM LPM FIB • Adjacency Rewrite • BGP/OSPF RIB & CoPP CPU"
     ),
     MULTILAYER_SWITCH(
-        titleRu = "L3 Свитч (MLS)",
+        titleRu = AppText.get(R.string.device_l3_switch_mls),
         shortBadge = "L3 MLS",
         chipsetSummaryRu = "Unified SVI L2/L3 Pipeline • 5-Tuple ECMP • Shared MMU (ECN)"
     )
 }
 
 enum class HardwarePlane(val titleRu: String) {
-    IO_FABRIC("I/O • PHY и очереди"),
+    IO_FABRIC(AppText.get(R.string.device_i_o_phy_and_queues)),
     DATA_PLANE("Data Plane • ASIC Fast Path"),
     CONTROL_PLANE("Control Plane • CPU Slow Path")
 }
@@ -33,8 +34,8 @@ enum class HardwarePlane(val titleRu: String) {
 enum class PacketFlowOutcome(val titleRu: String) {
     FAST_PATH("ASIC Fast-Path"),
     CPU_PUNT("CPU Punt (Slow Path)"),
-    FLOOD("L2 Flood (Все порты)"),
-    DROP("Отброшен (Drop)")
+    FLOOD(AppText.get(R.string.device_l2_flood_all_ports)),
+    DROP(AppText.get(R.string.device_dropped))
 }
 
 @Immutable

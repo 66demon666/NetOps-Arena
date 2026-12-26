@@ -15,7 +15,7 @@ class CourseBuilderTest {
 
     @org.junit.Before
     fun initText() {
-        com.warfarellen.netops.arena.ui.text.AppText.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        com.warfarellen.netops.arena.model.AppText.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
     }
 
     private val deep = ManualArticle(

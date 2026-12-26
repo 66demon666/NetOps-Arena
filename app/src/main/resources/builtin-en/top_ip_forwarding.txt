@@ -1,0 +1,317 @@
+=== topic
+domain: SUBNETTING_IP
+tier: 1
+title: The path of a packet: gateway, route, TTL
+short: Route
+about: How a host and a router choose the next hop, what changes in a packet and how to read traceroute
+needs: top_ethernet_arp
+protocol: proto_ipv4
+=== intro
+“The internet is down” can mean ten different failures. What sets an engineer apart from someone guessing is that the engineer walks the path of the packet step by step and stops where the facts differ from what was expected.
+
+Every node on the path asks itself one question: “who do I pass this to next?” It does not know the whole route, only the next step. Let’s learn to answer this question for any node.
+=== step 1 Local or remote
+A host with the address 10.1.1.20/24 wants to send a packet. It applies its mask to the destination address and compares the network with its own.
+
+```flow
+Take the destination address and your own mask
+? The network matches mine
+Yes: find the receiver’s MAC with ARP and send to it
+No: find the gateway’s MAC with ARP and send to the gateway
+```
+
+In both cases the **destination IP does not change**. Only the MAC changes, that is, “who to hand it to on this link”.
+
+### Three settings without which there is no network
+| Setting | What breaks without it |
+|---|---|
+| Address and mask | No connection even to neighbors |
+| Gateway | Neighbors are visible, the rest of the world is not |
+| DNS | `ping 1.1.1.1` works, names do not |
+
+This table shows at once where to look. 1.1.1.1 answers ping but a website does not open? Routing is fine, look at DNS.
+
+> [!TIP] Check from yourself outwards: your own address, the gateway, an external IP, a name. The first step that fails is where the fault is.
+
+@q Neighbors and the gateway answer ping, 1.1.1.1 answers ping, but websites do not open by name. Which service should you check? => dns ## IP connectivity is there; turning names into addresses does not work.
+@q The host 192.168.1.10/24 sends a packet to 8.8.8.8. What destination IP will the packet have on the link between the host and the gateway? => 8.8.8.8 ## The destination IP is end to end. Only the destination MAC is the gateway’s address.
+@pair No gateway == Neighbors are reachable, other networks are not
+@pair No DNS == Addresses answer ping, names do not open
+@pair Wrong mask == The host looks for some remote networks with ARP
+@order You are checking connectivity from a workstation. In what order? :: Own address and mask ;; ping the gateway ;; ping an external IP ;; Name resolution ;; Opening a website
+=== step 1 The routing table: the most specific wins
+```
+$ ip route
+default via 10.1.1.1 dev eth0
+10.0.0.0/8 via 10.1.1.2 dev eth0
+10.20.0.0/16 via 10.1.1.3 dev eth0
+10.20.30.0/24 via 10.1.1.4 dev eth0
+10.1.1.0/24 dev eth0 scope link src 10.1.1.20
+```
+Four lines match the address 10.20.30.7: default, /8, /16 and /24. The **longest prefix** is chosen (longest prefix match), that is, /24 via 10.1.1.4. The order of lines does not matter.
+
+`default` is `0.0.0.0/0`. It matches everything and therefore always loses to any other route.
+
+### And if the prefixes are equal
+A router may have learned the same network from different sources. Then **administrative distance** is compared: lower means more trusted.
+
+| Source (Cisco) | AD |
+|---|---|
+| Connected network | 0 |
+| Static route | 1 |
+| eBGP | 20 |
+| OSPF | 110 |
+| iBGP | 200 |
+
+If the source is also the same, the protocol **metric** decides.
+
+> [!KEY] The order is always the same: prefix length, then AD, then metric. AD never beats a more specific route.
+
+@q The table has 0.0.0.0/0 via A, 172.16.0.0/12 via B, 172.20.0.0/16 via C. Through which one will a packet to 172.21.5.5 leave? => b ## /16 covers only 172.20.x.x, so the most specific matching route is 172.16.0.0/12.
+@q There is a static route 10.0.0.0/8 (AD 1) and an OSPF route 10.5.0.0/16 (AD 110). Which protocol’s route will a packet to 10.5.1.1 take? => ospf ## Prefix length is compared first, and /16 is more specific than /8. It never gets to AD.
+@pair Prefix length == Compared first
+@pair Administrative distance == Chooses the source when the prefix is the same
+@pair Metric == Compares paths within one protocol
+@pair 0.0.0.0/0 == Used if there is nothing more specific
+=== step 1 What changes at every hop
+A packet goes from a PC through two routers to a server. There is no NAT.
+
+| Segment | Destination MAC | Destination IP | TTL |
+|---|---|---|---|
+| PC → R1 | MAC of R1 | server | 64 |
+| R1 → R2 | MAC of R2 | server | 63 |
+| R2 → server | MAC of the server | server | 62 |
+
+At every hop the router removes the old Ethernet header, decreases the TTL by 1, recalculates the IPv4 checksum and puts on a new Ethernet header.
+
+### What the TTL is for
+If two routers point at each other, a packet would travel forever. The TTL limits the number of hops. When it reaches zero, the packet is dropped and the sender gets **ICMP Time Exceeded** (type 11).
+
+### A clue in the ping reply
+Linux starts with TTL 64, Windows with 128, many network devices with 255. If `ttl=57` came back, it is most likely Linux and 7 hops: 64 − 57. And `ttl=121` looks like Windows 7 hops away.
+
+@q ping showed ttl=116. How many routers did the reply pass if Windows is answering (initial TTL 128)? => 12 ## 128 − 116 = 12.
+@q A dump was taken on the server, there is no NAT on the path. Whose source MAC does a packet from a client in another network have? => the last router | last router | the router | router | the last router’s | router’s | of the last router ## The MAC changes at every hop, and the server sees only its own neighbor.
+@pair MAC addresses == Change on every link
+@pair IP addresses without NAT == The same along the whole path
+@pair TTL == Decreased by 1 by every router
+@pair ICMP type 11 == The TTL ran out on the way
+@order What does a router do with a transit packet? :: Removes the Ethernet header ;; Looks for the most specific route ;; Decreases the TTL ;; Finds the MAC of the next node ;; Sends it in a new Ethernet header
+=== step 2 Traceroute without fooling yourself
+`traceroute` sends packets with TTL 1, 2, 3 and watches who sends Time Exceeded. It is simple, but the output is easy to misread.
+
+```
+$ mtr -rn -c 100 203.0.113.80
+ 1. 10.1.1.1        0.0%   0.4 ms
+ 2. 100.64.12.1     0.0%   3.1 ms
+ 3. 198.51.100.9   64.0%   4.0 ms
+ 4. 198.51.100.30   0.0%   9.8 ms
+ 5. 203.0.113.80    0.0%  10.1 ms
+```
+The third hop shows “64% loss”. But there is no loss further on, so everything passes through node 3. It just **limits its ICMP replies**: answering them is the processor’s job, while forwarding is the chip’s job. Real loss starts at a node and **stays until the end**.
+
+### What else is confusing
+- **Asterisks** in the middle: the node does not answer such probes. It is not a break if there are replies further on.
+- **The return path is not visible.** The delay grew at hop 4, but the cause may be on the way back.
+- **Addresses alternate** `A, B, A, B` until the end: this is a loop.
+- **Different addresses at one hop**: load balancing over several paths.
+
+> [!WARN] Traceroute shows the path there. For the full picture you need a second one from the other side.
+
+@q Loss in mtr: hop 4 30%, hops 5–8 0%. What percentage of packets is lost on the way to the target? => 0 ## Node 4 only limits its own replies; transit traffic passes through it.
+@q Loss in mtr is 0% at hops 1–4 and 12% at hops 5, 6, 7 and at the target. Which hop should you start from? => 5 ## The loss appeared at hop 5 and stayed until the end: this is real loss.
+@pair Loss at one hop, clean further on == The node limits its ICMP replies
+@pair Loss from hop N to the target == A real problem near hop N
+@pair Addresses alternate until the end == A routing loop
+@pair Several addresses at one hop == Load balancing over different paths
+=== step 3 Loops, black holes and the return path
+**A loop.** R1 sends the network 10.20.0.0/16 to R2, and R2 has only a default for it, back to R1. A common cause: an aggregate was announced, and some of its subnets do not exist. The cure: a route for the aggregate to `Null0`. Then a subnet that does not exist is dropped at once.
+
+```
+R2(config)# ip route 10.20.0.0 255.255.0.0 Null0
+```
+Specific routes inside 10.20.0.0/16 still win, because they are longer.
+
+**A black hole.** A static route points to an address that stopped answering long ago, but the link is up. The route stays in the table and eats traffic. The cure: a reachability check (IP SLA with track, or BFD).
+
+**No return route.** The most underrated case. The request arrived, the server answered, and there is nowhere to send the answer. The client sees a timeout and blames the path there. The proof is a dump **on the server**: requests come in, replies go out, the client does not get them.
+
+**Asymmetry.** There through one node, back through another. For routers this is normal, for firewalls it is deadly: the second firewall did not see the start of the connection.
+
+@q A dump on the server shows incoming SYNs and outgoing SYN-ACKs, while the client gets a timeout. Which handshake packet is lost? => syn-ack | syn ack | synack | syn/ack ## The request arrived, the reply is lost: there is no return route or something cuts it.
+@q Which interface do you put into a discard route for an aggregate on Cisco? => null0 | null 0 ## Packets to subnets that do not exist are dropped instead of going by default into a loop.
+@pair An aggregate without Null0 == A risk of a loop for subnets that do not exist
+@pair A static route to a dead next hop with the link up == A black hole
+@pair SYN arrived, SYN-ACK lost == Look for the return route
+@order A client cannot open a port on a server in another network. Put the steps in order. :: Check the client’s route to the server ;; Take a dump on the server ;; Make sure the requests arrive ;; Check the server’s route to the client’s network ;; Check the return path on the routers
+=== points
+- A host decides by its mask: a neighbor or the gateway. The destination IP does not change either way.
+- Route choice: prefix length, then AD, then metric.
+- MAC and TTL change at every hop, the IP stays the same (without NAT).
+- Loss in mtr is real only if it lasts to the end of the path.
+- A timeout on the client often means there is no return route.
+- An aggregate gets a route to Null0.
+=== cli
+# Linux
+ip route get 10.20.30.7
+ip route show table all
+mtr -rn -c 100 203.0.113.80
+traceroute -T -p 443 203.0.113.80
+# Cisco IOS-XE
+show ip route 10.20.30.7
+show ip cef 10.20.30.7 detail
+show ip arp
+=== sources
+RFC 1812 — Requirements for IP Version 4 Routers
+RFC 792 — Internet Control Message Protocol
+RFC 4632 — Classless Inter-domain Routing (CIDR)
+=== guide man_ip_forwarding rtr_cef_fast
+Where the router will send a packet, and why.
+@fault Not clear which route is chosen => ip route get 10.9.0.30 => Shows the final decision: the interface, the gateway, the source address.
+@fault A packet goes in circles => traceroute -n 10.9.0.30 => The addresses repeat: two routers point at each other.
+@fault Asterisks in the middle of a trace => mtr -n 10.9.0.30 => Loss at a single node is harmless. What matters is loss that lasts to the end.
+@fault There is a route, but no connectivity => show ip cef 10.9.0.30 detail => Check that the hardware has the same next hop and knows its MAC.
+@num The longest prefix always wins
+@num Cisco distances: 0 connected, 1 static, 20 eBGP, 110 OSPF, 200 iBGP
+@num TTL: 64 on Linux, 128 on Windows, 255 on many routers
+=== task ip_gateway_missing 1 1
+title: I see my neighbors but not the internet
+text: A new server can ping its neighbors but cannot get updates from the internet. The servers next to it work. Enter the missing next hop address from the neighbor’s output.
+cli:
+new$ ip route
+10.5.5.0/24 dev eth0 proto kernel scope link src 10.5.5.30
+new$ ping -c1 1.1.1.1
+ping: connect: Network is unreachable
+old$ ip route
+default via 10.5.5.254 dev eth0
+10.5.5.0/24 dev eth0 proto kernel scope link src 10.5.5.29
+hint: IPv4 address
+answer: 10.5.5.254
+why: “Network is unreachable” came from the host itself: its table has no matching route. The neighbor has a default via 10.5.5.254, and on the new server it was forgotten.
+ref: RFC 1122
+=== task ip_lpm_basic 1 2
+title: Where will the packet go
+text: Work out through which address the router will send a packet to 10.64.9.200.
+cli:
+R1# show ip route
+S*  0.0.0.0/0     [1/0] via 192.0.2.1
+O   10.0.0.0/8    [110/20] via 192.0.2.2
+O   10.64.0.0/13  [110/30] via 192.0.2.3
+S   10.64.8.0/24  [1/0] via 192.0.2.4
+hint: IPv4 address of the next hop
+answer: 192.0.2.3
+why: 10.64.8.0/24 covers only 10.64.8.x, so the address 10.64.9.200 is not in it. Of the matching ones (/0, /8 and /13) the longest is 10.64.0.0/13, and it goes via 192.0.2.3. Metric 30 is worse than 20, but prefixes of different length are not compared by metric.
+ref: RFC 4632
+=== task ip_mtr_false_loss 1 4
+title: The provider is losing 70% of packets?
+text: A client demands that you call the provider because of node 3. Tap the first node where the loss is real.
+cli:
+Host               Loss%   Avg
+1. 10.1.1.1         0.0%   0.5
+2. 100.64.3.1       0.0%   2.8
+3. 198.51.100.7    70.0%   3.9
+4. 198.51.100.21    0.0%   8.2
+5. 203.0.113.5     11.0%  19.7
+6. 203.0.113.80    11.0%  20.1
+hops:
+10.1.1.1 / hop 1
+198.51.100.7 / hop 3
+198.51.100.21 / hop 4
+!203.0.113.5 / hop 5
+203.0.113.80 / target
+why: Node 3 shows 70% loss, but node 4 answers without loss, and it is further away. So node 3 just rarely answers ICMP. At node 5 there is 11%, and the target loses the same amount. Look at the link between nodes 4 and 5 or at node 5 itself.
+ref: RFC 1812
+=== task l3_ttl_loop_icmp_11 1 5
+title: A packet goes in circles
+text: The network 10.20.7.0/24 is unreachable; it is connected to R3 behind R2. Tap the node where the route must be fixed.
+cli:
+$ traceroute -n 10.20.7.5
+ 1  10.1.1.1
+ 2  10.10.1.1    # R1
+ 3  10.10.1.2    # R2
+ 4  10.10.1.1
+ 5  10.10.1.2
+R1# show ip route 10.20.7.5
+  S 10.20.0.0/16 via 10.10.1.2
+R2# show ip route 10.20.7.5
+  S* 0.0.0.0/0 via 10.10.1.1
+R3# show ip route connected
+  C 10.20.7.0/24, GigabitEthernet0/2
+hops:
+Client / 10.1.1.20
+R1 / 10.10.1.1
+!R2 / 10.10.1.2
+R3 / 10.20.7.0/24
+why: R1 correctly sends the network 10.20.0.0/16 to R2. But R2 knows nothing more specific than its default and returns the packet to R1. R2 lacks a route to 10.20.7.0/24 via R3. It is also worth adding a route 10.20.0.0/16 to Null0 on R2, so that subnets that do not exist do not loop.
+ref: RFC 1812 • RFC 792
+=== task ip_ad_vs_prefix 2 2
+title: The static route did not work
+text: During maintenance, traffic to the server 10.50.1.10 was to be moved to the backup link 192.0.2.9, so a static route was added. Traffic goes the old way. Enter the network with its prefix that the static route must have to move the server’s whole subnet.
+cli:
+R1# show running-config | include ip route
+ip route 10.50.0.0 255.255.0.0 192.0.2.9
+R1# show ip route 10.50.1.10
+Routing entry for 10.50.0.0/22
+  Known via "ospf 1", distance 110, metric 40
+  * 192.0.2.5, via GigabitEthernet0/1
+hint: Format: network/prefix
+answer: 10.50.0.0/22
+why: Static has AD 1 against 110 for OSPF, but the comparison never got to AD: the OSPF route /22 is more specific than the static /16. With the same prefix /22 the static route wins thanks to its lower AD. An even more specific route would also work for the server but would not move the whole subnet.
+ref: RFC 1812
+=== task ip_return_path 2 5
+title: The server is silent, but it is not to blame
+text: The server 10.5.0.10 does not open from the new network 10.77.0.0/24. From the old networks everything works. Enter the network to which a route must be added on the server and the gateway it must go through. Format: “network via address”.
+cli:
+srv$ tcpdump -ni eth0 port 443
+10.77.0.15.51544 > 10.5.0.10.443: Flags [S]
+10.77.0.15.51544 > 10.5.0.10.443: Flags [S]
+srv$ tcpdump -ni eth1 port 443
+10.5.0.10.443 > 10.77.0.15.51544: Flags [S.]
+srv$ ip route
+default via 192.168.100.1 dev eth1     # backup network
+10.5.0.0/24 dev eth0 scope link
+10.10.0.0/16 via 10.5.0.1 dev eth0
+hint: For example 10.1.0.0/24 via 10.0.0.1
+answer: 10.77.0.0/24 via 10.5.0.1 | 10.77.0.0/24 via 10.5.0.1 dev eth0
+why: Requests come to eth0, but the server sends its replies to eth1: only the default through the backup network matches 10.77.0.0/24. The old networks 10.10.0.0/16 go via 10.5.0.1, and the new one must be sent there too.
+ref: RFC 1122
+=== task ip_ttl_os_guess 2 3
+title: Who is really answering
+text: The external address 203.0.113.50 must lead to a Linux server 5 hops away from you. After maintenance the website opens with a certificate error. Before it, ttl was 59. Match each observation with a conclusion.
+pairs:
+ttl=59, time 8 ms (before maintenance) == Linux five hops away, everything is in place
+ttl=251, time 6 ms (after) == A network device on the path is answering
+ttl=123, time 8 ms (on the neighboring address) == Windows five hops away
+ttl=64, time 0.3 ms == Linux in your own subnet
+why: The initial TTLs 64, 128 and 255 let you tell systems apart. In all the external cases 4–5 hops were passed: 64 − 59 = 5, 128 − 123 = 5, 255 − 251 = 4. So after the maintenance the requests are caught by a device one hop before the server, for example a load balancer or a firewall with its own certificate.
+ref: RFC 791
+=== task ip_blackhole_static 3 5
+title: There is a backup, but it did not kick in
+text: A branch has two links. At night the main provider lost its backbone, but the link to its modem stayed up. The internet was gone for 5 hours with a live backup. Enter the number of the object that must be tied to the main route so that this does not happen again.
+cli:
+BR# show running-config | section ip route|track|sla
+ip sla 10
+ icmp-echo 100.64.0.1 source-interface Gi0/0     ! the modem’s address
+ip sla 20
+ icmp-echo 203.0.113.1 source-interface Gi0/0    ! a node beyond the backbone
+track 1 ip sla 10 reachability
+track 2 ip sla 20 reachability
+track 3 interface Gi0/0 line-protocol
+ip route 0.0.0.0 0.0.0.0 100.64.0.1 track 1
+ip route 0.0.0.0 0.0.0.0 172.16.9.1 200
+ip route 203.0.113.1 255.255.255.255 100.64.0.1
+answer: 2 | track 2
+why: The route watches the modem (track 1), and the modem answered all night. The state of the interface (track 3) did not change either. Only track 2 checks a node beyond the backbone. There is already a separate /32 route to 203.0.113.1 through the main link: without it, after the switchover the check would go through the backup, come back to life, and the route would start “flapping”.
+ref: RFC 1812
+=== task ip_path_debug_order 3 5
+title: An application in another data center does not open
+text: The client 10.1.0.20 cannot connect to 10.9.0.30:8443. ping works. You have access to both sides; firewall rules must not be changed without proof. Put the steps in order so that each one narrows the search.
+order:
+Reproduce the problem with a TCP check to port 8443, not with ping
+Take a dump on the server during an attempt
+If the SYN arrived, check that the server answers SYN-ACK
+Check which path the server uses to send the reply
+Find the device that sees only one side of the exchange
+Give the firewall owner dumps from both sides
+why: ping says nothing about TCP 8443, so you start by reproducing the exact problem. A dump on the server cuts the path in half: there or back. If the SYN-ACK leaves and the client does not see it, look for asymmetry. Two dumps with times and ports let the firewall owner find the session at once.
+ref: RFC 1812 • RFC 9293

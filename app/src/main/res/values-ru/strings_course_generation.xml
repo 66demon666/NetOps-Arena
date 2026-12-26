@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="series_tasks">Пишем вопросы к уроку «%1$s»...</string>
+    <string name="work_course_no_tasks">Остались без вопросов уроки: %1$s. Вопросы можно создать кнопкой «Продолжить».</string>
+    <string name="work_topic_no_tasks">Вопросы к уроку не созданы: %1$s. Их можно создать на странице темы.</string>
+    <string name="category_tasks_count">задач: %1$d</string>
+    <string name="category_lesson_writing">Пишется сейчас, нажмите, чтобы читать</string>
+    <string name="category_lesson_waiting">В очереди</string>
+    <string name="category_lesson_missing">Ещё не создан</string>
+</resources>

@@ -2,7 +2,6 @@ package com.warfarellen.netops.arena.ui.coach
 
 import com.warfarellen.netops.arena.R
 
-import com.warfarellen.netops.arena.ui.text.AppText
 
 import androidx.compose.runtime.Immutable
 import com.warfarellen.netops.arena.data.ai.AssistantAction
@@ -10,6 +9,7 @@ import com.warfarellen.netops.arena.data.ai.DesignReview
 import com.warfarellen.netops.arena.data.content.HorizonBank
 import com.warfarellen.netops.arena.data.content.HorizonCard
 import com.warfarellen.netops.arena.engine.quiz.AdaptiveSkill
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.EngineerLevel
 import com.warfarellen.netops.arena.model.QuizDifficulty
 import com.warfarellen.netops.arena.model.Specialization

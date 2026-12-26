@@ -1,13 +1,14 @@
 package com.warfarellen.netops.arena.engine.visualization
 
 import androidx.compose.runtime.Immutable
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.TopologyHop
 
 enum class VisualizationKind(val labelRu: String) {
-    TOPOLOGY_2D("2D Топология"),
-    PATH_TRACE("Трассировка пути"),
-    DEVICE_ANATOMY("Архитектура узла"),
-    PACKET_RFC_GRID("Структура пакета")
+    TOPOLOGY_2D(AppText.get(R.string.visualization_2d_topology)),
+    PATH_TRACE(AppText.get(R.string.visualization_path_trace)),
+    DEVICE_ANATOMY(AppText.get(R.string.visualization_node_architecture)),
+    PACKET_RFC_GRID(AppText.get(R.string.visualization_packet_structure))
 }
 
 @Immutable

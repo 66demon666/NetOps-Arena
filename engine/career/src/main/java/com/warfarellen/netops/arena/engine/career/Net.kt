@@ -1,5 +1,7 @@
 package com.warfarellen.netops.arena.engine.career
 
+import com.warfarellen.netops.arena.model.AppLanguage
+import com.warfarellen.netops.arena.model.AppText
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -116,7 +118,7 @@ data class Net(
 
     companion object {
         val VLANS = listOf(1, 10, 20, 30, 40, 50, 60)
-        private val source by lazy { checkNotNull(Net::class.java.getResourceAsStream("/career/net.txt")).bufferedReader(Charsets.UTF_8).use { it.readLines() } }
+        private val source by lazy { checkNotNull(Net::class.java.getResourceAsStream("/${AppLanguage.current.dir("career")}/net.txt")).bufferedReader(Charsets.UTF_8).use { it.readLines() } }
         val nodes: List<NetNode> by lazy {
             source.filter { '|' in it && !it.startsWith("#") }.map { l -> l.split('|').map { it.trim() }.let { NetNode(it[0], NodeKind.valueOf(it[1]), it[2].toFloat(), it[3].toFloat(), it[4], it[5]) } }
         }
@@ -236,11 +238,11 @@ class NetView(val net: Net, val nodes: List<NetNode>, val links: List<NetLink>, 
     fun shown(c: NetChange): Shown = when (c) {
         is NetChange.Wire -> Shown("${name(c.a)}, ${name(c.b)}", null, 0, if (c.isOn) Shown.Note.WIRED else Shown.Note.UNWIRED)
         is NetChange.Vlan -> Shown("${name(c.node)}: VLAN ${c.vlan}", null, 0, Shown.Note.SETUP)
-        is NetChange.Pass -> Shown((if (c.a == 0) "Интернет" else "VLAN ${c.a}") + (if (c.isOpen) " ↔ " else " ✕ ") + "VLAN ${c.b}", null, 0, Shown.Note.SETUP)
-        is NetChange.Stp -> Shown("${name(c.node)}: STP ${if (c.isOn) "вкл." else "выкл."}", null, 0, Shown.Note.SETUP)
-        is NetChange.Wide -> Shown((if (c.link in names) "Тариф: " else "Второй кабель: ") + c.link.split('-').joinToString(", ") { name(it) } + if (c.isOn) "" else ", убран", null, 0, Shown.Note.SETUP)
-        is NetChange.Limit -> Shown("${name(c.node)}: ${if (c.isOn) "интернет ограничен" else "интернет без ограничения"}", null, 0, Shown.Note.SETUP)
-        is NetChange.Split -> Shown(if (c.isOn) "Интернет: оба канала сразу" else "Интернет: один канал", null, 0, Shown.Note.SETUP)
+        is NetChange.Pass -> Shown((if (c.a == 0) AppText.get(R.string.code_internet) else "VLAN ${c.a}") + (if (c.isOpen) " ↔ " else " ✕ ") + "VLAN ${c.b}", null, 0, Shown.Note.SETUP)
+        is NetChange.Stp -> Shown(AppText.get(R.string.code_stp, name(c.node), if (c.isOn) AppText.get(R.string.code_on) else AppText.get(R.string.code_off)), null, 0, Shown.Note.SETUP)
+        is NetChange.Wide -> Shown((if (c.link in names) AppText.get(R.string.code_plan) else AppText.get(R.string.code_second_cable)) + c.link.split('-').joinToString(", ") { name(it) } + if (c.isOn) "" else AppText.get(R.string.code_removed), null, 0, Shown.Note.SETUP)
+        is NetChange.Limit -> Shown("${name(c.node)}: ${if (c.isOn) AppText.get(R.string.code_internet_limited) else AppText.get(R.string.code_internet_without_a_limit)}", null, 0, Shown.Note.SETUP)
+        is NetChange.Split -> Shown(if (c.isOn) AppText.get(R.string.code_internet_both_links_at_once) else AppText.get(R.string.code_internet_one_link), null, 0, Shown.Note.SETUP)
     }
 
     companion object {

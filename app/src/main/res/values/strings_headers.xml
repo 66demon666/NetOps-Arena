@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="headers_form_128_fix_64_pn1_2_pn0_1_0xc3_binary">Form(128) + Fix(64) + PN1(2) + PN0(1) = `0xC3` (binary `1100_0011`), exactly the first byte `c3` in our hex dump!</string>
+    <string name="headers_build_the_first_flags_byte_of_a_quic">Build the first flags byte of a `QUIC Initial` packet: Long Header (`Form=1`), `Fixed=1`, packet type `Initial` (code 0), `Reserved=0` and a 4-byte Packet Number length (`PN=3` in the 2 lowest bits):</string>
+    <string name="headers_build_the_first_byte_of_the_quic_long">Build the first byte of the QUIC Long Initial Header</string>
+    <string name="headers_rfc_9000_section_14_1_requires_at_least">RFC 9000 Section 14.1 requires at least 1200 bytes of UDP payload for Initial packets. This guarantees that the basic IPv6/QUIC MTU works and rules out traffic amplification before the client’s address is confirmed.</string>
+    <string name="headers_enter_the_minimum_size_in_bytes">Enter the minimum size in bytes</string>
+    <string name="headers_1200_bytes">1200 bytes</string>
+    <string name="headers_to_prevent_udp_amplification_ddos_and">To prevent UDP amplification DDoS and check the path MTU right away, RFC 9000 requires the client to pad the UDP payload of the first `QUIC Initial` packet to at least how many bytes?</string>
+    <string name="headers_minimum_size_of_a_quic_initial_packet">Minimum size of a QUIC Initial packet</string>
+    <string name="headers_the_destination_connection_id_dcid">The Destination Connection ID (DCID) identifies a QUIC session regardless of the source IP and UDP port (Connection Migration).</string>
+    <string name="headers_in_tcp_a_session_is_tied_to_the_4_tuple_ip">In TCP a session is tied to the 4-tuple (IP+Port), so it breaks when the network changes. Tap the QUIC header field that keeps the connection and routes it to the right backend even after the client’s IP changes:</string>
+    <string name="headers_connection_migration_on_a_switch_from_wi">Connection migration on a switch from Wi-Fi to 5G</string>
+    <string name="headers_l4_anycast_nlb_load_balancers_must_take">L4 Anycast/NLB load balancers must take the DCID bytes into account when routing UDP/443, otherwise packets go to another backend after the client’s IP changes!</string>
+    <string name="headers_the_main_connection_identifier_instead_of">The main connection identifier instead of the 4-tuple (IP+Port)! It is the DCID that lets load balancers and the server keep the session when the client’s IP/port changes (Wi-Fi -&gt; 5G / NAT rebinding).</string>
+    <string name="headers_lets_the_transport_evolve_safely_without">Lets the transport evolve safely without protocol ossification on NAT/FW devices.</string>
+    <string name="headers_quic_protocol_version_0x00000001_v1">QUIC protocol version (0x00000001 = v1; 0x6b3343cf = v2 RFC 9369; 0x00000000 = Version Negotiation).</string>
+    <string name="headers_the_first_initial_packet_must_be_padded_to">The first Initial packet must be padded to at least 1200 bytes to protect from amplification attacks and to check the PMTU.</string>
+    <string name="headers_sets_the_phase_of_the_tls_1_3_handshake">Sets the phase of the TLS 1.3 handshake inside QUIC (in Initial packets even the ClientHello is encrypted with an initial key derived from the DCID!).</string>
+    <string name="headers_packets_with_fixed_0_are_dropped_except">Packets with Fixed=0 are dropped (except Version Negotiation).</string>
+    <string name="headers_lets_you_tell_quic_from_stun_rtp_dtls_on">Lets you tell QUIC from STUN/RTP/DTLS on one UDP port.</string>
+    <string name="headers_1_must_be_1_under_rfc_9000">1 (must be 1 under RFC 9000)</string>
+    <string name="headers_some_dpi_firewalls_mistakenly_cut_all">Some DPI firewalls mistakenly cut all unknown UDP/443 packets, which makes HTTP/3 fall back to TCP.</string>
+    <string name="headers_switches_the_format_the_long_header">Switches the format: the Long Header carries the Version and two IDs during the handshake, the Short Header is minimal (~1 byte + DCID) for working data.</string>
+    <string name="headers_a_modern_encrypted_transport_over_udp_443">A modern encrypted transport over UDP/443. It uses a Long Header (handshake) and a Short Header (data), plus a Connection ID to move between Wi-Fi and LTE without dropping the session.</string>
+    <string name="headers_quic_header_rfc_9000">QUIC header (RFC 9000)</string>
+    <string name="headers_ospf_runs_directly_over_ip_protocol_89_to">OSPF runs directly over IP protocol 89 (to multicast 224.0.0.5 AllSPFRouters and 224.0.0.6 AllDRouters).</string>
+    <string name="headers_enter_the_ip_protocol_number">Enter the IP protocol number</string>
+    <string name="headers_ospfv2_uses_neither_tcp_nor_udp_it_is">OSPFv2 uses neither TCP nor UDP: it is carried directly in IPv4. Which decimal value of the `Protocol` field in the IPv4 header stands for OSPF?</string>
+    <string name="headers_which_ip_protocol_does_ospfv2_use">Which IP protocol does OSPFv2 use?</string>
+    <string name="headers_the_router_id_32_bits_bytes_4_7_must_be">The Router ID (32 bits, bytes 4..7) must be unique for every OSPF router; the highest Router ID wins the tie-breaker in the DR/BDR and NSSA ABR Translator elections.</string>
+    <string name="headers_tap_the_ospfv2_header_field_that_decides">Tap the OSPFv2 header field that decides the winner when Priority is equal in the DR/BDR election and picks the only Type-7-&gt;Type-5 translator in an NSSA:</string>
+    <string name="headers_dr_bdr_and_nssa_translator_election">DR/BDR and NSSA translator election</string>
+    <string name="headers_the_e_bit_0x02_means_the_ability_to_accept">The `E` bit (0x02) means the ability to accept AS-External Type-5 LSAs. If the neighbor’s area is a stub (E=0), Hello packets are rejected.</string>
+    <string name="headers_in_the_ospfv2_options_byte_dn_o_dc_ea_n_p">In the OSPFv2 Options byte (`DN O DC EA N/P MC E MT`) the `E` flag (External Routing Capability) is on in a normal area and off in Stub/NSSA. Set the Options byte for a normal area:</string>
+    <string name="headers_build_the_options_byte_for_a_normal_not">Build the Options byte for a normal (not stub) OSPF area</string>
+    <string name="headers_if_the_area_is_a_stub_on_one_side_e_0_and">If the area is a stub on one side (E=0) and normal on the other (E=1), the adjacency will never come up!</string>
+    <string name="headers_area_capability_flags_the_e_bit">Area capability flags: the `E` bit (ExternalRoutingCapability=1 for a normal area, 0 for a stub), the `N` bit (NSSA).</string>
+    <string name="headers_a_wrong_md5_key_blocks_the_adjacency">A wrong MD5 key blocks the adjacency before it even appears in `show ip ospf neighbor`.</string>
+    <string name="headers_ospf_checksum_and_cryptographic">OSPF checksum and cryptographic authentication parameters.</string>
+    <string name="headers_an_area_id_mismatch_silently_drops_hello">An Area ID mismatch silently drops Hello packets.</string>
+    <string name="headers_ospf_area_identifier_must_match_exactly_on">OSPF area identifier. Must match exactly on both ends of the link.</string>
+    <string name="headers_a_duplicate_router_id_within_one_area_or">A duplicate Router ID within one area or one topology breaks SPF and causes a storm of regenerated LSAs.</string>
+    <string name="headers_unique_32_bit_router_identifier_in_the">Unique 32-bit router identifier in the OSPF domain. It decides the DR/BDR election and the NSSA translator when priorities are equal.</string>
+    <string name="headers_must_fit_into_the_interface_ip_mtu_or_be">Must fit into the interface IP MTU (or be agreed in the DBD).</string>
+    <string name="headers_length_of_the_ospf_packet_without_the_ip">Length of the OSPF packet without the IP header.</string>
+    <string name="headers_0x002c_44_bytes">0x002c -&gt; 44 bytes</string>
+    <string name="headers_it_is_in_type_2_dbd_that_the_interface_mtu">It is in Type 2 (DBD) that the Interface MTU is checked, at the ExStart/Exchange stage.</string>
+    <string name="headers_ospf_packet_type">OSPF packet type.</string>
+    <string name="headers_the_ip_protocol_number_is_89_here">The IP protocol number is 89 here.</string>
+    <string name="headers_ospf_version">OSPF version.</string>
+    <string name="headers_2_ospfv2_for_ipv4_3_for_ospfv3">2 (OSPFv2 for IPv4; 3 for OSPFv3)</string>
+    <string name="headers_the_24_byte_ospfv2_header_goes_directly">The 24-byte OSPFv2 header (goes directly over IP protocol 89 without TCP/UDP, often to multicast 224.0.0.5/6) and the key parameters of a Hello packet.</string>
+    <string name="headers_ospfv2_header_and_hello">OSPFv2 header and Hello</string>
+    <string name="headers_16_bytes_of_marker_2_bytes_of_length_1">16 bytes of Marker + 2 bytes of Length + 1 byte of Type = exactly 19 bytes.</string>
+    <string name="headers_enter_the_number_of_bytes">Enter the number of bytes</string>
+    <string name="headers_19_bytes">19 bytes</string>
+    <string name="headers_look_at_the_bgp_4_header_bytes_0_18_how">Look at the BGP-4 header (bytes 0..18). How many bytes exactly does an empty `KEEPALIVE` message take (the common header only)?</string>
+    <string name="headers_length_of_a_bgp_keepalive_message">Length of a BGP KEEPALIVE message</string>
+    <string name="headers_the_type_field_byte_18_1_open_2_update_3">The Type field (byte 18): 1=OPEN, 2=UPDATE, 3=NOTIFICATION (with Error Code/Subcode), 4=KEEPALIVE, 5=ROUTE-REFRESH.</string>
+    <string name="headers_tap_the_field_of_the_common_bgp_header">Tap the field of the common BGP header where the value `3` signals a critical error (NOTIFICATION) and the end of the session:</string>
+    <string name="headers_how_do_you_tell_a_route_announcement_from">How do you tell a route announcement from a session reset?</string>
+    <string name="headers_optional_bit_7_0x80_transitive_bit_6_0x40">Optional (bit 7 = 0x80) + Transitive (bit 6 = 0x40) = `0xC0`. This lets communities pass through transit ASes even if some router does not process them.</string>
+    <string name="headers_bgp_community_code_8_and_large_community">BGP Community (Code 8) and Large Community (Code 32) are Optional and Transitive attributes without the Partial and Extended Length flags. Set the Attr Flags byte:</string>
+    <string name="headers_build_path_attribute_flags_for_optional">Build Path Attribute flags for Optional Transitive</string>
+    <string name="headers_if_the_address_family_is_not_negotiated">If the Address Family is not negotiated (Capability in OPEN), MP_REACH_NLRI does not work.</string>
+    <string name="headers_a_24_prefix_takes_1_3_4_bytes_in_mp_bgp">A /24 prefix takes 1+3 = 4 bytes! In MP-BGP (IPv6, EVPN, VPNv4) it is carried inside the MP_REACH_NLRI (14) and MP_UNREACH_NLRI (15) attributes.</string>
+    <string name="headers_compact_encoding_masklen_1b_prefix_bytes">Compact encoding: &lt;MaskLen 1B&gt;&lt;Prefix bytes&gt;</string>
+    <string name="headers_a_syntax_error_in_a_path_attribute_from">A syntax error in a Path Attribute from the neighboring AS causes a session reset (or Treat-as-Withdraw under RFC 7606).</string>
+    <string name="headers_path_attribute_code_local_pref_5_is">Path attribute code. LOCAL_PREF (5) is allowed only in iBGP, and MED (4) by default does not go further than the neighboring AS.</string>
+    <string name="headers_an_unknown_optional_non_transitive">An unknown Optional Non-Transitive attribute is just silently dropped; a Transitive one is passed on with Partial=1.</string>
+    <string name="headers_the_4_top_bits_o_optional_t_transitive">The 4 top bits: O (Optional), T (Transitive: passed on to other ASes), P (Partial), E (Extended 2-byte length).</string>
+    <string name="headers_0x40_optional_0_transitive_1_well_known">0x40 -&gt; Optional=0, Transitive=1 (Well-known Mandatory, e.g. AS_PATH)</string>
+    <string name="headers_notification_type_3_means_the_session_is">NOTIFICATION (Type 3) means the session is reset at once with an error code (Error Code / Subcode).</string>
+    <string name="headers_bgp_message_type">BGP message type.</string>
+    <string name="headers_a_keepalive_is_always_exactly_19_bytes">A Keepalive is always exactly 19 bytes long (header only).</string>
+    <string name="headers_total_length_of_the_bgp_message_from_19_to">Total length of the BGP message, from 19 to 4096 bytes.</string>
+    <string name="headers_0x003b_59_bytes_max_4096b_or_65535_with">0x003b -&gt; 59 bytes (max 4096B, or 65535 with Extended Msg RFC 8654)</string>
+    <string name="headers_losing_marker_synchronization_leads_to_a">Losing Marker synchronization leads to a NOTIFICATION (Message Header Error).</string>
+    <string name="headers_filled_with_ones_so_that_bgp_message">Filled with ones so that BGP message boundaries can be found in the TCP stream.</string>
+    <string name="headers_16_bytes_of_solid_0xff_synchronization_in">16 bytes of solid 0xFF (synchronization in the TCP stream)</string>
+    <string name="headers_marker_16_bytes_0xff_ff">Marker (16 bytes = 0xFF...FF)</string>
+    <string name="headers_the_19_byte_bgp_4_header_16b_marker_length">The 19-byte BGP-4 header (16B Marker + Length + Type) and the structure of Path Attributes in an UPDATE with the Optional/Transitive/Partial/Extended bits.</string>
+    <string name="headers_bgp_4_header_and_update">BGP-4 header and UPDATE</string>
+    <string name="headers_enter_the_decimal_vni">Enter the decimal VNI</string>
+    <string name="headers_the_3_highlighted_vni_bytes_are_00_27_74">The 3 highlighted VNI bytes are `00 27 74`. Convert this 24-bit value to decimal and enter the VNI number:</string>
+    <string name="headers_decode_the_24_bit_vni_from_a_dump">Decode the 24-bit VNI from a dump</string>
+    <string name="headers_the_outer_udp_source_port_is_filled_with_a">The Outer UDP Source Port is filled with a 16-bit hash of the inner 5-tuple, so spine switches see different UDP Src Ports and spread the flows over different ECMP links.</string>
+    <string name="headers_the_outer_vtep_ips_are_the_same_for_all">The outer VTEP IPs are the same for all flows between two racks. Tap the outer header field where the VTEP writes the hash of the inner flow for ECMP balancing on the spine:</string>
+    <string name="headers_how_is_vxlan_balanced_over_ecmp_in_a_spine">How is VXLAN balanced over ECMP in a spine-leaf fabric?</string>
+    <string name="headers_the_i_bit_is_at_position_3_value_0x08">The `I` bit is at position 3 (value `0x08`, binary `0000_1000`). If it is cleared, the receiving VTEP treats the VNI as invalid and drops the frame.</string>
+    <string name="headers_in_the_8_bit_flags_field_of_the_vxlan">In the 8-bit Flags field of the VXLAN header (format `R R R R I R R R`) the reserved bits are 0, and the VNI valid flag (`I`) must be on. Set the right byte:</string>
+    <string name="headers_build_the_first_byte_of_vxlan_flags">Build the first byte of VXLAN Flags</string>
+    <string name="headers_the_header_of_the_inner_guest_l2_frame">The header of the inner guest L2 frame starts right after it.</string>
+    <string name="headers_the_last_reserved_byte_before_the_inner">The last reserved byte before the inner Ethernet Destination MAC.</string>
+    <string name="headers_a_mismatched_vni_or_evpn_route_target_on">A mismatched VNI or EVPN Route-Target on different leaf switches blocks L2/L3 connectivity.</string>
+    <string name="headers_24_bit_segment_identifier_up_to_16_777_216">24-bit segment identifier (up to 16,777,216 isolated networks instead of 4094 with 802.1Q VLAN!).</string>
+    <string name="headers_uninitialized_bits_in_this_area_lead_to">Uninitialized bits in this area lead to drops on strict VTEPs.</string>
+    <string name="headers_three_reserved_bytes_filled_with_zeros_gbp">Three reserved bytes (filled with zeros; GBP/Cisco ACI carries the Security Group Tag here!).</string>
+    <string name="headers_if_the_i_bit_is_0_the_receiving_vtep_must">If the I bit is 0, the receiving VTEP must drop the packet.</string>
+    <string name="headers_the_only_mandatory_bit_in_standard_vxlan">The only mandatory bit in standard VXLAN is the I (Instance) flag, which confirms that the VNI is valid. VXLAN-GPE uses the neighboring bits.</string>
+    <string name="headers_0x08_i_bit_bit_3_0000_1000_1">0x08 -&gt; I bit (bit 3, 0000_1000) = 1</string>
+    <string name="headers_for_ipv6_under_rfc_8200_the_udp_checksum">For IPv6 under RFC 8200 the UDP checksum cannot be 0 without the special exception in RFC 6935/6936.</string>
+    <string name="headers_rfc_7348_recommends_0x0000_for_vxlan_over">RFC 7348 recommends 0x0000 for VXLAN over IPv4 (the inner Ethernet/TCP already have checksums).</string>
+    <string name="headers_0x0000_ignored_for_ipv4_vxlan">0x0000 (ignored for IPv4 VXLAN)</string>
+    <string name="headers_different_ports_4789_vs_8472_on_a_linux">Different ports, 4789 vs 8472, on a Linux VTEP and a switch silently break the encapsulation.</string>
+    <string name="headers_the_standard_vxlan_port_is_udp_4789_old">The standard VXLAN port is UDP/4789 (old VMware NSX used 8472).</string>
+    <string name="headers_if_the_src_port_is_fixed_a_broken_vtep_all">If the Src Port is fixed (a broken VTEP), all traffic lands on one spine link.</string>
+    <string name="headers_the_vtep_hashes_the_inner_flow_and_puts">The VTEP hashes the inner flow and puts the result into the Outer Src Port! Thanks to this the spine/leaf underlay balances different sessions over ECMP.</string>
+    <string name="headers_the_8_byte_vxlan_header_on_top_of_outer">The 8-byte VXLAN header on top of outer UDP/4789. It adds 50 bytes of overhead to the inner L2 frame and uses the VTEP UDP Source Port as entropy for ECMP.</string>
+    <string name="headers_vxlan_encapsulation_rfc_7348">VXLAN encapsulation (RFC 7348)</string>
+    <string name="headers_next_header_58_0x3a_is_icmpv6_blocking">Next Header = 58 (0x3a) is ICMPv6. Blocking ICMPv6 breaks not only ping6 but also Neighbor Discovery (the ARP replacement), SLAAC and Packet Too Big (PMTUD)!</string>
+    <string name="headers_enter_the_protocol_name">Enter the protocol name</string>
+    <string name="headers_byte_6_is_0x3a_58_in_decimal_which_vital">Byte 6 is `0x3a` (58 in decimal). Which vital IPv6 control protocol (it replaces ARP and runs SLAAC/PMTUD) has the number 58?</string>
+    <string name="headers_identify_next_header_by_hex">Identify Next Header by hex</string>
+    <string name="headers_the_20_bit_flow_label_rfc_6437_together">The 20-bit Flow Label (RFC 6437) together with Src/Dst IP forms a 3-tuple for ECMP/LAG hashing without even looking into Extension Headers or encrypted ports.</string>
+    <string name="headers_when_l4_ports_are_hidden_inside_ipsec_esp">When L4 ports are hidden inside IPsec ESP, a transit spine switch can still spread flows evenly by the 3-tuple. Tap the 20-bit field made exactly for this:</string>
+    <string name="headers_ecmp_hashing_of_encrypted_traffic_in_ipv6">ECMP hashing of encrypted traffic in IPv6</string>
+    <string name="headers_srv6_puts_128_bit_sids_from_the_segment">SRv6 puts 128-bit SIDs from the Segment Routing Header into the Destination Address.</string>
+    <string name="headers_128_bit_destination_address_including_an">128-bit destination address (including an SRv6 SID!).</string>
+    <string name="headers_2001_db8_or_ff02_1_for_all_nodes">2001:db8::... (or ff02::1 for All Nodes)</string>
+    <string name="headers_destination_ipv6_128_bits">Destination IPv6 (128 bits)</string>
+    <string name="headers_slaac_ndp_often_uses_the_fe80_link_local">SLAAC/NDP often uses the fe80:: link-local address as the next hop.</string>
+    <string name="headers_128_bit_address_of_the_sender">128-bit address of the sender.</string>
+    <string name="headers_source_ipv6_128_bits">Source IPv6 (128 bits)</string>
+    <string name="headers_for_ndp_ra_rs_ns_na_rfc_4861_requires_a">For NDP (RA/RS/NS/NA) RFC 4861 requires a Hop Limit of exactly 255: protection from remote spoofing!</string>
+    <string name="headers_the_counterpart_of_the_ipv4_ttl_on">The counterpart of the IPv4 TTL. On reaching 0 it triggers ICMPv6 Type 3 Time Exceeded, and NO checksum has to be recalculated.</string>
+    <string name="headers_some_acls_on_asics_break_on_a_long_chain">Some ACLs on ASICs break on a long chain of Extension Headers.</string>
+    <string name="headers_gives_the_type_of_the_next_header_l4_or_an">Gives the type of the next header (L4 or an IPv6 Extension Header, for example Segment Routing Header 43).</string>
+    <string name="headers_if_there_are_extension_headers_inside_they">If there are Extension Headers inside, they count towards Payload Length.</string>
+    <string name="headers_length_of_everything_after_the_fixed_40">Length of EVERYTHING after the fixed 40 bytes of the base IPv6 header (unlike the IPv4 Total Length!).</string>
+    <string name="headers_0x0028_40_bytes_extension_hdrs_l4">0x0028 -&gt; 40 bytes (Extension Hdrs + L4)</string>
+    <string name="headers_devices_on_the_way_that_clear_the_flow">Devices on the way that clear the Flow Label make the balancing of encrypted flows worse.</string>
+    <string name="headers_a_20_bit_flow_label_clos_fabrics_and_lsrs">A 20-bit flow label! Clos fabrics and LSRs use it for ECMP/LAG hashing (including encrypted IPsec ESP, where ports are not visible!).</string>
+    <string name="headers_allows_end_to_end_qos_without">Allows end-to-end QoS without recalculating a checksum.</string>
+    <string name="headers_the_exact_counterpart_of_tos_dscp_ecn_in">The exact counterpart of TOS/DSCP+ECN in IPv4.</string>
+    <string name="headers_the_ethertype_in_ethernet_must_be_0x86dd">The EtherType in Ethernet must be 0x86DD here.</string>
+    <string name="headers_ipv6_version">IPv6 version.</string>
+    <string name="headers_the_fixed_40_byte_ipv6_header_with_no">The fixed 40-byte IPv6 header with no checksum and no fragmentation on transit routers. It has a 20-bit Flow Label for ECMP and a Next Header chain.</string>
+    <string name="headers_ipv6_header_rfc_8200">IPv6 header (RFC 8200)</string>
+    <string name="headers_enter_the_decimal_port">Enter the decimal port</string>
+    <string name="headers_look_at_the_highlighted_bytes_2_3_01_bb">Look at the highlighted bytes 2..3 (`01 bb`). Which decimal destination port is in this TCP packet?</string>
+    <string name="headers_decode_the_destination_port_from_hex">Decode the destination port from hex</string>
+    <string name="headers_the_16_bit_window_size_field_bytes_14_15">The 16-bit Window Size field (bytes 14..15) sets the maximum amount of unacknowledged data the receiver is ready to take (up to 64 KB without WScale or about 1 GB with Window Scale).</string>
+    <string name="headers_tap_the_tcp_header_field_through_which_the">Tap the TCP header field through which the receiver limits the sender (it is scaled by the WScale option from RFC 7323):</string>
+    <string name="headers_finding_the_rwin_field_when_the_sender_is">Finding the RWIN field when the sender is `rwnd_limited`</string>
+    <string name="headers_psh_0x08_bit_3_ack_0x10_bit_4_the_sum_0x18">PSH = 0x08 (bit 3), ACK = 0x10 (bit 4). The sum `0x18` (0001_1000) is the most common flag value in working TLS/HTTP packets.</string>
+    <string name="headers_the_application_has_sent_an_http_request">The application has sent an HTTP request and the stack asks to deliver the buffer at once, without waiting for more segments. Turn on the combination `PSH + ACK`:</string>
+    <string name="headers_build_the_flags_for_pushing_data_at_once">Build the flags for pushing data at once (PSH+ACK)</string>
+    <string name="headers_syn_bit_1_0x02_ack_bit_4_0x10_together">SYN = bit 1 (0x02), ACK = bit 4 (0x10). Together `0x10 | 0x02 = 0x12` (binary 0001_0010).</string>
+    <string name="headers_the_client_has_sent_a_syn_0x02_set_the">The client has sent a SYN (`0x02`). Set the bits in byte 13 (`Flags`) so that the server answers with a valid `SYN+ACK` packet:</string>
+    <string name="headers_build_the_tcp_flags_byte_for_syn_ack">Build the TCP flags byte for SYN+ACK</string>
+    <string name="headers_if_a_nat_or_load_balancer_loses_wscale">If a NAT or load balancer loses WScale while rewriting the SYN, the effective window is stuck at 64 KB!</string>
+    <string name="headers_sent_in_syn_syn_ack_they_negotiate_mss">Sent in SYN/SYN-ACK: they negotiate MSS (Kind=2), SACK (Kind=4), Timestamps (Kind=8) and Window Scale (Kind=3).</string>
+    <string name="headers_with_snat_dnat_the_router_must_recalculate">With SNAT/DNAT the router must recalculate the TCP Checksum too. With TSO/GRO on, the sum may look broken in tcpdump (offload!).</string>
+    <string name="headers_covers_the_tcp_header_the_data_and_the_ip">Covers the TCP header, the data AND the IP pseudo-header (Src IP, Dst IP, Proto, Len).</string>
+    <string name="headers_0x4d21_includes_the_ip_pseudo_header">0x4d21 (includes the IP pseudo-header!)</string>
+    <string name="headers_if_ss_ti_shows_rwnd_limited_the_client_has">If `ss -ti` shows rwnd_limited, the client has closed or squeezed the window -&gt; the speed drops.</string>
+    <string name="headers_advertised_receive_window_rwin_after_the">Advertised receive window (RWIN). After the SYN it is scaled by 2^wscale (RFC 7323), up to 1 GB!</string>
+    <string name="headers_8_control_flags_cwr_ece_urg_ack_psh_rst">8 control flags: CWR, ECE, URG, ACK, PSH, RST, SYN, FIN.</string>
+    <string name="headers_non_standard_use_gets_broken_by_strict_dpi">Non-standard use gets broken by strict DPI.</string>
+    <string name="headers_4_reserved_bits_ns_used_to_be_the_9th_bit">4 reserved bits (NS used to be the 9th bit).</string>
+    <string name="headers_the_payload_starts_where_data_offset">The payload starts where Data Offset points (for example, TLS ClientHello).</string>
+    <string name="headers_tcp_header_length_in_32_bit_words_minimum">TCP header length in 32-bit words. Minimum 5 (20B), usually 10 (40B) in a SYN with options.</string>
+    <string name="headers_0xa_10_words_40_bytes_20b_20b_options">0xA = 10 words -&gt; 40 bytes (20B + 20B Options)</string>
+    <string name="headers_valid_only_when_the_ack_flag_is_1_on_loss">Valid ONLY when the ACK flag is 1. On loss without SACK it takes duplicate ACKs (3 DupACK -&gt; Fast Retransmit).</string>
+    <string name="headers_the_next_byte_expected_from_the_other_side">The next byte expected from the other side (cumulative acknowledgment).</string>
+    <string name="headers_0x00000000_valid_with_ack_1">0x00000000 (valid with ACK=1)</string>
+    <string name="headers_an_rst_attack_is_possible_if_the_attacker">An RST attack is possible if the attacker guesses or sniffs a current Seq inside the window.</string>
+    <string name="headers_the_isn_in_a_syn_packet_or_the_number_of">The ISN in a SYN packet, or the number of the first data byte in this segment.</string>
+    <string name="headers_used_to_find_the_connection_state_in_the">Used to find the connection state in the nf_conntrack table.</string>
+    <string name="headers_port_of_the_target_service_part_of_the_5">Port of the target service. Part of the 5-tuple for ECMP hashing and conntrack.</string>
+    <string name="headers_running_out_of_ephemeral_ports_on_a_snat">Running out of ephemeral ports on a SNAT gateway for one Dst IP+Port causes connection errors.</string>
+    <string name="headers_ephemeral_port_of_the_client_on_linux">Ephemeral port of the client (on Linux usually 32768..60999).</string>
+    <string name="headers_20_bytes_of_the_tcp_header_32_bit_seq_ack">20+ bytes of the TCP header: 32-bit Seq/Ack, Data Offset, 8 Control Flags bits, Window Size (with Window Scaling!) and the key TCP Options (MSS, SACK, Timestamps).</string>
+    <string name="headers_tcp_header_and_flags">TCP header and flags</string>
+    <string name="headers_the_low_nibble_0x7_is_ihl_7_32_bit_words">The low nibble `0x7` is IHL = 7 32-bit words. One word is 4 bytes, so the header length is 7 * 4 = 28 bytes (20B base + 8B IP Options).</string>
+    <string name="headers_28_bytes">28 bytes</string>
+    <string name="headers_if_the_first_byte_of_an_ipv4_packet_in_a">If the first byte of an IPv4 packet in a dump is `0x47` (instead of the usual `0x45`), how many BYTES does this IPv4 header take (with IP Options)?</string>
+    <string name="headers_first_byte_analysis_ipv4_header_length">First byte analysis: IPv4 header length</string>
+    <string name="headers_bit_6_second_from_the_left_weight_0x40_is">Bit 6 (second from the left, weight 0x40) is DF (Don\'t Fragment). Byte 6 equal to 0x40 with Offset=0 means that fragmentation is forbidden; if the packet is larger than the link MTU, the router sends ICMP Type 3 Code 4.</string>
+    <string name="headers_byte_6_of_the_ipv4_header_holds_the_3_top">Byte 6 of the IPv4 header holds the 3 top flag bits (`RF`, `DF`, `MF`) and the 5 top bits of the fragment offset (`0`). Turn on ONLY the bit that forbids fragmentation (`DF=1`, used by Path MTU Discovery):</string>
+    <string name="headers_build_the_flags_byte_for_pmtud_df_1">Build the flags byte for PMTUD (DF = 1)</string>
+    <string name="headers_ttl_time_to_live_byte_8_goes_down_at_every">TTL (Time To Live, byte 8) goes down at every L3 hop. Unlike IPv6, which has no header checksum, an IPv4 router recalculates the Header Checksum at every hop.</string>
+    <string name="headers_every_l3_router_decreases_this_8_bit_field">Every L3 router decreases this 8-bit field by 1 (at 0 it sends ICMP Type 11) and must recalculate the Header Checksum. Tap this field:</string>
+    <string name="headers_decrement_at_every_hop_and_the_new">Decrement at every hop and the new checksum</string>
+    <string name="headers_changed_by_dnat_in_the_prerouting_chain">Changed by DNAT in the PREROUTING chain, before the routing decision.</string>
+    <string name="headers_destination_ipv4_address_used_for_the">Destination IPv4 address used for the Longest Prefix Match (LPM) in the FIB.</string>
+    <string name="headers_with_strict_urpf_and_asymmetric_routing">With strict uRPF and asymmetric routing the packet is dropped by its Source IP.</string>
+    <string name="headers_ipv4_address_of_the_sender_subject_to_snat">IPv4 address of the sender. Subject to SNAT/MASQUERADE and to strict/loose uRPF checks.</string>
+    <string name="headers_in_ipv6_this_field_was_removed_completely">In IPv6 this field was removed completely to speed up forwarding on routers.</string>
+    <string name="headers_checksum_of_the_ipv4_header_only">Checksum of the IPv4 header ONLY. Recalculated at every L3 hop after the TTL is decremented!</string>
+    <string name="headers_an_acl_for_ipsec_must_allow_not_only_udp">An ACL for IPsec must allow not only UDP/500 and 4500 but also Protocol 50 (ESP).</string>
+    <string name="headers_says_which_l4_protocol_or_tunnel_is_inside">Says which L4 protocol or tunnel is inside.</string>
+    <string name="headers_with_ebgp_gtsm_ttl_security_the_router">With eBGP GTSM (TTL Security) the router expects TTL=255 and drops packets with a lower value.</string>
+    <string name="headers_time_to_live_every_l3_router_decreases_it">Time To Live: every L3 router decreases it by 1; at 0 it sends ICMP Time Exceeded (Type 11).</string>
+    <string name="headers_a_firewall_without_fragment_reassembly">A firewall without fragment reassembly does not see TCP/UDP ports in the 2nd fragment (Offset &gt; 0).</string>
+    <string name="headers_fragment_offset_in_8_byte_blocks_from_the">Fragment offset in 8-byte blocks from the start of the first packet’s payload.</string>
+    <string name="headers_0_one_unit_8_bytes">0 (one unit = 8 bytes!)</string>
+    <string name="headers_df_1_plus_icmp_type_3_code_4_blocked_on_a">DF=1 plus ICMP Type 3 Code 4 blocked on a firewall causes a PMTUD black hole.</string>
+    <string name="headers_bit_0_reserved_0_bit_1_df_dont_fragment">Bit 0 (Reserved=0), bit 1 = DF (Don\'t Fragment), bit 2 = MF (More Fragments).</string>
+    <string name="headers_above_10g_the_16_bit_id_wraps_so_fast_that">Above 10G the 16-bit ID wraps so fast that fragmentation can break packet reassembly.</string>
+    <string name="headers_datagram_identifier_that_the_receiver_uses">Datagram identifier that the receiver uses to reassemble IP fragments.</string>
+    <string name="headers_lets_you_tell_the_real_l3_size_from">Lets you tell the real L3 size from Ethernet padding in short frames.</string>
+    <string name="headers_full_size_of_the_ipv4_packet_header_data">Full size of the IPv4 packet (header + data), maximum 65535 bytes.</string>
+    <string name="headers_0x0054_84_bytes_ip_hdr_payload">0x0054 -&gt; 84 bytes (IP Hdr + Payload)</string>
+    <string name="headers_broken_middleboxes_clear_the_ect_flag_or">Broken middleboxes clear the ECT flag or drop packets that carry it.</string>
+    <string name="headers_explicit_congestion_notification_10_01_ecn">Explicit Congestion Notification: 10/01 = ECN-Capable, 11 = CE (Congestion Experienced: a signal to shrink the window without dropping the packet!).</string>
+    <string name="headers_mismatched_qos_policies_on_a_trunk_reset">Mismatched QoS policies on a trunk reset DSCP to 0 (Best Effort).</string>
+    <string name="headers_diffserv_code_point_for_qos_marking_of">DiffServ Code Point for QoS marking of traffic classes (EF=46 for VoIP, AF41=34).</string>
+    <string name="headers_with_ip_options_ihl_5_makes_some_older">With IP Options, IHL &gt; 5 makes some older ASICs send the packet to the CPU (punt path)!</string>
+    <string name="headers_internet_header_length_in_32_bit_words">Internet Header Length in 32-bit words. Minimum 5 (20B), maximum 15 (60B with IP Options).</string>
+    <string name="headers_5_5_4_20_bytes">5 -&gt; 5 * 4 = 20 bytes</string>
+    <string name="headers_a_wrong_version_is_dropped_at_once_by_the">A wrong version is dropped at once by the hardware parser.</string>
+    <string name="headers_protocol_version_4_for_ipv4">Protocol version (4 for IPv4).</string>
+    <string name="headers_the_basic_20_byte_ipv4_header_32_bit_words">The basic 20-byte IPv4 header: 32-bit words, the DF/MF bits and the 13-bit Fragment Offset (in steps of 8 bytes!), TTL and Protocol ID.</string>
+    <string name="headers_ipv4_header_rfc_791">IPv4 header (RFC 791)</string>
+    <string name="headers_bytes_16_17_are_08_00_which_protocol_type">Bytes 16..17 are `08 00`. Which protocol (type its name, e.g. ARP/IPv4/IPv6/MPLS) is carried in the frame?</string>
+    <string name="headers_identify_the_l3_protocol_by_ethertype">Identify the L3 protocol by EtherType</string>
+    <string name="headers_bytes_14_15_0x2064_the_mask_of_the_lower">Bytes 14..15 = 0x2064. The mask of the lower 12 bits: 0x2064 &amp; 0x0FFF = 0x064. In decimal 6*16 + 4 = 100 (VLAN 100), and the top 3 bits (0x2 -&gt; 001) set PCP = 1.</string>
+    <string name="headers_enter_the_decimal_vlan_id">Enter the decimal VLAN ID</string>
+    <string name="headers_look_at_the_2_highlighted_tci_bytes_20_64">Look at the 2 highlighted TCI bytes (`20 64`): the top 4 bits are PCP and DEI, the lower 12 bits are the VLAN ID. Which decimal VLAN number is encoded in this frame?</string>
+    <string name="headers_decoding_the_vlan_id_from_a_dump">Decoding the VLAN ID from a dump</string>
+    <string name="headers_tpid_tag_protocol_identifier_sits_at_byte">TPID (Tag Protocol Identifier) sits at byte offset 12–13. The value 0x8100 means a standard C-VLAN tag, 0x88A8 means a service provider S-VLAN (QinQ 802.1ad).</string>
+    <string name="headers_before_parsing_vlan_tags_the_switch_reads">Before parsing VLAN tags the switch reads the 16-bit tag protocol identifier to learn the format (802.1Q or QinQ) and the offset of the real EtherType. Tap this field in the diagram:</string>
+    <string name="headers_detecting_a_qinq_tag_on_a_trunk">Detecting a QinQ tag on a trunk</string>
+    <string name="headers_a_growing_fcs_crc_error_counter_almost">A growing FCS/CRC error counter almost always means a bad optical transceiver or patch cord, or a duplex mismatch.</string>
+    <string name="headers_the_minimum_payload_is_46b_42b_with_802_1q">The minimum payload is 46B (42B with 802.1Q), so that the frame reaches at least 64B (including the 4B FCS).</string>
+    <string name="headers_in_raw_dumps_0x8100_stands_where_the">In raw dumps 0x8100 stands where the EtherType should be and shifts the EtherType itself by +4 bytes.</string>
+    <string name="headers_says_which_l3_protocol_is_carried_inside">Says which L3 protocol is carried inside the Ethernet payload.</string>
+    <string name="headers_ethertype_16_bits">EtherType (16 bits)</string>
+    <string name="headers_adds_4_bytes_to_a_standard_frame_1518_1522">Adds 4 bytes to a standard frame (1518 -&gt; 1522 bytes at L2); without baby giant support drops are possible.</string>
+    <string name="headers_12_bit_vlan_identifier_range_1_4094_0">12-bit VLAN identifier (range 1..4094; 0 means priority-tagged, 4095 is reserved).</string>
+    <string name="headers_vlan_id_12_bits">VLAN ID (12 bits)</string>
+    <string name="headers_frames_with_dei_1_are_the_first_to_hit">Frames with DEI=1 are the first to hit WRED/tail drop during microbursts.</string>
+    <string name="headers_marks_a_frame_that_may_be_dropped_under">Marks a frame that may be dropped under congestion (formerly CFI).</string>
+    <string name="headers_dei_1_bit">DEI (1 bit)</string>
+    <string name="headers_voice_or_control_traffic_without_cos_trust">Voice or control traffic without CoS trust (mls qos trust cos) falls into the common queue.</string>
+    <string name="headers_priority_code_point_3_bits_of_l2_qos">Priority Code Point: 3 bits of L2 QoS priority (0..7) for the switch queues.</string>
+    <string name="headers_pcp_3_bits">PCP (3 bits)</string>
+    <string name="headers_if_the_device_is_set_to_s_tag_0x88a8_802">If the device is set to S-Tag 0x88A8 (802.1ad) and the neighbor sends 0x8100, the frame is read wrong.</string>
+    <string name="headers_the_tag_protocol_identifier_tells_the">The Tag Protocol Identifier tells the network chip that the next 2 bytes are a VLAN tag and the real EtherType is further on.</string>
+    <string name="headers_0x8100_802_1q_c_tag_0x88a8_for_the_qinq_s">0x8100 (802.1Q C-Tag; 0x88A8 for the QinQ S-Tag)</string>
+    <string name="headers_tpid_16_bits">TPID (16 bits)</string>
+    <string name="headers_the_same_source_mac_on_two_ports_causes">The same Source MAC on two ports causes MAC flapping and a short traffic black hole.</string>
+    <string name="headers_mac_of_the_sender_this_is_the_field_a">MAC of the sender. This is the field a switch uses for MAC learning: it ties the address to the ingress port and VLAN.</string>
+    <string name="headers_source_mac_48_bits">Source MAC (48 bits)</string>
+    <string name="headers_if_the_cam_table_is_full_or_ages_out">If the CAM table is full or ages out earlier than ARP, the switch does Unknown Unicast Flooding to all ports of the VLAN.</string>
+    <string name="headers_hardware_address_of_the_receiver_the">Hardware address of the receiver. The lowest bit of the 1st byte (the I/G bit): 0 = Unicast, 1 = Multicast/Broadcast (01:00:5e:... for IPv4 multicast, ff:ff:ff:ff:ff:ff for broadcast).</string>
+    <string name="headers_00_1b_21_bb_4a_10_unicast_i_g_bit_0">00:1b:21:bb:4a:10 (Unicast; I/G bit = 0)</string>
+    <string name="headers_destination_mac_48_bits">Destination MAC (48 bits)</string>
+    <string name="headers_the_structure_of_an_l2_frame_with_a_vlan">The structure of an L2 frame with a VLAN tag (4 bytes: TPID 0x8100 + TCI). Once you know the offsets, QinQ, native VLAN mismatch and CoS problems are easy to spot.</string>
+</resources>

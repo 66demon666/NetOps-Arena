@@ -1,7 +1,9 @@
 package com.warfarellen.netops.arena.ui.coach
 
+import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.content.course.CourseBank
 import com.warfarellen.netops.arena.engine.subnet.SubnetEngineContract
+import com.warfarellen.netops.arena.model.AppText
 import kotlin.random.Random
 
 /** One quick interactive exercise on the home screen, answered inside its card. */
@@ -83,8 +85,8 @@ object Warmups {
                 }
                 Warmup.Cidr(
                     ip, prefix, field, answer,
-                    "$ip/$prefix: сеть ${calc.networkAddress}, broadcast ${calc.broadcastAddress}, " +
-                        "маска ${calc.subnetMask}, хостов ${calc.usableHosts}"
+                    AppText.get(R.string.code_network_broadcast, ip, prefix, calc.networkAddress, calc.broadcastAddress) +
+                        AppText.get(R.string.code_mask_hosts, calc.subnetMask, calc.usableHosts)
                 )
             }
         }

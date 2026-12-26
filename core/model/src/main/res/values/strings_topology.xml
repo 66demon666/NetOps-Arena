@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="topology_settings_of_parameter">Settings of %1$s: parameter %2$s</string>
+    <string name="topology_configuration">Configuration: %1$s</string>
+    <string name="topology_maximum_active_links">Maximum active links: ≤ %1$s</string>
+    <string name="topology_minimum_active_links">Minimum active links: ≥ %1$s</string>
+    <string name="topology_all_active_nodes_are_connected_into_one">All active nodes are connected into one network</string>
+    <string name="topology_no_direct_active_link">No direct active link: %1$s — %2$s</string>
+    <string name="topology_strict_segmentation_isolation">Strict segmentation / isolation: %1$s ✕ %2$s</string>
+    <string name="topology_metric_budget_of_the_shortest_path_cost">Metric budget of the shortest path (cost): ≤ %1$s</string>
+    <string name="topology_traffic_must_pass_through">Traffic must pass through: %1$s</string>
+    <string name="topology_no_active_switching_loops_loop_free">No active switching loops (loop-free topology)</string>
+    <string name="topology_n_1_fault_tolerance_at_least_2_independent">N+1 fault tolerance: at least 2 independent paths with no shared link</string>
+    <string name="topology_the_route_must_work">The route must work: %1$s ↔ %2$s</string>
+    <string name="topology_provide_a_working_connection">Provide a working connection: %1$s ↔ %2$s</string>
+    <string name="topology_place_on_the_diagram_at_least">Place on the diagram: %1$s, at least %2$s</string>
+    <string name="topology_any_node">any node “%1$s”</string>
+    <string name="topology_all_nodes">all nodes “%1$s”</string>
+    <string name="topology_network_topology">Network topology</string>
+    <string name="topology_blocked">Blocked</string>
+    <string name="topology_down">Down</string>
+    <string name="topology_degraded">Degraded</string>
+    <string name="topology_active">Active</string>
+    <string name="topology_cloud_isp">Cloud / ISP</string>
+    <string name="topology_client_host">Client / host</string>
+    <string name="topology_server">Server</string>
+    <string name="topology_firewall">Firewall</string>
+    <string name="topology_l2_switch">L2 switch</string>
+    <string name="topology_router">Router</string>
+</resources>

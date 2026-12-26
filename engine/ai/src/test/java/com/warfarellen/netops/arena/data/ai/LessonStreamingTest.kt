@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.engine.subnet.ModularSubnetEngine
 import com.warfarellen.netops.arena.engine.topology.ModularTopologyEngine
 import com.warfarellen.netops.arena.model.LessonSection
@@ -21,8 +22,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Collections
+import org.junit.runner.RunWith
 
 /** Lessons are long, and their text is reported while the model writes it. */
+@RunWith(AndroidJUnit4::class)
 class LessonStreamingTest {
     private val requests: MutableList<JSONObject> = Collections.synchronizedList(mutableListOf())
 

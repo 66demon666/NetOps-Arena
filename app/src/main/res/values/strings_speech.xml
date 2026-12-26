@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="speech_prefix">"slash "</string>
+    <string name="speech_slash_word">slash</string>
+    <string name="speech_about">" about "</string>
+    <string name="speech_at_most">" at most "</string>
+    <string name="speech_at_least">" at least "</string>
+    <string name="speech_times">" times "</string>
+    <string name="speech_and_back_to">" and back to "</string>
+    <string name="speech_then">", then "</string>
+    <string name="speech_dot">" dot "</string>
+    <string name="speech_bar_separator">:</string>
+    <string name="speech_comparison">"Comparison: "</string>
+    <string name="speech_inside_it">; inside it, %1$s</string>
+    <string name="speech_how_headers_are_nested_outside">"How headers are nested: outside, "</string>
+    <string name="speech_bits">%1$s, %2$s bits</string>
+    <string name="speech_bytes">%1$s, %2$s bytes</string>
+    <string name="speech_header_fields_in_order">"Header fields in order: "</string>
+    <string name="speech_the_order">"The order: "</string>
+    <string name="speech_sends_to">sends to</string>
+    <string name="speech_answers">answers</string>
+    <string name="speech_how_the_exchange_goes">"How the exchange goes. "</string>
+    <string name="speech_note">"Note: "</string>
+    <string name="speech_in_short">"In short: "</string>
+    <string name="speech_careful">"Careful: "</string>
+    <string name="speech_tip">"Tip: "</string>
+    <string name="speech_key_point">"Key point: "</string>
+    <string name="speech_cell_separator">": "</string>
+    <string name="speech_a_table">A table.</string>
+    <string name="speech_see_the_command_example_in_the_lesson_text">See the command example in the lesson text.</string>
+    <string name="speech_topic">Topic: %1$s</string>
+    <string name="speech_key_points">Key points</string>
+    <!-- An English voice reads abbreviations by itself. -->
+    <string-array name="speech_words" />
+</resources>

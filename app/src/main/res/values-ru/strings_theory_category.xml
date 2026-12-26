@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="category_progress">Пройдено тем: %1$d из %2$d</string>
+    <string name="category_start">Начать: %1$s</string>
+    <string name="category_continue">Продолжить: %1$s</string>
+    <string name="category_topics_title">Темы курса</string>
+    <string name="category_topics_caption">Рекомендуемый порядок: от основ к сложному</string>
+    <string name="category_empty">В этой категории пока нет тем</string>
+    <string name="category_lessons_count">уроков: %1$d</string>
+    <string name="category_drill">Тренировка по категории</string>
+    <string name="category_drill_caption">Смешанные задачи по всем темам</string>
+    <string name="category_extend">Дополнить курс с ИИ</string>
+    <string name="category_extend_caption">ИИ добавит ещё один урок: тему, статью и задачи</string>
+</resources>

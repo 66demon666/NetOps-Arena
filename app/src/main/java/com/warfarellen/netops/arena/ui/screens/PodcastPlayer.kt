@@ -128,7 +128,7 @@ fun PodcastMiniPlayer(
     val current = progress.workFor(st.index, st.part).takeIf { isNeural }
     var expanded by rememberSaveable { mutableStateOf(false) }
     val problem = when (st.voice) {
-        PodcastController.Voice.NO_RUSSIAN_VOICE -> stringResource(R.string.podcast_no_voice, st.engineLabel)
+        PodcastController.Voice.NO_VOICE_FOR_LANGUAGE -> stringResource(R.string.podcast_no_voice, st.engineLabel)
         PodcastController.Voice.NO_ENGINE -> stringResource(R.string.podcast_no_engine)
         PodcastController.Voice.FAILED -> stringResource(R.string.podcast_failed, st.engineLabel)
         else -> null
