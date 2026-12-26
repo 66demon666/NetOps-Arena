@@ -1,0 +1,298 @@
+=== topic
+domain: SUBNETTING_IP
+tier: 1
+title: DHCP: how a host gets an address
+short: DHCP
+about: The four DORA messages, working through a relay, leases and three ways to be left without an address
+needs: top_ip_forwarding
+protocol: proto_ipv4
+=== intro
+Monday, 9:05. Twenty people on the third floor have no network, their computers show addresses 169.254.x.x. Those who came earlier are working.
+
+DHCP is invisible until it breaks, and it always breaks the same way: the request did not arrive, there was nothing to answer with, or the wrong one answered. We will learn to tell them apart in a minute.
+=== step 1 Four messages
+```sequence
+PC -> All: Discover: I need an address (from 0.0.0.0)
+Server --> PC: Offer: I offer 10.3.0.57
+PC -> All: Request: I take 10.3.0.57 from this server
+Server --> PC: Ack: yours for 8 hours, gateway, DNS
+```
+
+The client listens on **UDP 68**, the server on **UDP 67**.
+
+The Request goes out as a broadcast for a reason. There may be several servers, and each has sent an offer. A shared Request tells the others that their addresses were not needed.
+
+### What comes with the address
+The address is half of the job. The rest travels in **options**.
+
+| Option | What it carries |
+|---|---|
+| 1 | Mask |
+| 3 | Gateway |
+| 6 | DNS servers |
+| 51 | Lease time |
+| 66, 67 | Server and file for network boot |
+| 82 | A mark from the switch: which port the request came from |
+
+There is an address but no internet? Check whether option 3 came.
+
+> [!TIP] A host gives itself a 169.254.x.x address when nobody has answered. It is not a setting but an admission of defeat.
+
+@q A client got an address and a mask, sees its neighbors but cannot reach other networks. The number of which DHCP option should you check? => 3 | option 3 ## Option 3 (Router) carries the gateway address.
+@q A capture shows only Discover, repeated every few seconds. Which message is missing next? => offer | dhcpoffer ## The server did not get the request, has nothing to offer, or the reply did not arrive.
+@pair Discover without an Offer == The server did not hear or has no addresses
+@pair Request, then Nak == The address does not suit this network
+@pair 169.254.x.x == Nobody answered, the host chose an address itself
+@order Put the messages of a first connection in order. :: Discover ;; Offer ;; Request ;; Ack
+=== step 1 Relay: the server is in another network
+Discover is a broadcast, and a router does not pass broadcasts. To avoid putting a server in every VLAN, a **relay** is turned on on the gateway.
+
+```
+interface Vlan30
+ ip address 10.3.0.1 255.255.255.0
+ ip helper-address 10.0.0.53
+```
+
+```sequence
+PC -> Gateway: Discover (broadcast)
+Gateway -> Server: Discover (unicast), giaddr 10.3.0.1
+Server --> Gateway: Offer from pool 10.3.0.0/24
+Gateway --> PC: Offer
+```
+
+The key field is **giaddr**: the relay writes there the address of the interface the request came from. The server uses it to choose the **pool**. This gives three typical mistakes:
+
+- on a new VLAN `ip helper-address` was forgotten: Discover dies at the gateway;
+- the server has no pool for the giaddr network: the request arrives, the server is silent;
+- the server has no route back to 10.3.0.1: the Offer goes nowhere.
+
+> [!KEY] The server answers not the client but the giaddr address. Check the server’s route to exactly that address.
+
+@q A server has three pools: 10.1.0.0/24, 10.2.0.0/24, 10.3.0.0/24. The request has giaddr 10.2.0.1. From which network will the offer come? => 10.2.0.0/24 | 10.2.0.0 ## The pool is chosen by giaddr.
+@q Nobody gets an address in a new VLAN, and a capture on the server shows no requests from it. Which command is missing on the Cisco gateway interface? Without the address. => ip helper-address | helper-address ## Without it Discover does not leave the VLAN.
+@pair giaddr == The address of the interface the request came from
+@pair ip helper-address == Forwards a broadcast request to the server
+@pair Pool == A range of addresses for one network
+@order A new VLAN has no addresses. Put the checks in order from the client to the server. :: The client sends a Discover ;; The client’s port is in the right VLAN ;; The DHCP server address is set on the gateway ;; The request is seen in a capture on the server ;; The server has a pool for this network ;; The server has a route to the gateway’s address
+=== step 2 The lease: why a failure is not seen at once
+An address is given for a time. In the middle of the term (**T1**, 50%) the client asks **its own** server for an extension with a unicast request. No answer? At 87.5% (**T2**) it asks any server. And only at 100% does it lose the address.
+
+```bars
+8-hour lease, T1: 4 h
+8-hour lease, T2: 7 h
+8-hour lease, end: 8 h
+```
+
+So after a server dies the first complaints come from **new** connections, while the others lose their addresses over the lease time. “Half of it works” in a healthy network often means exactly this.
+
+### How much to set
+| Network | Lease | Why |
+|---|---|---|
+| Office with PCs | 8 hours – 1 day | Survives a short server failure |
+| Guest Wi-Fi | 30–60 minutes | Guests leave, new ones need addresses |
+| Servers | Reservation | The address must not change |
+
+A pool of 200 addresses and 600 guests a day with a 24-hour lease will run out before lunch, though only 80 people are in the hall at once.
+
+@q The lease is 24 hours. After how many hours will the client first try to extend it? => 12 ## T1 comes at half of the term.
+@q The DHCP server died at 12:00, the lease is 8 hours. A client extended its address at 11:00. When will it lose the address if the server is not repaired? Format HH:MM. => 19:00 ## The term counts from the last Ack: 11:00 + 8 hours.
+@pair T1 (50%) == Extend with your own server
+@pair T2 (87.5%) == Ask any server
+@pair 100% == The address is lost, start with Discover
+@pair A short lease == Addresses return to the pool faster
+=== step 2 A rogue server and protection
+An employee brought a home router and plugged its LAN port into the wall socket. Now the VLAN has two DHCP servers, and the one that answers faster wins. Some people get 192.168.0.x and the wrong gateway. An attacker will do the same on purpose and become the gateway for everyone.
+
+### DHCP snooping
+The switch divides ports into trusted and untrusted. Offer and Ack are accepted only from **trusted** ones.
+
+```
+ip dhcp snooping
+ip dhcp snooping vlan 30
+interface Te1/1/1
+ ip dhcp snooping trust          ! toward the server
+interface range Gi1/0/1-48
+ ip dhcp snooping limit rate 15  ! against exhaustion
+```
+
+On the way the switch builds a table of “MAC, IP, port, VLAN”. Two more protections rest on it: **Dynamic ARP Inspection** checks ARP, **IP Source Guard** does not let out foreign source addresses.
+
+### Two traps when introducing it
+1. Snooping was turned on and `trust` on the uplink was forgotten: **nobody** gets an address.
+2. The switch added option 82, but the server or relay does not expect it and drops the request. On Cisco IOS it is cured with `no ip dhcp snooping information option` or by setting trust on the relay.
+
+@q DHCP snooping was turned on, and the whole floor stopped getting addresses. Which word was not configured on the uplink? => trust | ip dhcp snooping trust ## The Offer comes from the uplink, and it stayed untrusted.
+@q A client got the address 192.168.0.14, though the network is 10.3.0.0/24. The sender MAC of which DORA message should you look for in the switch table to find the offender? => offer | dhcp offer | dhcpoffer | ack ## The source MAC of the Offer leads to the port of the foreign device.
+@pair Trusted port == Offer and Ack are allowed from here
+@pair IP Source Guard == Does not let out packets with a foreign source address
+@pair limit rate == Stops a flood of requests from using up the pool
+@order A rogue DHCP server appeared in the network. Put the actions in order. :: Learn the server’s address from the client’s lease ;; Find its MAC in a capture or ARP ;; Find the port in the MAC table ;; Shut down the port ;; Renew addresses for those affected ;; Turn on DHCP snooping
+=== step 3 The pool is empty: growth, an attack or a mistake
+The server log shows `no free leases`. Before growing the pool you need to understand **who** took the addresses.
+
+| What the lease table shows | Conclusion |
+|---|---|
+| Many different vendors, old leases | The term is too long |
+| Thousands of MACs in a row within minutes, no names | Exhaustion: an attack or a lab with VMs |
+| `declined` entries | The network already has hosts with these addresses |
+| One laptop, dozens of MACs | Random MACs in Wi-Fi |
+
+**Declined** deserves attention. A client got an address, checked it with ARP and found it taken. It answers with a Decline, and the server takes the address out of use. Someone entered a static address inside the pool.
+
+**Random MACs.** Phones change their MAC for every network, and some also over time. One person takes several leases in a week.
+
+### Two servers
+Fault tolerance is done in different ways. **Failover** (shared state) keeps the leases in a failure. **Split pools** (80/20) are simpler, but in a long outage the second one may run out of addresses. Two independent servers with the **same** pool will sooner or later give one address to two people.
+
+@q The server log has many DHCPDECLINE entries for addresses from the start of the pool. What is in the network at these addresses? Two words: ... addresses. => static | static addresses | static address | static ip | static ips ## A client checks an address with ARP and refuses a taken one.
+@q A pool of 200 addresses, a 24-hour lease, 500 unique guests a day, up to 90 at once. Which parameter do you change without growing the pool? => lease time | lease | the lease | the lease time | lease duration | lease term ## 90 addresses are needed at once. A 1-hour lease returns the addresses of those who left.
+@pair declined == An address from the pool was taken by hand
+@pair Thousands of new MACs per minute == Looks like an attack on the pool
+@pair Two unlinked servers with the same pool == Duplicate addresses
+=== points
+- DORA: Discover, Offer, Request, Ack. The client is on UDP 68, the server on UDP 67.
+- The pool is chosen by giaddr, and the server sends its reply there too.
+- A client extends the lease at 50% and 87.5% of the term, so a server failure is not seen at once.
+- 169.254.x.x means that the server did not answer.
+- DHCP snooping without trust on the uplink takes addresses away from everyone.
+- Before growing the pool find out who took it.
+=== cli
+# Linux
+tcpdump -ni eth0 -e port 67 or port 68
+dhclient -v -r eth0 && dhclient -v eth0
+journalctl -u kea-dhcp4-server -f
+# Cisco IOS-XE
+show ip dhcp binding
+show ip dhcp pool
+show ip dhcp conflict
+show ip dhcp snooping binding
+show ip interface Vlan30 | include Helper
+=== sources
+RFC 2131 — Dynamic Host Configuration Protocol
+RFC 2132 — DHCP Options
+RFC 3046 — DHCP Relay Agent Information Option
+RFC 3927 — IPv4 Link-Local Addresses
+=== guide man_dhcp
+An address is not given, or the wrong one is.
+@fault The client has 169.254.x.x => tcpdump -ni eth0 port 67 or port 68 => There is a Discover but no Offer: the relay, the VLAN or an empty pool.
+@fault It does not work through the relay => show ip interface vlan 30 | include Helper => There is no helper-address, or the server has no route to giaddr.
+@fault Addresses from another network => tcpdump -ni eth0 -v port 68 | grep Server-ID => Two different Server-IDs: there is a rogue DHCP server.
+@fault Addresses ran out => show ip dhcp pool => A big guest network with a long lease. Shorten the term.
+@num The order: Discover, Offer, Request, Ack
+@num Server UDP 67, client UDP 68
+@num Extension at 50% of the term, a request to all at 87.5%
+=== task ip_dhcp_no_helper 1 2
+title: A new floor without addresses
+text: On the new floor (VLAN 40) nobody gets an address, in VLAN 30 everything works. The DHCP server is shared. Which IP must be set in the helper-address of interface Vlan40?
+cli:
+GW# show running-config interface Vlan30
+ ip address 10.3.0.1 255.255.255.0
+ ip helper-address 10.0.0.53
+GW# show running-config interface Vlan40
+ ip address 10.4.0.1 255.255.255.0
+hint: IPv4 address
+answer: 10.0.0.53
+why: Discover is a broadcast, it does not leave VLAN 40. In VLAN 30 the gateway forwards it to the server 10.0.0.53, but on Vlan40 the line was forgotten. After it is added the server will see giaddr 10.4.0.1 and choose the pool for 10.4.0.0/24, if it was created.
+ref: RFC 2131
+=== task ip_dhcp_missing_option 1 1
+title: There is an address but no internet
+text: After the server was edited, clients see their neighbors but cannot get outside. Enter the number of the option missing in the reply.
+cli:
+DHCP-Message (53): ACK
+Server-ID (54): 10.0.0.53
+Lease-Time (51): 28800
+Subnet-Mask (1): 255.255.255.0
+Domain-Name-Server (6): 10.0.0.53
+hint: A number
+answer: 3 | option 3
+why: The reply has the mask, DNS and the term, but not option 3 (Router). Without it the client gets no default route and can talk only to its own subnet.
+ref: RFC 2132
+=== task ip_dhcp_lease_deadline 1 3
+title: How much time do we have
+text: The DHCP server broke at 10:00, the repair will take until evening. The lease is 8 hours, all times are in UTC. When will the client from the output lose its address if the server does not return? Format HH:MM.
+cli:
+$ tail -5 /var/lib/dhcp/dhclient.leases   # UTC time, as in the task
+  option dhcp-lease-time 28800;
+  renew  2 2026/03/10 13:30:00;
+  rebind 2 2026/03/10 16:30:00;
+  expire 2 2026/03/10 17:30:00;
+hint: A time from the output
+answer: 17:30
+why: The client will try to extend the address at 13:30, then at 16:30 it will ask any server, but it keeps the address until 17:30. So the server or a backup must be up before that moment, not “urgently right now”.
+ref: RFC 2131
+=== task ip_dhcp_rogue 2 4
+title: Foreign addresses in the office
+text: Some employees get addresses 192.168.0.x. Enter the switch port that must be shut down.
+cli:
+$ tcpdump -eni eth0 port 68
+3c:84:6a:10:22:9f > ff:ff:ff:ff:ff:ff  192.168.0.1.67 > ...68: Reply, Offer
+00:1c:73:aa:00:01 > ff:ff:ff:ff:ff:ff  10.3.0.1.67 > ...68: Reply, Offer
+ACC-3# show mac address-table vlan 30
+30  001c.73aa.0001  Te1/1/1
+30  3c84.6a10.229f  Gi1/0/33
+30  3c84.6a10.22a0  Gi1/0/12
+hint: Interface name
+answer: gi1/0/33 | gigabitethernet1/0/33 | 1/0/33
+why: Offers come from two servers. The legitimate one is the gateway 10.3.0.1 behind the uplink. The second, with MAC 3c84.6a10.229f, is behind Gi1/0/33. On Gi1/0/12 there is a similar address with a different ending, that is another device. After shutting it down turn on DHCP snooping.
+ref: RFC 2131
+=== task ip_dhcp_snooping_trust 2 4
+title: Protected so well that nobody got in
+text: After DHCP snooping was turned on, the floor gets no addresses. Tap the place where a setting is missing.
+cli:
+ACC-3# show ip dhcp snooping
+Switch DHCP snooping is enabled
+Configured on VLANs: 30
+Interface       Trusted  Rate limit (pps)
+Gi1/0/1         no       15
+Te1/1/1         no       unlimited
+ACC-3# show ip dhcp snooping statistics
+ Packets Dropped From untrusted ports = 1184
+GW# show ip interface Vlan30 | include Helper
+  Helper address is 10.0.0.53
+hops:
+PC / Gi1/0/1
+!ACC-3 / uplink Te1/1/1
+GW / Vlan30, relay
+DHCP server / 10.0.0.53
+why: The Offer comes to ACC-3 through the uplink Te1/1/1, which is untrusted, so the reply is dropped (1184 packets). You need the command `ip dhcp snooping trust` on Te1/1/1. The PC port must not be made trusted, otherwise the protection loses its point.
+ref: RFC 2131
+=== task ip_dhcp_relay_no_route 2 2
+title: The server answered, but the client does not know
+text: No addresses are given in VLAN 60. The relay is configured, the pool exists. From the capture on the server, find the address to which it has no correct route.
+cli:
+dhcp$ tcpdump -ni any port 67
+eth0 In  10.6.0.1.67 > 10.0.0.53.67: Request, giaddr 10.6.0.1
+eth1 Out 10.0.0.53.67 > 10.6.0.1.67: Reply, Offer 10.6.0.20
+dhcp$ ip route
+default via 192.168.250.1 dev eth1    # isolated backup network
+10.0.0.0/24 dev eth0 scope link
+10.3.0.0/16 via 10.0.0.1 dev eth0
+hint: IPv4 address
+answer: 10.6.0.1
+why: The request came through eth0, and the reply left through eth1, into an isolated network. The server answers giaddr 10.6.0.1, for which only the default matched. You need a route 10.6.0.0/16 (or a common 10.0.0.0/8) through 10.0.0.1.
+ref: RFC 2131
+=== task ip_dhcp_pool_exhausted 3 5
+title: The pool ran out at 11 in the morning
+text: A guest network has 254 addresses and up to 100 people at once, but by 11 o’clock new guests are left without addresses. The addressing cannot be changed. Enter the lease in minutes from the regulations that solves the problem and loads the server least.
+cli:
+Lease time: 86400
+Leases active: 253   Declined: 1   Free: 0
+Unique clients per day: 640
+Guest flow: up to 80 new per hour, average visit 50 minutes
+The regulations allow: 30, 60, 240, 720 minutes
+answer: 60
+why: With lease T about “new ones during T plus those still sitting” are taken. In 240 minutes up to 320 new guests come, more than 254. With 60 minutes: 80 new plus up to 100 present, there is room. 30 minutes is also enough, but there will be twice as many renewals. One declined has nothing to do with the problem.
+ref: RFC 2131
+=== task ip_dhcp_migration_order 3 5
+title: Moving DHCP without duplicates
+text: DHCP must be moved to a new server. The lease is 8 hours, the servers will have no shared database. Duplicate addresses are not acceptable. Put the steps in order.
+order:
+Shorten the lease on the old server to 30 minutes
+Wait 8 hours until all clients get the short lease
+Move the pools, reservations and exclusions to the new server
+Turn off the old server
+Export the active leases and load them into the new one
+Switch helper-address to the new server
+Check that addresses are given and restore the long lease
+why: You must wait for exactly the old term: until its middle or end clients live by the previous lease. Leases are exported after the old server is stopped, otherwise it will give out more in the meantime. Without moving the leases the new server will offer addresses that are already taken. The short lease guarantees that mistakes fix themselves in 30 minutes.
+ref: RFC 2131

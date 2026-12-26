@@ -1,6 +1,7 @@
 package com.warfarellen.netops.arena.model
 
 import androidx.compose.runtime.Immutable
+import com.warfarellen.netops.arena.core.model.R
 
 @Immutable
 data class DomainMastery(
@@ -46,22 +47,22 @@ enum class EngineerLevel(
 ) {
     JUNIOR(
         "Junior", "J",
-        "Базовые протоколы, адресация, типовые сбои доступа и уверенный CLI",
+        AppText.get(R.string.level_basic_protocols_addressing_typical_access),
         0.0, 1
     ),
     MIDDLE(
         "Middle", "M",
-        "Диагностика по логам и дампам, настройка топологий по ТЗ, BGP/OSPF, VPN",
+        AppText.get(R.string.level_diagnosis_from_logs_and_dumps_building),
         1150.0, 2
     ),
     SENIOR(
         "Senior", "S",
-        "Многошаговые инциденты, отказоустойчивость, EVPN/VXLAN, производительность железа",
+        AppText.get(R.string.level_multi_step_incidents_fault_tolerance_evpn),
         1300.0, 3
     ),
     ARCHITECT(
         "Architect", "A",
-        "Проектирование сетей с нуля, обоснование компромиссов и ревью чужих схем",
+        AppText.get(R.string.level_designing_networks_from_scratch_justifying),
         1450.0, 3
     );
 
@@ -94,33 +95,33 @@ enum class Specialization(
     val domains: Set<NetworkDomain>
 ) {
     GENERALIST(
-        "Универсал",
-        "Ровно по всем областям: от L1 до приложений",
+        AppText.get(R.string.level_generalist),
+        AppText.get(R.string.level_evenly_across_all_areas_from_l1_to),
         NetworkDomain.entries.toSet()
     ),
     LOW_LEVEL(
-        "L1–L2 и железо",
-        "Коммутация, VLAN/STP/LACP, адресация, физика, ASIC и производительность устройств",
+        AppText.get(R.string.level_l1_l2_and_hardware),
+        AppText.get(R.string.level_switching_vlan_stp_lacp_addressing),
         setOf(NetworkDomain.SWITCHING_L2, NetworkDomain.SUBNETTING_IP)
     ),
     ROUTING(
-        "Маршрутизация и транспорт",
-        "OSPF/BGP, IP-адресация, ECMP, операторские и магистральные сети",
+        AppText.get(R.string.level_routing_and_transport),
+        AppText.get(R.string.level_ospf_bgp_ip_addressing_ecmp_service),
         setOf(NetworkDomain.ROUTING_L3, NetworkDomain.SUBNETTING_IP)
     ),
     DATACENTER_CLOUD(
-        "ЦОД и облака",
-        "Фабрики Clos, VXLAN/EVPN, Kubernetes-сети, overlay и underlay",
+        AppText.get(R.string.level_data_center_and_clouds),
+        AppText.get(R.string.level_clos_fabrics_vxlan_evpn_kubernetes),
         setOf(NetworkDomain.OVERLAY_CLOUD, NetworkDomain.ROUTING_L3, NetworkDomain.SWITCHING_L2)
     ),
     SECURITY(
-        "Сетевая безопасность",
-        "VPN, NAC/802.1X, межсетевые экраны, RPKI, защита от DDoS и подмены",
+        AppText.get(R.string.level_network_security),
+        AppText.get(R.string.level_vpn_nac_802_1x_firewalls_rpki_protection),
         setOf(NetworkDomain.SECURITY_VPN, NetworkDomain.MODERN_PROTOCOLS)
     ),
     APPLICATION(
-        "Протоколы L5–L7",
-        "TCP, TLS, QUIC/HTTP3, DNS/DNSSEC, балансировка и прикладные сервисы",
+        AppText.get(R.string.level_l5_l7_protocols),
+        AppText.get(R.string.level_tcp_tls_quic_http3_dns_dnssec_load),
         setOf(NetworkDomain.MODERN_PROTOCOLS, NetworkDomain.SECURITY_VPN)
     );
 
@@ -150,11 +151,11 @@ enum class Specialization(
         }
 
         private val KEYWORDS: Map<Specialization, List<String>> = mapOf(
-            LOW_LEVEL to listOf("vlan", "stp", "lacp", "mtu", "ethernet", "коммутац", "switch", "asic", "трансив", "sfp", "оптик", "кабел", "phy", "l2", "mac", "qos", "буфер"),
-            ROUTING to listOf("ospf", "bgp", "is-is", "isis", "маршрут", "routing", "ecmp", "mpls", "rib", "fib", "cidr", "vlsm", "ipv6", "subnet", "подсет", "транспорт", "провайдер", "пиринг"),
-            DATACENTER_CLOUD to listOf("vxlan", "evpn", "clos", "цод", "фабрик", "fabric", "kubernetes", "k8s", "cni", "облак", "cloud", "overlay", "underlay", "spine", "leaf", "srv6", "aws", "azure"),
-            SECURITY to listOf("vpn", "ipsec", "wireguard", "firewall", "межсетев", "802.1x", "nac", "rpki", "urpf", "ddos", "безопас", "security", "acl", "zero trust", "атак", "шифр"),
-            APPLICATION to listOf("tcp", "udp", "tls", "quic", "http", "dns", "dnssec", "балансир", "load balanc", "прилож", "cdn", "api", "grpc", "smtp", "nginx", "envoy")
+            LOW_LEVEL to listOf("vlan", "stp", "lacp", "mtu", "ethernet", "коммутац", "switch", "asic", "трансив", "sfp", "оптик", "кабел", "phy", "l2", "mac", "qos", "буфер", "transceiver", "optic", "cable", "buffer"),
+            ROUTING to listOf("ospf", "bgp", "is-is", "isis", "маршрут", "routing", "ecmp", "mpls", "rib", "fib", "cidr", "vlsm", "ipv6", "subnet", "подсет", "транспорт", "провайдер", "пиринг", "route", "provider", "peering"),
+            DATACENTER_CLOUD to listOf("vxlan", "evpn", "clos", "цод", "фабрик", "fabric", "kubernetes", "k8s", "cni", "облак", "cloud", "overlay", "underlay", "spine", "leaf", "srv6", "aws", "azure", "data center", "datacenter"),
+            SECURITY to listOf("vpn", "ipsec", "wireguard", "firewall", "межсетев", "802.1x", "nac", "rpki", "urpf", "ddos", "безопас", "security", "acl", "zero trust", "атак", "шифр", "attack", "encrypt"),
+            APPLICATION to listOf("tcp", "udp", "tls", "quic", "http", "dns", "dnssec", "балансир", "load balanc", "прилож", "application", "cdn", "api", "grpc", "smtp", "nginx", "envoy")
         )
 
         /** Specializations whose vocabulary appears in [text] (title, subtitle, topic names of an AI category). */

@@ -1,0 +1,289 @@
+=== topic
+domain: SUBNETTING_IP
+tier: 2
+title: NAT and the connection table
+short: NAT
+about: What exactly NAT rewrites, why sessions break under load and how to follow a connection through translation
+needs: top_ip_forwarding
+protocol: proto_ipv4
+=== intro
+From the office everything opens except one service, which sees a “foreign” address in its log. On the gateway new connections break at peak time, though the link is a quarter full. A server inside the network is unreachable by its public name, but only from inside.
+
+One table stands behind all three stories. NAT does not simply change an address, it **remembers** what it changed and to what. Whoever can read it solves such problems in minutes.
+=== step 1 What NAT rewrites
+At home there are 10 devices and one public address. The router replaces the source address with its own, and, so as not to mix up the replies, replaces the port too when needed. This is **PAT** (masquerade, NAT overload).
+
+```sequence
+PC 192.168.1.10:51000 -> Router: SYN to 203.0.113.80:443
+note: Entry: 192.168.1.10:51000 = 198.51.100.7:40001
+Router -> Server: SYN from 198.51.100.7:40001
+Server --> Router: SYN-ACK to 198.51.100.7:40001
+Router --> PC: SYN-ACK to 192.168.1.10:51000
+```
+
+| Kind | What changes | When it is needed |
+|---|---|---|
+| SNAT, PAT | The source | Going out to the internet |
+| DNAT | The destination | Access to a server from outside |
+| Static 1:1 | The address, the port is kept | A server with a permanent address |
+
+An important consequence: the **first outbound** packet creates the entry. A packet from outside that has no entry cannot be given to anyone by the router. NAT looks like protection, but this is a side effect, not a firewall.
+
+> [!KEY] NAT does the reverse replacement itself, by the table. A separate rule for replies is not needed.
+
+@q A server sees 198.51.100.7:40001 in its log. To find the PC, what else must you know besides the address and port? => time | the time | connection time | timestamp | date and time ## Ports are reused, and at different times one port belonged to different PCs.
+@q We change the destination address of an inbound packet from public to 10.0.0.5. What is this kind of NAT called? => dnat | destination nat ## Port forwarding is DNAT.
+@pair SNAT == Changes the source, needed to go outside
+@pair DNAT == Changes the destination, opens a server inside
+@pair PAT == Many hosts behind one address, told apart by ports
+=== step 2 Conntrack: reading an entry
+Linux keeps every connection in the **conntrack** table.
+
+```
+$ conntrack -L -p tcp --dport 443 -s 192.168.1.10
+tcp 6 431995 ESTABLISHED
+  src=192.168.1.10 dst=203.0.113.80 sport=51000 dport=443
+  src=203.0.113.80 dst=198.51.100.7 sport=443 dport=40001
+  [ASSURED] mark=0 use=1
+```
+The first pair of addresses shows what the connection looks like **on input**. The second shows what **reply** is expected. Compare them and you see the NAT: the reply will come to 198.51.100.7:40001, so the source was replaced.
+
+| Mark | What it means |
+|---|---|
+| SYN_SENT, [UNREPLIED] | A request left, there is no reply |
+| ESTABLISHED, [ASSURED] | The connection lives both ways |
+| TIME_WAIT | Closed, the entry is living out its time |
+
+The number 431995 is the seconds until the entry is removed. For an established TCP in Linux the default is 5 days, for UDP 30 seconds, after an exchange both ways 120.
+
+### Why a “silent” session breaks
+A database keeps a connection without traffic. The timer on the NAT gateway or firewall is shorter, the entry is removed. The application writes into the connection and gets nothing or an RST. The cure: TCP keepalive more often than the shortest timer on the path.
+
+@q Which mark in conntrack says that there was no reply packet at all? => unreplied | [unreplied] ## It is removed with the first reply.
+@q The idle timer on the firewall is 3600 seconds, the server’s keepalive is 7200. After how many seconds of silence will the session break? => 3600 ## The entry is removed before the first keepalive.
+@pair [UNREPLIED] == No reply has come yet
+@pair [ASSURED] == The exchange took place, the entry is not pushed out when space is short
+@pair The second pair of addresses == What the reply packet must be
+@pair TCP keepalive == Keeps the entry from expiring
+=== step 2 Two limits: the table and the ports
+Under load NAT hits one of two limits, and they are cured differently.
+
+**The table is full.** The log shows `nf_conntrack: table full, dropping packet`. Old sessions work, new ones do not.
+
+```
+$ sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max
+net.netfilter.nf_conntrack_count = 262144
+net.netfilter.nf_conntrack_max = 262144
+```
+
+**The ports ran out.** One public address gives about 64 thousand ports **per destination** (address + port + protocol). For different sites a port can be reused. But if a thousand servers go to one API, the limit comes quickly, while the table is almost empty.
+
+| Sign | Table | Ports |
+|---|---|---|
+| Kernel log | table full | Silent |
+| Who suffers | All new connections | Only those to one destination |
+| Cure | Raise max, shorten the timers | More public addresses, connection reuse |
+
+> [!WARN] Simply raising nf_conntrack_max is not enough: the number of hash buckets is increased with it, otherwise the lookup will slow down. And first find out **who** filled the table: a scanner or DDoS will fill one twice as big too.
+
+@q Connections break only to one payment API, the rest of the internet works, there is no table full in the log. What is missing? => ports | port | free ports ## The “public address + port” pairs to this destination are exhausted.
+@q nf_conntrack_count equals nf_conntrack_max. Which sessions suffer? => new | new ones | the new ones | new sessions ## An entry cannot be created for a new connection, the packet is dropped.
+@pair table full in the log == There is no room left in conntrack
+@pair A failure to one destination address only == The ports ran out
+@pair 200 thousand UNREPLIED from one host == Scanning or an infected host
+@order The gateway shows table full. Put the actions in order. :: Confirm it by the count and max counters ;; Temporarily raise nf_conntrack_max ;; Find who created the most entries ;; Stop the source or fix the application ;; Choose the timers and a permanent size
+=== step 2 Hairpin: your own server by its external name
+The server 192.168.1.50 is reachable from outside as 198.51.100.7. An employee opens the same name from inside, and nothing happens.
+
+```sequence
+PC .10 -> Router: SYN to 198.51.100.7
+note: DNAT changes the destination to .50, the source is still .10
+Router -> Server .50: SYN from 192.168.1.10
+Server .50 --> PC .10: SYN-ACK directly, from 192.168.1.50
+note: The PC was waiting for a reply from 198.51.100.7 and drops this one
+```
+The server sees a neighbor and answers it **past the router**. The reverse replacement does not happen.
+
+### Two solutions
+1. **Hairpin NAT**: for such connections the router replaces the source with its own address too. The reply returns through it. The drawback: the server sees everyone as the router.
+2. **Split DNS**: the internal DNS returns 192.168.1.50. The traffic does not go through the router at all. Usually this is better.
+
+@q A capture on the PC: a SYN went to 198.51.100.7, but a SYN-ACK came from 192.168.1.50. Which TCP flag will the PC send in response? => rst | r ## It has no connection with 192.168.1.50, so it will answer with an RST.
+@q The internal DNS returns a private address, the external one a public address. What is this method called? => split dns | split-dns | split horizon | split-horizon dns | split-horizon ## One name, different answers for internal and external clients.
+@pair Hairpin NAT == Replaces the source too, the reply returns through the router
+@pair Split DNS == Inside, the name points to a private address
+@pair DNAT without replacing the source inside the network == The reply comes from an unexpected address
+=== step 3 The processing order in Linux
+A rule is written correctly but does not fire. Usually it sees the packet not in the form you thought.
+
+```flow
+PREROUTING: conntrack, then DNAT
+Route choice (already by the new destination)
+FORWARD: the filter sees the address after DNAT and before SNAT
+POSTROUTING: SNAT
+```
+
+Three rules follow from the order:
+- in `FORWARD` you write the server’s **internal** address, not the public one;
+- the route is chosen after DNAT, so there must be a path to the new destination;
+- NAT rules are checked only for the **first** packet of a connection, the rest go by the entry.
+
+The last one explains a classic: “I changed the NAT rule, but nothing changed”. Old connections live by the old entry. You need to delete it: `conntrack -D -d 198.51.100.7`.
+
+### A hidden reserve: bypassing conntrack
+The traffic of a DNS server with a million queries a minute creates a million entries. If it needs neither NAT nor a stateful filter, it is excluded on the server itself:
+```
+nft add rule ip raw prerouting udp dport 53 notrack
+nft add rule ip raw output udp sport 53 notrack
+```
+You must exclude **both** directions, otherwise replies will get into the table as new ones.
+
+@q Forwarding 198.51.100.7:443 → 10.0.0.5:8443. Which destination address and port do you write in the FORWARD rule? Format address:port. => 10.0.0.5:8443 ## DNAT runs before the filter, which already sees the new destination.
+@q An SNAT rule was fixed, but an established connection still goes with the old address. Which utility deletes the entry? => conntrack | conntrack -d ## NAT rules apply only to the first packet of a connection.
+@pair PREROUTING == We change the destination before the route is chosen
+@pair FORWARD == We filter transit, the server’s address is already internal
+@pair POSTROUTING == We change the source before sending
+@pair notrack == The packet does not get into the connection table
+=== points
+- NAT creates an entry from the first packet, the rest go by it.
+- In conntrack the first pair of addresses is the input, the second is the expected reply.
+- The shortest timer on the path breaks silent sessions, keepalive helps.
+- A full table hurts everyone, port exhaustion only one destination.
+- Access to your own server by its public address is solved with split DNS or hairpin NAT.
+- In FORWARD you write the address after DNAT.
+=== cli
+# Linux
+conntrack -L -d 203.0.113.80
+conntrack -S
+conntrack -L | awk '{print $5}' | sort | uniq -c | sort -rn | head
+sysctl net.netfilter.nf_conntrack_count
+nft list ruleset
+# Cisco IOS-XE
+show ip nat translations
+show ip nat statistics
+clear ip nat translation *
+=== sources
+RFC 2663 — NAT Terminology and Considerations
+RFC 3022 — Traditional IP Network Address Translator
+RFC 4787 — NAT Behavioral Requirements for UDP
+RFC 5382 — NAT Behavioral Requirements for TCP
+=== guide man_nat_conntrack
+Addresses were replaced wrongly or ran out.
+@fault New connections do not open => sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max => The numbers are almost equal: the table is full.
+@fault One target is unreachable, the others work => conntrack -L -d 203.0.113.80 | wc -l => Tens of thousands: the ports of one external address ran out.
+@fault Port forwarding does not work => conntrack -E -p tcp --dport 443 => No event: the packet did not arrive. UNREPLIED: the internal server did not answer.
+@fault It opens from outside but not from inside => tcpdump -ni any host 10.1.0.80 => The reply goes past the NAT. You need hairpin or an internal DNS.
+@num One external address: up to 64 thousand ports per target
+@num CGNAT: 100.64.0.0/10
+@num The order: DNAT, route, filter, SNAT
+=== task nat_who_was_it 1 1
+title: Who wrote to this site
+text: The owner of an external site complains about address 198.51.100.7, port 40233, time 14:05. Find the internal address of the computer.
+cli:
+NAT log 14:00-14:10
+14:01 192.168.1.44:52110 -> 198.51.100.7:40232  dst 203.0.113.9:443
+14:03 192.168.1.23:49811 -> 198.51.100.7:40233  dst 203.0.113.9:443
+14:06 192.168.1.71:50004 -> 198.51.100.7:40234  dst 203.0.113.9:443
+hint: IPv4 address
+answer: 192.168.1.23
+why: Everyone goes out from one address, only the ports differ. Port 40233 has belonged to 192.168.1.23 since 14:03. Without the port and time it would be impossible to answer, that is why providers ask for them in complaints.
+ref: RFC 3022
+=== task nat_port_forward_wrong 1 1
+title: The wrong site opened
+text: The public address must lead to the web server 10.0.0.5:8443. What must stand after “to” in the rule? Format address:port.
+cli:
+nft list chain ip nat prerouting
+  ip daddr 198.51.100.7 tcp dport 443 dnat to 10.0.0.6:8443
+$ ss -ltn     # on 10.0.0.5
+LISTEN 0 511 0.0.0.0:8443
+$ ss -ltn     # on 10.0.0.6
+LISTEN 0 511 0.0.0.0:8443     # test lab
+hint: Address and port with a colon
+answer: 10.0.0.5:8443
+why: The DNAT rule sends requests to the test lab 10.0.0.6. Both servers listen on one port, so the mistake does not look like a failure: a site opens, but the wrong one. After the fix old connections will live for a while by the old entry.
+ref: RFC 2663
+=== task nat_unreplied 1 2
+title: There was no reply
+text: A client cannot connect to a partner. The partner asks for the address the gateway sent the request from, to look for it in their log. Enter this address.
+cli:
+$ conntrack -L -d 203.0.113.44
+tcp 6 112 SYN_SENT
+  src=10.1.0.9 dst=203.0.113.44 sport=41200 dport=8443
+  [UNREPLIED]
+  src=203.0.113.44 dst=198.51.100.7 sport=8443 dport=41200
+hint: IPv4 address
+answer: 198.51.100.7
+why: The second line describes the expected reply: it must come to 198.51.100.7, so the request left from there. SYN_SENT and [UNREPLIED] mean that the request left and the gateway saw no reply. NAT did its job. The next question is about the path to the partner or its firewall, not your NAT.
+ref: RFC 5382
+=== task ip_nat_conntrack_exhaustion 2 3
+title: New connections break, old ones live
+text: At peak time clients cannot open new pages, the loaded ones work. The link is 25% used, the CPU 30%. Enter the name of the kernel parameter whose limit was reached.
+cli:
+$ dmesg | tail -2
+nf_conntrack: nf_conntrack: table full, dropping packet
+$ ss -s | head -1
+Total: 214
+$ cat /proc/sys/net/netfilter/nf_conntrack_count
+131072
+$ ip -s link show eth0 | grep -A1 RX
+ RX: bytes packets errors dropped
+     8.1T  9.4G    0      211
+hint: sysctl name
+answer: nf_conntrack_max | net.netfilter.nf_conntrack_max
+why: The counter hit the limit, and the kernel drops packets for which it cannot create an entry. `ss -s` shows few sockets because these are the gateway’s own connections, not transit ones. The `nf_conntrack_max` limit is raised together with the hash size, but first look at who created the entries.
+ref: Linux netfilter
+=== task nat_hairpin 2 4
+title: The site is there from outside, not from inside
+text: The company’s site opens on a phone over the mobile network but not from the office. Which address must the internal DNS return so as not to touch NAT?
+cli:
+pc$ dig +short portal.example.com
+198.51.100.7
+pc$ tcpdump -ni eth0 port 443
+192.168.1.10.50122 > 198.51.100.7.443: Flags [S]
+192.168.1.50.443 > 192.168.1.10.50122: Flags [S.]
+192.168.1.10.50122 > 192.168.1.50.443: Flags [R]
+hint: IPv4 address
+answer: 192.168.1.50
+why: The PC went to the public address but got a reply directly from 192.168.1.50 and reset it as foreign. If the internal DNS returns 192.168.1.50, the connection will go without the router, and nothing will need replacing.
+ref: RFC 4787
+=== task nat_idle_timeout 2 2
+title: The database connection dies by morning
+text: An application keeps a pool of connections to a database behind a firewall. The first query in the morning hangs. Enter the name of the sysctl that must be lowered on the application server.
+cli:
+fw# show conn timeout
+ TCP idle timeout: 3600 s
+app$ sysctl -a | grep -E "keepalive_(time|intvl)|fin_timeout"
+net.ipv4.tcp_fin_timeout = 60
+net.ipv4.tcp_keepalive_intvl = 75
+net.ipv4.tcp_keepalive_time = 7200
+app$ ss -to state established dport = :5432
+ESTAB  0  0  10.1.0.4:39112  10.2.0.9:5432  timer:(keepalive,118min,0)
+hint: Parameter name
+answer: net.ipv4.tcp_keepalive_time | tcp_keepalive_time
+why: The firewall removes the entry after an hour of silence, and the first keepalive goes out after two. At night the connection is silent, the firewall forgets it, and the morning query is lost. A value below 3600, for example 600, will keep the entry. `intvl` sets the pause between repeats and will not help by itself.
+ref: RFC 5382 • RFC 9293
+=== task nat_port_exhaustion 3 3
+title: Only one partner fails
+text: 400 servers behind one NAT gateway call the API 203.0.113.200:443. At peak some requests get a timeout, the rest of the internet works. Every request opens a new connection, an entry lives 120 seconds after closing, the load is 1200 requests per second. 64000 ports per address are available. What is the smallest number of public addresses needed to manage without changing the application?
+cli:
+$ conntrack -C
+171204
+$ sysctl net.netfilter.nf_conntrack_max
+net.netfilter.nf_conntrack_max = 1048576
+$ conntrack -S
+cpu=0 found=112 invalid=40 insert_failed=90518 drop=90518
+answer: 3
+why: The table is 16% full, it is not the problem: insert_failed grows, that is no free port was found. 1200 × 120 = 144000 entries to one destination live at the same time. 144000 / 64000 = 2.25, so 3 addresses are needed. The best solution is cheaper: reuse connections (HTTP keep-alive), then one is enough.
+ref: RFC 3022 • RFC 6888
+=== task hc_netfilter_packet_flow 3 5
+title: A packet’s path through a Linux gateway
+text: An external client goes to the public address, the gateway forwards it to an internal server in another subnet and replaces the source for this junction. Put the events in the order the first packet is processed.
+order:
+A connection entry is created
+The destination address is changed to the internal one
+The route to the internal server is looked up
+The filter checks the packet with the internal destination address
+The source address is changed to the gateway’s address
+The packet goes to the network card
+why: Conntrack and DNAT work in PREROUTING, before the route is chosen. So the route is looked up for the internal address already. FORWARD sees the new destination but still the real source: it is handy to filter by client. SNAT is done last, in POSTROUTING.
+ref: Linux netfilter hooks

@@ -59,7 +59,7 @@ import org.robolectric.annotation.GraphicsMode
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w392dp-h850dp-hdpi")
+@Config(sdk = [34], qualifiers = "ru-w392dp-h850dp-hdpi")
 class ScreenTourTest {
 
     @get:Rule
@@ -74,7 +74,7 @@ class ScreenTourTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        com.warfarellen.netops.arena.ui.text.AppText.init(ctx)
+        com.warfarellen.netops.arena.model.AppText.init(ctx)
         db = Room.inMemoryDatabaseBuilder(ctx, NetOpsDatabase::class.java).allowMainThreadQueries().build()
         val engines = NetOpsEngines()
         vm = NetOpsViewModel(NetOpsRepository(db.netOpsDao(), engines), AiConfigStore(ctx), engines, background, voices = com.warfarellen.netops.arena.podcast.VoiceLibrary.shared(ctx))

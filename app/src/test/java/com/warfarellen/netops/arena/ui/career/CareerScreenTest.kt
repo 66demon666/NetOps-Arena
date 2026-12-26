@@ -34,7 +34,6 @@ import com.warfarellen.netops.arena.engine.career.Growth
 import com.warfarellen.netops.arena.engine.career.Effect
 import com.warfarellen.netops.arena.engine.career.OpenEvent
 import com.warfarellen.netops.arena.engine.career.Stat
-import com.warfarellen.netops.arena.ui.text.AppText
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -56,6 +55,7 @@ import com.warfarellen.netops.arena.data.ai.AiModel
 import com.warfarellen.netops.arena.data.ai.AiModels
 import com.warfarellen.netops.arena.data.ai.CareerAi
 import com.warfarellen.netops.arena.data.ai.DialogAi
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.ui.duel.DialogController
 import com.warfarellen.netops.arena.ui.duel.DialogUiState
 import com.warfarellen.netops.arena.work.AiWork
@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w392dp-h850dp-hdpi")
+@Config(sdk = [34], qualifiers = "ru-w392dp-h850dp-hdpi")
 class CareerScreenTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()

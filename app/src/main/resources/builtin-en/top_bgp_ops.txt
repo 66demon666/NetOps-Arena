@@ -1,0 +1,311 @@
+=== topic
+domain: ROUTING_L3
+tier: 2
+title: BGP: sessions and routes
+short: BGP
+about: Why a session does not come up, where a route goes between neighbors and how iBGP differs from eBGP
+needs: top_ospf_core
+protocol: proto_bgp4
+=== intro
+A partner writes: “the session with you is in Active, check your side”. It sounds cheerful, but Active in BGP means exactly a failure.
+
+BGP is a protocol of agreements. Neighbors are entered by hand, only permitted routes are passed on, and nothing happens by itself. That is why diagnosis is simpler than it seems: go from TCP to the session, from the session to the received routes, from them to the best one.
+=== step 1 The session: from TCP to Established
+BGP runs on top of **TCP 179**. No TCP, no anything.
+
+```flow
+Idle: waiting, or the neighbor is shut down
+Connect: opening TCP
+? Did TCP open
+No: Active, trying again
+Yes: OpenSent, we sent our parameters
+OpenConfirm: parameters accepted
+Established: exchanging routes
+```
+
+| The state stays at | What to check |
+|---|---|
+| Idle | No route to the neighbor or the neighbor is `shutdown` |
+| Active | TCP 179 does not open: ACL, address, source |
+| Jumps OpenSent → Idle | The AS number or password did not match, see the log |
+| Established, 0 routes | Policy or address family |
+
+### How to read the summary
+```
+Neighbor      V    AS  MsgRcvd MsgSent  Up/Down  State/PfxRcd
+203.0.113.2   4 65200     4021    4019  2d18h             812
+203.0.113.6   4 65300        0       0  never    Active
+203.0.113.10  4 65400       88      90  00:41:02            0
+```
+A **number** in the last column is good: the session works, and that many routes were received. A **word** is bad. And 0 means that the session is there, but the neighbor sent nothing or you dropped everything.
+
+@q The State/PfxRcd column shows the number 0. What state is the session in? => established ## A number is shown only for Established. Zero tells you there are no routes.
+@q The state is Active, `telnet 203.0.113.6 179` answers “timed out”. Which protocol fails first? => tcp ## The port is unreachable: an ACL, a route, or the neighbor is not listening.
+@pair Idle == No route to the neighbor or it is shut down
+@pair Active == TCP does not open
+@pair OpenSent and an immediate reset == The AS or other parameters did not match
+@pair Established == The session works
+@order A session is in Active. Put the checks in order. :: Is there a route to the neighbor’s address ;; Does port TCP 179 answer ;; Does the source address match what the neighbor expects ;; Do the AS numbers match ;; Did the session come up
+=== step 2 eBGP and iBGP: two different characters
+An external session (**eBGP**) connects different AS, an internal one (**iBGP**) connects routers of one AS.
+
+| | eBGP | iBGP |
+|---|---|---|
+| Neighbor | Usually on the same link, TTL 1 | Anywhere, over loopback |
+| AS_PATH | Adds its own AS | Does not change it |
+| Next hop | Changes it to itself | **Leaves the original** |
+| Passing on | To everyone | Not to other iBGP neighbors |
+
+### Why iBGP is built on loopbacks
+If a session is tied to an interface, it dies together with it. A loopback is reachable over any path. Two settings are needed: `update-source Loopback0` and a route to the loopback through the IGP. For eBGP over loopback you also need `ebgp-multihop`.
+
+### The next hop trap
+```
+R3# show bgp ipv4 unicast 198.51.100.0/24
+  203.0.113.2 (inaccessible) from 10.255.0.1
+    Origin IGP, localpref 100, valid, internal
+```
+R1 got the route from the provider and passed it to R3, but the next hop stayed the address of the **provider**. R3 does not know about it, and the route is useless. The solution on R1: `neighbor 10.255.0.3 next-hop-self`.
+
+@q An iBGP route is in the BGP table but is marked inaccessible. Which setting is turned on on the border router? => next-hop-self | next hop self ## Then internal routers will see a next hop they know through the IGP.
+@q iBGP between loopbacks does not come up, the addresses answer ping. The neighbor expects the session from the loopback address, but it comes from the interface address. Which neighbor parameter was forgotten? => update-source | update-source loopback0 | update-source loopback 0 ## Without it the source is the address of the outgoing interface.
+@pair eBGP == Adds its own AS to the path
+@pair iBGP == Does not change the next hop
+@pair update-source == Ties the session to the loopback
+@pair ebgp-multihop == Allows an external neighbor more than one hop away
+=== step 2 Why the route did not reach the third one
+The iBGP rule: a route received from one iBGP neighbor is **not passed on** to another iBGP neighbor. AS_PATH does not change inside an AS, so it cannot reveal a loop, and loops were prevented this way instead.
+
+The consequence: everyone must talk to everyone. For 10 routers that is 45 sessions, for 50 it is already 1225.
+
+### Route reflector
+An **RR** is allowed to break the rule.
+
+```sequence
+Client 1 -> RR: Route 198.51.100.0/24
+RR -> Client 2: The same route, same next hop
+RR -> Regular neighbor: The same route
+```
+
+- from a client: passes it to everyone;
+- from a regular neighbor: passes it only to clients.
+
+Two attributes catch loops. **ORIGINATOR_ID** is who injected the route: see your own, drop it. **CLUSTER_LIST** is which RRs it passed through: see your own cluster, drop it.
+
+An RR chooses the best path **from its own point of view** and sends out only that one. A client in another city may get a path that is far from it. An RR in every region or ADD-PATH helps.
+
+> [!KEY] An RR does not change the next hop. If the client does not know the provider’s address, next-hop-self is still needed at the border.
+
+@q How many iBGP sessions does a full mesh of 8 routers need? => 28 ## 8 × 7 / 2 = 28.
+@q A client got a route from the RR where ORIGINATOR_ID equals its own Router ID. What will it do with the route? => drop it | drop | discard | discard it | reject | reject it | ignore | ignore it ## The route came back to the one who injected it.
+@pair ORIGINATOR_ID == Who first injected the route into the AS
+@pair CLUSTER_LIST == Which reflectors it passed through
+@pair An RR got a route from a client == Passes it to all neighbors
+@pair An RR got a route from a regular neighbor == Passes it only to clients
+=== step 2 Where the route got lost
+A route passes four points. Each can be looked at separately.
+
+```flow
+The neighbor sent it: advertised-routes on its side
+We received it: received-routes on ours
+The policy let it through: routes on ours
+Chosen as best: show ip route
+```
+
+```
+R1# show bgp ipv4 unicast neighbors 203.0.113.2 received-routes | include 198.51
+*  198.51.100.0/24   203.0.113.2    0  65200 64512 i
+R1# show bgp ipv4 unicast neighbors 203.0.113.2 routes | include 198.51
+R1#
+```
+The route came but disappeared after the policy. The inbound filter is to blame. A separate case: AS_PATH already contains **your** AS. Loop protection drops such a route, and policy has nothing to do with it. `allowas-in` helps, but only if you know exactly why you need it.
+
+On Cisco, `received-routes` needs `soft-reconfiguration inbound`.
+
+### The filter was changed, and nothing happened
+A new policy applies to new updates. Ask the neighbor to send everything again: `clear ip bgp 203.0.113.2 soft in`. Without the word `soft` you will break the session and the traffic.
+
+### The route is not announced
+The `network` command announces a network only if **exactly that** prefix is in the routing table. `network 10.0.0.0 mask 255.255.0.0` is silent if the table has only separate /24s.
+
+@q A route is in received-routes and missing from routes. What removed it? => our policy | policy | the policy | inbound policy | inbound filter | input filter | filter | our filter ## The first command shows routes before the filter, the second after it.
+@q You changed the inbound filter. Which word in the clear ip bgp command keeps the session alive? => soft | soft in ## Route refresh asks for routes without breaking TCP.
+@pair received-routes == Came from the neighbor, before the filter
+@pair advertised-routes == Sent to the neighbor
+@pair network without an exact match in the RIB == The network is not announced
+@order A route from a neighbor did not get into the table. Put the checks in order. :: Make sure the neighbor sent it ;; Check what was received before the filter ;; Check what is left after the filter ;; Check that the next hop is reachable ;; Compare with other paths
+=== step 3 Maintenance without loss
+You need to reboot a border router. Just switch it off, and the neighbors will learn about it by timer: traffic flies into nowhere for up to 180 seconds. Even a neighbor `shutdown` gives seconds of loss while the whole internet reconverges.
+
+### Graceful shutdown
+The idea: make the path **bad** but leave it working until everyone has gone.
+
+1. Check that the backup exit can carry the load.
+2. Announce routes to neighbors with the community **65535:0** (GRACEFUL_SHUTDOWN). Those that support it will lower LOCAL_PREF to 0.
+3. Inside your own AS lower LOCAL_PREF on routes received through this router.
+4. Wait until the counters fall.
+5. Close the sessions and work.
+
+Not all neighbors handle this community. Then path prepending is added.
+
+### Protection from other people’s mistakes
+- **maximum-prefix**: a neighbor suddenly sent 900 thousand routes instead of 200. The session closes, and the router survives.
+- **Default filter.** RFC 8212 requires: without an explicit policy, eBGP accepts and sends nothing. In FRR this is on (`bgp ebgp-requires-policy`), and many beginners look for “lost” routes for exactly this reason.
+- **GTSM** (`ttl-security`): accept packets only with a TTL of 255 or close to it. This cannot be forged from far away.
+
+@q In FRR a new eBGP session is Established, but there are 0 routes both ways, and no policies were written. What does RFC 8212 require? One word. => policy | policies | a policy ## Without an inbound and an outbound policy routes are neither accepted nor sent.
+@q To what value is LOCAL_PREF lowered by the GRACEFUL_SHUTDOWN community? => 0 ## RFC 8326 recommends 0: the path stays but loses to any other.
+@pair maximum-prefix == Closes the session on a flood of routes
+@pair ttl-security == Drops packets from far away
+@pair 65535:0 == Asks the neighbor to move traffic away in advance
+=== points
+- A number in State/PfxRcd means a working session, a word means a problem.
+- Active is failed attempts to open TCP 179.
+- iBGP does not change the next hop and does not pass routes to other iBGP neighbors.
+- A route reflector removes the full mesh requirement but does not change the next hop.
+- Look for a route point by point: sent, received, passed the filter, chosen.
+- `clear ... soft` applies a policy without a break.
+=== cli
+# Cisco IOS-XE
+show bgp ipv4 unicast summary
+show bgp ipv4 unicast 198.51.100.0/24
+show bgp ipv4 unicast neighbors 203.0.113.2 advertised-routes
+clear ip bgp 203.0.113.2 soft in
+# FRR
+vtysh -c "show bgp summary"
+vtysh -c "show bgp neighbors 203.0.113.2"
+# Junos
+show bgp summary
+show route receive-protocol bgp 203.0.113.2
+=== sources
+RFC 4271 — A Border Gateway Protocol 4
+RFC 4456 — BGP Route Reflection
+RFC 8212 — Default EBGP Route Propagation Behavior without Policies
+RFC 8326 — Graceful BGP Session Shutdown
+RFC 5082 — The Generalized TTL Security Mechanism
+=== guide man_bgp_bestpath rtr_bgp_update
+A session does not come up or a route is not chosen.
+@fault Active or Connect => nc -zv 192.0.2.2 179 => TCP does not get through: route, firewall, source address.
+@fault The session breaks at once => show ip bgp neighbors | include notification|reset => Most often a wrong AS or a prefix limit.
+@fault The route is there but not best => show ip bgp 198.51.100.0/24 => Compare in order: Weight, Local Pref, AS path, MED.
+@fault The route is not best and is marked inaccessible => show ip route 192.0.2.9 => There is no path to the next hop. In iBGP you need next-hop-self.
+@fault A neighbor does not get a network => show ip bgp neighbors 192.0.2.2 advertised-routes => Empty: a filter, the iBGP rule, or the network is not in the table.
+@num TCP 179, keepalive 60, hold 180 on Cisco
+@num eBGP 20, iBGP 200
+@num Private AS: 64512–65534
+=== task bgp_read_summary 1 1
+title: Which neighbor needs attention
+text: The morning check. Enter the address of the neighbor whose session is not established.
+cli:
+R1# show bgp ipv4 unicast summary
+Neighbor      V    AS  MsgRcvd MsgSent  Up/Down  State/PfxRcd
+203.0.113.2   4 65200    40211   40190  2w3d              812
+203.0.113.6   4 65300       12      19  00:03:11  Active
+203.0.113.10  4 65400     2210    2204  1d04h               0
+hint: IPv4 address
+answer: 203.0.113.6
+why: Active means that the router is trying to open TCP and cannot. 203.0.113.10 shows 0, but that is a number: the session has been up for more than a day, there are just no routes. That is a separate question, not a session failure.
+ref: RFC 4271
+=== task l3_bgp_active_idle_firewall 1 1
+title: A session knocking on a closed door
+text: The new neighbor 203.0.113.6 is stuck in Active. Which destination port must be added to the permit rule?
+cli:
+R1# ping 203.0.113.6           !!!!!
+R1# telnet 203.0.113.6 22      Open
+R1# telnet 203.0.113.6 ???     % Connection timed out
+FW# show access-list EDGE
+ permit icmp any any                       (120 matches)
+ permit tcp host 203.0.113.5 any eq 22     (4 matches)
+ deny   tcp any any                        (611 matches)
+hint: A number
+answer: 179 | tcp/179 | tcp 179
+why: The address is reachable, SSH is open, and the last rule cuts all other TCP. BGP uses TCP 179. It must be permitted both ways: either neighbor can start the connection.
+ref: RFC 4271
+=== task bgp_wrong_as 1 1
+title: The session breaks right after opening
+text: TCP opens, but the session closes at once. Which AS number must we set for the neighbor?
+cli:
+R1# show logging | include BGP
+%BGP-3-NOTIFICATION: sent to neighbor 203.0.113.10
+    2/2 (peer in wrong AS) 2 bytes FE4C
+R1# show running-config | include 203.0.113.10
+ neighbor 203.0.113.10 remote-as 65400
+The partner’s letter: “our AS is 65100, yours is entered correctly on our side”
+hint: A number
+answer: 65100
+why: Code 2/2 means that in Open the neighbor named an AS different from the one we expected. We have 65400 entered, and its AS is 65100. The bytes FE4C are the same number: 0xFE4C = 65100.
+ref: RFC 4271
+=== task l3_bgp_ibgp_split_horizon 2 3
+title: R3 does not know the route
+text: In AS 65010 there is a chain R1 – R2 – R3. R1 received 198.51.100.0/24 from the provider. You cannot add an R1–R3 session. Tap the router whose configuration must be changed.
+cli:
+R2# show bgp ipv4 unicast 198.51.100.0/24
+  10.255.0.1 from 10.255.0.1, valid, internal, best
+R2# show bgp ipv4 unicast neighbors 10.255.0.3 advertised-routes
+Total number of prefixes 0
+R3# show bgp ipv4 unicast summary
+10.255.0.2   4 65010  882  880  14:20:11   0
+hops:
+ISP / AS 65200
+R1 / border, next-hop-self
+!R2 / middle of the chain
+R3 / 0 prefixes
+why: R2 got the route over iBGP and by the rule does not pass it to another iBGP neighbor. The sessions are fine, and R1 has already replaced the next hop. If you make R3 a client (`neighbor 10.255.0.3 route-reflector-client` on R2), R2 becomes a reflector and passes the route on.
+ref: RFC 4456
+=== task bgp_next_hop_inaccessible 2 2
+title: The route is there but not chosen
+text: R3 sees the route in BGP but does not put it into the table. Enter the command for R1 in the router bgp section that fixes this without changing the IGP.
+cli:
+R3# show bgp ipv4 unicast 198.51.100.0/24
+  65200
+    203.0.113.2 (inaccessible) from 10.255.0.1 (10.255.0.1)
+      Origin IGP, localpref 100, valid, internal
+R1# show running-config | section router bgp
+router bgp 65010
+ neighbor 203.0.113.2 remote-as 65200
+ neighbor 10.255.0.3 remote-as 65010
+ neighbor 10.255.0.3 update-source Loopback0
+answer: neighbor 10.255.0.3 next-hop-self
+why: iBGP does not change the next hop, so R3 got the provider’s address 203.0.113.2, which is not in the IGP. After `next-hop-self` the next hop will be 10.255.0.1, and that is known. The alternative, announcing the provider link in the IGP, is ruled out by the task.
+ref: RFC 4271
+=== task bgp_filter_direction 2 4
+title: Who ate the route
+text: The network 192.0.2.0/24 from a partner disappeared after a policy update. Enter the name of the list a line must be added to.
+cli:
+partner# show bgp neighbors 203.0.113.1 advertised-routes | i 192.0.2
+*> 192.0.2.0/24   0.0.0.0     0  32768 i
+R1# show bgp ipv4 unicast neighbors 203.0.113.2 received-routes | i 192.0.2
+*  192.0.2.0/24   203.0.113.2 0  65200 i
+R1# show bgp ipv4 unicast neighbors 203.0.113.2 routes | i 192.0.2
+R1# show running-config | include prefix-list
+ neighbor 203.0.113.2 prefix-list PARTNER-IN in
+ neighbor 203.0.113.2 prefix-list OUR-NETS out
+ip prefix-list PARTNER-IN seq 10 permit 198.51.100.0/24
+ip prefix-list OUR-NETS   seq 10 permit 10.20.0.0/16
+hint: A name from the configuration
+answer: partner-in
+why: The partner sent the route, we received it, but it disappeared after the inbound policy. PARTNER-IN is responsible for input, and 192.0.2.0/24 is not in it. OUR-NETS acts on what we send. After the edit you need `clear ip bgp 203.0.113.2 soft in`.
+ref: RFC 4271
+=== task hc_bgp_rr_drop_pairs 3 3
+title: A reflector: four oddities
+text: Four situations were found in a network with two reflectors. Match each with its explanation.
+pairs:
+RR2 dropped a route that came from RR1 == Its own cluster is already in CLUSTER_LIST
+R1 dropped a route that it once injected itself == ORIGINATOR_ID equals its Router ID
+A client sees the route, but the next hop is unreachable == An RR does not change the next hop, a border setting is needed
+A client in Boston goes out through an exit in Seattle == The RR chose the best path from its own position
+why: The first two situations are normal loop protection. If a pair of RRs has the same cluster-id, they will not accept each other’s routes, and a client must have sessions with both. The third is fixed by next-hop-self on the border router. The fourth is solved by a reflector in the region or ADD-PATH.
+ref: RFC 4456
+=== task hc_bgp_graceful_shutdown_order 3 5
+title: Taking a border router out for maintenance
+text: The router carries 30 Gbit/s, the backup exit is free. Losses are not acceptable, the window is 40 minutes, the provider supports GRACEFUL_SHUTDOWN. Put the actions in order.
+order:
+Make sure the backup router gets the same routes and can carry the load
+Start announcing your networks with community 65535:0
+Lower LOCAL_PREF on routes received through this router
+Wait until the interface counters fall almost to zero
+Close the BGP sessions with the shutdown command
+Do the work
+Bring the sessions up and remove the community, checking that traffic returns
+why: The community moves inbound traffic away, LOCAL_PREF moves outbound. The sessions are alive meanwhile, and late packets get through. You must not close the sessions before the counters fall: that brings back exactly those losses. The return goes in reverse order and is watched too.
+ref: RFC 8326

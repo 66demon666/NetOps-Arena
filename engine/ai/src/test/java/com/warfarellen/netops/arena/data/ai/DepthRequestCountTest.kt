@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.engine.subnet.ModularSubnetEngine
 import com.warfarellen.netops.arena.engine.topology.ModularTopologyEngine
 import kotlinx.coroutines.runBlocking
@@ -14,8 +15,10 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
+import org.junit.runner.RunWith
 
 /** The depth slider must change the number of requests exactly as documented. */
+@RunWith(AndroidJUnit4::class)
 class DepthRequestCountTest {
     private val calls = AtomicInteger()
     private val review = """{"score":70,"verdict":"v","criteria":[],"risks":[],"improvements":[]}"""

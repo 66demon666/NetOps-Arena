@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.content
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.model.ChallengeType
 import com.warfarellen.netops.arena.model.SubnetEngine
 import com.warfarellen.netops.arena.ui.HintSanitizer
@@ -7,9 +8,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
 /** Every shipped content file must parse, keep the ids that hold players' progress and give enough tasks per level. */
-class BuiltInContentTest {
+@RunWith(AndroidJUnit4::class)
+open class BuiltInContentTest {
     private val topics = BuiltInContent.topics
     private val tasks = BuiltInContent.questions
 

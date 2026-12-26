@@ -1,7 +1,6 @@
 package com.warfarellen.netops.arena.ui.screens
 
 import com.warfarellen.netops.arena.ui.components.ChipFlow
-import com.warfarellen.netops.arena.ui.text.AppText
 
 import com.warfarellen.netops.arena.R
 
@@ -61,7 +60,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.data.ai.AiCachePrefs
 import com.warfarellen.netops.arena.data.content.ChallengeBank
+import com.warfarellen.netops.arena.data.isAiCached
 import com.warfarellen.netops.arena.engine.topology.TopologyEngineContract
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.ChallengeQuestion
 import com.warfarellen.netops.arena.model.ChallengeType
 import com.warfarellen.netops.arena.model.NetworkDomain
@@ -126,8 +127,7 @@ fun QuizManagerScreen(
             val pool = if (showHiddenOnly) hiddenBuiltInQuestions else uiState.allEditableQuestions
             pool.filter { item ->
                 val matchesAiCache = !showAiCacheOnly ||
-                    item.id.startsWith("ai_cache_") ||
-                    item.sourceLabel.startsWith(AppText.get(R.string.quiz_manager_ai_kesh), ignoreCase = true)
+                    isAiCached(item.id, item.sourceLabel)
                 val matchesCat = selectedCategoryId == null || item.categoryId == selectedCategoryId
                 val matchesType = selectedType == null || item.challengeType == selectedType
                 val matchesQuery = q.isEmpty() ||

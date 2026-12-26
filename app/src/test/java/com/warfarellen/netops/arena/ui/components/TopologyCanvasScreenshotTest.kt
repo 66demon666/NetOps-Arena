@@ -29,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Renders the canvas to a PNG when NETOPS_SCREENSHOT_DIR is set; otherwise a no-op smoke test. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w411dp-h900dp-xxhdpi")
+@Config(sdk = [34], qualifiers = "ru-w411dp-h900dp-xxhdpi")
 class TopologyCanvasScreenshotTest {
 
     @get:Rule

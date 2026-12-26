@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="code_people_noticed_nothing_traffic_took">People noticed nothing: traffic took another path.</string>
+    <string name="code_left_without_a_network">Left without a network: %1$s.</string>
+    <string name="code_the_data_center_site_is_unavailable">The data center site is unavailable.</string>
+    <string name="code_everything_that_runs_on_it_is_unavailable">Everything that runs on it is unavailable.</string>
+    <string name="code_everything_is_working_again_now">Everything is working again now.</string>
+    <string name="code_we_have_already_written_about_this_and_it">" We have already written about this, and it is no better."</string>
+    <string name="code_former_client">Former client</string>
+    <string name="code_correct_answers_of">Correct answers: %1$s of %2$s.</string>
+    <string name="code_network_services_from_difficulty_two_and">Network services from difficulty two and all jobs of difficulty three. When hunting a fault, an hour holds twice as many checks.</string>
+    <string name="code_traffic_analyzer">Traffic analyzer</string>
+    <string name="code_routers_and_security_in_jobs_from">Routers and security in jobs from difficulty two.</string>
+    <string name="code_laptop_with_a_console_cable">Laptop with a console cable</string>
+    <string name="code_cables_and_switches_in_jobs_from">Cables and switches in jobs from difficulty two.</string>
+    <string name="code_crimper_and_cable_tester">Crimper and cable tester</string>
+    <string name="code_internet_one_link">Internet: one link</string>
+    <string name="code_internet_both_links_at_once">Internet: both links at once</string>
+    <string name="code_internet_without_a_limit">internet without a limit</string>
+    <string name="code_internet_limited">internet limited</string>
+    <string name="code_removed">, removed</string>
+    <string name="code_second_cable">"Second cable: "</string>
+    <string name="code_plan">"Plan: "</string>
+    <string name="code_off">off</string>
+    <string name="code_on">on</string>
+    <string name="code_stp">%1$s: STP %2$s</string>
+    <string name="code_internet">Internet</string>
+</resources>

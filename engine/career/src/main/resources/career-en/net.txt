@@ -1,0 +1,34 @@
+# The map of the player's network. Format: docs/career-events.md
+# node: id | kind | x | y | appears with | short name for the map
+internet | CLOUD | 0.50 | 0.05 | boss | Internet
+router1 | ROUTER | 0.50 | 0.24 | router1 | Router
+router2 | ROUTER | 0.50 | 0.24 | router2 | Router
+core1 | SWITCH | 0.36 | 0.48 | core1 | Core 1
+core2 | SWITCH | 0.66 | 0.40 | core2 | Core 2
+dc | CLOUD | 0.12 | 0.05 | dc_link | Data center
+meeting | PLACE | 0.12 | 0.25 | mini1 | Meeting room
+mini1 | SWITCH | 0.12 | 0.46 | mini1 | Switch
+wifi1 | SWITCH | 0.12 | 0.67 | wifi1 | Wi-Fi
+switch1 | SWITCH | 0.38 | 0.69 | switch1 | Switch 1
+switch2 | SWITCH | 0.64 | 0.62 | switch2 | Switch 2
+guests | PLACE | 0.10 | 0.89 | wifi1 | Guests
+accounting | PLACE | 0.29 | 0.89 | boss | Accounting
+sales | PLACE | 0.47 | 0.89 | boss | Sales
+server1 | SERVER | 0.66 | 0.89 | server1 | Server
+floor2 | PLACE | 0.86 | 0.89 | switch2 | 2nd floor
+branch_router | ROUTER | 0.88 | 0.07 | branch_router | Branch router
+branch_office | PLACE | 0.88 | 0.27 | branch_router | Branch
+backup_srv | SERVER | 0.88 | 0.54 | backup_srv | Backups
+pharmacy | PLACE | 0.88 | 0.74 | client1 | Cash desks
+
+# auto: entity = what is connected by itself when it appears; cables to absent nodes are skipped
+auto router1 = wire:gw-switch1
+auto wifi1 = wire:switch1-wifi1, wire:wifi1-guests
+auto server1 = wire:switch1-server1
+auto switch1 = wire:switch1-accounting, wire:switch1-sales
+auto mini1 = wire:mini1-meeting
+auto switch2 = wire:switch2-floor2
+auto core1 = unwire:gw-switch1, unwire:gw-switch2, unwire:switch1-switch2, wire:gw-core1, wire:core1-switch1, wire:core1-switch2
+auto branch_router = wire:branch_router-branch_office, vlan:branch_office@50, close:1-50
+auto client1 = wire:switch1-pharmacy
+auto backup_srv = wire:core1-backup_srv

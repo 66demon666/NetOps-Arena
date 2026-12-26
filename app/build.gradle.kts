@@ -18,6 +18,11 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
+  // Google Play would install only the languages of the phone, and the language can be chosen in the app too.
+  bundle {
+    language { enableSplit = false }
+  }
+
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
   // and updating Android apps in AI Studio.
   signingConfigs {

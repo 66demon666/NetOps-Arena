@@ -1,0 +1,201 @@
+=== topic
+domain: INCIDENTS
+tier: 1
+title: YouTube, 2008: one network and the whole world
+short: YouTube 2008
+about: How blocking a site inside one country pulled YouTube traffic from the whole world, and how it was brought back
+needs: top_ip_forwarding
+protocol: proto_bgp4
+=== intro
+Sunday, February 24, 2008, 18:47 UTC. YouTube disappears around the world. The servers are healthy, the links are whole, nobody hacked anything.
+
+The operator Pakistan Telecom announced one network of 256 addresses. It belonged to YouTube. A little over two hours later it was over, and the case is still discussed in the first lesson about BGP.
+=== step 1 What happened
+YouTube (AS 36561) announced one network to the world: `208.65.152.0/22`. Inside it lies `208.65.153.0/24`, but nobody announced it separately.
+
+At 18:47 UTC Pakistan Telecom (AS 17557) started announcing exactly `208.65.153.0/24`. Its provider PCCW Global (AS 3491) believed it and passed the route on.
+
+```sequence
+AS17557 -> AS3491: 208.65.153.0/24, this is me
+AS3491 -> Internet: 208.65.153.0/24 through AS3491
+Internet -> AS17557: Traffic to YouTube
+note: The real YouTube sees that the viewers are gone
+```
+
+### Why the foreign network won
+A router chooses the route with the **longest mask**. `/24` is more specific than `/22` and always wins. The path length and the operator’s reputation are not compared: it never gets to that comparison, because the prefixes are different.
+
+> [!NOTE] By a widely known version the operator was blocking YouTube inside the country, and a service route got out. The RIPE NCC report covers only the BGP announcements themselves.
+
+@q A router knows 208.65.152.0/22 from YouTube and 208.65.153.0/24 from another operator. By which prefix will a packet to 208.65.153.238 leave? => 208.65.153.0/24 | /24 ## The longest mask wins, the rest is not compared.
+@q How many /24 networks fit into a /22? => 4 ## 24 − 22 = 2 bits, that is four networks.
+@pair AS 36561 == The real owner of the network
+@pair AS 17557 == Announced someone else’s /24
+@pair AS 3491 == The provider that passed the route on
+=== step 2 How YouTube got its traffic back
+Waiting was not an option. YouTube answered with the same weapon: a more specific route.
+
+| Time, UTC | Action | Result |
+|---|---|---|
+| 20:07 | Announced the same `/24` | The prefixes are equal, the path decides: some networks came back |
+| 20:18 | Announced two `/25`s | More specific than the foreign `/24`, but they did not spread everywhere |
+| 20:51 | An extra copy of AS 17557 appeared in the foreign path | The path became longer, more networks came back |
+| 21:01 | PCCW withdrew the routes of AS 17557 | The hijack ended |
+
+### Why the /25s did not save the day at once
+By the longest mask rule the `/25`s should have won everywhere. But many operators **do not accept** routes longer than `/24`, to keep the table from growing. RIPE NCC measurements showed: far fewer networks saw the `/25`s than the `/24`.
+
+So you can protect your network with a more specific route only down to `/24`.
+
+@q YouTube announced the same /24 as the hijacker. The masks are equal. Name the route property by which networks started to choose: the length of the … => path | as path | as-path | as_path ## With an equal mask and policy the shorter AS path wins.
+@q What is the longest IPv4 mask that operators usually accept on the internet? => /24 | 24 ## Many drop longer ones.
+@pair Your /24 against a foreign /24 == Those you are closer to come back
+@pair Two /25s against a foreign /24 == They win where they were not filtered
+@pair A withdrawal at the hijacker’s provider == The hijack stops for everyone
+@order Put the events of that evening in order. :: A foreign /24 appeared on the internet ;; YouTube announced the same /24 ;; YouTube announced two /25s ;; The provider withdrew the foreign routes
+=== step 2 Where it could have been stopped
+One operator made a mistake, but the outage became worldwide because of a second one. PCCW Global accepted from a customer a network that does not belong to the customer.
+
+```flow
+A customer announces a prefix
+? Is the prefix in this customer’s list
+Accept and pass on
+```
+
+### Three lines of defense
+- The **customer** does not let service routes out: they get a mark, and their export is denied.
+- The **provider** accepts from the customer only networks from a list built from IRR registries.
+- **Everyone else** checks RPKI: the owner has signed in advance who may announce the network.
+
+RPKI did not work yet in 2008. Today a foreign `/24` would be Invalid wherever validation is on, provided that the owner created a ROA.
+
+> [!TIP] Check yourself: if your customer announces someone else’s network to you tomorrow, what will stop it?
+
+@q The owner created a ROA: 208.65.152.0/22, maxLength 22, AS 36561. Which RPKI state will 208.65.153.0/24 from AS 17557 get? => invalid ## Neither the AS nor the length matched.
+@q From which registries is a customer’s network list taken for a filter? Three letters. => irr ## Internet Routing Registry.
+@pair A mark and a denied export == The line at whoever does the blocking
+@pair A filter by the customer’s list == The line at the provider
+@pair RPKI validation == The line at everyone else
+=== step 3 If your network is hijacked
+The main loss of time in such outages: the team looks for a fault at home. The servers are healthy, there is little traffic, and the first minutes go to rebooting what is not broken.
+
+### Signs of a hijack
+- traffic fell sharply but **not to zero**: nearby networks still see you;
+- complaints depend on the operator, not on the kind of device;
+- someone else’s looking glass shows your network with a **foreign AS** at the end of the path.
+
+### The plan
+1. Look at your network through other people’s eyes: RIPEstat, looking glass, public collectors.
+2. Announce the same prefix, then more specific ones, but no longer than `/24`.
+3. Call the **provider** of the hijacker. The hijacker itself may not understand that it is at fault.
+4. After the return remove the extra announcements and create a ROA.
+
+That is why important addresses are kept in networks that can be split, and the phone numbers of engineers at large operators are known in advance.
+
+@q You have a /23, and it was hijacked with exactly the same /23. What mask length will you announce in response to win almost everywhere? => /24 | 24 ## Two /24s are more specific, and they are still accepted.
+@q Someone else’s looking glass shows the path 3333 6320 3549 3491 17557 to your network. Which AS passes it off as its own? => 17557 | as17557 | as 17557 ## The last AS in the path originates the route.
+@pair Traffic did not fall to zero == Nearby networks still see the real route
+@pair The last AS in the path is foreign == The network is hijacked
+@pair A call to the hijacker’s provider == The most reliable way to end everything
+=== points
+- The longest mask wins before paths are compared.
+- Routes longer than /24 spread badly, this is the limit of self-defense.
+- A customer’s mistake becomes worldwide when the provider does not filter.
+- A hijack is seen only from outside: look at your network through other people’s eyes.
+- Service routes for blocking must not get out.
+=== cli
+# Who announces the network (FRR / Cisco)
+show bgp ipv4 unicast 208.65.153.0/24 longer-prefixes
+# Through other people’s eyes
+curl -s "https://stat.ripe.net/data/looking-glass/data.json?resource=208.65.153.0/24"
+whois -h whois.radb.net 208.65.152.0/22
+# A service route that will not get out (FRR)
+ip route 203.0.113.0/24 Null0 tag 666
+route-map EXPORT deny 5
+ match tag 666
+=== sources
+RIPE NCC — YouTube Hijacking: A RIPE NCC RIS case study
+https://www.ripe.net/about-us/news/youtube-hijacking-a-ripe-ncc-ris-case-study/
+RFC 4271 — A Border Gateway Protocol 4
+RFC 6811 — BGP Prefix Origin Validation
+=== guide man_inc_youtube
+A network is hijacked with a more specific route.
+@fault Traffic fell, the servers are healthy => looking glass: show route 208.65.153.0/24 => The last AS in the path is foreign: the network is hijacked.
+@fault You announced your /24, not everyone came back => looking glass in different networks => The prefixes are equal, the path length decides.
+@fault You announced /25s, they are hardly seen => RIPEstat, prefix visibility => Routes longer than /24 are filtered out.
+@num The hijack lasted from 18:47 to 21:01 UTC
+@num YouTube answered with its own announcement after 80 minutes
+@num Announcing longer than /24 is almost useless
+=== task inc_yt_longest 1 1
+title: Where the packet will go
+text: A reconstruction of a third-party router’s table on the evening of February 24, 2008. Enter the number of the AS that a packet to 208.65.153.238 will reach.
+cli:
+Router> show bgp ipv4 unicast 208.65.152.0/22 longer-prefixes
+   Network             AS path
+*> 208.65.152.0/22     3356 3549 36561 i
+*> 208.65.153.0/24     3549 3491 17557 i
+hint: Only the number
+answer: 17557 | as17557 | as 17557
+why: The address matches both lines, but /24 is more specific than /22. The router takes it and sends the packet to AS 17557. Both routes are marked as best because they are different prefixes and do not compete with each other.
+ref: RIPE NCC, YouTube case study
+=== task inc_yt_roles 1 1
+title: Who did what
+text: Match the participant and its role in the 2008 outage.
+pairs:
+AS 36561 == Announced its /22 and did not know about the foreign /24
+AS 17557 == Started announcing someone else’s /24
+AS 3491 == Accepted the route from a customer and passed it to the world
+Other operators == Chose the more specific route by the rules
+why: The other operators acted correctly from the protocol’s point of view: a more specific route must win. There were two mistakes: announcing someone else’s network and the missing filter at the provider. Fixing either one would have been enough.
+ref: RIPE NCC, YouTube case study
+=== task inc_yt_answer 2 2
+title: The counter-move
+text: Your network 198.51.100.0/22 was hijacked by announcing 198.51.100.0/23. Enter the prefix with the shortest mask that covers the server address 198.51.101.20 and beats the foreign route.
+cli:
+looking-glass> show route 198.51.101.20
+198.51.100.0/23   AS path: 6939 64999     <- foreign AS
+198.51.100.0/22   AS path: 6939 64500     <- you
+hint: Network and mask
+answer: 198.51.101.0/24
+why: You need a mask longer than /23, that is /24, and the address 101.20 falls into 198.51.101.0/24. Most operators will accept it. A /25 network is more specific too, but many will drop it. For a full return 198.51.100.0/24 is announced as well.
+ref: RFC 4271 • RIPE NCC
+=== task inc_yt_filter 2 3
+title: Where a filter was missing
+text: A reconstruction of the route’s path. Tap the place where one filter by the customer’s network list would have stopped the outage for the whole world.
+cli:
+AS17557  export: 208.65.153.0/24
+AS3491   import from customer AS17557: accept any
+AS3549   import from peer AS3491: 208.65.153.0/24, path 3491 17557
+AS6320   import from provider AS3549: 208.65.153.0/24, path 3549 3491 17557
+hops:
+AS 17557 / customer
+!AS 3491 / provider
+AS 3549 / large operator
+AS 6320 / regional operator
+why: A provider knows its customer and can make a list of the customer’s networks. Further on there is no such possibility: AS 3549 gets hundreds of thousands of foreign routes from AS 3491, and this one does not stand out. That is why the filter is put at the border with the customer.
+ref: MANRS • RIPE NCC
+=== task inc_yt_plan 3 4
+title: The first half hour
+text: Monitoring shows traffic down by 70%, the servers are healthy. Put the actions of the engineer on duty in order.
+order:
+Look at the path to your network from several other networks
+Make sure the last AS in the path is foreign
+Announce the same prefix and more specific ones, no longer than /24
+Contact the provider of the AS that announces your network
+Check from outside that the path leads to you again
+Remove the temporary announcements and create a ROA
+why: Proof first: without a look from outside a hijack is easy to confuse with your own fault. Your own specific routes give a quick partial result, the hijacker’s provider gives a full one. A ROA is created in a calm moment: an entry with a wrong length will make your own announcements Invalid.
+ref: RIPE NCC • RFC 9319
+=== task inc_yt_rpki 3 3
+title: The protection that got in the way
+text: After the outage you created a ROA and sleep well. A year later the network is hijacked again, you announce /24s in response, and half of the internet drops them. Enter the maxLength that the entry needed for such a plan.
+cli:
+ROA: 198.51.100.0/22   maxLength 22   AS 64500
+advertised: 198.51.100.0/22
+            198.51.100.0/24
+            198.51.101.0/24
+looking-glass> show route 198.51.101.0/24 hidden
+198.51.101.0/24   AS path: 6939 64500   validation-state: invalid
+answer: 24 | /24
+why: The entry allows only /22, so your own /24s got Invalid. If the protection plan includes /24s, the entry must allow them. This has a price: another operator will be able to add your AS to the end of the path and announce a /24 that you do not announce. So RFC 9319 advises keeping exact entries and preparing them together with the plan.
+ref: RFC 9319 • RFC 6811

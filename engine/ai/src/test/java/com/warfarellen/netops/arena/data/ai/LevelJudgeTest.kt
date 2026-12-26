@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.engine.subnet.ModularSubnetEngine
 import com.warfarellen.netops.arena.engine.topology.ModularTopologyEngine
 import com.warfarellen.netops.arena.model.ChallengeQuestion
@@ -18,7 +19,9 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class LevelJudgeTest {
     private val config = AiConfig(AiProvider.OPENAI_COMPATIBLE, "k", "m", "https://api.example.com/v1")
 

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ai_mode_button">Настройки ИИ для этого режима</string>
-    <string name="ai_mode_title">Настройки ИИ</string>
-    <string name="ai_mode_depth">Глубина</string>
-    <string name="ai_mode_depth_hint">Чем глубже, тем больше запросов: точнее, но дольше и дороже</string>
-    <string name="ai_mode_all">Все настройки ИИ</string>
-    <string name="ai_mode_check">Проверить модель</string>
-    <string name="ai_mode_no_model">Чтобы режим заработал с ИИ, добавьте модель и ключ.</string>
-    <string name="ai_mode_add_model">Добавить модель</string>
-    <string name="ai_mode_where">Глубина и размышления настраиваются отдельно для каждого режима, ниже в этом разделе или кнопкой с ползунками внутри режима.</string>
-    <string name="ai_mode_kind">Что настроить</string>
-    <string name="ai_mode_model_default">основная (%1$s)</string>
+    <string name="ai_mode_button">AI settings for this mode</string>
+    <string name="ai_mode_title">AI settings</string>
+    <string name="ai_mode_depth">Depth</string>
+    <string name="ai_mode_depth_hint">Deeper means more requests: more accurate, but slower and more expensive</string>
+    <string name="ai_mode_all">All AI settings</string>
+    <string name="ai_mode_check">Test the model</string>
+    <string name="ai_mode_no_model">To use AI in this mode, add a model and a key.</string>
+    <string name="ai_mode_add_model">Add model</string>
+    <string name="ai_mode_where">Depth and thinking are set separately for each mode, below in this section or with the sliders button inside the mode.</string>
+    <string name="ai_mode_kind">What to set up</string>
+    <string name="ai_mode_model_default">main (%1$s)</string>
 </resources>

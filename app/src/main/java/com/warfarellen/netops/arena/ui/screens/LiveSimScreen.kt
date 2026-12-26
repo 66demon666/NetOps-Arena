@@ -2,7 +2,6 @@ package com.warfarellen.netops.arena.ui.screens
 
 import com.warfarellen.netops.arena.ui.components.BusySpinner
 import com.warfarellen.netops.arena.ui.components.ChipFlow
-import com.warfarellen.netops.arena.ui.text.AppText
 
 import com.warfarellen.netops.arena.R
 
@@ -82,6 +81,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.data.ai.AiCachePrefs
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.QuizDifficulty
 import com.warfarellen.netops.arena.model.TopologyDeviceConfig
 import com.warfarellen.netops.arena.model.TopologyEngine

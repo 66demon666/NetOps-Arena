@@ -1,0 +1,297 @@
+=== topic
+domain: SECURITY_VPN
+tier: 3
+title: Border protection: RPKI, uRPF, DDoS
+short: RPKI/DDoS
+about: Hijacked routes, forged addresses and a flood of junk: what to check at the border and how to answer an attack
+needs: top_bgp_policy, top_acl_firewall
+protocol: proto_bgp4
+=== intro
+In the morning users from half of the world cannot open your site. The servers are healthy, the link is empty. It turned out that an operator on another continent announced your network as its own by mistake.
+
+BGP takes your word for it, IP does not check the sender’s address. These two kinds of trust cause almost all major network outages. At the border of your own network you can stop trusting.
+=== step 2 RPKI: who has the right to announce
+The owner of addresses publishes a signed record, a **ROA**: “the network 198.51.100.0/22 may be announced by AS 64500, with a length of no more than /24”. A router gets a verified list and gives a route one of three states.
+
+| State | Condition | Action |
+|---|---|---|
+| Valid | There is a ROA, the AS and length fit | Accept |
+| Invalid | There is a ROA, but the AS or length does not fit | **Drop** |
+| NotFound | There is no ROA | Accept |
+
+You must not drop NotFound: not all of the internet is signed.
+
+### How a router gets the list
+```sequence
+Validator -> RIR repositories: Download the signed records
+note: Checks the signatures up to the RIR root
+Validator -> Router: Prefix, length, AS (the RTR protocol)
+Router -> Router: Compare with BGP routes
+```
+The router does not check signatures, so the load is small. People install two or more validators. If all of them fail, routes become NotFound and the network goes on working without the check.
+
+### What RPKI cannot do
+It checks only the **last AS** in the path. An attacker who adds your AS to the end will pass the check. ASPA is being developed to verify the path.
+
+@q ROA: 198.51.100.0/22, maxLength 23, AS 64500. The route is 198.51.100.0/24 from AS 64500. The state? => invalid ## Length 24 is more than the allowed 23.
+@q A prefix has no ROA at all. Accept or drop? => accept ## NotFound does not prove a violation.
+@pair Valid == The AS and length fit the ROA
+@pair Invalid == There is a ROA, but it forbids this
+@pair NotFound == The owner has not published a ROA
+@pair maxLength == The longest allowed mask
+=== step 2 Your own ROA: easy to shoot yourself in the foot
+A company published a ROA for a /22 without maxLength. It announces the /22 and four /24s to spread inbound traffic. After publication all the /24s became **Invalid**, and large operators dropped them.
+
+The rules:
+- ROAs are created for **all** prefixes that are really announced;
+- maxLength is not raised “just in case”. An extra length lets an attacker announce a more specific route with your AS;
+- if a DDoS protection service announces your networks from its own AS, it needs a ROA **in advance**.
+
+### A check before publication
+```flow
+List all announcements: your own, clouds, DDoS protection
+Create a ROA for each
+Look at the state through another network’s eyes
+Publish
+Check in an hour: a ROA does not spread instantly
+```
+
+> [!WARN] A ROA change spreads across other networks in tens of minutes to several hours, and a deletion is slower than a creation. You cannot undo a mistake instantly.
+
+@q You announce a /22 and two /24s. The ROA is for the /22 without maxLength. Which state will the /24s get? => invalid ## Without maxLength only the length of the record itself is allowed.
+@q A DDoS protection provider announces your /24 from AS 64999. Whose AS must be in the ROA for this announcement? => 64999 | as64999 | as 64999 ## A ROA names the AS that originates the route.
+@pair maxLength 24 “just in case” == Helps an attacker announce a more specific route
+@pair No ROA for the DDoS protection AS == Switching over during an attack will not work
+@pair A ROA for a /22 without maxLength == Only the /22 itself is allowed
+=== step 2 uRPF: do not trust the source address
+Most powerful attacks need a forged source address. **uRPF** checks: do I have a route **to** the one who writes?
+
+| Mode | Requirement | Where |
+|---|---|---|
+| Strict | The route to the source leads to the same interface | A customer with one link |
+| Feasible | Any known path leads to this interface | A customer with two links |
+| Loose | There is a route at least somewhere | The border with the internet |
+
+### Why strict breaks customers
+A customer is connected to you with two links, the best route is one. Packets from the second link are dropped though they are honest.
+
+### Loose with a purpose
+Loose cuts off almost nothing: a full table has almost everything. But it is needed for **source-based RTBH**: the route to the attacker is pointed to Null0, and loose uRPF drops packets **from** it.
+
+> [!NOTE] Having a default can make loose useless: there “is” a route to everything. Check whether your platform counts the default (`allow-default`).
+
+The filter of outbound traffic that keeps your customers from forging other addresses is described in **BCP 38**. It protects not you but everyone else.
+
+@q A customer is connected with two links, strict uRPF drops half of the traffic. Which mode suits? One word. => feasible ## It counts all known paths, not only the best one.
+@q Loose uRPF is turned on at a border with a full table. A packet with the forged address 8.8.8.8 came. Why will it be let through: there is a … to the source? => route | a route ## Loose only requires that a route exists.
+@pair Strict == A customer with one connection
+@pair Loose == A border with several providers
+@pair BCP 38 == Not letting other people’s addresses out of your network
+@pair Null0 and loose uRPF == Drop everything from one source
+=== step 3 DDoS: first understand what overflowed
+| Type | What runs out | Sign |
+|---|---|---|
+| Volume | The link | The inbound port is at 100%, a lot of UDP |
+| State | The session table | Many SYNs, the link is free |
+| Application | The server’s CPU | Ordinary requests, but very many |
+
+Each has its own answer. A filter on your router is useless if the link **before** it is full.
+
+### Amplification
+An attacker sends a small request to an open server with **your** source address. The big reply comes to you. DNS amplifies about 30–50 times, NTP monlist hundreds, memcached tens of thousands of times.
+
+The sign: UDP from **source port** 53, 123, 389, 11211, from many addresses, without your requests.
+
+### How to answer
+1. **RTBH**: ask the provider to drop all traffic to one address. The address is dead, the others are alive. The BLACKHOLE community is `65535:666`.
+2. **FlowSpec**: a rule over BGP: “drop UDP from port 123 to 198.51.100.10”. The server lives.
+3. **Scrubbing**: move the traffic to a protection service.
+
+RTBH finishes the attack for the attacker: the server is unavailable. It is chosen when otherwise the whole network will fall.
+
+@q A link is 100% full with a UDP flow from port 123. On whose equipment is a filter needed? => provider | the provider | provider’s | provider's | the provider’s | the provider's | isp ## On your router it is too late: the link before it is already full.
+@q A server must stay reachable, the attack is UDP from source port 11211. Which BGP mechanism will cut off only this flow? => flowspec | flow spec ## RTBH would drop the useful traffic too.
+@pair UDP from source port 53 == Amplification through DNS
+@pair Many SYNs, the link is free == An attack on the session table
+@pair RTBH == We sacrifice one address for the network
+@pair FlowSpec == An exact rule passed over BGP
+@order An attack has started. Put the actions in order. :: Determine what overflowed ;; Find the common feature of the flow ;; Check that the feature does not touch customers ;; Pass the filter to the provider ;; Watch the link and complaints ;; Remove the filter after the attack
+=== step 3 Protect the router itself
+A router forwards terabits in its chips, but packets **to itself** are processed by a small CPU. Hundreds of thousands of packets per second to its address are enough to bring down BGP and OSPF.
+
+**CoPP** (control plane policing) sets a limit by class:
+
+| Class | Limit |
+|---|---|
+| BGP from known neighbors | High |
+| OSPF, BFD | High |
+| SSH, SNMP from the management network | Medium |
+| ICMP | Low |
+| The rest | Almost zero |
+
+The main mistake: to forget a class and send it to “the rest”. BFD got there, and under load neighbors start to break though the link is fine.
+
+### GTSM: TTL as a pass
+An eBGP neighbor is one hop away. Both sides send TTL 255 and accept no less than 254. It cannot be forged from afar: every router reduces the TTL. The command is `neighbor X ttl-security hops 1`. It is turned on **on both sides**: ordinary eBGP sends TTL 1, and the session will fall.
+
+@q A remote attacker 12 hops away sends BGP packets with TTL 255. With which TTL will they arrive? => 243 ## 255 − 12, the GTSM check will drop them.
+@q GTSM for one hop is configured with a neighbor. What is the lowest TTL the router will accept? => 254 ## Ordinary eBGP sends TTL 1, so GTSM is turned on on both sides.
+@pair CoPP == A limit for packets to the router itself
+@pair GTSM == Accept only packets with a TTL near 255
+@pair BFD in the class “the rest” == Neighbors break under load
+=== points
+- RPKI: drop Invalid, accept NotFound.
+- A ROA is created for every prefix really announced, without a spare length.
+- RPKI checks only the origin AS, not the whole path.
+- Strict uRPF only for a customer with one link.
+- If the link is full, the filter is needed at the provider.
+- RTBH sacrifices an address, FlowSpec cuts off a feature.
+=== cli
+# FRR
+show bgp ipv4 unicast rpki invalid
+show rpki cache-connection
+# Cisco IOS-XE
+show ip interface Gi0/0 | include verify
+show policy-map control-plane
+# Linux
+nstat -az TcpExtIPReversePathFilter
+routinator vrps --format json
+tcpdump -ni eth0 -c 1000 udp | awk '{print $3}' | sort | uniq -c
+=== sources
+RFC 6811 — BGP Prefix Origin Validation
+RFC 9319 — The Use of maxLength in RPKI
+RFC 3704 and RFC 8704 — Ingress Filtering, Enhanced Feasible-Path uRPF
+RFC 7999 — BLACKHOLE Community
+RFC 8955 — Dissemination of Flow Specification Rules
+RFC 5082 — The Generalized TTL Security Mechanism
+=== guide man_rpki_urpf
+The network border: routes, addresses, attacks.
+@fault Part of the internet cannot see our network => show bgp ipv4 unicast 198.51.100.0/24 | include validation => invalid: the ROA does not allow the AS or length.
+@fault All routes became NotFound => show rpki cache-connection => There is no connection with the validator.
+@fault Traffic of a customer with two links disappears => show ip interface Gi0/2 | include verif => Strict uRPF. You need feasible.
+@fault The link is full => nfdump -R /flows -s srcport/bytes => UDP from port 53, 123 or 11211: amplification. Ask the provider for a filter.
+@fault Neighbors break under load => show policy-map control-plane => exceeded grows in the default class: a needed protocol got there.
+@num Drop Invalid, accept NotFound
+@num BLACKHOLE 65535:666, FlowSpec for an exact filter
+@num GTSM: accept a TTL of at least 254
+=== task sec_rpki_rov_invalid 1 1
+title: Judge the route
+text: By the ROA list determine the state of the route 203.0.113.0/24 from AS 64999.
+cli:
+Prefix            MaxLen  Origin AS
+203.0.112.0/23    24      64510
+198.51.100.0/22   22      64500
+192.0.2.0/24      24      64999
+hint: One word
+answer: invalid
+why: The network 203.0.113.0/24 is part of 203.0.112.0/23, length 24 is allowed, but only AS 64510 may originate the route. A ROA was found and did not fit, this is Invalid. The third line belongs to AS 64999 but describes another network.
+ref: RFC 6811
+=== task rpki_action_match 1 1
+title: What to do with the state
+text: Match the situation and the router’s action.
+pairs:
+The AS and length fit the ROA == Accept, state Valid
+The ROA names another AS == Drop, state Invalid
+The owner has not published a ROA == Accept, state NotFound
+All validators are unavailable for too long == Accept without a check, everything becomes NotFound
+why: Only a proven violation is dropped. A lack of data is not proof, otherwise a validator failure would cut you off from the internet.
+ref: RFC 6811
+=== task ddos_what_is_full 1 4
+title: The site is down, the link is free
+text: A site is unavailable. From the output enter the name of this attack.
+cli:
+R1# show interface Te0/0 | include rate
+  5 minute input rate 1412000000 bits/sec      (10G port)
+fw# show conn count
+1999991 in use   (limit 2000000)
+fw# # of them without a completed handshake
+1870220
+web$ uptime
+load average: 0.31, 0.28, 0.30
+hint: Two words
+answer: syn flood | syn-flood | synflood | tcp syn flood
+why: The link is 14% full, the web server is idle, but the firewall’s table is full, and almost all entries are half-open. This is a SYN flood. SYN cookies on the firewall and a short timeout for unconfirmed connections help, not a wider link.
+ref: RFC 4987
+=== task sec_urpf_loose_vs_strict 2 3
+title: An honest customer is banned
+text: A customer connected a second link, and half of its traffic disappeared. Tap the place where packets are dropped.
+cli:
+PE1# show ip route 198.51.100.0
+ * via 10.0.1.2, Gi0/1 (AS 64500), best
+PE1# show ip bgp 198.51.100.0 | include from|best
+  from 10.0.1.2   localpref 100, best
+  from 10.0.2.2   localpref 90
+PE1# show ip interface Gi0/1 | include verif
+  IP verify source reachable-via RX, 0 drops
+PE1# show ip interface Gi0/2 | include verif
+  IP verify source reachable-via RX, 884120 drops
+CE# load-sharing: per-flow over both links
+hops:
+Customer CE / 198.51.100.0/24
+PE1 Gi0/1 / primary
+!PE1 Gi0/2 / backup
+Core / MPLS
+why: `reachable-via RX` is strict mode: the best route to the source must lead to the same interface. It leads to Gi0/1, so everything that came to Gi0/2 is dropped. A customer with two links needs feasible-path or an ordinary ACL with its networks.
+ref: RFC 3704 • RFC 8704
+=== task rpki_own_goal 2 2
+title: We published a ROA and disappeared
+text: After a ROA was published part of the internet stopped seeing 198.51.102.0/24. Enter the maxLength this record needs with the current announcements.
+cli:
+R1# show ip bgp neighbors 192.0.2.1 advertised-routes
+198.51.100.0/22    i
+198.51.101.0/24    i
+198.51.102.0/24    i
+ROA:
+198.51.100.0/22    maxLength 22    AS 64500
+looking-glass> show route 198.51.102.0/24
+198.51.100.0/22  AS path ... 64500   (RPKI: valid)
+198.51.102.0/24  hidden              (RPKI: invalid)
+hint: A number
+answer: 24
+why: The ROA allows only the /22, but two /24s are announced, which are longer. You need maxLength 24, or better still separate ROAs exactly for 198.51.101.0/24 and 198.51.102.0/24: then an attacker cannot announce, on your behalf, the /24s that you do not announce (RFC 9319).
+ref: RFC 9319
+=== task sec_dns_amplification 2 4
+title: Whom to ask for a filter, and which one
+text: A 10G link is full. Clients use the site over TCP 443, the server itself uses an internal DNS. Enter the UDP source port that must be cut off at the provider.
+cli:
+R1# show interface Te0/0 | include rate
+  input rate 9981000000 bits/sec
+# sampled NetFlow, dst 198.51.100.10
+proto  sport  dport  srcs   avg size  share
+udp    53     random 41200  3012      91 %
+tcp    random 443    8800   410        6 %
+udp    443    random 120    1180       1 %
+icmp   -      -      40     84         0 %
+hint: A number
+answer: 53
+why: 91% of the flow is big DNS replies from 41 thousand servers that nobody asked for. The server uses an internal DNS, so denying UDP from source port 53 to this address will hurt nobody. The filter must be at the provider (for example, through FlowSpec), because the link itself is full. Blocking the address completely would kill TCP 443 too.
+ref: RFC 8955 • BCP 38
+=== task copp_bfd_drop 3 5
+title: Neighbors break during a scan
+text: Every time the security team scans the network, OSPF neighbors fall on the router. The links are clean. Enter the protocol that lacks its own CoPP class.
+cli:
+R1# show logging
+%OSPF-5-ADJCHG: Nbr 10.0.0.2 on Te0/1 from FULL to DOWN, BFD node down
+%OSPF-5-ADJCHG: Nbr 10.0.0.3 on Te0/2 from FULL to DOWN, BFD node down
+R1# show policy-map control-plane
+ class CP-ROUTING   match: ospf, bgp            conformed 88120  exceeded 0
+ class CP-MGMT      match: ssh, snmp from MGMT  conformed 5120   exceeded 0
+ class CP-ICMP      match: icmp                 conformed 90100  exceeded 71200
+ class class-default                            conformed 40010  exceeded 981200
+R1# show interface Te0/1 | include errors
+ 0 input errors, 0 CRC
+answer: bfd
+why: The reason for the break is stated directly: BFD node down. OSPF itself is protected by the class CP-ROUTING and loses no packets. BFD (UDP 3784) got into no class and went to class-default, which the scan overflows. Dropped ICMP is normal: that is what the limit is for.
+ref: RFC 6192 • RFC 5880
+=== task ddos_scrubbing_order 3 2
+title: Preparing for an attack in advance
+text: A company is connecting a scrubbing service: during an attack it will announce your /24 from its own AS and return clean traffic over GRE. Put the preparation in order so that the switch does not break the network.
+order:
+Create a ROA for the /24 for the scrubbing service’s AS
+Ask the service’s providers to update their prefix filters
+Bring up GRE and reduce the MSS for its overhead
+Check the RPKI state of the new announcement through another network’s eyes
+Do a practice switch in quiet hours
+Write down who turns scrubbing on and by which sign
+why: Without a ROA an announcement from another AS will get Invalid, and large operators will drop it exactly during the attack. ROAs and filters take hours to spread, so they are done in advance. GRE adds 24 bytes, without reducing the MSS big packets will be lost. The drill shows that the scheme works.
+ref: RFC 6811 • RFC 9319

@@ -1,6 +1,8 @@
 package com.warfarellen.netops.arena.data.ai.voice
 
 import com.warfarellen.netops.arena.data.ai.LlmHttp
+import com.warfarellen.netops.arena.engine.ai.R
+import com.warfarellen.netops.arena.model.AppText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -208,7 +210,8 @@ class DriveClient internal constructor(private val http: LlmHttp, private val no
     }
 
     companion object {
-        const val FOLDER = "NetOps Arena - озвучка"
+        /** The app looks its folder up by this name, so recordings in another language get a folder of their own. */
+        val FOLDER: String get() = AppText.get(R.string.voices_drive_folder)
         private const val FOLDER_TYPE = "application/vnd.google-apps.folder"
         /** Only the files made by the app itself. */
         private const val SCOPE = "https://www.googleapis.com/auth/drive.file"

@@ -1,0 +1,223 @@
+=== topic
+domain: INCIDENTS
+tier: 3
+title: Cloudflare, 2020: one line in Atlanta
+short: Cloudflare 2020
+about: How an edit meant to relieve a link gathered half of Cloudflare’s traffic in one router for 27 minutes
+needs: top_bgp_policy
+protocol: proto_bgp4
+=== intro
+July 17, 2020, 21:12 UTC. Cloudflare’s traffic falls by half. Nineteen cities from San Jose to Moscow stop answering.
+
+47 minutes earlier the link between Newark and Chicago broke. That is an ordinary thing, the network survived it. It was the help that brought it down: engineers decided to relieve a neighboring section and turned off one line.
+=== step 2 How this network is built
+Cloudflare has hundreds of sites. Each has its own servers. A user’s request should be handled where it arrived.
+
+Some of the sites are joined by a **backbone**: private links over which the routers exchange routes.
+
+### Two weights
+There is a route to servers both at home and at a neighbor site. **Local preference** decides which to choose: higher is better.
+
+| Route | Local preference |
+|---|---|
+| Own servers | 100 |
+| Routes that Atlanta sent into the backbone | 200 |
+
+While Atlanta sends into the backbone only routes from the short list `6-SITE-LOCAL`, the difference in weights does no harm.
+
+> [!NOTE] You can already see the mine here: the shared route is stronger than the local one. It lay quietly until the list changed.
+
+@q A router has two routes to one network: its own with local preference 100 and one from the backbone with 200. Which value wins? => 200 ## Higher is better, and it is compared before path length.
+@q Is local preference compared before or after the AS path length? => before | earlier ## That is why a distant route with a high weight beats a near one.
+@pair Local preference 100 == A route to your own servers
+@pair Local preference 200 == A route that came from Atlanta over the backbone
+@pair The 6-SITE-LOCAL list == Limited what Atlanta sends
+=== step 2 One line
+At 20:25 UTC the Newark — Chicago link breaks. Traffic goes around it, and the Atlanta — Washington section becomes overloaded. Engineers want to remove part of the traffic from Atlanta and **deactivate the list of networks** in a policy condition.
+
+A reconstruction of the policy in JunOS syntax:
+```
+from {
+    inactive: prefix-list 6-SITE-LOCAL;
+}
+then {
+    local-preference 200;
+    accept;
+}
+```
+
+### What the human thought and what the router understood
+The human: “There is no list, so nothing is sent by this rule.”
+
+The router: “There are no conditions, so the rule matches **everything**.”
+
+Atlanta sent all its BGP routes into the backbone with weight 200. Everywhere they beat the local ones with weight 100. The sites sent the traffic of their own servers to Atlanta.
+
+```flow
+The condition is gone
+The rule matches all routes
+Atlanta sends everything with weight 200
+Local routes with weight 100 lose
+Traffic of all backbone sites goes to Atlanta
+```
+
+The right edit would have been to deactivate the **whole rule**, not its condition.
+
+@q The only condition was removed from a policy rule, the action is still accept. What share of routes will the rule match? => all | all of them | every | everything | 100% | 100 ## An empty condition is always true.
+@q What should have been deactivated: the list, the whole rule or the neighbor? => rule | the rule | whole rule | the whole rule | term ## Without the rule the routes simply would not have been sent.
+@pair Deactivate the list == The rule matches everything
+@pair Deactivate the rule == The routes are not sent
+@pair Weight 200 on shared routes == Turned a mistake into an outage
+@order Restore the chain. :: The Newark — Chicago link broke ;; The section near Atlanta became overloaded ;; An engineer turned off the list in the condition ;; Atlanta sent all its routes ;; The sites sent their traffic to Atlanta
+=== step 2 Why 27 minutes were enough
+| Time, UTC | Event |
+|---|---|
+| 20:25 | The Newark — Chicago link breaks |
+| 21:12 | The edit, the outage begins |
+| 21:39 | The Atlanta router is disconnected, the service returns |
+| 21:47 | A flood of accumulated logs overloads the core |
+| 22:10 | Everything is restored, including the logs |
+
+The team did not repair the policy on the go. It **removed the router from the network**. The network is designed to work without Atlanta, and this gave a quick and clear result.
+
+### The second tail
+After the return the sites sent all their accumulated logs at once. The processing core was overloaded, and some logs were lost. Recovery creates its own load, and it has to be planned too.
+
+@q How many minutes passed from the edit at 21:12 to disconnecting the router at 21:39? => 27 ## That is how long the outage lasted.
+@q What was removed to stop the outage: the policy, the router or the link? => router | the router ## The network could live without it, so this was faster than looking for the mistake.
+@pair 21:12 == The edit is applied
+@pair 21:39 == The router is taken out of the backbone
+@pair After 21:47 == Accumulated logs overloaded the core
+=== step 3 How to make such a mistake harmless
+Forbidding mistakes does not work. What works is a network where a mistake is small. Cloudflare named two changes.
+
+1. **The local route is stronger than the shared one.** Then a site handles its own traffic itself, whatever comes from the backbone.
+2. **A limit on the number of routes on backbone sessions.** The extra routes would have closed Atlanta’s sessions, and the network lives without it.
+
+### What to add at home
+- **Confirmation with a rollback:** `commit confirmed 5` brings back the previous configuration if you did not confirm the new one.
+- **A check before applying:** `show | compare`, and then the question “how many routes will I send after the edit?”.
+- **A default “deny” rule** and a ban on rules without conditions in the configuration check.
+- **No policy edits in an overloaded network** if there is a ready way to take a node out.
+
+> [!TIP] Before editing a filter ask: what happens if it becomes empty? Different systems have different answers: “everything” or “nothing”.
+
+@q Which JunOS command applies an edit and rolls it back itself after 5 minutes without confirmation? => commit confirmed 5 | commit confirmed ## A second commit confirms the configuration.
+@q Shared routes have weight 200. What is the smallest whole weight local ones need to win always? => 201 ## Any number above 200.
+@pair Local weight above shared == Someone else’s mistake does not pull traffic away
+@pair Route limit == Closes the session on a surge
+@pair commit confirmed == Brings the configuration back without a human
+=== points
+- An empty condition in a policy usually means “everything”, not “nothing”.
+- A shared route must not be stronger than a local one.
+- A route limit is needed inside your own network too.
+- It is faster to take a node out than to look for a mistake under load.
+- An outage often starts with fixing another, small outage.
+- Recovery creates its own surge of load.
+=== cli
+# JunOS: compare, apply with a rollback, confirm
+show | compare
+commit confirmed 5
+commit
+# How many routes go to a neighbor
+show route advertising-protocol bgp 10.0.0.1 | count
+# Turn off the whole rule, not the condition
+deactivate policy-options policy-statement BACKBONE term SITE-LOCAL
+# A limit on an internal session
+set protocols bgp group BACKBONE family inet unicast prefix-limit maximum 5000 teardown
+=== sources
+Cloudflare — Cloudflare outage on July 17, 2020
+https://blog.cloudflare.com/cloudflare-outage-on-july-17-2020/
+RFC 4271, section 9.1 — Decision Process
+Juniper — Routing Policy, Firewall Filters, and Traffic Policers
+=== guide man_inc_cloudflare
+A policy edit gathered traffic in one place.
+@fault One node is overloaded right after an edit => show route advertising-protocol bgp 10.0.0.1 | count => There are many times more routes: a rule without a condition.
+@fault A site sends its own traffic to a neighbor => show route 198.51.100.10 detail => The foreign route has a higher weight than the local one.
+@fault Access to the router was lost after an edit => wait out the commit confirmed time => The configuration will come back by itself.
+@num The outage lasted 27 minutes, traffic fell by about 50%
+@num Local preference is compared before path length
+@num commit confirmed: a rollback after a given number of minutes
+=== task inc_cf_pref 1 1
+title: Which route wins
+text: A reconstruction of the table at the Dallas site at 21:15 UTC. Enter the local preference of the route the traffic will take.
+cli:
+dfw> show route 198.51.100.10
+198.51.100.0/24
+   [BGP] localpref 100, AS path: I   > to local servers
+   [BGP] localpref 200, AS path: I   > to ATL via backbone
+hint: A number
+answer: 200
+why: Local preference is compared among the first, and the higher value wins. So Dallas sends the traffic of its own servers to Atlanta, though they stand in the next rack. All backbone sites did the same, and one router got the load of a whole network.
+ref: Cloudflare, 17.07.2020
+=== task inc_cf_empty 1 2
+title: What is left of the rule
+text: The policy rule: “if the network is in the list, set weight 200 and send it”. Match the edit and the result.
+pairs:
+Change nothing == Networks from the list are sent
+Turn off the list inside the condition == All routes are sent
+Turn off the whole rule == Nothing is sent by this rule
+Remove one network from the list == Everything in the list except it is sent
+why: A rule without a condition matches everything. The engineer wanted the third result but got the second. The difference is one word: what exactly is turned off.
+ref: Cloudflare, 17.07.2020
+=== task inc_cf_count 2 2
+title: A check before commit
+text: A reconstruction: the number of routes sent before the edit and after it. Enter how many times more there will be.
+cli:
+atl# run show route advertising-protocol bgp 10.0.0.1 | count
+Count: 40 lines
+atl# show | compare
+[edit policy-options policy-statement 6-BBONE-OUT term 6-SITE-LOCAL from]
+!      inactive: prefix-list 6-SITE-LOCAL { ... }
+atl# run test policy 6-BBONE-OUT 0.0.0.0/0 | match "prefix accepted"
+Policy 6-BBONE-OUT: 12000 prefix accepted, 0 prefix rejected
+hint: A number
+answer: 300
+why: 12000 / 40 = 300. An edit that should reduce the flow of routes increases it three hundred times. One check of the number of routes before applying would have shown the mistake. The numbers here are for study, they are not in the report.
+ref: Cloudflare, 17.07.2020
+=== task inc_cf_path 2 1
+title: An extra detour
+text: A reconstruction of the path of a user’s request from Chicago at 21:20 UTC. Tap the place where it is lost.
+cli:
+ord> show route 198.51.100.10 | match localpref
+   localpref 200  > to ATL
+ord> show interfaces ae1 | match rate     (to ATL)
+  Output rate: 71 Gbps of 100 Gbps
+atl> show interfaces ae7 | match "rate|drops"   (to servers)
+  Output rate: 100 Gbps of 100 Gbps
+  Output drops: 918822101
+ord-server> uptime
+ load average: 0.02
+hops:
+User / Chicago
+ORD router / entry to the network
+Backbone / 71%
+!ATL router / 100%, losses
+ORD servers / idle
+why: Chicago chose the foreign route because of weight 200, but the link to Atlanta is not full yet. The losses are at Atlanta’s output: traffic of all the sites came there at once. Chicago’s own servers are idle meanwhile. Widening the link is pointless, the local routes must get their priority back.
+ref: Cloudflare, 17.07.2020
+=== task inc_cf_order 3 3
+title: An overloaded node
+text: After your edit one router gathered the traffic of the whole network. The network team can hardly log in to it. The network is designed to work without this node. Put the actions in order.
+order:
+Take the node out of the backbone
+Make sure the sites serve their own traffic again
+Check that the returning load does not overload the processing core
+Find the wrong edit in the configuration history
+Fix it and check the number of routes sent
+Return the node to the backbone
+why: Service first, the cause later. Taking a node out is predictable, while editing a policy under load may add a second mistake. The node is returned only after a check, otherwise the outage repeats. The third step comes from the real story: after the recovery the accumulated logs overloaded the core.
+ref: Cloudflare, 17.07.2020
+=== task inc_cf_design 3 4
+title: Two protections at once
+text: Local routes got weight 250, and a limit was put on backbone sessions. A neighbor site sent 9000 routes with weight 200 by mistake. Enter the state in which the session with it will end up.
+cli:
+dfw> show configuration protocols bgp group BACKBONE
+family inet { unicast { prefix-limit { maximum 5000; teardown 80 idle-timeout forever; } } }
+neighbor 10.0.0.7;
+dfw> show log messages | last 2
+bgp_rt_maxprefixes_check_common: 10.0.0.7: Configured maximum prefix-limit threshold(4000) exceeded
+bgp_rt_maxprefixes_check_common: 10.0.0.7: Configured maximum prefix-limit(5000) exceeded
+answer: idle
+why: `teardown` breaks the session when the limit is exceeded, and `idle-timeout forever` keeps it in Idle until an engineer resets it by hand. The site lost a neighbor but serves its own servers: weight 250 is above 200, so even the first 5000 routes would not have pulled it away. Each protection works without the other.
+ref: Juniper, prefix-limit

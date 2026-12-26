@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai.voice
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiBalance
 import com.warfarellen.netops.arena.data.ai.AiCall
@@ -26,8 +27,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import org.junit.runner.RunWith
 
 /** Requests to voice services and to Google Drive, checked without a network. */
+@RunWith(AndroidJUnit4::class)
 class VoiceTest {
     private val mp3 = "ID3 sound".toByteArray()
 

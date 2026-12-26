@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.engine.subnet.ModularSubnetEngine
 import com.warfarellen.netops.arena.engine.topology.ModularTopologyEngine
 import kotlinx.coroutines.runBlocking
@@ -16,8 +17,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
 /** The suggested services: what choosing one fills in, and that their peculiarities do not break a request. */
+@RunWith(AndroidJUnit4::class)
 class AiServiceTest {
     private val sent = mutableListOf<JSONObject>()
     private val timeouts = mutableListOf<Int>()

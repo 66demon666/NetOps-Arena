@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.engine.subnet.ModularSubnetEngine
 import com.warfarellen.netops.arena.engine.topology.ModularTopologyEngine
 import com.warfarellen.netops.arena.model.HopStatus
@@ -22,8 +23,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
 /** What the app does itself instead of paying a model for it. */
+@RunWith(AndroidJUnit4::class)
 class TokenSavingTest {
     private val engine = ModularTopologyEngine()
     private val sent = mutableListOf<JSONObject>()

@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.model.ProtocolStepper
 import com.warfarellen.netops.arena.model.ProtocolTrace
 import com.warfarellen.netops.arena.model.ProtocolTraceCodec
@@ -13,7 +14,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class ProtocolTraceAiTest {
     private fun step(from: String, to: String, msg: String, states: Map<String, String>, lost: Boolean = false) =
         TraceStep(from, to, msg, "detail $msg", states, lost, listOf(TraceField("Seq", "1000", "note")))

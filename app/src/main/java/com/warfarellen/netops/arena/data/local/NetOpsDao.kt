@@ -107,7 +107,7 @@ interface NetOpsDao {
     @Query("DELETE FROM custom_questions WHERE id IN (:ids)")
     suspend fun deleteCustomQuestionsByIds(ids: List<String>)
 
-    @Query("DELETE FROM custom_questions WHERE sourceLabel LIKE 'AI Кеш%' OR id LIKE 'ai_cache_%'")
+    @Query("DELETE FROM custom_questions WHERE sourceLabel LIKE 'AI Кеш%' OR sourceLabel LIKE 'AI cache%' OR id LIKE 'ai_cache_%'")
     suspend fun clearAiCachedQuestions()
 
     // Custom Field Manual Articles

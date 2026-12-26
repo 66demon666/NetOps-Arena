@@ -16,7 +16,7 @@ import com.warfarellen.netops.arena.engine.career.CareerStatus
 import com.warfarellen.netops.arena.engine.career.Happening
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.Incident
-import com.warfarellen.netops.arena.ui.text.AppText
+import com.warfarellen.netops.arena.model.AppText
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first

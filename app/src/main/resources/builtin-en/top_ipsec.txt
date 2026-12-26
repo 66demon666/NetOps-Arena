@@ -1,0 +1,296 @@
+=== topic
+domain: SECURITY_VPN
+tier: 2
+title: IPsec between sites
+short: IPsec
+about: IKEv2, ESP and passing through NAT: how to tell at which step a tunnel is stuck and why it came up but carries no data
+needs: top_acl_firewall, top_lacp_mtu
+=== intro
+The tunnel with a partner does not come up. You have one device, they have another, there is no access to theirs, and the log says “no proposal chosen”. Both sides are sure that everything is right on their side.
+
+IPsec is a negotiation. If you know what is agreed at each step, the error message points exactly to the line of the questionnaire that must be compared.
+=== step 2 Two tunnels in one
+IPsec builds two things in turn:
+
+| | IKE SA | Child SA (IPsec SA) |
+|---|---|---|
+| What for | To agree and verify each other | To carry data |
+| Protocol | UDP 500, with NAT 4500 | ESP, protocol 50 |
+| How many | One | A pair (there and back) for each group of networks |
+
+```sequence
+A -> B: IKE_SA_INIT: algorithms, DH key
+B --> A: IKE_SA_INIT: the chosen set, DH key
+note: Everything after this is encrypted
+A -> B: IKE_AUTH: who I am, proof, networks
+B --> A: IKE_AUTH: who I am, proof, networks
+A -> B: ESP: data
+```
+Four messages, and the tunnel is ready.
+
+### The error names the step
+| Message | Look at |
+|---|---|
+| No answer | UDP 500/4500 on the path |
+| NO_PROPOSAL_CHOSEN | Algorithms, DH group |
+| INVALID_KE_PAYLOAD | A different DH group, usually repeats by itself |
+| AUTHENTICATION_FAILED | The key, certificate or ID |
+| TS_UNACCEPTABLE | The networks did not match |
+
+@q The tunnel answers AUTHENTICATION_FAILED, the key was compared character by character. What else is checked at this step? => id | identifier | peer id | identity | the id ## The side could have introduced itself with an internal address instead of the expected one.
+@q The IKE SA is up but the Child SA is not, the log says TS_UNACCEPTABLE. What did not match? => networks | the networks | subnets | traffic selectors | selectors ## The sides described different protected networks.
+@pair NO_PROPOSAL_CHOSEN == The algorithms did not match
+@pair AUTHENTICATION_FAILED == The key, certificate or ID
+@pair TS_UNACCEPTABLE == Different lists of networks
+@pair No answer == UDP 500 or 4500 is closed
+@order An IKEv2 tunnel comes up. :: Algorithms are offered and DH is exchanged ;; The sides compute a shared key ;; Identity is verified inside encryption ;; Networks are agreed ;; A pair of Child SAs is created ;; Data goes in ESP
+=== step 2 NAT and port 4500
+ESP has no ports. NAT with one external address does not know which of two clients to give the reply to. So ESP is hidden in UDP: this is **NAT-T**.
+
+How do the sides learn about NAT? In the first exchange each sends a hash of its addresses and ports. If the hash does not match what is seen in the packet, the address was changed on the way. After that the whole exchange goes over **UDP 4500**.
+
+```stack
+Outer IP: 20 | UDP 4500: 8 | ESP: 8 | IV: 8 | Original packet | Trailer and signature: 18+
+```
+
+### A typical half-failure
+The tunnel is “established” but there is no data.
+```
+$ show crypto ipsec sa | include pkts|local|remote
+ #pkts encaps: 18211, #pkts decaps: 0
+```
+We send but do not receive. If there is no NAT, control goes over UDP 500 and data over protocol 50. A firewall let the first through and closed the second. With NAT-T everything goes over one port, so many people turn it on by force.
+
+`encaps: 0` on our side means something else: the traffic **did not reach** the tunnel. Look for a route or a NAT rule that changed the address before encryption.
+
+@q encaps grows, decaps is 0, there is no NAT on the path. The number of which IP protocol should you check on the firewall? => 50 | esp ## ESP is protocol 50, it has no ports.
+@q encaps is 0, the hosts send traffic. Whose side should you check? => ours | our | our side | my side | mine | your own | own ## The packets did not get into the tunnel on our side.
+@pair UDP 500 == The start of the negotiation
+@pair UDP 4500 == Negotiation and data with NAT
+@pair Protocol 50 == ESP data without NAT
+@pair encaps 0 == The traffic did not get into the tunnel
+=== step 2 Networks in the tunnel: a policy or an interface
+**Policy-based**: the tunnel is described by a list of network pairs. If you add a network, you must change **both** sides. Three networks on one side and four on the other give up to 12 pairs.
+
+**Route-based**: there is a tunnel interface (VTI), and everything a route sends into it is encrypted. You can run BGP. The networks in the negotiation are `0.0.0.0/0 ↔ 0.0.0.0/0`.
+
+When the sides chose different methods, you get TS_UNACCEPTABLE or one working network out of several.
+
+### NAT ate the traffic
+A classic: the border has a rule “hide everyone behind the external address”. The rule fires **before** encryption, the source changes from 10.1.0.5 to 203.0.113.1, and the packet does not match the policy. It leaves for the internet unencrypted. You need an exception: do not touch traffic between the sites.
+
+### Identical networks
+Both companies have 192.168.1.0/24. A route will not help: a host thinks the partner is a neighbor. You need NAT both ways: each shows itself under another address, for example 10.200.1.0/24.
+
+@q One side has 2 networks, the other 5. How many pairs of Child SA may be needed with policy-based? => 10 ## 2 × 5.
+@q Packets to a partner leave for the internet with an external source address. Which rule fired before encryption? => nat | snat | pat ## An exception from NAT is needed.
+@pair Policy-based == A list of network pairs
+@pair Route-based == A tunnel interface and routes
+@pair Exception from NAT == Keeps the addresses for the tunnel
+@pair Identical networks == NAT is needed on both sides
+=== step 3 Calculating the MTU and setting the MSS
+The tunnel is up, ping works, sites do not load. It is almost certainly the size.
+
+How much ESP takes depends on the cipher. For AES-GCM in tunnel mode with NAT-T:
+
+```bars
+Outer IPv4: 20 bytes
+UDP 4500: 8 bytes
+ESP header: 8 bytes
+IV: 8 bytes
+Trailer and padding: 2–5 bytes
+ICV signature: 16 bytes
+```
+In total 62–65. If there is GRE inside as well, add 4 bytes of GRE and 20 bytes of its IP.
+
+### MSS
+TCP announces the largest piece of data: **MSS = MTU − 20 (IP) − 20 (TCP)**. A router can lower this number in the SYN:
+```
+interface Tunnel0
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+```
+1400 and 1360 are chosen with a margin, so as not to calculate for every cipher.
+
+The MSS cures **only TCP**. For UDP (video, QUIC) what remains is the tunnel MTU and a working ICMP “fragmentation needed”.
+
+@q The tunnel MTU is 1400, IPv4 and TCP without options. Which MSS do you set? => 1360 ## 1400 − 20 − 20.
+@q adjust-mss was set, TCP came alive, but UDP video breaks up. Which tunnel parameter must be corrected? => mtu | ip mtu ## MSS exists only in TCP.
+@pair MSS == The largest piece of TCP data
+@pair adjust-mss == Changes the number in the SYN on the fly
+@pair ICV of 16 bytes == The AES-GCM signature
+@pair GRE inside IPsec == 24 more bytes
+=== step 3 It falls every hour
+Keys live for a limited time. Before the term ends the sides create a new SA and move to it smoothly (**rekey**).
+
+### Why it breaks exactly at the change
+The first Child SA got its keys from IKE. But at the **change** a separate PFS parameter applies: a new DH exchange. If the PFS group does not match, the tunnel comes up perfectly and falls an hour later with `NO_PROPOSAL_CHOSEN`. Then it comes up again and lives one more hour.
+
+Look for the time in the log: the failure repeats with the lifetime period.
+
+### DPD: is the neighbor alive
+The neighbor rebooted and forgot the keys. We keep encrypting, it drops: `invalid SPI`. **Dead Peer Detection** asks “are you alive?” and removes the dead SA.
+
+### The replay window
+ESP numbers packets and drops old ones so that they cannot be replayed. If QoS reorders packets, voice overtakes files, and the files fall out of the window: `replay check failed`. Increase the window (from 64 to 1024 and more) or split the classes over different SAs.
+
+### A modern set
+IKEv2, AES-256-GCM, SHA-256 and higher, DH group 19, 20 or at least 14. Groups 1, 2, 5, the ciphers DES and 3DES, and MD5 must go.
+
+@q A tunnel falls every 3600 seconds and comes up at once. The parameter of which feature most likely did not match? The abbreviation. => pfs ## The first SA takes its keys from IKE, so the mistake is seen only at the change.
+@q The log says “replay check failed”, QoS is on. What must be increased? => window | the window | replay window | anti-replay window ## Packets arrive out of order.
+@pair invalid SPI == The neighbor forgot this SA
+@pair DPD == Checks whether the neighbor is alive
+@pair PFS == A new DH exchange when keys change
+@pair replay check failed == Packets are reordered beyond the window
+@order The tunnel is up, there is no data. Put the checks in order. :: Does encaps grow on our side ;; Does decaps grow on our side ;; The same counters on the neighbor’s side ;; Does ESP or UDP 4500 pass through the firewalls ;; Does a big packet get through
+=== points
+- The name of an IKE error points to the step: algorithms, verification, networks.
+- encaps 0: the problem is ours, decaps 0: the reply did not arrive or was not sent.
+- With NAT everything goes over UDP 4500, without NAT data goes over protocol 50.
+- Traffic between the sites is excluded from NAT.
+- MSS helps only TCP, UDP needs the right MTU.
+- A failure with the lifetime period looks like different PFS settings.
+=== cli
+# Cisco IOS XE
+show crypto ikev2 sa detailed
+show crypto ipsec sa peer 203.0.113.2
+debug crypto ikev2 error
+# strongSwan
+swanctl --list-sas
+swanctl --log
+ip xfrm state; ip xfrm policy
+# Checking the path
+tcpdump -ni eth0 'udp port 500 or udp port 4500 or esp'
+=== sources
+RFC 7296 — Internet Key Exchange Protocol Version 2
+RFC 4303 — IP Encapsulating Security Payload (ESP)
+RFC 3948 — UDP Encapsulation of IPsec ESP Packets
+RFC 4106 — AES-GCM in ESP
+RFC 8247 — Algorithm Requirements for IKEv2
+=== guide man_ipsec
+At which step IPsec is stuck.
+@fault No answer => tcpdump -ni eth0 'udp port 500 or udp port 4500 or esp' => It leaves but does not return: a firewall or the other side.
+@fault NO_PROPOSAL_CHOSEN => swanctl --log => Compare the cipher, hash and DH group. If only once an hour, then PFS.
+@fault AUTHENTICATION_FAILED => show crypto ikev2 sa detailed => The key or the side’s ID.
+@fault encaps 0 => show crypto ipsec sa => The traffic did not get into the tunnel: a route, or NAT before encryption.
+@fault encaps grows, decaps is 0 => show crypto ipsec sa => There is no reply: protocol 50 is closed or the neighbor has a problem.
+@num IKE UDP 500, NAT-T UDP 4500, ESP protocol 50
+@num MSS = MTU − 40 for IPv4, MSS helps only TCP
+@num DH groups: 14, 19, 20 and newer
+=== task sec_ipsec_nat_t_4500 1 2
+title: Which port to open
+text: A branch gateway stands behind a home router with NAT. The tunnel starts negotiating and stops. Enter the number of the UDP port that must be opened on the headquarters firewall.
+cli:
+branch$ swanctl --initiate --child net
+[IKE] sending IKE_SA_INIT request to 203.0.113.2[500]
+[IKE] received IKE_SA_INIT response
+[IKE] local host is behind NAT, sending keep alives
+[IKE] sending IKE_AUTH request to 203.0.113.2[....]
+[IKE] retransmit 1 of request with message ID 1
+[IKE] retransmit 2 of request with message ID 1
+fw-hq# show rule wan-in
+permit udp any host 203.0.113.2 eq 500
+deny   ip  any any
+hint: Port number
+answer: 4500 | udp/4500 | udp 4500
+why: The first exchange passed over port 500 and detected NAT. After that the sides move to UDP 4500, and the firewall does not let it through. The ESP data will go over the same port too.
+ref: RFC 3948
+=== task ipsec_error_match 1 1
+title: What to compare with the partner
+text: Match the log message with what must be compared.
+pairs:
+NO_PROPOSAL_CHOSEN == The cipher, hash and DH group
+AUTHENTICATION_FAILED == The shared key and the sides’ IDs
+TS_UNACCEPTABLE == The list of protected networks
+retransmit without an answer == Whether UDP 500 and 4500 are reachable
+why: Each message belongs to its own step. First algorithms are discussed, then each proves who they are, then networks are agreed. If there is no answer at all, the conversation never started.
+ref: RFC 7296
+=== task ipsec_mss 1 4
+title: Sites do not load through the tunnel
+text: ip mtu 1390 was set on the tunnel. What value should be set in ip tcp adjust-mss for IPv4?
+hint: A number
+answer: 1350
+why: The IPv4 header (20) and TCP (20) are subtracted from the MTU: 1390 − 40 = 1350. For IPv6 subtract 60, because its header takes 40 bytes.
+ref: RFC 9293
+=== task ipsec_encaps_zero 2 3
+title: Traffic does not get into the tunnel
+text: The tunnel is established, the networks match, but the partner 10.80.0.0/16 is unreachable. Enter the number of the NAT rule before which an exception must be placed.
+cli:
+R1# show crypto ipsec sa | include ident|pkts
+ local  ident: 10.1.0.0/255.255.0.0
+ remote ident: 10.80.0.0/255.255.0.0
+ #pkts encaps: 0, #pkts decaps: 0
+R1# show nat rules
+10  static   10.1.0.80  -> 203.0.113.80   dst any port 443   hits 91200
+20  dynamic  10.1.0.0/16 -> interface WAN  dst any            hits 8821004
+30  dynamic  10.2.0.0/16 -> interface WAN  dst any            hits 412
+wan$ tcpdump: 203.0.113.1 > 10.80.0.5: ICMP echo request
+hint: Rule number
+answer: 20
+why: The packet to 10.80.0.5 left with the address 203.0.113.1: rule 20 replaced the source before encryption, and the tunnel policy did not recognize it. An exception “do not change 10.1.0.0/16 → 10.80.0.0/16” is placed before it. Rule 10 concerns one server, 30 another network.
+ref: RFC 4301
+=== task ipsec_esp_blocked 2 2
+title: Sending into nowhere
+text: There is no NAT between the sites. The tunnel is established, there is no traffic one way. Tap the device that does not let the data through.
+cli:
+A# show crypto ipsec sa | include pkts
+ #pkts encaps: 5120, #pkts decaps: 0
+B# show crypto ipsec sa | include pkts
+ #pkts encaps: 5098, #pkts decaps: 5120
+FW-A# show rule wan-in
+ permit udp host B host A eq 500   hits 210
+ deny   ip any any                 hits 5098
+FW-B# show rule wan-in
+ permit udp host A host B eq 500   hits 208
+ permit esp host A host B          hits 5120
+hops:
+Gateway A / 198.51.100.1
+!FW-A / wan-in
+Provider / no filters
+FW-B / wan-in
+Gateway B / 203.0.113.2
+why: B decrypted all 5120 packets and sent 5098 replies. The deny on FW-A has exactly the same number of hits: there is no rule for ESP (protocol 50) there. Negotiation goes over UDP 500, so the tunnel looks healthy.
+ref: RFC 4303
+=== task ipsec_pfs_rekey 2 5
+title: A break on schedule
+text: The tunnel with a partner breaks exactly once an hour for a few seconds. Enter the DH group that must be set on our side for PFS.
+cli:
+09:00:02 CHILD_SA net{1} established, lifetime 3600s
+09:58:40 rekeying CHILD_SA net{1}
+09:58:40 received NO_PROPOSAL_CHOSEN notify
+10:00:02 CHILD_SA net{1} expired, deleting
+10:00:05 CHILD_SA net{2} established
+# our side
+ike proposal : aes256gcm16-prfsha384-ecp384   (group 20)
+esp proposal : aes256gcm16, PFS group 14
+# partner’s questionnaire
+IKE: AES-256-GCM, SHA-384, group 20
+ESP: AES-256-GCM, PFS group 19, lifetime 3600
+hint: A number
+answer: 19
+why: IKE matches (group 20), so the tunnel comes up: the first Child SA takes its keys from there. When keys change a new DH exchange is needed, and here we have group 14 while the partner has 19. The change fails, the old SA expires, and everything starts again.
+ref: RFC 7296
+=== task hc_gre_ipsec_mss_math 3 4
+title: Calculate the MSS for GRE in IPsec
+text: A GRE tunnel is encrypted with IPsec. The measured total overhead of all outer headers with padding is 86 bytes. The path has a link with MTU 1500. Inside there are IPv4 and TCP, and clients always add the timestamps option (12 bytes). Enter the MSS to announce in the SYN so that a packet fills the MTU completely.
+cli:
+ping -M do -s 1386 10.80.0.5   -> ok
+ping -M do -s 1387 10.80.0.5   -> message too long, mtu=1414
+tcpdump: Flags [S], options [mss 1460,sackOK,TS val ... ecr 0,wscale 7]
+answer: 1374
+why: The inner MTU is 1500 − 86 = 1414, and ping confirms it: 1386 + 28. MSS = 1414 − 20 − 20 = 1374. The timestamps option is a false trail here: the MSS is announced without counting TCP options, the sender itself subtracts 12 bytes from the data of each segment (RFC 6691). In practice people set less, for example 1360, with a margin for another cipher.
+ref: RFC 6691 • RFC 9293
+=== task ipsec_migrate_ikev2 3 5
+title: Move a partner to IKEv2
+text: The tunnel with a bank runs on IKEv1 with 3DES. You need to move to IKEv2 and AES-GCM, a break of up to a minute is acceptable. Routing goes through a tunnel interface. Put the steps in order.
+order:
+Agree in writing on algorithms, IDs, networks, key lifetimes and PFS
+Write down the counters and routes of the working tunnel
+Bring up a second tunnel with the new parameters and a separate interface
+Test a test network through it, including big packets
+Wait for at least one key change on the new tunnel
+Move the routes of the working networks to the new tunnel
+Remove the old tunnel and forbid the old algorithms
+why: A second tunnel side by side lets you go back with a simple route change. Waiting for a key change is important: a PFS mistake is not visible when the tunnel comes up. The old tunnel is removed last, while it exists you have a way back.
+ref: RFC 8247

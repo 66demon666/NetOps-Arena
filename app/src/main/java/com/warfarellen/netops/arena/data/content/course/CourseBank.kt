@@ -1,6 +1,8 @@
 package com.warfarellen.netops.arena.data.content.course
 
+import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.content.BuiltInContent
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.ChallengeQuestion
 import com.warfarellen.netops.arena.model.ChallengeType
 import com.warfarellen.netops.arena.model.GameMode
@@ -58,7 +60,7 @@ data class TopicCourseContent(
         keyPoints = keyPoints,
         sources = sources,
         sections = sections.map { LessonSection(it.title, it.body) },
-        sourceLabel = "Built-in курс"
+        sourceLabel = AppText.get(R.string.code_built_in_course)
     )
 }
 
@@ -144,9 +146,9 @@ object FactTaskGenerator {
             scenario = v.prompt,
             expectedAnswers = v.answers,
             inputHint = v.hint,
-            postMortem = v.explanation.ifBlank { "Ответ: ${v.answers.first()}. См. шаг «${s.title}» курса темы." },
+            postMortem = v.explanation.ifBlank { AppText.get(R.string.code_answer_see_the_step_of_the_topic_course, v.answers.first(), s.title) },
             standardRef = c.title,
-            sourceLabel = "Built-in курс",
+            sourceLabel = AppText.get(R.string.code_built_in_course),
             lessonStepKey = stepKey
         )
 
@@ -163,9 +165,9 @@ object FactTaskGenerator {
             scenario = q.prompt,
             options = order.map { q.steps[it] },
             correctOrderIndices = q.steps.indices.map { order.indexOf(it) },
-            postMortem = q.explanation.ifBlank { "Верный порядок: " + q.steps.joinToString(" → ") },
+            postMortem = q.explanation.ifBlank { AppText.get(R.string.code_the_right_order) + q.steps.joinToString(" → ") },
             standardRef = c.title,
-            sourceLabel = "Built-in курс",
+            sourceLabel = AppText.get(R.string.code_built_in_course),
             lessonStepKey = stepKey
         )
     }
@@ -183,14 +185,14 @@ object FactTaskGenerator {
             matchPairs = picked.map { it.left to it.right },
             postMortem = picked.joinToString("\n") { "• ${it.left} — ${it.right}" },
             standardRef = c.title,
-            sourceLabel = "Built-in курс",
+            sourceLabel = AppText.get(R.string.code_built_in_course),
             lessonStepKey = stepKey
         )
 
     private val PAIR_PROMPTS = listOf(
-        "Сопоставьте понятия и их описание.",
-        "Соедините каждый термин с верным утверждением.",
-        "Что к чему относится? Сопоставьте пары.",
-        "Найдите пару для каждого понятия."
+        AppText.get(R.string.code_match_the_concepts_with_their_descriptions),
+        AppText.get(R.string.code_connect_each_term_with_the_right_statement),
+        AppText.get(R.string.code_what_belongs_to_what_match_the_pairs),
+        AppText.get(R.string.code_find_a_pair_for_each_concept)
     )
 }

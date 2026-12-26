@@ -1,6 +1,5 @@
 package com.warfarellen.netops.arena.ui.components
 
-import com.warfarellen.netops.arena.ui.text.AppText
 
 import com.warfarellen.netops.arena.R
 
@@ -78,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.data.ai.AiCacheMode
 import com.warfarellen.netops.arena.data.ai.AiCachePrefs
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.QuizDifficulty
 import com.warfarellen.netops.arena.ui.NetOpsUiState
 import com.warfarellen.netops.arena.ui.theme.JetBrainsMonoFontFamily

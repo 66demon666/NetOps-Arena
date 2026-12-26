@@ -1,0 +1,28 @@
+# id | kind | name | role | stats | secret (staff only) | ends (links only)
+company | COMPANY | Your business | money and income | money 40, income -2
+me | PLAYER | You | responsible for the network | energy 80, hours 8, tech 10, soft 10
+boss | BOSS | Viktor Pavlovich | director of the Polygraf printing house | trust 50
+city | CITY | The city | what people say about you | trust 25
+users | USERS | Polygraf employees | users of the client’s network | trust 50
+router1 | DEVICE | Home router | the way out to the internet | condition 60, load 50
+switch1 | DEVICE | Switch under the desk | 24 ports without settings | condition 55, load 50
+wifi1 | DEVICE | Wi-Fi access point | one for the whole office | condition 60, load 70
+server1 | DEVICE | File server | an ordinary PC with shared folders | condition 60, load 40
+isp1 | LINK | Gorodok internet | main link | quality 70, load 50 | | router1, internet
+supplier1 | SUPPLIER | TechnoSklad | equipment supplier | trust 50, price 100
+router2 | DEVICE | A proper router | replaced the home router | condition 100, load 30
+ups1 | DEVICE | UPS | keeps the rack up for 20 minutes | condition 100, load 40
+isp2 | LINK | Magistral internet | backup link | quality 90, load 5 | | router1, internet
+branch_router | DEVICE | Branch router | a branch of 20 people | condition 100, load 30
+branch_vpn | LINK | Tunnel to the branch | VPN over the internet | quality 75, load 40 | | router1, branch_router
+client1 | CLIENT | Lad pharmacies | rent your network for their cash desks | trust 60, income 3
+pavel | STAFF | Pavel | junior engineer | trust 55, stress 25, skill 35 | Is afraid to ask: at the last job people laughed at questions.
+irina | STAFF | Irina | security engineer | trust 50, stress 30, skill 65 | Got an offer from a competitor and waits to see whether they are valued here.
+oleg | STAFF | Oleg | senior engineer, built the core | trust 45, stress 45, skill 85 | Does not share knowledge: is sure to be fired after that.
+svetlana | STAFF | Svetlana | monitoring engineer | trust 55, stress 40, skill 60 | Looks after a sick mother in the evenings and hides it.
+core1 | DEVICE | Core, first node | core switch | condition 80, load 60
+core2 | DEVICE | Core, second node | a pair for the first | condition 100, load 10
+dc_link | LINK | Data center link | fiber to the site | quality 90, load 60 | | core1, dc
+backup_srv | DEVICE | Backup server | keeps copies of data and settings | condition 100, load 30
+mini1 | DEVICE | Meeting room switch | five ports, brought from home | condition 50, load 20
+switch2 | DEVICE | Second floor switch | 24 ports with settings | condition 95, load 30

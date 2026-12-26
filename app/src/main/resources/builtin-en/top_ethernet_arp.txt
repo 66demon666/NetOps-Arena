@@ -1,0 +1,338 @@
+=== topic
+domain: SWITCHING_L2
+tier: 1
+title: Ethernet, MAC and ARP
+short: MAC/ARP
+about: How a frame finds its port, why ARP is needed and what tcpdump shows when a neighbor is silent
+protocol: proto_eth_8021q
+=== intro
+A server is connected, the link is green, the IP address is set, but `ping` to a neighbor in the same rack answers “Destination Host Unreachable”. Routing has nothing to do with it: the packet did not even leave the server.
+
+To understand such cases you need to know two tables. Every host has an ARP table, and it answers the question “what MAC does this IP have?”. A switch has a MAC table, and it answers the question “behind which port is this MAC?”. Almost all puzzles inside one segment come down to one of them being empty, outdated or wrong.
+=== step 1 What a switch sees in a frame
+An L2 switch does not look at IP addresses. The first 14 bytes of a frame are enough for it.
+
+```packet
+Destination MAC: 48
+Source MAC: 48
+EtherType: 16
+Data: 46-1500 bytes
+FCS: 32
+```
+
+**EtherType** says what is inside: `0x0800` is IPv4, `0x0806` is ARP, `0x86DD` is IPv6, and `0x8100` means that a VLAN tag follows.
+
+**FCS** is a checksum. If it does not match, a store-and-forward switch silently drops the frame and increases the CRC counter. The sender will not learn about it.
+
+### Why the data field has a minimum
+An untagged frame is never shorter than 64 bytes including the FCS. If there is less than 46 bytes of data, the network card pads it with zeros. That is why a small ARP reply in a capture has a “garbage” tail: this is padding, not an attack.
+
+### Reading an address
+The lowest bit of the first MAC byte tells a group address from an ordinary one. `ff:ff:ff:ff:ff:ff` is broadcast, `01:00:5e:…` is IPv4 multicast, `33:33:…` is IPv6 multicast. The second lowest bit means “the address was assigned locally”: such MACs (for example, Docker’s `02:42:…`) were invented by software, not by a factory.
+
+> [!KEY] CRC errors grow on the port that **receives** the frame. What needs fixing is the cable and the transmitter on its other end.
+
+@q A frame in a capture has EtherType 0x0806. Which protocol is inside? => arp ## 0x0806 is ARP; IPv4 has 0x0800, IPv6 has 0x86DD.
+@q The CRC counter grows on port Gi0/5, the other end of the cable has no errors. Are frames damaged on the way to Gi0/5 or from it? Answer “to” or “from”. => to ## The receiver checks the checksum, so what arrives at Gi0/5 is damaged.
+@pair 01:00:5e:0a:0a:05 == A group address, IPv4 multicast inside
+@pair 33:33:00:00:00:01 == A group address, IPv6 multicast inside
+@pair 02:42:ac:11:00:02 == An address invented by a program, not by the card’s maker
+@pair ff:ff:ff:ff:ff:ff == Everyone in the broadcast domain gets the frame
+=== step 1 The MAC table: learn from the source, forward by the destination
+A switch was turned on, its table is empty. Host A (port 1) sends a frame to host B (port 2).
+
+```flow
+A frame from A came to port 1
+Write down: MAC A lives behind port 1
+? MAC B is in the table
+Yes: send only to port 2
+No: send to all ports of the VLAN except port 1
+```
+
+Sending an unknown address everywhere is called **unknown unicast flooding**. It is normal work, not a failure. As soon as B answers, the switch learns its port too, and the extra copies stop.
+
+An entry usually lives **300 seconds** from the last frame of this MAC. If you move a server to another port, its very first frame rewrites the entry. But if the server is silent after the move, frames will go to the old port for up to five minutes.
+
+### Reading the output
+```
+SW1# show mac address-table vlan 10
+Vlan  Mac Address     Type     Ports
+10    5254.0011.aa01  DYNAMIC  Gi1/0/1
+10    5254.0011.aa02  DYNAMIC  Gi1/0/2
+10    5254.0011.bb01  DYNAMIC  Gi1/0/48
+10    5254.0011.bb02  DYNAMIC  Gi1/0/48
+```
+Two MACs behind one port Gi1/0/48 mean that there is not a host there but another switch or a hypervisor. This is how a device is found by tables: go from switch to switch following the port until one MAC is left on a port.
+
+> [!WARN] If one MAC keeps changing its port (**MAC flapping**), the network has either a loop, or two devices with the same MAC, or a bundle configured on one side only.
+
+@q A server was moved from port 3 to port 7 and sent a frame at once. Through which port does the switch now send frames for it? => 7 | port 7 ## The entry is rewritten by the very first frame with this source MAC.
+@q The destination MAC is unknown, the VLAN has 24 active ports, the frame came to one of them. To how many ports will a copy go? => 23 ## To all ports of the VLAN except the one the frame came from.
+@pair One MAC is seen behind a port == Most likely an end host is connected
+@pair Dozens of MACs are seen behind a port == A switch, a hypervisor or an access point is there
+@pair A MAC jumps between two ports == A loop, a duplicate address or a one-sided bundle
+@order A switch with an empty table got a frame from A to B. What happens, in order? :: It checks the checksum ;; It writes MAC A behind the input port ;; It does not find MAC B in the table ;; It sends the frame to the other ports of the VLAN ;; From the reply it learns the port of host B
+=== step 1 ARP: from IP to MAC
+A host knows its neighbor’s IP, but a frame cannot be sent without a MAC. It is learned with ARP.
+
+```sequence
+A 10.0.0.5 -> All in VLAN: Who is 10.0.0.9? Tell 10.0.0.5
+B 10.0.0.9 --> A 10.0.0.5: 10.0.0.9 is 52:54:00:11:aa:02
+note: A puts the answer into its cache and sends the delayed packet
+```
+
+The request goes out as a broadcast, the reply comes as unicast. If the receiver is in **another** subnet, the host asks not for its MAC but for the gateway’s MAC. That is why a wrong mask breaks connectivity in a strange way: the host thinks a remote address is a neighbor and looks for it with ARP in vain.
+
+### Cache states in Linux
+```
+$ ip neigh
+10.0.0.1 dev eth0 lladdr 00:1c:73:aa:00:01 REACHABLE
+10.0.0.7 dev eth0 lladdr 52:54:00:11:cc:07 STALE
+10.0.0.9 dev eth0 INCOMPLETE
+```
+
+| State | What it means |
+|---|---|
+| REACHABLE | The neighbor recently confirmed that it is alive |
+| STALE | The address is known but was not checked for a while. This is normal |
+| INCOMPLETE | The request was sent, there is no reply yet |
+| FAILED | The reply never came |
+
+`INCOMPLETE` or `FAILED` is almost a ready diagnosis: the problem is at L2. The wrong VLAN, the neighbor is off, it has a different mask, or ARP is filtered on the port.
+
+> [!TIP] “Destination Host Unreachable” from the host’s own address most often means exactly this: ARP got no reply.
+
+@q Host 10.1.1.20/24 sends a packet to 8.8.8.8, the gateway is 10.1.1.1. Whose MAC does it look for with ARP? Enter the IP. => 10.1.1.1 ## The receiver is in another subnet, so the frame is addressed to the gateway.
+@q Host 10.1.1.20 has a /16 mask by mistake instead of /24. It sends a packet to 10.1.2.30. The MAC of which address will it ask for? => 10.1.2.30 ## With a /16 mask the address 10.1.2.30 looks like a neighbor, and the host looks for it directly, past the gateway.
+@pair REACHABLE == The neighbor recently confirmed it is reachable
+@pair STALE == The address is known, it will be checked at the next send
+@pair INCOMPLETE == The request is sent, no reply yet
+@pair FAILED == The neighbor did not answer several requests
+@order A host sends a packet to a neighbor in its subnet for the first time. Put the steps in order. :: Compares the destination address with its mask ;; Does not find the neighbor’s MAC in the cache ;; Sends an ARP request to broadcast ;; Gets the reply and fills the cache ;; Sends the frame with the packet
+=== step 2 Gratuitous ARP, proxy ARP and duplicate addresses
+Sometimes a host talks about itself without being asked. This is **gratuitous ARP** (GARP): “10.0.0.1 is mine now, here is my MAC”. This is how neighbors learn that an address moved in a cluster or VRRP switchover. If the GARP is lost, some hosts send traffic to the old MAC until the cache expires. On Cisco L3 devices the ARP cache lives for 4 hours, so the outage “after the switchover half of the servers came back but the router did not” happens regularly.
+
+### Duplicate IP
+Two hosts with one address both answer a request, and neighbors keep one of the answers.
+
+```
+$ arping -I eth0 -c 1 10.0.0.9
+ARPING 10.0.0.9 from 10.0.0.5 eth0
+Unicast reply from 10.0.0.9 [52:54:00:11:AA:02]  0.71ms
+Unicast reply from 10.0.0.9 [00:0C:29:7F:10:33]  0.94ms
+```
+Two different MACs for one request prove a duplicate. Next look for the extra MAC in the switch tables.
+
+### Proxy ARP
+A router with **proxy ARP** answers with its own MAC for other addresses. A host with a wrong mask then “magically” works, and the mistake hides for years until proxy ARP is turned off. So it is usually disabled on user interfaces.
+
+### ARP spoofing
+ARP does not check who answers. Any host can declare itself the gateway. Protection is built on the switch: DHCP snooping remembers who was given which address, and Dynamic ARP Inspection checks every ARP against it.
+
+@q One arping request got replies with two different MACs. What problem is this? Two words. => duplicate ip | duplicate address | ip conflict | address conflict | ip duplicate | ip address conflict | duplicate ip address ## One address is configured on two devices.
+@q A virtual IP moved to the backup node, the servers switched over, but a Cisco router sends traffic to the old MAC. How many hours can this last with the default ARP cache? => 4 ## The default ARP timer in Cisco IOS is 14400 seconds. Clearing the entry or a GARP solves the problem at once.
+@pair Gratuitous ARP == A host announces its IP and MAC pair without a request
+@pair Proxy ARP == A router answers with its own MAC for another address
+@pair Dynamic ARP Inspection == The switch checks ARP against addresses given by DHCP
+@pair arping -D == A check whether someone else uses the address
+=== step 3 When the tables disagree: hidden flooding
+The symptom: on ports where ordinary quiet servers sit you see hundreds of megabits of other people’s traffic. There is no loop, and little broadcast.
+
+The cause is different lifetimes. A MAC lives on a switch for 5 minutes, ARP on a router for 4 hours. Let traffic to server B go through router R1, while B’s replies leave through R2. The switch behind R1 does not see frames **from** B and forgets its port after 5 minutes. R1 still knows B’s MAC from ARP and keeps sending. Every such frame is unknown to the switch and is sent to all ports of the VLAN.
+
+```flow
+R1 remembers server B’s MAC from ARP (4 hours)
+The switch behind R1 does not see B’s replies and forgets its port (5 minutes)
+? MAC B is in the switch table
+No: the flow to B spreads over all ports of the VLAN
+```
+
+### How to confirm
+1. Take a capture on a “quiet” port and see unicast frames for someone else’s MAC.
+2. Check on the switch that this MAC is not in the table.
+3. Make sure the router has the ARP entry.
+
+### How to cure
+Make the ARP timer **shorter** than the MAC lifetime. Then the router will ask for the address again, the server will answer, and the answer will refresh the switch table. The other way is to remove the asymmetry.
+
+> [!KEY] The rule: ARP must expire before the MAC entry does.
+
+@q A MAC lives for 300 seconds. The ARP timer can be set to 240, 600 or 14400 seconds. Which removes the hidden flooding? => 240 ## A repeated ARP request makes the host answer, and the switch learns the port again before it forgets it.
+@q The MAC is not in the switch table, but a flow goes to it. What is sending such frames everywhere called? => unknown unicast flooding | unknown unicast | unicast flooding | unknown-unicast flooding | flooding ## The switch sends frames with an unknown destination address across the VLAN.
+@pair A quiet port sees other people’s unicast == The switch does not know the receiver’s port
+@pair A quiet port sees a broadcast storm == An L2 loop is likely
+@pair Frames exist, the MAC is behind two ports in turn == A loop or a duplicate MAC
+@order You suspect hidden flooding. In what order do you prove and fix it? :: Take a capture on a quiet port and see other people’s unicast ;; Make sure this MAC is not in the switch table ;; Find its ARP entry on the router ;; Lower the ARP timer below the MAC lifetime ;; Check that the other traffic on the port is gone
+=== points
+- A switch learns a port from the source MAC and forwards by the destination MAC.
+- An unknown destination MAC is sent across the whole VLAN, this is normal behavior.
+- A MAC is looked up only for a neighbor in the subnet. For other addresses the gateway’s MAC is looked up.
+- INCOMPLETE and FAILED in ip neigh mean an L2 problem or a wrong mask.
+- Two different MACs in reply to arping prove a duplicate IP.
+- The ARP timer must be shorter than the MAC lifetime, otherwise asymmetry causes flooding.
+=== cli
+# Linux
+ip neigh show
+ip neigh flush dev eth0
+arping -I eth0 10.0.0.9
+tcpdump -eni eth0 arp
+# Cisco IOS-XE
+show mac address-table address 5254.0011.aa01
+show ip arp vlan 10
+show interfaces counters errors
+=== sources
+RFC 826 — An Ethernet Address Resolution Protocol
+RFC 5227 — IPv4 Address Conflict Detection
+IEEE 802.3 — Ethernet
+IEEE 802.1Q — Bridges and Bridged Networks
+=== guide man_ethernet_arp sw_unicast_fast
+A host does not see a neighbor in its own network: from the cable to ARP.
+@fault No neighbor, the addresses are right => ip neigh show 10.1.0.20 => FAILED or INCOMPLETE: there is no ARP reply. Check the port, the VLAN and whether the neighbor is on.
+@fault Connectivity comes and goes => show mac address-table address 0050.56aa.0007 => The MAC jumps between ports: a loop or two machines with one MAC.
+@fault Frames exist, the application is slow => show interfaces Gi1/0/1 | include CRC|collisions => CRC grows: the cable or module. Late collisions: a duplex mismatch.
+@fault All ports blink together => show mac address-table count => The table is full, the switch sends frames to everyone.
+@num MAC: 48 bits, the first 24 are assigned to the maker
+@num The smallest frame is 64 bytes, up to 1500 of useful data
+@num Broadcast: ff:ff:ff:ff:ff:ff
+@num The MAC table forgets an address after 300 seconds
+=== task l2_arp_incomplete 1 3
+title: A rack neighbor does not answer
+text: The new server db2 does not answer ping from app1, though both are in 10.20.5.0/24 and the links are up. Look at the output from app1. At which layer of the OSI model should you look for the cause? Enter the number.
+cli:
+app1$ ping -c2 10.20.5.12
+From 10.20.5.11 icmp_seq=1 Destination Host Unreachable
+app1$ ip neigh show 10.20.5.12
+10.20.5.12 dev eth0 INCOMPLETE
+app1$ ip route get 10.20.5.12
+10.20.5.12 dev eth0 src 10.20.5.11
+hint: One digit
+answer: 2 | l2 | layer 2
+why: The route is correct: the address is directly behind eth0. But ARP stayed INCOMPLETE, that is nobody answered “who is 10.20.5.12”. The packet did not even leave app1, so check L2: whether db2’s port got the right VLAN, whether the address is up on it, whether ARP is filtered.
+ref: RFC 826
+=== task l2_arp_wrong_mask 1 3
+title: Half of the network is visible, half is not
+text: A workstation opens sites on the internet and servers 10.30.1.x but does not see 10.30.7.40. Everything works for colleagues. The right mask in the office is /24. Which host should the workstation have asked for with ARP instead of 10.30.7.40? Enter the IP.
+cli:
+$ ip -br addr show eth0
+eth0  UP  10.30.1.55/16
+$ ip route
+default via 10.30.1.1 dev eth0
+10.30.0.0/16 dev eth0 proto kernel scope link src 10.30.1.55
+$ ip neigh
+10.30.1.1 dev eth0 lladdr 00:1c:73:aa:00:01 REACHABLE
+10.30.7.40 dev eth0 FAILED
+hint: IPv4 address
+answer: 10.30.1.1
+why: Because of the /16 mask the workstation thinks 10.30.7.40 is a neighbor and looks for its MAC itself, but it is in another VLAN, and the broadcast does not get there. With a /24 mask the address would be foreign, and the workstation would send the packet to the gateway 10.30.1.1.
+ref: RFC 826 • RFC 1122
+=== task l2_find_host_port 1 2
+title: Find where the server is plugged in
+text: You need to disconnect the server with MAC 5254.0077.1a2b, but there is no diagram. From three tables find the switch and port it is physically connected to. Enter the port on the last switch.
+cli:
+CORE#  show mac address-table | include 1a2b
+ 30  5254.0077.1a2b  DYNAMIC  Te1/1/2    ! to DIST-2
+DIST-2# show mac address-table | include 1a2b
+ 30  5254.0077.1a2b  DYNAMIC  Te1/0/4    ! to ACC-7
+ACC-7# show mac address-table | include 1a2b
+ 30  5254.0077.1a2b  DYNAMIC  Gi1/0/19
+ACC-7# show mac address-table interface Gi1/0/19 | count DYNAMIC
+Number of lines which match regexp = 1
+hint: Interface name
+answer: gi1/0/19 | gigabitethernet1/0/19 | acc-7 gi1/0/19 | 1/0/19
+why: Follow the tables down from the core. On CORE and DIST-2 the address is seen behind links to other switches, and on ACC-7 there is only one MAC behind port Gi1/0/19. So this is the port of the server itself, not of one more switch.
+ref: IEEE 802.1Q
+=== task l2_arp_proxy_mac_flap 2 2
+title: A MAC jumps between uplinks
+text: After work on a hypervisor a virtual machine loses half of its packets. STP shows no loop. On which device is the configuration mistake? Tap it.
+cli:
+SW-CORE %SW_MATM-4-MACFLAP_NOTIF: Host 5254.00ab.19c2 in vlan 120
+        is flapping between port Gi1/0/10 and port Gi1/0/11
+SW-CORE# show etherchannel summary
+Group  Port-channel  Protocol   Ports
+(no groups)
+SW-CORE# show spanning-tree vlan 120 | include Gi1/0/1
+Gi1/0/10  Desg FWD 4  P2p Edge
+Gi1/0/11  Desg FWD 4  P2p Edge
+hv-04$ cat /proc/net/bonding/bond0 | head -3
+Bonding Mode: load balancing (round-robin)
+Slave Interface: eno1
+Slave Interface: eno2
+hops:
+SW-CORE / no bundle
+!hv-04 / bond0, two links
+VM 5254.00ab.19c2 / vlan 120
+Gateway / SVI 120
+why: The hypervisor spreads one VM’s frames over two cards in turn (round-robin), but the switch sees two independent ports. One MAC comes now from Gi1/0/10, now from Gi1/0/11, and the table is rewritten on every frame. The hv-04 mode needs a bundle on the switch. The right way is either to build LACP on both sides or to choose active-backup on the host.
+ref: Linux bonding • IEEE 802.1AX
+=== task l2_garp_failover 2 4
+title: The cluster moved, the router did not notice
+text: The virtual address 10.8.0.100 switched from lb1 to lb2. Clients in the same VLAN work, all the others do not. Enter the MAC that must be in the router’s ARP table.
+cli:
+lb2$ ip -br addr show eth0
+eth0  UP  10.8.0.12/24 10.8.0.100/24
+lb2$ cat /sys/class/net/eth0/address
+52:54:00:8c:22:02
+lb1$ cat /sys/class/net/eth0/address
+52:54:00:8c:11:01
+RTR# show ip arp 10.8.0.100
+Protocol  Address     Age (min)  Hardware Addr   Type  Interface
+Internet  10.8.0.100        37   5254.008c.1101  ARPA  Vlan8
+hint: MAC in any format with colons or dots
+answer: 52:54:00:8c:22:02 | 5254.008c.2202 | 52-54-00-8c-22-02
+why: The address is already on lb2, but the router has remembered lb1’s MAC for 37 minutes and will remember it for up to 4 hours. Clients in the same VLAN got the gratuitous ARP or asked again themselves, and the router did not. The quick cure: `clear ip arp 10.8.0.100`. The permanent one: make the cluster send several GARPs at switchover.
+ref: RFC 5227 • RFC 826
+=== task l2_dup_ip_locate 2 4
+title: A printer that is sometimes a server
+text: The file server 10.4.4.20 (MAC 00:50:56:9a:01:20) sometimes opens and sometimes shows a printer’s web page. Enter the switch port that must be shut down to bring the server back.
+cli:
+$ arping -I eth0 -c2 10.4.4.20
+Unicast reply from 10.4.4.20 [00:50:56:9A:01:20]
+Unicast reply from 10.4.4.20 [00:17:C8:4D:7E:03]
+ACC-2# show mac address-table vlan 4
+4  0050.569a.0120  DYNAMIC  Gi1/0/48
+4  0017.c84d.7e03  DYNAMIC  Gi1/0/22
+4  0017.c84d.7e30  DYNAMIC  Gi1/0/23
+4  0050.569a.0121  DYNAMIC  Gi1/0/48
+hint: Interface name
+answer: gi1/0/22 | gigabitethernet1/0/22 | 1/0/22
+why: Two MACs answer one request. The first belongs to the server, the second (0017.c84d.7e03) to a foreign device, and it is behind Gi1/0/22. On Gi1/0/23 there is a similar address but ending in 7e30: that is another device, and it must not be shut down.
+ref: RFC 5227
+=== task l2_l2_symptoms 2 2
+title: Symptom and cause at L2
+text: The engineer on duty sent four observations. Match each with the most likely cause.
+pairs:
+CRC grows only on the input of one port == A bad cable or optics on this line
+One MAC changes its port several times a second == A loop or a bundle built on one side
+Servers see other people’s unicast, broadcast is normal == The switch forgot the receiver’s port
+ARP to one neighbor is in state FAILED == The neighbor is in another VLAN or is off
+why: Every symptom points to its own table or layer. CRC tells about the physical side. A jumping MAC tells about two paths for one address. Other people’s unicast tells about an entry missing in the MAC table. FAILED says that nobody answered the ARP request.
+ref: IEEE 802.1Q • RFC 826
+=== task l2_silent_flood 3 5
+title: 400 Mbit/s on empty ports
+text: In VLAN 60 all servers see someone else’s backup flow. STP is stable, broadcast is normal. The routing scheme cannot be changed before the maintenance window, and there is nothing to reboot. Enter the new ARP timer value on RTR-A in seconds, if the policy requires it to be 60 seconds less than the MAC lifetime.
+cli:
+SW6# show mac address-table address 0050.56be.0a11
+(no entries)
+SW6# show mac address-table aging-time
+Global Aging Time: 300
+RTR-A# show ip arp 10.60.0.50
+Internet  10.60.0.50   92   0050.56be.0a11  ARPA  Vlan60
+RTR-A# show interfaces Vlan60 | include ARP
+  ARP type: ARPA, ARP Timeout 04:00:00
+backup01$ ip route show default
+default via 10.60.0.3 dev ens192     # this is RTR-B
+answer: 240
+why: Traffic to backup01 goes through RTR-A and back through RTR-B, so SW6 does not see frames from backup01 and forgets its MAC after 300 seconds. RTR-A remembers ARP for 4 hours and keeps sending frames, which SW6 sends to everyone. With a timer of 240 seconds the router will ask for the address again before the switch forgets it, and the reply will refresh the table.
+ref: RFC 826 • IEEE 802.1Q
+=== task l2_host_move_order 3 4
+title: Moving a server without surprises
+text: A server with the address 10.9.0.15 is moving to new hardware with a different MAC. Downtime must be under a minute, the router keeps ARP for 4 hours, and you have no access to clear ARP on it. Put the actions in order.
+order:
+Check with arping that nobody uses the temporary address for the new server
+Bring the new server up on the temporary address and check the port and VLAN
+Remove 10.9.0.15 from the old server
+Assign 10.9.0.15 to the new server
+Send a gratuitous ARP from the new server
+Check access from another subnet
+why: First the new server is prepared without touching the working address. The address is removed from the old one before it is assigned to the new one, otherwise there will be a duplicate. A GARP right after the assignment rewrites the entry on the router, there is no need to wait 4 hours. It is important to check from another subnet: only then do you see that the router remembered the new MAC.
+ref: RFC 5227

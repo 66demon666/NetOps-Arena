@@ -1,0 +1,302 @@
+=== topic
+domain: ROUTING_L3
+tier: 1
+title: OSPF: neighbors, database, areas
+short: OSPF
+about: How routers become neighbors, where they get stuck, how a path is calculated and what areas are for
+needs: top_ip_forwarding, top_cidr_vlsm
+protocol: proto_ospfv2
+=== intro
+A new link was brought up, `ping` between the routers works, but OSPF is stuck in `EXSTART`. Or worse: the neighbor is `FULL`, but one network is missing from the table.
+
+OSPF is built logically: first the routers get acquainted, then they compare maps, and only then does each calculate a path on the map itself. A failure at each stage looks different. Learn to recognize the stage, and half of the diagnosis is done.
+=== step 1 A common map instead of rumors
+Every router describes **only itself**: which links it has and what they cost. Such a description is called an **LSA**. It is passed unchanged to everyone in the area. As a result everyone has the same database (**LSDB**), and each calculates the shortest paths itself with the SPF algorithm.
+
+```flow
+A router describes its links in an LSA
+The LSA spreads across the whole area
+Everyone has the same database
+Each calculates a tree of shortest paths from itself
+The best paths go into the routing table
+```
+
+A rule follows: inside an area the databases **must match**. If two networks are seen differently, compare the databases, not the routing tables.
+
+### Cost
+Interface cost = reference bandwidth / interface bandwidth, not less than 1. The default reference is 100 Mbit/s, so 100M, 1G, 10G and 100G cost the same: 1. OSPF sees no difference between them.
+
+The cure: `auto-cost reference-bandwidth 100000` **on all** routers. Then 1G costs 100, 10G costs 10, 100G costs 1.
+
+The cost is added up over **outgoing** interfaces. So the path there and back may differ, and this is not a mistake.
+
+@q The reference bandwidth is 100000 Mbit/s. What does a 25G link cost? => 4 ## 100000 / 25000 = 4.
+@q All routers have the default reference bandwidth. What is the cost of a 40G link? => 1 ## A result below 1 is rounded to 1, the same as for 100M.
+@pair LSA == A description of one router’s links
+@pair LSDB == The common map of an area, the same for everyone
+@pair SPF == Calculating the shortest paths on the map
+@pair Path cost == A sum over outgoing interfaces
+@order A link went down. What happens in OSPF? :: The router notices the break ;; It updates its LSA ;; It sends it across the area ;; Everyone recalculates SPF ;; New routes go into the table
+=== step 1 Getting acquainted: six conditions
+Every 10 seconds routers send a **Hello** to 224.0.0.5. To become neighbors, these must match:
+
+1. the area number;
+2. the subnet and mask (on a point-to-point link the mask is not compared);
+3. the hello and dead timers (10 and 40 seconds);
+4. the area type (ordinary, stub, NSSA);
+5. authentication;
+6. **the Router IDs must differ**.
+
+Most mistakes are in the timers and masks. The second champion is `passive-interface`, on which no Hellos are sent at all.
+
+### Looking at the reason
+```
+R1# show ip ospf interface Gi0/0 | include Timer|Area|Hello
+  Internet Address 10.0.12.1/30, Area 0
+  Timer intervals: Hello 10, Dead 40
+R2# show ip ospf interface Gi0/1 | include Timer|Area|Hello
+  Internet Address 10.0.12.2/30, Area 0
+  Timer intervals: Hello 30, Dead 120
+```
+Different timers mean that there will be no neighbor, it will not even appear in the list. The value 30/120 usually gives away a different **network type** (non-broadcast).
+
+> [!TIP] The neighbor is not in the list at all? Check the Hello conditions. The neighbor is there but stuck? Check the next stage.
+
+@q Hello is 5 seconds, dead was not changed. How many seconds will dead be by default? => 20 ## Dead is four hellos.
+@q There is ping between the routers, no neighbor, the areas and timers match. R2 has “passive-interface default”. Which OSPF packets does R2 not send? => hello | hellos | hello packets ## You need no passive-interface for this link.
+@pair Different timers == The neighbor is not in the list
+@pair The same Router ID == The neighbor does not come up or keeps breaking
+@pair passive-interface == The network is announced, but no Hellos are sent
+@pair 224.0.0.5 == Hellos go here
+=== step 2 From acquaintance to FULL
+```flow
+Down -> Init: I heard the neighbor, but it has not heard me yet
+2-Way: we hear each other
+ExStart: agreeing who leads the exchange
+Exchange: showing the tables of contents of the databases
+Loading: requesting what is missing
+Full: the databases match
+```
+
+| Stuck in | Look for |
+|---|---|
+| Init | The neighbor does not hear you: an ACL, a one-way link |
+| 2-Way | Between DROthers this is **normal** |
+| ExStart, Exchange | A different MTU |
+| Loading | Damaged LSAs or losses |
+
+### Why the MTU
+Before ExStart the packets are small. In ExStart a router reports the interface MTU. If the neighbor’s number is larger than mine, I drop its packet. The command `ip ospf mtu-ignore` removes the symptom, but big data packets will be lost anyway. The right way is to make the MTU equal.
+
+### DR and BDR
+On a shared segment of 10 routers there would be 45 adjacencies. Instead a **DR** and a backup **BDR** are elected, and everyone synchronizes with them. The election goes by priority, then by Router ID, and is **not reviewed**: a new router with a higher priority will not take the role from a working one.
+
+On a link between two routers a DR is not needed. Set `ip ospf network point-to-point`, and the neighbor will come up faster.
+
+@q A segment has 5 routers. How many FULL adjacencies does a router have that is neither DR nor BDR? => 2 ## Only with the DR and BDR, 2-Way with the others.
+@q A neighbor is stuck in INIT. Which of the two does not hear the other? => neighbor | the neighbor | it | they | the other side | the neighbor does not hear us ## We got its Hello but did not find ourselves in it.
+@pair Init == The neighbor does not hear us
+@pair 2-Way between DROthers == This is how it should be
+@pair ExStart == Most likely a different MTU
+@pair Priority 0 == The router will never become DR
+@order Put the neighbor states in order. :: Down ;; Init ;; 2-Way ;; ExStart ;; Exchange ;; Loading ;; Full
+=== step 2 Areas: why cut the map
+In one area any link change makes **everyone** recalculate SPF. Areas limit this: the detailed map stays inside, only a list of networks goes out.
+
+All areas connect to **area 0**. A router on the border is called an **ABR**. A router that brings in routes from outside (BGP, static) is called an **ASBR**.
+
+| LSA | Who creates it | What about |
+|---|---|---|
+| 1 | Every router | My links |
+| 2 | The DR | Who is in the segment |
+| 3 | The ABR | Networks from other areas |
+| 4 | The ABR | How to reach the ASBR |
+| 5 | The ASBR | External networks |
+| 7 | The ASBR in an NSSA | External networks inside the NSSA |
+
+### Kinds of areas
+- **Stub**: there are no external routes, a default instead of them.
+- **Totally stubby**: there are no routes of other areas either, only a default.
+- **NSSA**: like a stub, but you can bring in your own external routes (type 7). At the border the ABR turns them into type 5.
+
+A branch with one exit does not need the full map, totally stubby suits it.
+
+### Choosing a path
+An intra-area route is always better than an inter-area one, which is better than an external one, **whatever the cost**. External E1 counts the path to the ASBR, and E2 (the default) shows the same metric everywhere.
+
+@q A route O IA with cost 20 and a route O (inside the area) with cost 400 to one network. Which wins? Enter its code. => o ## Intra-area is preferred at any cost.
+@q A branch needs only a default, but it connects a partner’s network itself and must announce it. Which area type suits? => nssa | totally nssa ## An ordinary stub does not allow bringing in external routes.
+@pair LSA 3 == A network from a neighboring area
+@pair LSA 5 == A route brought from outside
+@pair LSA 7 == An external route inside an NSSA
+@pair ABR == A router on the border of areas
+=== step 3 No route though the neighbors are FULL
+Check along the chain: **announced → in the database → calculated → installed**.
+
+1. **Announced?** On the source router: `show ip ospf interface brief`. If the interface is not in the list, the network is not included in OSPF.
+2. **In the database?** `show ip ospf database router <RID>`. If there is no LSA, it did not arrive: a filter, an area border, a stub.
+3. **Calculated?** There is an LSA but no path. For type 5 check the **forwarding address**: if it is not 0.0.0.0, the router must know a route to it **inside OSPF**.
+4. **Installed?** `show ip route`. The same prefix with a lower AD could have won.
+
+### Hard cases
+**Two routers with one Router ID.** A virtual machine was cloned. The database “blinks”: both rewrite one LSA, its number grows, SPF is calculated all the time.
+
+**A split area 0.** Connectivity between its parts was lost. The areas see only their own half. A virtual link helps temporarily, the right way is to add a physical path.
+
+**Redistribution in a circle.** OSPF → BGP → OSPF on two routers. An external route returns and becomes better than the original. The cure: mark routes (`tag`) and do not let the marked ones back.
+
+> [!WARN] Before work on a router set `max-metric router-lsa`. The neighbors will move transit away, and the adjacencies will stay.
+
+@q A type 5 LSA is in the database, there is no route. The forwarding address is 10.9.0.4, OSPF has no route to it. To which address must you provide a route inside OSPF? => 10.9.0.4 ## A forwarding address unreachable inside OSPF makes the LSA unusable.
+@q One LSA is updated every few seconds, its number grows fast, the links are stable. What is the same on two routers? => router id | router-id | rid | the router id ## Both consider the LSA theirs and override each other.
+@pair max-metric router-lsa == Move transit away before work
+@pair A tag on a route == Keep it from coming back in redistribution
+@pair Virtual link == A temporary bridge for a split area 0
+@order The neighbors are FULL, but a network is not in the table. Put the checks in order. :: Is the source’s interface included in OSPF ;; Is the LSA in the database of the problem router ;; Is the external route’s forwarding address reachable ;; Did another source with a lower AD win
+=== points
+- Inside an area everyone’s LSDB is the same, compare them.
+- No neighbor: check the Hello. Stuck in ExStart: check the MTU.
+- 2-Way between DROthers is normal.
+- The reference bandwidth is changed on all routers at once, otherwise 1G and 100G are equal.
+- An intra-area route beats an inter-area one at any cost.
+- Before work set max-metric router-lsa.
+=== cli
+# Cisco IOS-XE
+show ip ospf neighbor
+show ip ospf interface brief
+show ip ospf database
+show ip ospf database external 10.50.0.0
+debug ip ospf adj
+# FRR
+vtysh -c "show ip ospf neighbor"
+vtysh -c "show ip ospf database"
+vtysh -c "show ip ospf route"
+=== sources
+RFC 2328 — OSPF Version 2
+RFC 3101 — The OSPF Not-So-Stubby Area (NSSA) Option
+RFC 6987 — OSPF Stub Router Advertisement
+=== guide man_ospf_states
+A neighbor is stuck: the state hints at the cause.
+@fault There is no neighbor at all => show ip ospf interface Gi0/0 => Compare the area, hello and dead, the mask, the network type, passive.
+@fault INIT => debug ip ospf hello => We hear the neighbor, it does not hear us: an ACL or one-way multicast.
+@fault EXSTART or EXCHANGE => show ip ospf neighbor => Almost always a different MTU.
+@fault 2WAY => show ip ospf neighbor => Normal for two DROTHERs in a shared network.
+@fault FULL but no route => show ip ospf database => No LSA: the network is not announced. There is an LSA: a filter or a better route from another source.
+@num Protocol 89, addresses 224.0.0.5 and 224.0.0.6
+@num Hello 10, dead 40 on Ethernet
+@num Cost = 100 Mbit/s ÷ bandwidth, until you change the reference
+=== task l3_ospf_area0_hello 1 2
+title: What must match and what must not
+text: Two routers are being prepared to become neighbors. Match the parameter with the requirement.
+pairs:
+Router ID == Must differ
+Hello and dead == Must match, otherwise the neighbor will not be in the list
+Interface MTU == If it differs, the neighbor gets stuck in ExStart
+Interface cost == May differ without consequences for the adjacency
+why: The timers and area are checked in the very first packet. The MTU is checked later, so the neighbor is already visible but does not go beyond ExStart. The cost affects only path calculation, and it may differ on the two sides.
+ref: RFC 2328
+=== task l3_ospf_timers_mismatch 1 2
+title: The neighbor does not appear
+text: The link is up, there is ping, but the neighbor list is empty. Enter the hello value (seconds) that must be set on R2 to match R1.
+cli:
+R1# show ip ospf interface Gi0/0
+  Internet Address 10.0.12.1/30, Area 0
+  Network Type BROADCAST, Cost: 1
+  Timer intervals configured, Hello 10, Dead 40
+R2# show ip ospf interface Gi0/1
+  Internet Address 10.0.12.2/30, Area 0
+  Network Type NON_BROADCAST, Cost: 1
+  Timer intervals configured, Hello 30, Dead 120
+hint: A number
+answer: 10
+why: The timers 10/40 and 30/120 do not match, the Hellos are dropped. The root is deeper: R2 has the network type NON_BROADCAST, and that is where 30 seconds came from. It is better to make the network type equal (for example, point-to-point on both sides), then the timers will match by themselves.
+ref: RFC 2328
+=== task l3_ospf_cost_path 1 1
+title: Which path OSPF will choose
+text: There are three paths from R1 to the server network. The reference bandwidth is 100000 Mbit/s everywhere. Enter the total cost of the best one.
+cli:
+Path A: R1 -10G- R2 -10G- R5
+Path B: R1 -100G- R3 -1G- R5
+Path C: R1 -25G- R4 -25G- R5
+hint: A number
+answer: 8
+why: 10G costs 10, 100G costs 1, 1G costs 100, 25G costs 4. Path A: 20, B: 101, C: 8. The fastest first link does not help if there is a bottleneck further on. The cost of the last network at R5 is the same for all paths and does not affect the choice.
+ref: RFC 2328
+=== task l3_ospf_stuck_exstart 2 3
+title: The neighbor reached ExStart and stopped
+text: After the provider replaced equipment the neighbor does not reach FULL. Enter the MTU that must be set on R1’s interface if the provider’s link carries no more than 1500 bytes.
+cli:
+R1# show ip ospf neighbor
+10.255.0.2   1  EXSTART/DR  00:00:33  172.16.1.2  Gi0/0
+R1# show interfaces Gi0/0 | include MTU|error
+  MTU 9000 bytes, BW 1000000 Kbit/sec
+  3 input errors, 0 CRC
+R2# debug ip ospf adj
+OSPF-1 ADJ Gi0/1: Nbr 10.255.0.1 has larger interface MTU
+hint: Number of bytes
+answer: 1500
+why: R2 says directly that the neighbor’s MTU is larger. R1 has 9000, the link carries 1500, so it is R1 that must be changed. `ip ospf mtu-ignore` would bring the neighbor up, but data packets above 1500 would be lost silently. The three input errors are not related.
+ref: RFC 2328
+=== task hc_ospf_fsm_order 2 3
+title: An adjacency from the log
+text: The log events of one adjacency on a shared segment got mixed up. Restore the order.
+order:
+A Hello from the neighbor came, our Router ID is not in it
+Our Router ID appeared in the neighbor’s Hello
+The DR and BDR are elected
+It is decided who leads the exchange, and the MTU is checked
+The sides exchanged lists of LSA headers
+The missing LSAs are requested and received
+The databases match
+why: These are the states Init, 2-Way, the DR/BDR election, ExStart, Exchange, Loading and Full. If the log stops after the MTU check, look for a different MTU. If after the first event, the neighbor does not hear you.
+ref: RFC 2328
+=== task l3_ospf_ref_bw 2 1
+title: Traffic goes over the old link
+text: A 100G link was built between data centers, but half of the traffic goes over the old 1G. The cost in the output is from R1. Enter the reference bandwidth in Mbit/s with which 100G gets cost 1 and 1G gets 100.
+cli:
+R1# show ip ospf interface brief
+Interface  PID Area  IP Address     Cost  State
+Hu0/1      1   0     10.0.1.1/31    1     P2P
+Gi0/2      1   0     10.0.2.1/31    1     P2P
+R1# show ip route 10.90.0.0
+  * 10.0.1.0, via HundredGigE0/1
+    10.0.2.0, via GigabitEthernet0/2
+hint: A number
+answer: 100000
+why: With a reference bandwidth of 100 Mbit/s both links cost 1, so OSPF splits the traffic equally. The value 100000 gives 100G a cost of 1 and 1G a cost of 100. It must be changed on all routers of the area, otherwise some will calculate the old way.
+ref: RFC 2328
+=== task hc_ospf_nssa_translator 3 4
+title: Who turns type 7 into type 5
+text: Branch area 10 is an NSSA with three routers at the border. The ASBR announces 192.0.2.0/24 into it. One router will do the translation for area 0. Enter its Router ID.
+cli:
+R-A: RID 10.255.0.10, ABR, nssa translator candidate, cost to ASBR 5
+R-B: RID 10.255.0.25, ABR, nssa translator candidate, cost to ASBR 40
+R-C: RID 10.255.0.77, internal router, not an ABR
+R-D: RID 10.255.0.31, ABR, no area 10 (another area)
+answer: 10.255.0.25
+why: Only an ABR of the NSSA itself translates. Among the candidates the highest Router ID wins, the cost to the ASBR plays no part. R-C is not a border router, R-D is not connected to area 10. R-A and R-B are left, R-B wins.
+ref: RFC 3101
+=== task l3_ospf_fwd_address 3 5
+title: There is an LSA but no route
+text: A partner’s network 192.0.2.0/24 is announced in OSPF, it is in R7’s database but not in its table. R4 hides the junction network from area 0 on purpose and must not be changed. Besides, the security team requires not sending Hellos to the partner. Enter one command in router ospf mode for R1 that solves both problems.
+cli:
+R7# show ip ospf database external 192.0.2.0
+  Advertising Router: 10.255.0.1
+  Metric Type: 2, Metric: 20
+  Forward Address: 172.20.9.6
+R7# show ip route 172.20.9.6
+% Subnet not in table
+R4# show running-config | include filter-list|HIDE
+ area 0 filter-list prefix HIDE in
+ip prefix-list HIDE seq 5 deny 172.20.9.4/30
+ip prefix-list HIDE seq 10 permit 0.0.0.0/0 le 32
+R1# show running-config | section router ospf
+router ospf 1
+ redistribute static subnets
+ network 10.0.0.0 0.255.255.255 area 10
+ network 172.20.9.4 0.0.0.3 area 10
+R1# show ip ospf interface brief | include Gi0/3
+Gi0/3   1   10   172.20.9.5/30   1   DR   0/0
+answer: passive-interface gi0/3 | passive-interface gigabitethernet0/3 | passive-interface gigabitethernet 0/3 | passive-interface gi 0/3
+why: The external LSA points to 172.20.9.6, but R7 knows no route to it inside OSPF: R4 filtered it. So R7 does not use the LSA. R1 writes a foreign address only while OSPF is active on the junction interface. After `passive-interface Gi0/3` it will put 0.0.0.0, and R7 will go to R1 itself. The Hellos toward the partner will stop too.
+ref: RFC 2328 • Cisco OSPF Forwarding Address

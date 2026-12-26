@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="code_people_noticed_nothing_traffic_took">Люди ничего не заметили: связь пошла другим путём.</string>
+    <string name="code_left_without_a_network">Без сети остались: %1$s.</string>
+    <string name="code_the_data_center_site_is_unavailable">Площадка в дата-центре недоступна.</string>
+    <string name="code_everything_that_runs_on_it_is_unavailable">Всё, что на нём лежит, недоступно.</string>
+    <string name="code_everything_is_working_again_now">Сейчас всё снова работает.</string>
+    <string name="code_we_have_already_written_about_this_and_it">" Мы об этом уже писали, лучше не стало."</string>
+    <string name="code_former_client">Бывший клиент</string>
+    <string name="code_correct_answers_of">Верных ответов: %1$s из %2$s.</string>
+    <string name="code_network_services_from_difficulty_two_and">Сетевые службы от второй сложности и все заказы третьей. При поиске поломки на час приходится вдвое больше проверок.</string>
+    <string name="code_traffic_analyzer">Анализатор трафика</string>
+    <string name="code_routers_and_security_in_jobs_from">Маршрутизаторы и защита в заказах от второй сложности.</string>
+    <string name="code_laptop_with_a_console_cable">Ноутбук с консольным кабелем</string>
+    <string name="code_cables_and_switches_in_jobs_from">Кабели и коммутаторы в заказах от второй сложности.</string>
+    <string name="code_crimper_and_cable_tester">Обжимка и тестер кабеля</string>
+    <string name="code_internet_one_link">Интернет: один канал</string>
+    <string name="code_internet_both_links_at_once">Интернет: оба канала сразу</string>
+    <string name="code_internet_without_a_limit">интернет без ограничения</string>
+    <string name="code_internet_limited">интернет ограничен</string>
+    <string name="code_removed">, убран</string>
+    <string name="code_second_cable">"Второй кабель: "</string>
+    <string name="code_plan">"Тариф: "</string>
+    <string name="code_off">выкл.</string>
+    <string name="code_on">вкл.</string>
+    <string name="code_stp">%1$s: STP %2$s</string>
+    <string name="code_internet">Интернет</string>
+</resources>

@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ai_rate">Оценить ответ ИИ</string>
-    <string name="ai_rate_given">Ваша оценка: %1$d из 10</string>
-    <string name="ai_rate_scale">1 плохо, 10 отлично. Оценки видны в журнале генераций и на графиках</string>
-    <string name="ai_quality_by_model">Ваши оценки моделей</string>
-    <string name="ai_quality_by_model_caption">Средняя оценка из 10. Чем длиннее полоса, тем больше понравилось</string>
-    <string name="ai_quality_none">Пока нет ни одной оценки. Кнопка «Оценить ответ ИИ» есть под ответами ассистента, в конце уроков, квизов и инцидентов, а также в каждой записи журнала генераций.</string>
-    <string name="ai_quality_model_row">обычно %1$s токенов на генерацию · оценок:\u00A0%2$d</string>
-    <string name="ai_quality_model_row_cost">обычно %1$s токенов и %3$s на генерацию · оценок:\u00A0%2$d</string>
-    <string name="ai_quality_per_tokens">Оценка на токены по режимам</string>
-    <string name="ai_quality_per_tokens_caption">Сколько баллов даёт каждая тысяча токенов. Полосы сравнивают модели внутри одного режима: урок всегда больше ответа в чате</string>
-    <string name="ai_quality_mode_row">оценка %1$s из 10 · обычно %2$s токенов · оценок:\u00A0%3$d</string>
-    <string name="ai_quality_mode_row_cost">оценка %1$s из 10 · обычно %2$s токенов, %4$s · оценок:\u00A0%3$d</string>
-    <string name="ai_quality_points">%1$s балла</string>
-    <string name="ai_quality_about">В токены генерации входят все её запросы: вопрос, ответ и размышления. Если работали несколько моделей, оценка идёт той, что написала больше. По одной или двум оценкам судить о модели рано.</string>
-    <string name="ai_usage_row_score">оценка\u00A0%1$d</string>
+    <string name="ai_rate">Rate the AI answer</string>
+    <string name="ai_rate_given">Your rating: %1$d of 10</string>
+    <string name="ai_rate_scale">1 is bad, 10 is excellent. Ratings are shown in the generation log and on the charts</string>
+    <string name="ai_quality_by_model">Your ratings of models</string>
+    <string name="ai_quality_by_model_caption">Average rating out of 10. The longer the bar, the more you liked it</string>
+    <string name="ai_quality_none">No ratings yet. The button “Rate the AI answer” is under the assistant’s answers, at the end of lessons, quizzes and incidents, and in every entry of the generation log.</string>
+    <string name="ai_quality_model_row">usually %1$s tokens per generation · ratings:\u00A0%2$d</string>
+    <string name="ai_quality_model_row_cost">usually %1$s tokens and %3$s per generation · ratings:\u00A0%2$d</string>
+    <string name="ai_quality_per_tokens">Rating per token by mode</string>
+    <string name="ai_quality_per_tokens_caption">How many points each thousand tokens brings. The bars compare models within one mode: a lesson is always bigger than a chat answer</string>
+    <string name="ai_quality_mode_row">rating %1$s of 10 · usually %2$s tokens · ratings:\u00A0%3$d</string>
+    <string name="ai_quality_mode_row_cost">rating %1$s of 10 · usually %2$s tokens, %4$s · ratings:\u00A0%3$d</string>
+    <string name="ai_quality_points">%1$s points</string>
+    <string name="ai_quality_about">A generation’s tokens include all of its requests: the question, the answer and the thinking. If several models worked, the rating goes to the one that wrote more. One or two ratings are too few to judge a model.</string>
+    <string name="ai_usage_row_score">rating\u00A0%1$d</string>
 </resources>

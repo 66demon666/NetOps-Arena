@@ -1,0 +1,316 @@
+=== topic
+domain: SWITCHING_L2
+tier: 1
+title: RSTP: a tree without loops
+short: STP
+about: How RSTP chooses the root and port roles, why a loop brings a network down and how to find it fast
+needs: top_vlan_stp
+protocol: proto_eth_8021q
+=== intro
+At 14:02 everyone’s network disappeared. The switches answer every other time, the port lights blink in step, the logs are full of MACFLAP. Someone joined two wall sockets with a patch cord.
+
+An Ethernet frame has no TTL. Once in a ring, a broadcast goes round forever, copied on every switch, and in seconds eats up all the bandwidth. RSTP turns a physical ring into a logical tree: the extra link stays connected but silent until it is needed. Let’s see exactly whom it will silence and why.
+=== step 1 The election: root, path, roles
+Switches exchange service frames called **BPDUs** and agree in three steps.
+
+**1. Who is the root.** The lowest **Bridge ID** wins: first the priority is compared (32768 by default, step 4096), then the MAC. If nobody changed the priority, the switch with the lowest MAC becomes the root. Most often this is the oldest one in the network.
+
+**2. How to reach the root.** Every non-root switch chooses one **root port** with the lowest total cost.
+
+| Speed | Old scale | New scale |
+|---|---|---|
+| 100M | 19 | 200000 |
+| 1G | 4 | 20000 |
+| 10G | 2 | 2000 |
+| 100G | – | 200 |
+
+**3. Who answers for a segment.** On every link one port becomes **designated**: the one whose switch is closer to the root. With an equal cost the lower Bridge ID wins.
+
+A port without the root or designated role is blocked. In RSTP it is called **alternate** and is ready to replace the root port.
+
+### Example
+SW1 (the root) is connected to SW2 and SW3 with 10G links, and SW2 and SW3 to each other with 1G. For SW2 the direct path costs 2, through SW3 it costs 2 + 4 = 6. The direct port becomes root. On the SW2–SW3 link the cost to the root is the same (2 and 2), so the designated port belongs to the one with the lower Bridge ID, and the other port is blocked.
+
+> [!KEY] The rule is the same at every step: the smaller number wins.
+
+@q Three switches: A 32768/00:1a, B 28672/00:9f, C 32768/00:05. Which becomes the root? => b ## The priority is compared first, 28672 is lower. The MAC counts only when priorities are equal.
+@q SW4 has two paths to the root: directly over 1G (cost 4) and through SW5 over two 10G links (2 + 2). Next the neighbors’ Bridge IDs are compared. What does the path through SW5 cost? => 4 ## The costs are equal, so the lower Bridge ID of the neighbor that sent the BPDU decides.
+@pair Root port == A non-root switch’s best path to the root
+@pair Designated port == The main port on a segment, closest to the root
+@pair Alternate port == A spare path to the root, silent for now
+@pair Bridge ID == The priority plus the switch’s MAC address
+@order In which order does RSTP make decisions? :: Choose the root switch ;; Choose a root port on every non-root one ;; Choose a designated port on every link ;; Block the remaining ports
+=== step 1 Reading show spanning-tree
+```
+SW3# show spanning-tree vlan 10
+  Root ID    Priority    24586
+             Address     001c.73aa.0001
+             Cost        2
+             Port        49 (TenGigabitEthernet1/1/1)
+  Bridge ID  Priority    32778  (priority 32768 sys-id-ext 10)
+             Address     001c.73aa.0003
+
+Interface   Role Sts Cost  Prio.Nbr Type
+Te1/1/1     Root FWD 2     128.49   P2p
+Gi1/0/48    Altn BLK 4     128.48   P2p
+Gi1/0/5     Desg FWD 4     128.5    P2p Edge
+```
+
+**The priority 24586** is 24576 + 10: the VLAN number is added to the value. That is why the numbers do not look round.
+
+**The Root ID block** tells about the root, **Bridge ID** about SW3 itself. If the addresses match, you are on the root, and there will be a line `This bridge is the root`.
+
+**Altn BLK** is the opened ring itself. Such a port is normal, it needs no cure.
+
+**Edge** means a port to a host (PortFast): it forwards traffic at once.
+
+### Three quick questions
+1. Is the root the one we wanted? Check Address.
+2. Does the root port look into the fastest link?
+3. Where is the blocked port, and did we expect it there?
+
+@q The priority in the output is 32798 for VLAN 30. Which priority is configured on the switch? => 32768 ## 32798 − 30 = 32768: the VLAN number is added to the priority.
+@q The output has a port with the status BLK, and the network is healthy. What is its role? => altn | alternate ## This is a spare link. It is the blocking that opens the ring.
+@pair Root ID and Bridge ID match == You are on the root switch
+@pair Desg FWD, type Edge == A port to a host with PortFast
+@pair Altn BLK == A spare path that opens the ring
+=== step 2 Why RSTP is fast, and sometimes is not
+The old STP waited by timers: 15 seconds of listening and 15 seconds of learning, and with an indirect break another 20 seconds of max age. In total **30–50 seconds** of silence.
+
+RSTP does not wait, it asks.
+
+```sequence
+SW1 -> SW2: Proposal: I want to be designated
+note: SW2 blocks its other non-edge ports
+SW2 --> SW1: Agreement: there is no loop through me
+note: The link forwards traffic at once
+```
+
+The second accelerator: an **alternate** port knows the path to the root in advance. The root port is lost, and the spare one turns on in milliseconds.
+
+### When the speed disappears
+- **Half duplex.** RSTP considers such a link a shared medium (`Shr`) and goes back to the timers.
+- **A neighbor with classic STP.** The port moves to compatibility mode (`Peer(STP)`).
+- **Host ports without PortFast.** Every time such a port comes up and starts forwarding frames, a **Topology Change** happens: the switches flush their MAC tables and for a while send traffic to everyone. In a network of a thousand PCs this is a constant background.
+
+```
+SW1# show spanning-tree detail | include changes|from
+  Number of topology changes 4127 last change occurred 00:00:09 ago
+          from GigabitEthernet1/0/14
+```
+Thousands of changes, the last one 9 seconds ago: follow the `from` chain until you find the port that keeps flapping.
+
+@q In the output a port has the type “Shr”. Which duplex was most likely negotiated? => half | half duplex | half-duplex ## RSTP considers a half-duplex link a shared medium and works by the timers.
+@q The topology changes counter grows every few seconds. Which function was not turned on on the ports to PCs? => portfast | port fast | edge | edge port | spanning-tree portfast ## An edge port does not cause a Topology Change when a host is turned on.
+@pair P2p == The fast proposal/agreement works
+@pair Shr == Half duplex, convergence by timers
+@pair P2p Peer(STP) == The neighbor speaks the old 802.1D
+@order How does RSTP turn on a new link between switches? :: The neighbor with the better BPDU sends a proposal ;; The receiver blocks its other non-edge ports ;; The receiver answers with an agreement ;; The link starts forwarding traffic ;; The check is repeated on the next links
+=== step 2 Protection: four different Guards
+They are easy to mix up because the names are alike. It is handy to remember **where** each one stands and **what** it fears.
+
+| Function | Where | What it catches |
+|---|---|---|
+| BPDU Guard | Ports to hosts | Any BPDU: a switch was connected |
+| Root Guard | Ports down, toward access | A better BPDU: someone wants to be the root |
+| Loop Guard | Root and alternate ports | BPDUs disappeared though the link is alive |
+| BPDU Filter | Almost nowhere | Nothing: it turns STP off on the port |
+
+**BPDU Guard** moves the port to `err-disabled`. The port will not return by itself unless `errdisable recovery` is turned on.
+
+**Root Guard** is softer: the port goes to `root-inconsistent` and recovers by itself when the foreign BPDUs stop.
+
+**Loop Guard** is needed against a **one-way link**. If one fiber in the cable died, the port stops hearing BPDUs, decides that there is no neighbor and opens. You get a loop in a formally healthy network. **UDLD** is turned on next to it: it checks the link both ways.
+
+> [!WARN] BPDU Filter on an interface turns STP off on the port completely. A patch cord between two such wall sockets will bring the network down.
+
+@q A port went to err-disabled right after a small office switch was connected. Which protection worked? => bpdu guard | bpduguard | bpdu-guard ## BPDU Guard shuts the port at the very first BPDU.
+@q A port went to root-inconsistent and returned by itself when the foreign BPDUs stopped. Which protection worked? => root guard | rootguard | root-guard ## BPDU Guard would have shut the port until someone stepped in.
+@pair BPDU Guard == On ports to hosts, shuts the port
+@pair Root Guard == On ports down, keeps out a foreign root
+@pair Loop Guard == On root and alternate, if BPDUs suddenly disappeared
+@pair UDLD == Finds a link that works one way
+=== step 3 A loop right now: what to do
+During a storm a switch is overloaded, SSH drops. Time matters more than elegance.
+
+### How to recognize a loop
+- broadcast on the ports is thousands of times above normal;
+- one MAC jumps between ports;
+- the CPU load is near 100%, mostly from ARP;
+- PCs in the **same** VLAN suffer, neighboring VLANs hardly do.
+
+### What to do
+1. Get in through the console or a separate management network.
+2. Find the port with the most **inbound** broadcast: `show interfaces | include line|broadcast`. The storm comes from there.
+3. Follow it to the neighbor and repeat. This way you reach a port that has no switch behind it but has broadcast.
+4. Shut **one** port of the ring. The storm will stop in a second.
+5. Find out why STP did not work.
+
+### Why STP did not help
+Most often it is one of four: BPDU Filter on a port, STP turned off for this VLAN, a small switch that does not pass BPDUs, or one-way fiber.
+
+### Insurance for the future
+**Storm control** limits the share of broadcast on a port. It will not break a loop, but it will leave some bandwidth and access to management.
+
+```
+interface range Gi1/0/1-48
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+```
+
+@q You are looking for the source of a storm. Which broadcast counter on the ports do you follow from switch to switch? => input | inbound | incoming | in ## The outbound one is big on all ports of the VLAN, and the inbound one only where the storm comes from.
+@q How many ports of the ring must be shut for the storm to stop? => 1 | one ## It is enough to open the ring in one place.
+@pair Storm control == Limits the damage but does not break the loop
+@pair BPDU Filter on a port == STP will not see a loop through this port
+@pair One-way fiber == The port does not hear BPDUs and opens
+@order A storm is going on. Put the actions in order. :: Connect through the console ;; Find the port with the most inbound broadcast ;; Follow such ports to the place of the ring ;; Shut one port of the ring ;; Make sure the broadcast fell ;; Find out why STP did not block the port
+=== points
+- The root is chosen by the lower Bridge ID: the priority, then the MAC. Set it by hand.
+- The priority in the output is shown together with the VLAN number.
+- An alternate port in BLK is normal, not a fault.
+- RSTP is fast only on full-duplex links between RSTP neighbors.
+- PortFast and BPDU Guard are needed on every port to a host.
+- In a storm look for the port with the most inbound broadcast and open the ring in one place.
+=== cli
+# Cisco IOS-XE
+show spanning-tree vlan 10
+show spanning-tree root
+show spanning-tree inconsistentports
+show spanning-tree detail | include changes|from
+show interfaces status err-disabled
+spanning-tree vlan 10 root primary
+# Arista EOS
+show spanning-tree blockedports
+=== sources
+IEEE 802.1D-2004 — MAC Bridges (RSTP)
+IEEE 802.1Q — MSTP and binding a tree to VLANs
+=== guide man_stp sw_stp_bpdu
+A loop, a port that turns on slowly, an unexpected root.
+@fault A user’s port takes 30 seconds to come up => show spanning-tree interface Gi1/0/5 detail => No PortFast, the port goes through Listening and Learning.
+@fault A port shut down by itself => show interfaces status err-disabled => bpduguard: there is a switch behind the port. Remove it first, then turn the port on.
+@fault Traffic takes a strange path => show spanning-tree vlan 10 root => A random switch became the root. Set a priority on the core.
+@fault Frequent recalculations => show spanning-tree detail | include from|occurr => The from line shows the port the change came from.
+@num Default priority 32768, step 4096
+@num Classic STP: 15 + 15 seconds before forwarding
+@num Hello 2 seconds, RSTP loses a neighbor after 3 misses
+=== task l2_bpdu_guard_errdisable 1 4
+title: The wall socket died after lunch
+text: An employee complains that the network in their wall socket is gone. Tap the device that made the switch shut the port.
+cli:
+%SPANTREE-2-BLOCK_BPDUGUARD: Received BPDU on port Gi1/0/14
+   with BPDU Guard enabled. Disabling port.
+ACC-2# show mac address-table interface Gi1/0/14
+(before the shutdown)
+10  5254.0031.aa10  Gi1/0/14
+10  5254.0031.aa11  Gi1/0/14
+10  c025.e98f.0001  Gi1/0/14
+hops:
+Employee’s PC / 5254.0031.aa10
+!Small switch / under the desk
+ACC-2 / Gi1/0/14
+DIST-1 / uplink
+why: BPDUs are sent by switches, not computers. Three MACs behind one port confirm that one more switch was plugged into the wall socket. BPDU Guard did its job. Remove the small switch, then bring the port up with `shutdown` and `no shutdown`.
+ref: IEEE 802.1D-2004
+=== task l2_stp_who_is_root 1 1
+title: Who is in charge in this network
+text: Nobody changed the default settings. Enter the name of the switch that will become the root.
+cli:
+Name    Priority   MAC
+CORE-1  32768      00:1c:73:aa:10:01
+CORE-2  32768      00:1c:73:aa:10:02
+ACC-1   32768      00:1c:73:bb:00:10
+OLD-SW  32768      00:0a:41:7f:22:19
+hint: A name from the table
+answer: old-sw
+why: The priorities are equal, so the MACs are compared. OLD-SW has the lowest one (00:0a… is lower than 00:1c…). This is how an old switch in the corner becomes the center of the network, and the core’s traffic goes through it. So the core’s priority is set by hand.
+ref: IEEE 802.1D-2004
+=== task l2_stp_blocked_port 1 2
+title: A technician found a “broken” port
+text: A technician suggests replacing the cable in a port that “does not work”. How many ports in this output really need repair?
+cli:
+SW3# show spanning-tree vlan 10
+Interface  Role Sts Cost  Type
+Te1/1/1    Root FWD 2     P2p
+Gi1/0/48   Altn BLK 4     P2p
+Gi1/0/5    Desg FWD 4     P2p Edge
+SW3# show interfaces status | include Gi1/0/48
+Gi1/0/48   to SW2    connected   trunk   a-full a-1000
+hint: A number
+answer: 0 | zero | none
+why: Gi1/0/48 is connected and healthy, it is simply a spare one (Altn BLK) and opens the ring. If Te1/1/1 is lost, the port will turn on by itself. Replacing the cable changes nothing.
+ref: IEEE 802.1D-2004
+=== task l2_stp_priority_calc 2 1
+title: Which priority to set
+text: DIST-2 is now the root for VLAN 200, but CORE-1 is needed. Only CORE-1 may be changed. Enter the highest priority value with which it wins whatever the MAC addresses are.
+cli:
+CORE-1# show spanning-tree vlan 200
+  Root ID    Priority    20680
+             Address     0050.0f12.0a01
+  Bridge ID  Priority    32968  (priority 32768 sys-id-ext 200)
+             Address     001c.73aa.1001
+hint: A number divisible by 4096
+answer: 16384
+why: Subtract the VLAN number 200 from 20680 and get the root’s priority, 20480. With the same value the MAC would decide, and you cannot count on that: after hardware is replaced the winner will change. The next step down by 4096 is 16384, it wins with any MAC.
+ref: IEEE 802.1D-2004
+=== task l2_storm_control_multicast 2 4
+title: Which protection is needed
+text: Match the situation with the function made exactly for it.
+pairs:
+A contractor plugs their switch into a meeting room socket == BPDU Guard on the access port
+A floor switch suddenly declared itself the root == Root Guard on the core’s port down
+One fiber died, the link light is on == Loop Guard and UDLD on the uplink
+A broken card sends 200 thousand broadcasts per second == Storm control on the access port
+why: BPDU Guard reacts to any BPDU, Root Guard only to a better one, Loop Guard to their disappearance. A faulty card sends no BPDUs at all, so STP is powerless here, and limiting the share of broadcast helps.
+ref: IEEE 802.1D-2004
+=== task l2_stp_tc_source 2 3
+title: The network “blinks” every ten seconds
+text: Users complain about short freezes. The root did not change. Find the port on the access switch that causes the recalculation and enter its name.
+cli:
+CORE# show spanning-tree vlan 10 detail | include changes|from
+ Number of topology changes 9120 last change occurred 00:00:06 ago
+         from TenGigabitEthernet1/1/3
+CORE# show cdp neighbors Te1/1/3 | include ACC
+ACC-9     Ten 1/1/3    Ten 1/1/1
+ACC-9# show spanning-tree vlan 10 detail | include changes|from
+ Number of topology changes 9118 last change occurred 00:00:06 ago
+         from GigabitEthernet1/0/31
+ACC-9# show interfaces status | include 1/0/31|1/0/32
+Gi1/0/31  POS-terminal  connected  10  a-full a-100
+Gi1/0/32  Printer       connected  10  a-full a-1000
+hint: Interface name
+answer: gi1/0/31 | gigabitethernet1/0/31 | 1/0/31
+why: Along the `from` chain we come from the core to ACC-9 and there to Gi1/0/31. The terminal keeps losing and bringing up its link, and the port has no PortFast. Every time the network flushes the MAC tables and sends traffic to everyone. Turn on PortFast with BPDU Guard and check the terminal’s cable.
+ref: IEEE 802.1D-2004
+=== task l2_stp_unidirectional 3 5
+title: A storm with a healthy STP
+text: At 03:10 a loop began between DIST-1, DIST-2 and ACC-4. Nobody touched anything. On ACC-4 the spare port Te1/1/2 suddenly opened. Which port of DIST-2 must be looked at first? Enter its name.
+cli:
+ACC-4# show spanning-tree vlan 10
+Te1/1/1  Root FWD 2  P2p
+Te1/1/2  Desg FWD 2  P2p          ! was Altn BLK before 03:10
+ACC-4# show spanning-tree interface Te1/1/2 detail | include BPDU
+  BPDU: sent 412, received 0        ! counters cleared at 03:10
+ACC-4# show interfaces Te1/1/2 transceiver | include Power
+  Tx Power -2.1 dBm   Rx Power -31.0 dBm
+DIST-2# show interfaces Te1/0/4 transceiver | include Power
+  Tx Power -2.4 dBm   Rx Power -3.0 dBm     ! to ACC-4
+DIST-2# show interfaces Te1/0/5 transceiver | include Power
+  Tx Power -2.2 dBm   Rx Power -2.9 dBm     ! to ACC-5
+DIST-2# show interfaces Te1/0/4 | include CRC
+  0 input errors, 0 CRC
+answer: te1/0/4 | tengigabitethernet1/0/4 | 1/0/4
+why: ACC-4 gets almost no light (−31 dBm), while the other direction is fine. The fiber from DIST-2 to ACC-4 is damaged, BPDUs do not arrive, and the port decided that there is no neighbor. The zero errors on Te1/0/4 are confusing: this port only receives the healthy direction. The loop is opened by shutting Te1/0/4 or Te1/1/2, then the fiber is repaired and Loop Guard with UDLD is turned on.
+ref: IEEE 802.1D-2004
+=== task l2_stp_migration_order 3 1
+title: Moving the root in working hours
+text: CORE-1 must become the root instead of the old OLD-SW. Every recalculation causes a short flush of the MAC tables, so there must be no extra ones. Put the actions in order.
+order:
+Write down the current root and port roles on the key switches
+Check that all ports to hosts work as edge
+Calculate a priority lower than OLD-SW’s
+Set the priority on CORE-1 with one command
+Compare the port roles and paths with the calculation
+Turn on Root Guard on the core’s ports down
+why: First the initial state is recorded, to have something to compare with. Edge ports reduce the effect of the recalculation on hosts. The priority is changed once and only on the new root. Root Guard is turned on at the end: if you do it earlier, it will block the port behind which the current root OLD-SW still stands.
+ref: IEEE 802.1D-2004

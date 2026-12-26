@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subnet_task_number_of_usable_host_addresses_an_integer">Число доступных адресов хостов (целое число)</string>
+    <string name="subnet_task_wildcard_mask_in_decimal_form">Wildcard-маска в десятичном виде</string>
+    <string name="subnet_task_mask_in_decimal_form_e_g_255_255_255_0">Маска в десятичном виде, например 255.255.255.0</string>
+    <string name="subnet_task_ipv4_address_of_the_last_host">IPv4-адрес последнего хоста</string>
+    <string name="subnet_task_ipv4_address_of_the_first_host">IPv4-адрес первого хоста</string>
+    <string name="subnet_task_ipv4_address_e_g_10_0_0_255">IPv4-адрес, например 10.0.0.255</string>
+    <string name="subnet_task_ipv4_network_address_e_g_10_0_0_0">IPv4-адрес сети, например 10.0.0.0</string>
+</resources>

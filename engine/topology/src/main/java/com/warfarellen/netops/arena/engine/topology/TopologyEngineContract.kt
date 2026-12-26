@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.engine.topology
 
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.TopologyDeviceConfig
 import com.warfarellen.netops.arena.model.TopologyEvaluation
 import com.warfarellen.netops.arena.model.TopologyGraph
@@ -58,7 +59,7 @@ interface TopologyEngineContract {
     /** Scheme that this app wrote: nodes stay exactly where they were. Null if it can't be read or has no positions. */
     fun fromPlacedJson(rawText: String): TopologyGraph?
 
-    fun fromJson(rawText: String, fallbackTitle: String = "Топология"): Result<TopologyGraph>
-    fun parseGraphObject(obj: JSONObject, fallbackTitle: String = "Топология"): TopologyGraph
+    fun fromJson(rawText: String, fallbackTitle: String = AppText.get(R.string.topology_file_topology)): Result<TopologyGraph>
+    fun parseGraphObject(obj: JSONObject, fallbackTitle: String = AppText.get(R.string.topology_file_topology)): TopologyGraph
     fun parseObjectiveObject(obj: JSONObject?): TopologyObjective?
 }

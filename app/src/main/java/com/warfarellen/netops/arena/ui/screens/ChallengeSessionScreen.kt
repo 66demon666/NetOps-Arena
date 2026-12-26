@@ -1,6 +1,5 @@
 package com.warfarellen.netops.arena.ui.screens
 
-import com.warfarellen.netops.arena.ui.text.AppText
 
 import com.warfarellen.netops.arena.R
 
@@ -110,6 +109,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.ui.components.ChipStrip
 import com.warfarellen.netops.arena.ui.components.MonoBadge
 import com.warfarellen.netops.arena.ui.components.PageGutter

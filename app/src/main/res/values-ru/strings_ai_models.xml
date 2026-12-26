@@ -1,0 +1,36 @@
+<resources>
+    <string name="ai_models_title">Модели</string>
+    <string name="ai_models_subtitle">Нажмите на модель, чтобы изменить ключ или адрес</string>
+    <string name="ai_models_empty">Выберите сервис и вставьте API-ключ. Он хранится только на этом устройстве, в зашифрованном виде.</string>
+    <string name="ai_models_default">основная</string>
+    <string name="ai_models_no_key">нет ключа, нажмите, чтобы ввести</string>
+    <string name="ai_models_thinking">размышления: %1$s</string>
+    <string name="ai_models_thinking_by_depth">по глубине материалов</string>
+    <string name="ai_models_thinking_off">без размышлений</string>
+    <string name="ai_models_add">Добавить модель</string>
+    <string name="ai_models_new">Новая модель</string>
+    <string name="ai_models_edit">Настройка модели</string>
+    <string name="ai_models_service">Сервис</string>
+    <string name="ai_models_manual_openai">Другой, API как у OpenAI</string>
+    <string name="ai_models_manual_gemini">Другой, API как у Gemini</string>
+    <string name="ai_models_manual_hint">Впишите адрес сервера и имя модели вручную.</string>
+    <string name="ai_models_get_key">Получить ключ</string>
+    <string name="ai_models_choose">Выбрать модель</string>
+    <string name="ai_models_all">Показать все модели сервиса</string>
+    <string name="ai_models_name_hint">Нажмите ▾, чтобы выбрать популярную модель, или впишите имя вручную.</string>
+    <string name="ai_models_tier_fast">быстрая и недорогая</string>
+    <string name="ai_models_tier_balanced">баланс качества и цены</string>
+    <string name="ai_models_tier_strong">сильная, для сложных задач</string>
+    <string name="ai_models_paid_only">нужен платный тариф</string>
+    <string name="ai_models_tier_turbo">та же модель, но отвечает быстрее</string>
+    <string name="ai_models_make_default">Сделать основной</string>
+    <string name="ai_models_is_default">Это основная модель: она работает везде, где не выбрана другая.</string>
+    <string name="ai_models_delete">Удалить</string>
+    <string name="ai_models_delete_title">Удалить модель?</string>
+    <string name="ai_models_delete_text">%1$s и её ключ будут удалены из списка. Там, где она была выбрана, будет работать основная модель.</string>
+    <string name="ai_activity_model">Модель</string>
+    <string name="ai_activity_model_no_key">У выбранной модели нет ключа, пока работает основная</string>
+    <string name="ai_settings_title">Настройки ИИ</string>
+    <string name="ai_settings_not_set">Модели не подключены</string>
+    <string name="ai_settings_summary">Модели, режимы и промпты · %1$s</string>
+</resources>

@@ -1,62 +1,62 @@
-# Политика конфиденциальности NetOps Arena
+# NetOps Arena Privacy Policy
 
-Действует с 24 декабря 2026 года. Приложение выпускает разработчик warfarellen.
+In effect since December 24, 2026. The app is published by the developer warfarellen.
 
-## Коротко
+## In short
 
-- У приложения нет своего сервера, аккаунтов, рекламы и аналитики. Разработчик не получает ваших данных.
-- Прогресс, материалы и настройки хранятся на вашем устройстве.
-- Функции ИИ необязательны. Если вы их включите, запросы уходят напрямую в сервис, который вы выбрали сами.
+- The app has no server of its own, no accounts, no ads and no analytics. The developer does not receive your data.
+- Your progress, materials and settings are stored on your device.
+- AI features are optional. If you turn them on, requests go directly to the service that you chose yourself.
 
-## Что хранится на устройстве
+## What is stored on the device
 
-- Прогресс: решённые задачи, оценки, серия дней, закладки, позывной.
-- Материалы: темы, уроки, задачи и схемы, которые вы создали или получили от ИИ.
-- Настройки, в том числе текст «О себе», если вы его заполнили.
-- Журнал запросов к ИИ с их стоимостью.
-- API-ключи сервисов ИИ. Они шифруются ключом из защищённого хранилища Android.
+- Progress: solved tasks, scores, the streak of days, bookmarks, your call sign.
+- Materials: topics, lessons, tasks and topologies that you created or got from AI.
+- Settings, including the “About me” text if you filled it in.
+- A log of AI requests with their cost.
+- API keys of AI services. They are encrypted with a key from Android’s secure storage.
 
-## Что отправляется в сервис ИИ
+## What is sent to the AI service
 
-Без ключа API приложение ничего никуда не отправляет. Когда вы указали ключ и запустили функцию ИИ, выбранный сервис (например, Google Gemini, OpenAI, DeepSeek или ваш собственный сервер) получает:
+Without an API key the app sends nothing anywhere. When you have entered a key and started an AI feature, the chosen service (for example Google Gemini, OpenAI, DeepSeek or your own server) receives:
 
-- ваш ключ API для этого сервиса;
-- текст запроса: ваше сообщение или тему и нужные для ответа учебные материалы;
-- в игре «Моя компания»: её состояние, то есть сеть, люди и события;
-- сведения для подбора сложности: уровень, специализацию, сильные и слабые темы, текст «О себе».
+- your API key for that service;
+- the text of the request: your message or topic and the study materials needed for the answer;
+- in the game “My company”: its state, that is the network, people and events;
+- details for choosing the difficulty: your level, specialization, strong and weak topics, the “About me” text.
 
-Обычно запрос уходит, когда вы сами запускаете функцию. Исключение: «Моя компания» с подключённой моделью. Игра идёт в реальном времени и может запросить новое событие, даже когда приложение закрыто.
+Usually a request is sent when you start a feature yourself. The exception is “My company” with a connected model. The game runs in real time and may request a new event even when the app is closed.
 
-На странице расходов приложение может спросить у сервиса баланс вашего ключа.
+On the usage page the app may ask the service for the balance of your key.
 
-Как и при любом соединении с интернетом, сервис видит ваш IP-адрес. Дальше данные обрабатываются по правилам этого сервиса, прочитайте их перед использованием. Не пишите в запросах пароли, настоящие конфигурации рабочих сетей и личные данные других людей.
+As with any internet connection, the service sees your IP address. From there the data is processed under the rules of that service, so read them before you use it. Do not put passwords, real configurations of work networks or other people’s personal data into requests.
 
-Соединение всегда шифруется (HTTPS).
+The connection is always encrypted (HTTPS).
 
-## Озвучка уроков
+## Reading lessons aloud
 
-Уроки читает вслух движок речи, выбранный в настройках телефона. Приложение передаёт ему текст урока. Некоторые движки обрабатывают речь через интернет, это зависит от движка и его правил.
+Lessons are read aloud by the speech engine chosen in the phone’s settings. The app passes the text of the lesson to it. Some engines process speech over the internet; this depends on the engine and its rules.
 
-## Резервные копии
+## Backups
 
-- Android может сохранять данные приложений в вашем аккаунте Google, если вы включили это в настройках телефона. Настройки ИИ и ключи API приложение из такой копии исключает.
-- «Копия данных» в настройках создаёт файл там, где вы укажете. Ключей API в нём нет.
+- Android can save app data in your Google account if you turned this on in the phone’s settings. The app excludes AI settings and API keys from that backup.
+- “Data backup” in the settings creates a file where you choose. It contains no API keys.
 
-## Разрешения
+## Permissions
 
-- Интернет и состояние сети: запросы к сервису ИИ.
-- Уведомления, фоновая работа и удержание процессора: чтобы ИИ закончил материал, когда приложение свёрнуто, а игра сообщала о событиях.
-- Воспроизведение в фоне: чтобы озвучка уроков шла с выключенным экраном.
-- Запуск после перезагрузки: чтобы восстановить таймеры игры.
+- Internet and network state: requests to the AI service.
+- Notifications, background work and keeping the processor awake: so that AI can finish a material while the app is in the background, and the game can report events.
+- Background playback: so that lessons can be read aloud with the screen off.
+- Start after a reboot: to restore the game’s timers.
 
-## Как удалить данные
+## How to delete the data
 
-Удалите приложение или очистите его данные в настройках Android. Копию в аккаунте Google удаляют в настройках резервного копирования. Данные, уже отправленные в сервис ИИ, удаляют по правилам этого сервиса.
+Uninstall the app or clear its data in Android settings. The copy in your Google account is deleted in the backup settings. Data already sent to an AI service is deleted under the rules of that service.
 
-## Дети
+## Children
 
-Приложение рассчитано на специалистов и студентов и не предназначено для детей младше 13 лет.
+The app is made for professionals and students and is not intended for children under 13.
 
-## Изменения и вопросы
+## Changes and questions
 
-Новая версия политики появляется вместе с обновлением приложения и в его репозитории. Вопросы можно задать в разделе Issues: https://github.com/66demon666/NetOps-Arena/issues
+A new version of the policy appears together with an app update and in its repository. You can ask questions in Issues: https://github.com/66demon666/NetOps-Arena/issues

@@ -1,0 +1,305 @@
+=== topic
+domain: SWITCHING_L2
+tier: 1
+title: VLANs and 802.1Q trunks
+short: VLAN
+about: How a frame gets and loses its tag, why a VLAN “does not get there” and why the native VLAN is dangerous
+needs: top_ethernet_arp
+protocol: proto_eth_8021q
+=== intro
+A new VLAN was created on the core and on the access switch, a port was assigned to the user, but DHCP does not work. A colleague swears that “everything is configured”. Most likely the VLAN was simply not allowed on one of the trunks in the middle.
+
+In this lesson you will follow a frame step by step: where it gets the tag, where it loses it, who has the right to drop it and how to find that place with a couple of commands.
+=== step 1 Why divide a switch
+Without VLANs all ports of a switch form one broadcast domain. Everyone hears the ARP and DHCP of one host, and any laptop can talk directly to a camera or a management interface.
+
+A **VLAN** turns one physical switch into several logical ones. A frame from VLAN 10 will never get into a VLAN 20 port by itself: only through a router or the switch’s L3 interface (**SVI**). That is the handy place for access rules.
+
+### One VLAN usually means one subnet
+Technically this is not required, but in practice the rule “VLAN 10 is 10.0.10.0/24” saves hours. The address tells you at once where to look for a host.
+
+### Numbers
+The number field takes 12 bits, and 0 and 4095 are reserved. The range **1–4094** is left. VLAN 1 always exists on a switch, and everything not configured gets into it. So people and management are not kept in it: any forgotten port will end up together with them.
+
+> [!KEY] Two hosts in different VLANs talk only through L3. If they “suddenly” see each other directly, somewhere the VLANs were joined by mistake.
+
+@q Hosts 10.0.10.5 (VLAN 10) and 10.0.20.5 (VLAN 20) are on one switch. How many times is a packet between them routed at L3? => 1 | one ## Once: it enters SVI 10 and leaves through SVI 20, this is one routing decision.
+@q A port was not configured but was turned on. In which VLAN will the host be on most switches? => 1 | vlan 1 ## So VLAN 1 is not used for people and management, and free ports are shut down.
+@pair SVI == A switch’s virtual interface, the gateway for its VLAN
+@pair Broadcast domain == Everyone who hears a host’s ARP request
+@pair VLAN 1 == Ports with default settings get here
+=== step 1 The tag: who puts it on and who takes it off
+An ordinary host knows nothing about VLANs. The tag appears when a frame goes into a link that carries several VLANs at once.
+
+```sequence
+PC -> SW1: A frame without a tag, access port VLAN 10
+SW1 -> SW2: A frame with tag 10 over the trunk
+SW2 -> Server: A frame without a tag, access port VLAN 10
+```
+
+The tag takes **4 bytes** and stands right after the source MAC.
+
+```packet
+Destination MAC: 48
+Source MAC: 48
+TPID 0x8100: 16
+PCP: 3
+DEI: 1
+VLAN ID: 12
+EtherType: 16
+```
+
+- **TPID** `0x8100` says: next comes a tag, not data.
+- **PCP** is a priority from 0 to 7. With it voice overtakes files.
+- **VLAN ID** is the number itself.
+
+The maximum frame with a tag grows from 1518 to **1522 bytes**, and IP still has 1500.
+
+### Two port modes
+**Access** belongs to one VLAN and gives out frames without a tag. **Trunk** carries many VLANs and marks the frames. A server with a hypervisor usually gets a trunk, because it sorts virtual machines into VLANs itself.
+
+@q A laptop is connected to an access port of VLAN 30. How many bytes of the tag will it see in its capture? => 0 | zero ## An access port removes the tag before sending to the host.
+@q In a capture the bytes 81 00 60 14 come after the source MAC. What is this VLAN number in decimal? => 20 ## 0x6014: the first 4 bits are PCP and DEI (0110), the other 12 bits 0x014 = 20.
+@pair TPID == A sign that the frame has a tag
+@pair PCP == The traffic priority from 0 to 7
+@pair Access port == One VLAN, frames go out without a tag
+@pair Trunk port == Many VLANs, frames are marked with a number
+=== step 1 A trunk on which a VLAN was lost
+For VLAN 40 to pass along the chain, three conditions are needed **on every** switch of the path:
+
+1. The VLAN is created (`show vlan brief`).
+2. The VLAN is allowed on the trunk on both sides.
+3. The trunk is not blocked by STP for this VLAN.
+
+### Reading show interfaces trunk
+```
+ACC-3# show interfaces trunk
+Port     Mode  Encapsulation  Status    Native vlan
+Te1/1/1  on    802.1q         trunking  999
+
+Port     Vlans allowed on trunk
+Te1/1/1  10,20,30,40
+
+Port     Vlans allowed and active in management domain
+Te1/1/1  10,20,30
+
+Port     Vlans in spanning tree forwarding state and not pruned
+Te1/1/1  10,20,30
+```
+Read the lists from top to bottom. VLAN 40 is in the first one (allowed) but not in the second. So it is **not created** on ACC-3. If the VLAN were in the second list but not in the third, STP would be to blame.
+
+> [!WARN] On Cisco the command `switchport trunk allowed vlan 40` **replaces** the whole list, and the other VLANs on the link disappear instantly. Add only like this: `switchport trunk allowed vlan add 40`.
+
+@q A VLAN is in the allowed list but not in the allowed and active list. What is missing on this switch? Answer in one word: the VLAN is not … => created | exist | configured | defined ## You can allow a VLAN that does not exist on a trunk, but frames will not go.
+@q VLANs 10,20,30 are allowed on a trunk. An engineer entered “switchport trunk allowed vlan 40”. How many VLANs are left allowed? => 1 | one ## Without the word add the list is replaced completely, only 40 is left.
+@pair In allowed, not in active == The VLAN is not created on this switch
+@pair In active, not in forwarding == The port is blocked by STP for this VLAN
+@pair Not in allowed == The VLAN was not allowed on the trunk
+@order VLAN 40 “does not get” to access. Put the checks in order. :: Make sure the user’s port is in VLAN 40 ;; Check that VLAN 40 is created on the access switch ;; Check the list of allowed VLANs on the trunk on both sides ;; Check that STP does not block VLAN 40 ;; Repeat the same on the next switch toward the core
+=== step 2 Native VLAN: frames without a tag on a trunk
+What should a trunk do with a frame **without** a tag? It puts it into the **native VLAN**. And the other way round: frames of the native VLAN go into the trunk without a tag. By default this is VLAN 1.
+
+Everything breaks when the native VLAN differs at the ends of a link.
+
+```sequence
+SW1 (native 1) -> SW2 (native 99): A VLAN 1 frame left without a tag
+note: SW2 puts it into VLAN 99
+SW2 (native 99) -> SW1 (native 1): A VLAN 99 frame left without a tag and got into VLAN 1
+```
+
+Two VLANs are glued together. Hosts in them see each other’s ARP and may get an address from the wrong DHCP. Cisco switches notice this by CDP (`NATIVE_VLAN_MISMATCH`), and PVST+ blocks the port as inconsistent (`PVID_Inc`).
+
+### Double tag
+If the native VLAN is the same as the VLAN of ordinary users, an attack is possible: a host sends a frame with two tags. The first switch removes the outer tag (it equals the native one) and sends the frame on with the inner one. The frame gets into someone else’s VLAN. It works only one way, but that is enough to send a command packet.
+
+### How to configure it
+- native is a separate empty VLAN, for example 999, the same at both ends;
+- the needed VLANs are listed explicitly on the trunk;
+- DTP negotiation is off: `switchport nonegotiate`;
+- unused ports are shut down.
+
+@q SW1 has native 1, SW2 has native 99. A host in VLAN 1 on SW1 sends a broadcast. In which VLAN will hosts on SW2 get it? => 99 | vlan 99 ## The frame leaves without a tag, and SW2 puts frames without a tag into its native VLAN.
+@q In a double tag attack the outer tag must match the number of which VLAN on the trunk? One word. => native ## Then the first switch will remove the outer tag and send the frame on with the inner one.
+@pair Native VLAN == Where a trunk puts frames without a tag
+@pair PVID_Inc == PVST+ blocked the port because of a different native VLAN
+@pair switchport nonegotiate == The port does not negotiate a trunk through DTP
+@pair An empty VLAN 999 as native == A frame without a tag gets where there is nobody
+=== step 3 Changing VLANs in a live network
+Given: 40 access switches, all VLANs are allowed on all trunks. The task: leave only the needed ones and not cut off your own management.
+
+The main danger is that management often goes over the same trunk. A mistake in the list, and you lose the switch together with the chance to fix the mistake.
+
+### An order that forgives mistakes
+1. Record the real state: which VLANs are really behind each trunk (by the MAC table, not by the documentation).
+2. Set insurance: a delayed reload (`reload in 10`) or `commit confirmed` on Junos.
+3. Change from the **far** end to the near one. If you cut yourself off, you lose one switch, not a branch.
+4. Check management and traffic, then remove the insurance and save the configuration.
+
+```
+ACC-9# reload in 10
+ACC-9(config)# interface Te1/1/1
+ACC-9(config-if)# switchport trunk allowed vlan 10,20,99
+! management is alive, the MAC table is in place
+ACC-9# reload cancel
+ACC-9# write memory
+```
+
+### Why clean the list at all
+Every extra VLAN on a trunk brings foreign broadcast and an extra STP instance. On old switches the number of PVST+ instances is limited (often 128), and VLANs above the limit stay **without loop protection**.
+
+> [!TIP] Do not save the configuration before checking. Then the delayed reload will bring the working version back.
+
+@q Which command on Junos turns on a change that rolls back by itself without confirmation? The full command. => commit confirmed ## Without a second commit the configuration returns after 10 minutes by default.
+@q You are changing the VLAN list on the chain CORE–DIST–ACC and are connected through CORE. Which switch do you start with? => acc ## From the far end: a mistake will cut off only it.
+@pair reload in 10 == Will bring the saved configuration back if the connection is lost
+@pair Start with the far switch == A mistake will not cut off the others
+@pair A VLAN list by the MAC table == Shows real use, not plans
+@order You are narrowing the VLAN list on a remote switch. Put the steps in order. :: Collect a list of VLANs really used ;; Set a delayed reload ;; Change the list at the far end of the trunk ;; Check management and traffic ;; Cancel the reload ;; Save the configuration
+=== points
+- Frames pass between VLANs only through L3.
+- The 802.1Q tag takes 4 bytes, an access port removes it before giving the frame to a host.
+- A VLAN must be created, allowed on the trunk and not blocked by STP on every switch of the path.
+- `switchport trunk allowed vlan N` without add erases the rest of the list.
+- The native VLAN at the ends of a link must match. A separate empty one is better.
+- Risky changes are made from the far end and with an automatic rollback.
+=== cli
+# Cisco IOS-XE
+show vlan brief
+show interfaces trunk
+show interfaces Gi1/0/14 switchport
+switchport trunk allowed vlan add 40
+# Arista EOS
+show interfaces trunk
+# Linux
+ip -d link show eth0.10
+bridge vlan show
+tcpdump -eni eth0 vlan
+=== sources
+IEEE 802.1Q — Bridges and Bridged Networks
+RFC 5517 — Cisco Systems' Private VLANs
+=== guide man_l2_switching
+A host got into the wrong network or a trunk does not pass a VLAN.
+@fault A VLAN does not pass through a trunk => show interfaces trunk => Look for the VLAN in all sections: allowed, active, forwarding. Where it is missing, there is the cause.
+@fault Two networks see each other’s broadcast => show interfaces trunk | include native => A different native VLAN at the ends of the link.
+@fault An access port is silent => show vlan brief => The VLAN is not in the list, or the port is in another VLAN.
+@fault The phone works, the computer does not => show interfaces Gi1/0/12 switchport => Compare the access VLAN and voice VLAN.
+@num 802.1Q tag: 4 bytes, TPID 0x8100
+@num VLANs from 1 to 4094
+@num PCP priority: 3 bits, values 0–7
+=== task l2_access_wrong_vlan 1 1
+title: The accountant gets a guest address
+text: After a move the accountant’s PC got the address 172.16.50.23 over DHCP and does not see the accounting server. Accounting addresses are 10.0.20.0/24 (VLAN 20), guests live in 172.16.50.0/24 (VLAN 50). The PC is plugged into Gi1/0/17. Which VLAN number must be assigned to the port?
+cli:
+ACC-1# show vlan brief
+VLAN Name         Status   Ports
+1    default      active   Gi1/0/40
+20   ACCOUNTING   active   Gi1/0/1, Gi1/0/2, Gi1/0/3
+50   GUEST        active   Gi1/0/16, Gi1/0/17
+hint: A number
+answer: 20 | vlan 20
+why: Port Gi1/0/17 is listed in VLAN 50, so the guest network’s server answered the DHCP request. After `switchport access vlan 20` the PC will get an accounting address. A host’s address almost always gives away its VLAN.
+ref: IEEE 802.1Q
+=== task l2_vlan_not_created 1 3
+title: A new VLAN does not work on a floor
+text: VLAN 70 for video surveillance was made on the core. Cameras on ACC-5 do not get addresses. The camera ports are assigned to VLAN 70. Enter the configuration mode command missing on ACC-5.
+cli:
+ACC-5# show interfaces trunk
+Port     Vlans allowed on trunk
+Te1/1/1  10,20,70
+Port     Vlans allowed and active in management domain
+Te1/1/1  10,20
+CORE# show vlan id 70
+70   CCTV   active   Te1/0/5
+hint: A command of two words
+answer: vlan 70
+why: VLAN 70 is allowed on the trunk but is not in the active list: it was not created on ACC-5. The command `vlan 70` will add it to the database, and frames will go. The VLAN exists on the core, so nothing needs changing there.
+ref: IEEE 802.1Q
+=== task l2_igmp_snooping_multicast 2 1
+title: One video loads the whole floor
+text: A server streams video to the group 239.10.10.5 at 40 Mbit/s. Two people watch it, but 40 Mbit/s goes to all 24 ports of VLAN 30. Which switch function must be turned on globally so that only subscribers get the frames? Enter its name.
+cli:
+server$ tcpdump -ni eth0 -c1 dst 239.10.10.5
+10.0.30.5.5004 > 239.10.10.5.5004: UDP, length 1316
+ACC-3# show interfaces counters rates
+Port      OutMbps
+Gi1/0/1     40.1
+Gi1/0/2     40.1
+Gi1/0/3     40.2
+hint: Two words
+answer: igmp snooping | ip igmp snooping | igmp-snooping
+why: Without IGMP snooping a switch treats multicast as broadcast. With the function on it starts listening in on subscriptions (IGMP Report) and remembers the listeners’ ports. A querier is needed too: without it the subscriptions expire, and the video stops in a few minutes.
+ref: RFC 4541
+=== task l2_native_vlan_mismatch 2 4
+title: The wrong DHCP in the management network
+text: After a switch was replaced some devices in the management network (VLAN 1) started getting addresses from VLAN 99. All trunks must have native 1. Tap the device where the setting must be fixed.
+cli:
+%CDP-4-NATIVE_VLAN_MISMATCH: discovered on Gi0/1 (1), with DIST-2 Gi0/24 (99)
+CORE# show interfaces Gi0/1 switchport | include Native
+Trunking Native Mode VLAN: 1 (default)
+DIST-2# show interfaces trunk
+Port    Mode  Status    Native vlan
+Gi0/24  on    trunking  99
+Gi0/12  on    trunking  1
+ACC-8# show interfaces Gi0/1 switchport | include Native
+Trunking Native Mode VLAN: 1 (default)
+hops:
+CORE / Gi0/1
+!DIST-2 / Gi0/24 and Gi0/12
+ACC-8 / Gi0/1
+VLAN 1 hosts / management
+why: On the CORE–DIST-2 link one side has native 1, the other 99. Frames without a tag from VLAN 1 get into VLAN 99 on DIST-2 and back, so the wrong DHCP answers the hosts. On the link to ACC-8 the values match. By the rule “native 1 everywhere” Gi0/24 on DIST-2 must be changed.
+ref: IEEE 802.1Q
+=== task l2_allowed_overwrite 2 3
+title: One VLAN was added, all disappeared
+text: An engineer was adding VLAN 80 to a trunk, after which the floor was left without a network. ACC-4 can be reached through the console. Before, VLANs 10, 20 and 30 were on the trunk, the new one is needed too. Enter one interface command that returns the missing VLANs and does not touch the one already allowed.
+cli:
+ACC-4# show archive log config all     ! the last two lines
+  interface TenGigabitEthernet1/1/1
+  switchport trunk allowed vlan 80
+ACC-4# show interfaces trunk
+Port     Vlans allowed on trunk
+Te1/1/1  80
+hint: The full switchport … command
+answer: switchport trunk allowed vlan add 10,20,30 | switchport trunk allowed vlan add 10, 20, 30 | switchport trunk allowed vlan add 10,20,30,80
+why: Without the keyword `add` the command replaced the whole list. The variant `add 10,20,30` returns what was lost and leaves VLAN 80. The command without `add` with the full list would give the same result, but it was exactly this habit that led to the outage.
+ref: Cisco IOS-XE • IEEE 802.1Q
+=== task l2_vid_from_hex 2 2
+title: Find the VLAN in a capture
+text: A frame was caught on a mirror port. The start of the frame is given below. Enter the VLAN number in decimal.
+cli:
+0000  00 1c 73 aa 00 01 52 54 00 11 aa 02 81 00 a0 c8
+0010  08 00 45 b8 00 54 1c 46 40 00 40 11 ...
+hint: A decimal number
+answer: 200
+why: The first 12 bytes are the destination and source MACs. Next is `81 00`, that is a tag. The next two bytes are `a0 c8`: the upper 4 bits (0xA = 1010) are PCP 5 and DEI 0, the lower 12 bits `0x0C8` = 200. PCP 5 hints that this is voice.
+ref: IEEE 802.1Q
+=== task l2_vlan_hop_trace 3 4
+title: A packet that should not have passed
+text: From a user’s port an auditor sent a packet into the isolated VLAN 300, past the firewall. They got no reply, but the packet arrived. The native VLAN on the trunk must not be changed until it is approved. Enter the global Cisco command that will make frames of the native VLAN tagged too.
+cli:
+ACC-6# show running-config interface Gi1/0/9
+ switchport mode access
+ switchport access vlan 10
+ACC-6# show interfaces trunk
+Port     Mode  Encapsulation  Status    Native vlan
+Te1/1/1  on    802.1q         trunking  10
+Port     Vlans allowed on trunk
+Te1/1/1  10,20,300
+srv300$ tcpdump -eni eth0
+52:54:00:aa:bb:cc > 00:50:56:01:30:05, IPv4, 10.0.10.77.4000 > 10.3.0.5.514: UDP
+answer: vlan dot1q tag native
+why: The user’s VLAN (10) was the same as the native one on the trunk. The frame with two tags, 10 and 300, went like this: ACC-6 removed the outer tag as native, and the next switch saw tag 300. `vlan dot1q tag native` makes native frames tagged too, so the outer tag is no longer removed. The right long-term solution is an empty native VLAN without users.
+ref: IEEE 802.1Q
+=== task l2_vlan_cleanup_order 3 5
+title: Cleaning up VLANs at a remote site
+text: A site has the chain CORE–DIST–ACC. You are connected over SSH through CORE, a trip there takes 3 hours. Only the used VLANs must be left on the DIST–ACC trunk. Put the actions in order.
+order:
+Collect the used VLANs from the MAC table and ports of ACC
+Check that ACC’s management VLAN is in the list
+Set a delayed reload on ACC
+Change the VLAN list on ACC’s port toward DIST
+Check SSH to ACC and the users’ connectivity
+Cancel the reload and save ACC’s configuration
+Repeat the change on DIST’s port
+why: Insurance is needed before the change, otherwise it will not help. Checking the management VLAN prevents the most common cause of a trip. First the far end is changed: if something goes wrong, ACC will reload into its old configuration. Save only what has been checked.
+ref: IEEE 802.1Q

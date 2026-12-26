@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.engine.subnet
 
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.ChallengeQuestion
 import com.warfarellen.netops.arena.model.ChallengeType
 import com.warfarellen.netops.arena.model.GameMode
@@ -71,16 +72,16 @@ class SubnetQuizGenerator(
             modeTag = GameMode.SUBNET_BLITZ,
             difficulty = difficulty,
             challengeType = ChallengeType.EXACT_INPUT,
-            title = if (askNetwork) "Расчёт адреса сети (Network ID)" else "Расчёт Broadcast-адреса",
+            title = if (askNetwork) AppText.get(R.string.subnet_quiz_calculate_the_network_address_network_id) else AppText.get(R.string.subnet_quiz_calculate_the_broadcast_address),
             scenario = if (askNetwork) {
-                "На интерфейсе настроен адрес $ip/$prefix. Вычислите и введите точный адрес сети (Network ID)."
+                AppText.get(R.string.subnet_quiz_an_interface_is_configured_with_calculate, ip, prefix)
             } else {
-                "Узел имеет IP $ip/$prefix. Вычислите и введите точный широковещательный (Broadcast) адрес подсети."
+                AppText.get(R.string.subnet_quiz_a_node_has_the_ip_calculate_and_enter_the, ip, prefix)
             },
             cliOutput = "ip -4 addr show dev eth1\n  inet $ip/$prefix brd <?> scope global eth1",
             expectedAnswers = listOf(expected, expectedWithPrefix),
-            inputHint = "IPv4-адрес",
-            postMortem = "Маска /$prefix (${res.subnetMask}) даёт диапазон ${res.networkAddress} – ${res.broadcastAddress}. Верный ответ: $expected (пригодно хостов: ${res.usableHosts}).",
+            inputHint = AppText.get(R.string.subnet_quiz_ipv4_address),
+            postMortem = AppText.get(R.string.subnet_quiz_the_mask_gives_the_range_the_right_answer, prefix, res.subnetMask, res.networkAddress, res.broadcastAddress, expected, res.usableHosts),
             standardRef = "RFC 4632 • Manual CIDR"
         )
     }
@@ -103,8 +104,8 @@ class SubnetQuizGenerator(
             modeTag = GameMode.SUBNET_BLITZ,
             difficulty = 3,
             challengeType = ChallengeType.EXACT_INPUT,
-            title = "Агрегация маршрутов (Route Summarization)",
-            scenario = "Вы настраиваете BGP/OSPF summary-address на ABR для четырёх смежных подсетей. Введите минимальный суммарный префикс CIDR, точно покрывающий все четыре сети:",
+            title = AppText.get(R.string.subnet_quiz_route_summarization),
+            scenario = AppText.get(R.string.subnet_quiz_you_are_configuring_a_bgp_ospf_summary),
             cliOutput = """
                 $sub1/22
                 $sub2/22
@@ -112,8 +113,8 @@ class SubnetQuizGenerator(
                 $sub4/22
             """.trimIndent(),
             expectedAnswers = listOf(summary),
-            inputHint = "Формат: a.b.c.d/len",
-            postMortem = "Четыре смежных /22 блока (от .$blockStart до .${blockStart + 15} в 3-м октете) объединяются ровно в один префикс $summary.",
+            inputHint = AppText.get(R.string.subnet_quiz_format_a_b_c_d_len),
+            postMortem = AppText.get(R.string.subnet_quiz_four_adjacent_22_blocks_from_to_in_the_3rd, blockStart, blockStart + 15, summary),
             standardRef = "CIDR Supernetting • RFC 4632"
         )
     }
@@ -142,11 +143,11 @@ class SubnetQuizGenerator(
             difficulty = 3,
             challengeType = ChallengeType.EXACT_INPUT,
             title = "Longest Prefix Match (RIB/FIB)",
-            scenario = "На роутер поступил пакет с Destination IP = $targetIp. Определите по таблице маршрутизации точный IP Next-Hop (via ...), через который будет переслан пакет:",
+            scenario = AppText.get(R.string.subnet_quiz_a_packet_with_destination_ip_has_reached, targetIp),
             cliOutput = "ip route show\n$tableText",
             expectedAnswers = listOf(correctGw),
             inputHint = "IPv4 Next-Hop",
-            postMortem = "Адрес $targetIp попадает в 0.0.0.0/0, $base.0/24, $base.64/26 и $base.64/28 (диапазон .64–.79). По правилу Longest Prefix Match выбирается самая длинная маска /28 -> шлюз $correctGw.",
+            postMortem = AppText.get(R.string.subnet_quiz_the_address_falls_into_0_0_0_0_0_0_24_64, targetIp, base, correctGw),
             standardRef = "IPv4 FIB • Longest Prefix Match"
         )
     }
@@ -167,11 +168,11 @@ class SubnetQuizGenerator(
             modeTag = GameMode.SUBNET_BLITZ,
             difficulty = 2,
             challengeType = ChallengeType.EXACT_INPUT,
-            title = "Подбор минимальной маски VLSM",
-            scenario = "Для нового VLAN требуется разместить минимум $needed рабочих хостов (включая шлюз). Введите самую экономную маску подсети (в формате префикса или десятичной маски):",
+            title = AppText.get(R.string.subnet_quiz_choose_the_smallest_vlsm_mask),
+            scenario = AppText.get(R.string.subnet_quiz_a_new_vlan_must_hold_at_least_working, needed),
             expectedAnswers = listOf("/$bestPrefix", "$bestPrefix", bestMask),
-            inputHint = "Префикс /N или 4 октета маски",
-            postMortem = "Маска `/$bestPrefix` ($bestMask) даёт $usable доступных хост-адресов (2^${32 - bestPrefix} - 2), чего достаточно для $needed узлов без лишнего расхода адресов.",
+            inputHint = AppText.get(R.string.subnet_quiz_prefix_n_or_a_mask_of_4_octets),
+            postMortem = AppText.get(R.string.subnet_quiz_the_mask_gives_usable_host_addresses_2_2, bestPrefix, bestMask, usable, 32 - bestPrefix, needed),
             standardRef = "VLSM • RFC 1878"
         )
     }
@@ -186,12 +187,12 @@ class SubnetQuizGenerator(
             modeTag = GameMode.SUBNET_BLITZ,
             difficulty = 2,
             challengeType = ChallengeType.EXACT_INPUT,
-            title = "Расчёт Wildcard-маски для ACL / OSPF",
-            scenario = "Вы настраиваете OSPF network statement для подсети /$prefix. Вычислите и введите точную wildcard-маску:",
+            title = AppText.get(R.string.subnet_quiz_calculate_the_wildcard_mask_for_an_acl),
+            scenario = AppText.get(R.string.subnet_quiz_you_are_configuring_an_ospf_network, prefix),
             cliOutput = "router ospf 1\n  network 10.10.0.0 <WILDCARD> area 0",
             expectedAnswers = listOf(res.wildcardMask),
-            inputHint = "Четыре октета через точку",
-            postMortem = "Wildcard-маска является побитовой инверсией маски подсети: 255.255.255.255 − ${res.subnetMask} = ${res.wildcardMask}.",
+            inputHint = AppText.get(R.string.subnet_quiz_four_octets_separated_by_dots),
+            postMortem = AppText.get(R.string.subnet_quiz_a_wildcard_mask_is_the_bitwise_inverse_of, res.subnetMask, res.wildcardMask),
             standardRef = "OSPF / ACL Wildcard"
         )
     }
@@ -209,10 +210,10 @@ class SubnetQuizGenerator(
             modeTag = GameMode.SUBNET_BLITZ,
             difficulty = 2,
             challengeType = ChallengeType.MATCH_PAIRS,
-            title = "Сопоставление CIDR и Wildcard-масок",
-            scenario = "Соедините каждый префикс подсети слева с соответствующей ему Wildcard-маской для OSPF/ACL справа:",
+            title = AppText.get(R.string.subnet_quiz_match_cidr_prefixes_with_wildcard_masks),
+            scenario = AppText.get(R.string.subnet_quiz_connect_each_subnet_prefix_on_the_left),
             matchPairs = pairs,
-            postMortem = "Wildcard-маска рассчитывается инверсией: 255.255.255.255 минус обычная маска подсети (или (размер блока - 1) в соответствующем октете).",
+            postMortem = AppText.get(R.string.subnet_quiz_a_wildcard_mask_is_found_by_inversion_255),
             standardRef = "CIDR & OSPF Wildcard"
         )
     }
@@ -221,7 +222,7 @@ class SubnetQuizGenerator(
         val prefixes = listOf(24, 25, 26, 27, 28, 29, 30).shuffled(rng).take(4)
         val pairs = prefixes.map { p ->
             val usable = calc.calculate("192.168.1.0", p).usableHosts
-            "/$p" to "$usable хостов"
+            "/$p" to AppText.get(R.string.subnet_quiz_hosts, usable)
         }
         return ChallengeQuestion(
             id = "gen_hosts_pairs_${idx}_${rng.nextInt(10000)}",
@@ -230,10 +231,10 @@ class SubnetQuizGenerator(
             modeTag = GameMode.SUBNET_BLITZ,
             difficulty = 1,
             challengeType = ChallengeType.MATCH_PAIRS,
-            title = "Ёмкость подсетей CIDR",
-            scenario = "Сопоставьте каждую длину префикса CIDR с точным числом доступных хост-адресов (2^(32-N) - 2):",
+            title = AppText.get(R.string.subnet_quiz_capacity_of_cidr_subnets),
+            scenario = AppText.get(R.string.subnet_quiz_match_each_cidr_prefix_length_with_the),
             matchPairs = pairs,
-            postMortem = "Формула доступных хостов в стандартной IPv4-подсети (кроме P2P /31 по RFC 3021): 2^(32 - prefix) - 2.",
+            postMortem = AppText.get(R.string.subnet_quiz_the_formula_for_usable_hosts_in_a_standard),
             standardRef = "RFC 4632 • CIDR"
         )
     }

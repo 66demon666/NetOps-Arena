@@ -1,6 +1,7 @@
 package com.warfarellen.netops.arena.engine.career
 
 import com.warfarellen.netops.arena.engine.career.CareerState.Companion.DAY
+import com.warfarellen.netops.arena.model.AppText
 
 /**
  * A hidden breakdown inside the network. Nobody tells the player what it is: people only complain, and the instruments
@@ -8,26 +9,26 @@ import com.warfarellen.netops.arena.engine.career.CareerState.Companion.DAY
  * that removes it.
  */
 enum class FaultKind(val where: Where, val symptom: Symptom, val fix: String) {
-    BAD_CABLE(Where.CABLE, Symptom.SLOW, "Заменить кабель"),
-    DUPLEX(Where.CABLE, Symptom.SLOW, "Согласовать скорость и дуплекс портов"),
-    PORT_OFF(Where.CABLE, Symptom.DEAD, "Включить отключённый порт"),
-    WRONG_VLAN(Where.PLACE, Symptom.DEAD, "Вернуть порту его VLAN"),
-    ROGUE_DHCP(Where.PLACE, Symptom.DEAD, "Найти и отключить чужой роутер"),
-    NO_LEASES(Where.GATEWAY, Symptom.DEAD, "Расширить пул адресов DHCP"),
-    DNS(Where.GATEWAY, Symptom.NO_SITES, "Починить пересылку DNS"),
-    IP_CONFLICT(Where.SERVER, Symptom.NO_FILES, "Развести одинаковые адреса"),
-    MTU(Where.TUNNEL, Symptom.BRANCH, "Уменьшить MTU туннеля"),
-    NO_ROUTE(Where.GATEWAY, Symptom.BRANCH, "Вернуть маршрут в сеть филиала");
+    BAD_CABLE(Where.CABLE, Symptom.SLOW, AppText.get(R.string.fault_replace_the_cable)),
+    DUPLEX(Where.CABLE, Symptom.SLOW, AppText.get(R.string.fault_match_port_speed_and_duplex)),
+    PORT_OFF(Where.CABLE, Symptom.DEAD, AppText.get(R.string.fault_turn_on_the_disabled_port)),
+    WRONG_VLAN(Where.PLACE, Symptom.DEAD, AppText.get(R.string.fault_give_the_port_its_vlan_back)),
+    ROGUE_DHCP(Where.PLACE, Symptom.DEAD, AppText.get(R.string.fault_find_and_disconnect_the_rogue_router)),
+    NO_LEASES(Where.GATEWAY, Symptom.DEAD, AppText.get(R.string.fault_extend_the_dhcp_address_pool)),
+    DNS(Where.GATEWAY, Symptom.NO_SITES, AppText.get(R.string.fault_fix_dns_forwarding)),
+    IP_CONFLICT(Where.SERVER, Symptom.NO_FILES, AppText.get(R.string.fault_separate_the_duplicate_addresses)),
+    MTU(Where.TUNNEL, Symptom.BRANCH, AppText.get(R.string.fault_lower_the_tunnel_mtu)),
+    NO_ROUTE(Where.GATEWAY, Symptom.BRANCH, AppText.get(R.string.fault_restore_the_route_to_the_branch_network));
 
     enum class Where { CABLE, PLACE, GATEWAY, SERVER, TUNNEL }
 
     /** What people say; [title] and [text] take the name of the place instead of {place}. */
     enum class Symptom(val title: String, val text: String) {
-        SLOW("{place}: всё работает рывками", "{place}: звонки рвутся, страницы и папки открываются через раз. Говорят, что «сеть тормозит»."),
-        DEAD("{place}: пропала сеть", "{place}: на компьютерах нет сети. Вчера всё работало, никто ничего не трогал."),
-        NO_SITES("{place}: интернет не открывается", "{place}: ни один сайт не открывается, хотя созвон у кого-то продолжает идти."),
-        NO_FILES("{place}: файловый сервер то есть, то нет", "{place}: общие папки пропадают и появляются снова. Кто-то потерял таблицу."),
-        BRANCH("{place}: программа с сервера зависает", "{place}: интернет у нас есть, а программа, которая работает с сервером в офисе, не работает.")
+        SLOW(AppText.get(R.string.fault_place_everything_works_in_jerks), AppText.get(R.string.fault_place_calls_break_up_pages_and_folders)),
+        DEAD(AppText.get(R.string.fault_place_the_network_is_gone), AppText.get(R.string.fault_place_the_computers_have_no_network)),
+        NO_SITES(AppText.get(R.string.fault_place_the_internet_does_not_open), AppText.get(R.string.fault_place_not_a_single_website_opens_though)),
+        NO_FILES(AppText.get(R.string.fault_place_the_file_server_comes_and_goes), AppText.get(R.string.fault_place_shared_folders_disappear_and_come)),
+        BRANCH(AppText.get(R.string.fault_place_the_server_application_hangs), AppText.get(R.string.fault_place_we_do_have_internet_but_the_program))
     }
 }
 
@@ -157,59 +158,59 @@ class Lab(private val s: CareerState) {
         return when (tool) {
             Tool.ADDRESS -> Reading("ipconfig: ${name(from)}", address(from))
             Tool.PING -> Reading("ping: $towards", ping(from, target, false))
-            Tool.PING_BIG -> Reading("ping 1472 байта: $towards", ping(from, target, true))
+            Tool.PING_BIG -> Reading(AppText.get(R.string.fault_ping_1472_bytes, towards), ping(from, target, true))
             Tool.TRACE -> Reading("tracert: $towards", trace(from, target))
             Tool.NAMES -> Reading("nslookup: ${name(from)}", names(from))
             Tool.ARP -> Reading("arp -a: ${name(from)}", arp(from))
-            Tool.PORTS -> Reading("Порты: ${name(from)}", ports(from))
-            Tool.SERVICES -> Reading("Службы: ${name(from)}", services())
+            Tool.PORTS -> Reading(AppText.get(R.string.fault_ports, name(from)), ports(from))
+            Tool.SERVICES -> Reading(AppText.get(R.string.fault_services, name(from)), services())
         }
     }
 
     private fun address(place: String): List<String> = when (lease(place)) {
-        Lease.NO_CABLE -> listOf("Состояние: кабель не подключён")
-        Lease.NONE -> listOf("IPv4: 169.254.${30 + plan.nodes.indexOfFirst { it.id == place }}.17", "Маска: 255.255.0.0", "Шлюз: нет", "DHCP-сервер: нет ответа")
-        Lease.FOREIGN -> listOf("IPv4: 192.168.1.104", "Маска: 255.255.255.0", "Шлюз: 192.168.1.1", "DNS: 192.168.1.1", "DHCP-сервер: 192.168.1.1")
-        Lease.FINE -> (if (place == "branch_office") "10.50.0.1" else "${net(place)}.1").let { gw -> listOf("IPv4: ${ip(place)}", "Маска: 255.255.255.0", "Шлюз: $gw", "DNS: $gw", "DHCP-сервер: $gw") }
+        Lease.NO_CABLE -> listOf(AppText.get(R.string.fault_state_media_disconnected))
+        Lease.NONE -> listOf("IPv4: 169.254.${30 + plan.nodes.indexOfFirst { it.id == place }}.17", AppText.get(R.string.fault_mask_255_255_0_0), AppText.get(R.string.fault_gateway_none), AppText.get(R.string.fault_dhcp_server_no_reply))
+        Lease.FOREIGN -> listOf("IPv4: 192.168.1.104", AppText.get(R.string.fault_mask_255_255_255_0), AppText.get(R.string.fault_gateway_192_168_1_1), "DNS: 192.168.1.1", AppText.get(R.string.fault_dhcp_server_192_168_1_1))
+        Lease.FINE -> (if (place == "branch_office") "10.50.0.1" else "${net(place)}.1").let { gw -> listOf("IPv4: ${ip(place)}", AppText.get(R.string.fault_mask_255_255_255_0), AppText.get(R.string.fault_gateway, gw), "DNS: $gw", AppText.get(R.string.fault_dhcp_server, gw)) }
     }
 
     private fun ping(from: String, to: String, isBig: Boolean): List<String> {
         val size = if (isBig) 1472 else 32
-        val head = "Обмен с ${ip(to)}, $size байт, 100 пакетов"
-        if (lease(from) == Lease.NO_CABLE || lease(from) == Lease.NONE) return listOf(head, "Сбой передачи. Общий сбой.")
-        if (lease(from) == Lease.FOREIGN) return listOf(head, if (to == "internet") "Превышен интервал ожидания" else "Ответ от 192.168.1.1: заданный узел недоступен")
-        val (lost, ms) = answer(from, to, isBig) ?: return listOf(head, "Превышен интервал ожидания", "Потеряно: 100%")
-        return listOf(head, "Потеряно: $lost%", "Время ответа: $ms мс")
+        val head = AppText.get(R.string.fault_pinging_bytes_100_packets, ip(to), size)
+        if (lease(from) == Lease.NO_CABLE || lease(from) == Lease.NONE) return listOf(head, AppText.get(R.string.fault_transmit_failed_general_failure))
+        if (lease(from) == Lease.FOREIGN) return listOf(head, if (to == "internet") AppText.get(R.string.fault_request_timed_out) else AppText.get(R.string.fault_reply_from_192_168_1_1_destination_host))
+        val (lost, ms) = answer(from, to, isBig) ?: return listOf(head, AppText.get(R.string.fault_request_timed_out), AppText.get(R.string.fault_lost_100))
+        return listOf(head, AppText.get(R.string.fault_lost, lost), AppText.get(R.string.fault_reply_time_ms, ms))
     }
 
     /** Only routers show themselves on the way; switches are not seen. */
     private fun trace(from: String, to: String): List<String> {
-        if (lease(from) == Lease.NO_CABLE || lease(from) == Lease.NONE) return listOf("Сбой передачи. Общий сбой.")
+        if (lease(from) == Lease.NO_CABLE || lease(from) == Lease.NONE) return listOf(AppText.get(R.string.fault_transmit_failed_general_failure))
         if (lease(from) == Lease.FOREIGN) return listOf("1  192.168.1.1", "2  * * *")
         val routers = real.nodesOn(from, to).ifEmpty { real.nodesOn(from, gateway) }.filter { id -> plan.nodes.first { it.id == id }.kind == NodeKind.ROUTER }
         val hops = (routers + to).distinct()
-        val lines = hops.mapIndexed { i, hop -> answer(from, hop, false)?.let { (lost, ms) -> "${i + 1}  ${ip(hop)}  $ms мс${if (lost > 0) "  потери $lost%" else ""}" } ?: "${i + 1}  * * *" }
-        return if (answer(from, to, false) == null && fault(FaultKind.NO_ROUTE) != null && routers.isNotEmpty()) lines.dropLast(1) + "${lines.size}  ${ip(gateway)}: заданная сеть недоступна" else lines
+        val lines = hops.mapIndexed { i, hop -> answer(from, hop, false)?.let { (lost, ms) -> AppText.get(R.string.fault_ms, i + 1, ip(hop), ms) + if (lost > 0) AppText.get(R.string.fault_loss, lost) else "" } ?: "${i + 1}  * * *" }
+        return if (answer(from, to, false) == null && fault(FaultKind.NO_ROUTE) != null && routers.isNotEmpty()) lines.dropLast(1) + AppText.get(R.string.fault_destination_net_unreachable, lines.size, ip(gateway)) else lines
     }
 
     private fun names(from: String): List<String> {
         val server = if (lease(from) == Lease.FOREIGN) "192.168.1.1" else if (from == "branch_office") "10.50.0.1" else "${net(from)}.1"
         val works = answer(from, "internet", false) != null && fault(FaultKind.DNS) == null
-        return listOf("Сервер: $server", if (works) "example.com → 93.184.215.14" else "example.com: истекло время ожидания")
+        return listOf(AppText.get(R.string.fault_server, server), if (works) "example.com → 93.184.215.14" else AppText.get(R.string.fault_example_com_request_timed_out))
     }
 
     private fun arp(from: String): List<String> {
         if (from != gateway && lease(from) == Lease.FOREIGN) return listOf("192.168.1.1  c8:3a:35:7e:02:11")
-        if (from != gateway && lease(from) != Lease.FINE) return listOf("Записей нет")
+        if (from != gateway && lease(from) != Lease.FINE) return listOf(AppText.get(R.string.fault_no_entries))
         val seen = plan.nodes.filter { it.kind == NodeKind.SERVER && (from == gateway || s.net.vlan(it.id) == s.net.vlan(from)) && real.way(from, it.id) != null && fault(FaultKind.WRONG_VLAN, it.id) == null }
         return listOf("${net(from.takeIf { it != gateway } ?: "accounting")}.1  ${mac(gateway)}") + seen.flatMap { n ->
             val own = "${ip(n.id)}  ${mac(n.id)}"
-            if (n.id == "server1" && fault(FaultKind.IP_CONFLICT) != null) listOf(own, "${ip(n.id)}  90:4e:91:c2:7f:03  (минуту назад)") else listOf(own)
+            if (n.id == "server1" && fault(FaultKind.IP_CONFLICT) != null) listOf(own, AppText.get(R.string.fault_90_4e_91_c2_7f_03_a_minute_ago, ip(n.id))) else listOf(own)
         }
     }
 
     private fun ports(device: String): List<String> {
-        if (plan.nodes.first { it.id == device }.kind == NodeKind.SWITCH && !Net.isManaged(s, device)) return listOf("Устройство без управления: счётчиков и настроек нет")
+        if (plan.nodes.first { it.id == device }.kind == NodeKind.SWITCH && !Net.isManaged(s, device)) return listOf(AppText.get(R.string.fault_an_unmanaged_device_no_counters_and_no))
         return plan.links.filter { it.a == device || it.b == device }.flatMap { l ->
             val other = if (l.a == device) l.b else l.a
             val vlan = if (plan.nodes.first { it.id == other }.hasVlan && other != "branch_office") ", VLAN ${if (fault(FaultKind.WRONG_VLAN, other) != null) 99 else s.net.vlan(other)}" else ""
@@ -217,24 +218,24 @@ class Lab(private val s: CareerState) {
             listOf(
                 "→ ${name(other)}: " + when {
                     l.id in off -> "err-disabled"
-                    !l.isUp || !plan.isUp(other) -> "нет линка"
-                    fault(FaultKind.DUPLEX, l.id) != null -> "100 Мбит/с, half$vlan"
-                    else -> "$speed Мбит/с, full$vlan"
+                    !l.isUp || !plan.isUp(other) -> AppText.get(R.string.fault_no_link)
+                    fault(FaultKind.DUPLEX, l.id) != null -> AppText.get(R.string.fault_100_mbit_s_half, vlan)
+                    else -> AppText.get(R.string.fault_mbit_s_full, speed, vlan)
                 },
-                "   CRC ${if (fault(FaultKind.BAD_CABLE, l.id) != null) "18 432" else "0"}, поздние коллизии ${if (fault(FaultKind.DUPLEX, l.id) != null) "912" else "0"}, загрузка ${if (l.id in off) 0 else flows[l.id]?.percent ?: 0}%"
+                AppText.get(R.string.fault_crc_late_collisions_load, if (fault(FaultKind.BAD_CABLE, l.id) != null) AppText.get(R.string.fault_18_432) else "0", if (fault(FaultKind.DUPLEX, l.id) != null) "912" else "0", if (l.id in off) 0 else flows[l.id]?.percent ?: 0)
             )
         }
     }
 
     private fun services(): List<String> = buildList {
-        add("DHCP: выдано ${if (fault(FaultKind.NO_LEASES) != null) "230 из 230" else "${40 + 8 * plan.nodes.count { it.kind == NodeKind.PLACE }} из 230"} адресов")
-        add("DNS: запросов без ответа ${if (fault(FaultKind.DNS) != null) "100%" else "0%"}")
-        add("Маршруты:")
-        add("   0.0.0.0/0 → " + plan.links.filter { it.isProvider && it.isUp && it.b == "internet" }.let { l -> if (s.net.isSplit) l else l.take(1) }.joinToString { name(it.id) }.ifEmpty { "нет" })
-        plan.nodes.filter { it.hasVlan && it.id != "branch_office" }.map { s.net.vlan(it.id) }.distinct().sorted().forEach { add("   10.$it.0.0/24 → свой порт") }
+        add(AppText.get(R.string.fault_dhcp_leased_of_230_addresses, if (fault(FaultKind.NO_LEASES) != null) 230 else 40 + 8 * plan.nodes.count { it.kind == NodeKind.PLACE }))
+        add(AppText.get(R.string.fault_dns_queries_without_an_answer, if (fault(FaultKind.DNS) != null) "100%" else "0%"))
+        add(AppText.get(R.string.fault_routes))
+        add("   0.0.0.0/0 → " + plan.links.filter { it.isProvider && it.isUp && it.b == "internet" }.let { l -> if (s.net.isSplit) l else l.take(1) }.joinToString { name(it.id) }.ifEmpty { AppText.get(R.string.fault_none) })
+        plan.nodes.filter { it.hasVlan && it.id != "branch_office" }.map { s.net.vlan(it.id) }.distinct().sorted().forEach { add(AppText.get(R.string.fault_10_0_0_24_own_port, it)) }
         if ("branch_office" in plan) {
-            if (fault(FaultKind.NO_ROUTE) == null) add("   10.50.0.0/24 → туннель в филиал")
-            add("Туннель в филиал: MTU ${if (fault(FaultKind.MTU) != null) 1500 else 1400}, канал под ним 1500")
+            if (fault(FaultKind.NO_ROUTE) == null) add(AppText.get(R.string.fault_10_50_0_0_24_tunnel_to_the_branch))
+            add(AppText.get(R.string.fault_tunnel_to_the_branch_mtu_the_link_below_it, if (fault(FaultKind.MTU) != null) 1500 else 1400))
         }
     }
 

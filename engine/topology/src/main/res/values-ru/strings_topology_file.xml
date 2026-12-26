@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="topology_file_topology">Топология</string>
+    <string name="topology_file_could_not_parse_the_topology_json">Ошибка разбора JSON топологии: %1$s</string>
+    <string name="topology_file_no_nodes_found_in_the_json_the_nodes_array">В JSON не найдены узлы (массив nodes пуст)</string>
+</resources>

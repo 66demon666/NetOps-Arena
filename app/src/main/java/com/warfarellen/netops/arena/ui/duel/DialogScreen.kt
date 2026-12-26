@@ -341,7 +341,7 @@ private fun TopicResult(run: DialogRun, index: Int, mark: DialogMark?, isUnasked
             Text(stringResource(R.string.dialog_words), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             exchanges.forEachIndexed { i, e ->
                 if (e.question.isNotBlank() && e.question != exchanges.getOrNull(i - 1)?.question) Text(e.question, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("«${e.answer}»", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.quoted, e.answer), style = MaterialTheme.typography.bodyMedium)
             }
         }
         if (topic.points.isNotEmpty()) Points(topic.points, mark?.points.orEmpty(), exchanges.map { it.answer }, if (problem == null) R.string.interview_expected else R.string.explain_idea)

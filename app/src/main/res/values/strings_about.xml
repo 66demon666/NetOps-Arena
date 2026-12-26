@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="about_title">О приложении</string>
-    <string name="about_version">Версия %1$s</string>
-    <string name="about_privacy">Политика конфиденциальности</string>
-    <string name="about_licenses">Лицензии</string>
-    <string name="about_source">Исходный код и сообщения об ошибках</string>
-    <string name="about_no_browser">Не нашлось браузера. Адрес: %1$s</string>
-    <string name="about_close">Закрыть</string>
-    <string name="about_licenses_intro">Код NetOps Arena распространяется по лицензии GNU GPL версии 3. Библиотеки AndroidX, Jetpack Compose, Room, DataStore, Kotlin, kotlinx.coroutines, OkHttp, Okio, Guava ListenableFuture, JSpecify и значки Material распространяются по лицензии Apache 2.0. Шрифты JetBrains Mono, Plus Jakarta Sans и Space Grotesk распространяются по лицензии SIL OFL 1.1. Полные тексты лицензий ниже.</string>
+    <string name="about_title">About the app</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_privacy">Privacy policy</string>
+    <string name="about_licenses">Licenses</string>
+    <string name="about_source">Source code and bug reports</string>
+    <string name="about_no_browser">No browser found. The address: %1$s</string>
+    <string name="about_close">Close</string>
+    <string name="about_licenses_intro">NetOps Arena is distributed under the GNU GPL version 3. The libraries AndroidX, Jetpack Compose, Room, DataStore, Kotlin, kotlinx.coroutines, OkHttp, Okio, Guava ListenableFuture and JSpecify and the Material icons are distributed under the Apache License 2.0. The fonts JetBrains Mono, Plus Jakarta Sans and Space Grotesk are distributed under the SIL OFL 1.1. The full license texts are below.</string>
 </resources>

@@ -1,6 +1,8 @@
 package com.warfarellen.netops.arena.data.ai
 
+import com.warfarellen.netops.arena.engine.ai.R
 import com.warfarellen.netops.arena.engine.subnet.SubnetEngineContract
+import com.warfarellen.netops.arena.model.AppText
 import org.json.JSONObject
 import java.util.Locale
 
@@ -21,13 +23,13 @@ object SubnetCalcTask {
         val calc = engine.calculate(ip, prefix)
         if (!calc.isValid) return null
         return when (obj.optString("ask").trim().uppercase(Locale.US)) {
-            "NETWORK" -> Computed(listOf(calc.networkAddress, "${calc.networkAddress}/$prefix"), "IPv4-адрес сети, например 10.0.0.0")
-            "BROADCAST" -> Computed(listOf(calc.broadcastAddress), "IPv4-адрес, например 10.0.0.255")
-            "FIRST_HOST" -> Computed(listOf(calc.firstHost), "IPv4-адрес первого хоста")
-            "LAST_HOST" -> Computed(listOf(calc.lastHost), "IPv4-адрес последнего хоста")
-            "MASK" -> Computed(listOf(calc.subnetMask), "Маска в десятичном виде, например 255.255.255.0")
-            "WILDCARD" -> Computed(listOf(calc.wildcardMask), "Wildcard-маска в десятичном виде")
-            "HOSTS" -> Computed(listOf(calc.usableHosts.toString()), "Число доступных адресов хостов (целое число)")
+            "NETWORK" -> Computed(listOf(calc.networkAddress, "${calc.networkAddress}/$prefix"), AppText.get(R.string.subnet_task_ipv4_network_address_e_g_10_0_0_0))
+            "BROADCAST" -> Computed(listOf(calc.broadcastAddress), AppText.get(R.string.subnet_task_ipv4_address_e_g_10_0_0_255))
+            "FIRST_HOST" -> Computed(listOf(calc.firstHost), AppText.get(R.string.subnet_task_ipv4_address_of_the_first_host))
+            "LAST_HOST" -> Computed(listOf(calc.lastHost), AppText.get(R.string.subnet_task_ipv4_address_of_the_last_host))
+            "MASK" -> Computed(listOf(calc.subnetMask), AppText.get(R.string.subnet_task_mask_in_decimal_form_e_g_255_255_255_0))
+            "WILDCARD" -> Computed(listOf(calc.wildcardMask), AppText.get(R.string.subnet_task_wildcard_mask_in_decimal_form))
+            "HOSTS" -> Computed(listOf(calc.usableHosts.toString()), AppText.get(R.string.subnet_task_number_of_usable_host_addresses_an_integer))
             else -> null
         }
     }

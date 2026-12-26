@@ -1,0 +1,220 @@
+=== topic
+domain: INCIDENTS
+tier: 3
+title: Facebook, 2021: the network that erased itself
+short: Facebook 2021
+about: How a maintenance command turned off the backbone, DNS left the internet by itself, and engineers could not get in
+needs: top_dns, top_bgp_ops
+=== intro
+October 4, 2021, about 15:40 UTC. Facebook, WhatsApp and Instagram disappear. They are not slow, they are gone: the name `facebook.com` no longer exists.
+
+Nothing works inside the company either, including the repair tools. It will take more than five hours to come back.
+=== step 2 A command that was only meant to measure
+During routine maintenance engineers ran a command to estimate the spare capacity of the backbone. The backbone connects data centers around the world.
+
+The command turned off **all** backbone links. There is a checking program for such cases, which does not let dangerous commands through. It had a bug, and the command passed.
+
+```flow
+A command to estimate capacity
+? The checking program
+A bug in the check: let it through
+All backbone links are off
+The data centers are cut off
+```
+
+### Two locks on one nail
+There was protection, but only one. If it is silent, nobody knows that it did not work. A good fuse limits the **size** of an action: one site, a pause, a check, the next one.
+
+@q The check let a dangerous command through. How many backbone links went off: one, half or all? => all | all of them | everything ## The command was not limited in scope.
+@q A command must be applied to 20 sites. On how many is it reasonable to run it first? => 1 | one | on one ## A mistake on one site will not become worldwide.
+@pair The checking program == The only protection, and it has a bug
+@pair The backbone == Connects the data centers
+@pair Acting in parts == A protection that does not depend on the check
+=== step 2 Why the name disappeared
+The backbone fell, but up to this point users could have seen at least an error. The site’s name disappeared, and here is why.
+
+Small sites around the world answer DNS queries. They announce the addresses of these servers over BGP. They have a reasonable rule: **I do not see a data center, so I am unhealthy, I withdraw my announcement**. When one site breaks, queries go to a neighboring one.
+
+That day **all** sites lost the data centers at once. All of them decided they were unhealthy, and all of them left.
+
+```sequence
+DNS site -> Data center: Are you alive?
+note: The backbone is off, there is no answer
+DNS site -> Internet: I withdraw the route to the DNS servers
+User -> Public DNS: Where is facebook.com?
+Public DNS --> User: SERVFAIL
+```
+
+The DNS servers themselves were working. There was simply no road to them left: the networks `129.134.30.0/23` and `185.89.218.0/23` disappeared from the tables. The larger `129.134.0.0/17` remained but could not help.
+
+> [!WARN] A health check that fires the same way for everyone turns everything off. The last live node must not remove itself.
+
+@q A public DNS could not reach any server of the domain. Which response code will the user get? => servfail ## The name may exist, but there is nobody to ask. NXDOMAIN would say “there is no such name”.
+@q Were the DNS servers on or off during the outage? => on | they were on | working | up ## The routes to them disappeared.
+@pair SERVFAIL == No server of the domain could be asked
+@pair NXDOMAIN == The server answered that the name does not exist
+@pair Withdrawing the route on a failure == Useful for one site, dangerous for all
+=== step 2 The whole world knocks on the door
+Applications got no answer and asked again. Then once more. People refreshed the page. The public DNS 1.1.1.1 received **30 times more** queries than usual.
+
+Those who could not open Facebook went to other places: queries to Twitter, Signal and other services grew.
+
+### What this means for you
+- Repeats without pauses turn someone else’s outage into yours. A client must wait longer and longer: 1, 2, 4, 8 seconds, with a random shift.
+- Your users will write to **you**: “the internet does not work”. The engineer on duty needs a quick way to recognize someone else’s outage.
+- Signing in to websites with a Facebook account did not work either. Someone else’s sign-in is a dependency, put it on the list.
+
+@q A client waits 1, 2, 4 seconds. How many seconds will it wait before the next try? => 8 ## The pause doubles.
+@q How many times did the number of queries to 1.1.1.1 grow, by Cloudflare’s data? => 30 | 30 times | 30x ## Both applications and people repeated them.
+@pair The pause grows with every try == Does not finish off a fallen service
+@pair A random shift == Clients do not come all at once
+@pair Signing in with someone else’s account == A hidden dependency
+=== step 3 Why the repair took so long
+What people repair with was broken too.
+
+1. **Remote access** went over the same network. The backup access did not work either.
+2. **Internal tools** looked for each other by name. There was no DNS, and they stopped.
+3. **People had to go there in person.** The buildings and equipment are well protected from strangers, so the company’s own people also needed time to get in and get the right to make changes.
+
+### You cannot turn everything on at once
+The power draw of the data centers fell by tens of megawatts. An instant return would have hit the electricity and the empty caches. The load was raised gradually. The experience of “storm” drills helped, in which the company turns off a whole region. But a fall of the entire backbone had never been rehearsed.
+
+| Time, UTC | What was seen from outside |
+|---|---|
+| 15:40 | A surge of BGP updates |
+| 15:58 | There are no routes to DNS any more |
+| 21:00 | The network announces routes again |
+| 21:20 | The name facebook.com answers |
+| 21:28 | The network is back, services keep coming up |
+
+### Check your backup entrance
+- it does not depend on your DNS: the addresses are written down;
+- it does not depend on your network: another operator;
+- it does not depend on your sign-in: a local user in the safe;
+- it was tested this quarter **with the main network off**.
+
+@q Backup access is opened by the name oob.company.example, and the DNS is in the main network. What must be written down instead of the name? => ip | ip address | ip-address | address | the ip address ## Otherwise the backup entrance disappears together with the main one.
+@q The routes to DNS disappeared at 15:58, the name answered at 21:20. How many full hours passed? => 5 ## 5 hours 22 minutes.
+@pair Backup access over your own network == Disappears together with it
+@pair Empty caches == A reason to raise the load gradually
+@pair Drills == Gave experience of a gradual start
+@order The network went down completely. Put the recovery in order. :: Get to the equipment through an independent entrance ;; Bring the backbone back ;; Make sure DNS is visible from outside again ;; Raise the load in parts ;; Hold a review and drills for this case
+=== points
+- A dangerous action is limited in scope, not only checked.
+- A health check must not remove all nodes at once.
+- SERVFAIL means “there is nobody to ask”, NXDOMAIN means “there is no such name”.
+- Backup access does not depend on your own network, DNS and sign-in.
+- Repeats are made with a growing pause and a random shift.
+- After a big outage the load is brought back gradually.
+=== cli
+# Is there an answer and which code
+dig facebook.com @1.1.1.1
+dig facebook.com @8.8.8.8 +short
+# Who answers for the domain and is it reachable
+dig ns facebook.com +trace
+# Is the route to the DNS server visible
+show ip bgp 129.134.30.12
+# Checking your own zone from outside
+dig soa example.com @ns1.example.com +norecurse
+=== sources
+Meta — More details about the October 4 outage
+https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/
+Cloudflare — Understanding how Facebook disappeared from the Internet
+https://blog.cloudflare.com/october-2021-facebook-outage
+RFC 1035 — Domain Names: Implementation and Specification
+=== guide man_inc_facebook
+A name disappeared together with the network.
+@fault The name does not open through any DNS => dig facebook.com @1.1.1.1 => SERVFAIL: the domain’s servers cannot be reached.
+@fault The DNS servers are on but do not answer from outside => looking glass: show ip bgp 129.134.30.0/23 => There is no route: the announcement was withdrawn.
+@fault The backup access does not open => try by address, not by name => It depended on the fallen DNS.
+@num The name did not answer for more than five hours
+@num Queries to 1.1.1.1 grew 30 times
+@num Pauses between tries: 1, 2, 4, 8 seconds and a random shift
+=== task inc_fb_rcode 1 2
+title: What DNS answered
+text: A reconstruction of a query during the outage. Enter the response code that the user saw.
+cli:
+$ dig facebook.com @1.1.1.1
+;; ->>HEADER<<- opcode: QUERY, status: ????????, id: 31322
+;; QUESTION SECTION:
+;facebook.com.            IN  A
+;; ANSWER: 0, AUTHORITY: 0
+;; Query time: 9 msec
+# meanwhile:
+$ ping a.ns.facebook.com
+From 10.0.0.1 icmp_seq=1 Destination Net Unreachable
+hint: One word
+answer: servfail
+why: The public DNS works, but no server of the domain is reachable: there is no route to it. This is SERVFAIL. NXDOMAIN could come only from the domain’s own server, and it cannot be contacted. A quick answer in 9 ms says that the failure is already stored in the cache.
+ref: Cloudflare, October 2021 • RFC 2308
+=== task inc_fb_chain 1 2
+title: How one thing pulled another
+text: Put the events in the order in which one caused another.
+order:
+A maintenance command turned off the backbone
+DNS sites stopped seeing the data centers
+The sites withdrew their BGP routes
+Public DNS could not ask for the site’s address
+Applications started repeating queries
+why: The DNS servers did not break: they followed the rule “lost the data center, leave”. The rule is good for one site and dangerous when the cause is shared. The growth of queries is already a consequence, not the cause of the outage.
+ref: Meta • Cloudflare
+=== task inc_fb_health 2 2
+title: Everyone is unhealthy
+text: A reconstruction: a site announces the DNS address while the check is alive. Enter the name of the check because of which all sites leave in the same way.
+cli:
+pop-ams# show health
+ dns-process      OK
+ local-disk       OK
+ answers-query    OK
+ reach-datacenter FAIL   (all backbone paths down)
+ policy: withdraw anycast if ANY check fails
+pop-sin# show health
+ dns-process      OK
+ answers-query    OK
+ reach-datacenter FAIL
+pop-gru# show health | include FAIL
+ reach-datacenter FAIL
+hint: Copy it from the output
+answer: reach-datacenter | reach datacenter
+why: The other checks are local: they break at one site. The connection to the data center is shared by all, so the failure is shared too. Such a check is made soft: lower the route’s priority instead of withdrawing it, or leave the last nodes announced, even with old data.
+ref: Meta, 05.10.2021
+=== task inc_fb_oob 2 4
+title: The backup entrance
+text: Match a dependency of the backup access with a way to get rid of it.
+pairs:
+The console address is written as a name == Keep a list of IP addresses on paper
+The link goes over the main network == Connect another operator or LTE
+Sign-in through the common password system == A local user, the password in a safe
+Nobody remembers whether it works == Drills once a quarter with the network off
+why: Every line is a shared fate with the main network. A backup entrance is useful only if it survives a complete loss of that network. In 2021 neither the ordinary nor the backup access worked, and people had to go there.
+ref: Meta, 05.10.2021
+=== task inc_fb_blast 3 1
+title: The size of a mistake
+text: A command runs in groups, with a 10-minute pause and a check between groups. The mistake is noticed after 4 minutes, and the run is stopped. Enter what percentage of links will be off.
+cli:
+$ rollout plan drain-check.yaml
+targets: 80 backbone links
+stages:
+  - canary: 2 links
+  - 10 links
+  - 28 links
+  - 40 links
+pause: 10m, gate: loss < 0.1%
+$ rollout status
+t+00:00 stage canary applied
+t+00:04 ALERT loss 100% on 2 links -> rollout aborted
+answer: 2.5 | 2,5 | 2.5% | 2,5% | 2.5 % | 2,5 %
+why: Only the first group was applied: 2 links of 80, that is 2.5%. The command check never helped here, the scope did. In 2021 there was no such division, and the only protection, with a bug, let the command through to the whole backbone at once.
+ref: Meta, 05.10.2021
+=== task inc_fb_return 3 4
+title: Turning it back on
+text: Connectivity is back, users are waiting. The caches are empty, the database can take 200 thousand queries per second. Enter what share of users, in percent, can be let in now without overloading the database.
+cli:
+full load:            4 000 000 req/s
+cache hit ratio now:  0 %
+cache hit ratio norm: 98 %
+db capacity:          200 000 req/s
+db load now:          0
+answer: 5 | 5% | 5 %
+why: The cache is empty, so every query goes to the database: 200,000 / 4,000,000 = 5%. On an ordinary day the database sees only 2% of queries, that is 80 thousand, and it seems that there is enough room for everyone. As the cache fills, the share is increased. The load was brought back gradually in the same way in 2021, also for the sake of the power supply.
+ref: Meta, 05.10.2021

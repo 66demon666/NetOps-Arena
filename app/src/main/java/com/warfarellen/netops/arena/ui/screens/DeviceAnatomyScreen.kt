@@ -1,7 +1,6 @@
 package com.warfarellen.netops.arena.ui.screens
 
 import com.warfarellen.netops.arena.ui.components.ChipFlow
-import com.warfarellen.netops.arena.ui.text.AppText
 
 import com.warfarellen.netops.arena.R
 
@@ -94,6 +93,7 @@ import com.warfarellen.netops.arena.engine.anatomy.ModularDeviceAnatomyEngine
 import com.warfarellen.netops.arena.engine.anatomy.PacketFlowOutcome
 import com.warfarellen.netops.arena.engine.anatomy.PacketStepState
 import com.warfarellen.netops.arena.engine.anatomy.PacketTraversalScenario
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.ui.components.BlueprintCollapsibleCard
 import com.warfarellen.netops.arena.ui.components.BlueprintTag
 import com.warfarellen.netops.arena.ui.components.DeviceAnatomyCanvas

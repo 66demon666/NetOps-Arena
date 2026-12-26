@@ -14,6 +14,7 @@ import com.warfarellen.netops.arena.data.ai.voice.VoiceModel
 import com.warfarellen.netops.arena.data.ai.voice.VoiceSettings
 import com.warfarellen.netops.arena.data.ai.voice.VoiceStorage
 import com.warfarellen.netops.arena.data.local.AiCallEntity
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.podcast.MediaPartPlayer
 import com.warfarellen.netops.arena.podcast.PartPlayer
 import com.warfarellen.netops.arena.podcast.PodcastController
@@ -21,7 +22,6 @@ import com.warfarellen.netops.arena.podcast.PodcastEpisode
 import com.warfarellen.netops.arena.podcast.QueueProgress
 import com.warfarellen.netops.arena.podcast.VoiceLibrary
 import com.warfarellen.netops.arena.ui.text.AiErrorText
-import com.warfarellen.netops.arena.ui.text.AppText
 import com.warfarellen.netops.arena.ui.usage.AiUsageController
 import com.warfarellen.netops.arena.ui.usage.AiUsagePeriod
 import com.warfarellen.netops.arena.ui.usage.AiUsageTotals

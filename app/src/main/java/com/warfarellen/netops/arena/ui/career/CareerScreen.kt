@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.warfarellen.netops.arena.model.AppLanguage
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.ui.components.StickyActionBar
 import com.warfarellen.netops.arena.career.CareerGame
@@ -498,7 +499,7 @@ internal fun momentText(state: CareerState, game: CareerGame, moment: Long, wall
     return when {
         left < CareerState.HOUR -> stringResource(R.string.career_minutes_left, (left / 60_000).toInt())
         android.text.format.DateUtils.isToday(end) -> stringResource(R.string.career_until, format.format(end))
-        else -> stringResource(R.string.career_until_later, format.format(end), java.text.SimpleDateFormat("d MMMM", java.util.Locale.getDefault()).format(end))
+        else -> stringResource(R.string.career_until_later, format.format(end), java.text.SimpleDateFormat("d MMMM", AppLanguage.current.locale).format(end))
     }
 }
 

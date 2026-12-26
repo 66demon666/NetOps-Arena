@@ -6,6 +6,9 @@ import com.warfarellen.netops.arena.data.ai.AiModelTier
 import com.warfarellen.netops.arena.data.ai.AiPresetModel
 import com.warfarellen.netops.arena.data.ai.AiPrice
 import com.warfarellen.netops.arena.data.ai.AiService
+import com.warfarellen.netops.arena.engine.ai.R
+import com.warfarellen.netops.arena.model.AppLanguage
+import com.warfarellen.netops.arena.model.AppText
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -42,7 +45,7 @@ enum class VoiceService(
             "x-ai/grok-voice-tts-1.0", "minimax/speech-2.8-turbo"
         ).map { AiPresetModel(it) },
         GEMINI_VOICES,
-        "Один ключ для голосов разных компаний. У каждой модели свои голоса: выберите модель, потом загрузите список голосов."
+        AppText.get(R.string.voices_one_key_for_voices_from_different)
     ),
     ELEVENLABS(
         "ElevenLabs", VoiceApi.ELEVENLABS, "https://api.elevenlabs.io/v1", "https://elevenlabs.io/app/settings/api-keys",
@@ -51,7 +54,7 @@ enum class VoiceService(
             AiPresetModel("eleven_flash_v2_5", AiModelTier.FAST), AiPresetModel("eleven_multilingual_v2")
         ),
         listOf(VoiceChoice("JBFqnCBsd6RMkjVDRZzb", "George"), VoiceChoice("EXAVITQu4vr4xnSDxMaL", "Sarah")),
-        "Ключу нужны права на синтез речи, список голосов и данные пользователя: по ним видно остаток символов."
+        AppText.get(R.string.voices_the_key_needs_rights_for_speech_synthesis)
     ),
     FISH(
         "Fish Audio", VoiceApi.FISH, "https://api.fish.audio", "https://fish.audio/app/api-keys/",
@@ -59,23 +62,23 @@ enum class VoiceService(
         listOf(AiPresetModel("s3-pro-free", AiModelTier.BALANCED), AiPresetModel("s3-pro", AiModelTier.BALANCED)),
         // Voices the service has made itself.
         listOf(
-            VoiceChoice("e2e94a830c6143f3a2ab60e1b0d16aec", "Максим, мужской, учитель"), VoiceChoice("4c8bbaafa0be4b6bb2cc81bfa84326ef", "Павел, мужской, глубокий"),
-            VoiceChoice("55ece81d65564775ab448bab3b525599", "Игорь, мужской, спокойный"), VoiceChoice("de9a2c99fcee4dfbbaec90327eab36d8", "Егор, мужской, спокойный"),
-            VoiceChoice("b871e425b6c0442baa5cf73f6c336bbe", "Артём, мужской, чёткий"), VoiceChoice("3e18ecf10d624b01a936dcc3308e8dfa", "Алексей, мужской, дружелюбный"),
-            VoiceChoice("6d23d3209d6849e0b24ddae6f734afe9", "Екатерина, женский, деловой"), VoiceChoice("911cdc7841634850ba72d88f5ed8c576", "Кира, женский, мягкий"),
-            VoiceChoice("bf75c2e80b0e441485eeec20330a75fa", "Полина, женский, чёткий"), VoiceChoice("eaa6d52cef3348c9b186df4d9f828449", "Надежда, женский, тёплый")
+            VoiceChoice("e2e94a830c6143f3a2ab60e1b0d16aec", AppText.get(R.string.voices_maxim_male_teacher)), VoiceChoice("4c8bbaafa0be4b6bb2cc81bfa84326ef", AppText.get(R.string.voices_pavel_male_deep)),
+            VoiceChoice("55ece81d65564775ab448bab3b525599", AppText.get(R.string.voices_igor_male_calm)), VoiceChoice("de9a2c99fcee4dfbbaec90327eab36d8", AppText.get(R.string.voices_egor_male_calm)),
+            VoiceChoice("b871e425b6c0442baa5cf73f6c336bbe", AppText.get(R.string.voices_artyom_male_clear)), VoiceChoice("3e18ecf10d624b01a936dcc3308e8dfa", AppText.get(R.string.voices_alexey_male_friendly)),
+            VoiceChoice("6d23d3209d6849e0b24ddae6f734afe9", AppText.get(R.string.voices_ekaterina_female_businesslike)), VoiceChoice("911cdc7841634850ba72d88f5ed8c576", AppText.get(R.string.voices_kira_female_soft)),
+            VoiceChoice("bf75c2e80b0e441485eeec20330a75fa", AppText.get(R.string.voices_polina_female_clear)), VoiceChoice("eaa6d52cef3348c9b186df4d9f828449", AppText.get(R.string.voices_nadezhda_female_warm))
         ),
-        "Модель s3-pro-free бесплатна в пределах разумного использования. Другой голос: загрузите список или вставьте ID со страницы голоса на fish.audio."
+        AppText.get(R.string.voices_these_voices_were_made_for_russian_for_an)
     ),
     YANDEX(
         "Yandex SpeechKit", VoiceApi.YANDEX, "https://tts.api.cloud.yandex.net", "https://console.yandex.cloud",
         listOf(AiPresetModel(YANDEX_MODEL)),
         listOf(
-            VoiceChoice("marina", "Марина"), VoiceChoice("alexander", "Александр"), VoiceChoice("kirill", "Кирилл"), VoiceChoice("anton", "Антон"),
-            VoiceChoice("dasha", "Даша"), VoiceChoice("julia", "Юлия"), VoiceChoice("lera", "Лера"), VoiceChoice("masha", "Маша"),
-            VoiceChoice("filipp", "Филипп"), VoiceChoice("ermil", "Ермил"), VoiceChoice("zahar", "Захар"), VoiceChoice("jane", "Джейн"), VoiceChoice("omazh", "Омаж")
+            VoiceChoice("marina", AppText.get(R.string.voices_marina)), VoiceChoice("alexander", AppText.get(R.string.voices_alexander)), VoiceChoice("kirill", AppText.get(R.string.voices_kirill)), VoiceChoice("anton", AppText.get(R.string.voices_anton)),
+            VoiceChoice("dasha", AppText.get(R.string.voices_dasha)), VoiceChoice("julia", AppText.get(R.string.voices_julia)), VoiceChoice("lera", AppText.get(R.string.voices_lera)), VoiceChoice("masha", AppText.get(R.string.voices_masha)),
+            VoiceChoice("filipp", AppText.get(R.string.voices_filipp)), VoiceChoice("ermil", AppText.get(R.string.voices_ermil)), VoiceChoice("zahar", AppText.get(R.string.voices_zahar)), VoiceChoice("jane", AppText.get(R.string.voices_jane)), VoiceChoice("omazh", AppText.get(R.string.voices_omazh))
         ),
-        "Нужен API-ключ сервисного аккаунта с ролью ai.speechkit-tts.user."
+        AppText.get(R.string.voices_these_voices_read_russian_only_you_need_an)
     ),
     GROK(
         "xAI Grok", VoiceApi.GROK, "https://api.grok.com/v1", AiService.GROK.keyUrl,
@@ -85,11 +88,16 @@ enum class VoiceService(
     MINIMAX(
         "MiniMax", VoiceApi.MINIMAX, AiService.MINIMAX.baseUrl, AiService.MINIMAX.keyUrl,
         listOf(AiPresetModel("speech-2.8-turbo", AiModelTier.FAST), AiPresetModel("speech-2.8-hd", AiModelTier.STRONG)),
-        listOf(
-            VoiceChoice("Russian_ReliableMan", "Reliable Man, мужской"), VoiceChoice("Russian_AttractiveGuy", "Attractive Guy, мужской"),
-            VoiceChoice("Russian_HandsomeChildhoodFriend", "Childhood Friend, мужской"), VoiceChoice("Russian_Bad-temperedBoy", "Bad-tempered Boy, мужской"),
-            VoiceChoice("Russian_BrightHeroine", "Bright Queen, женский"), VoiceChoice("Russian_AmbitiousWoman", "Ambitious Woman, женский"),
-            VoiceChoice("Russian_PessimisticGirl", "Pessimistic Girl, женский"), VoiceChoice("Russian_CrazyQueen", "Crazy Girl, женский")
+        if (AppLanguage.current == AppLanguage.RU) listOf(
+            voice("Russian_ReliableMan", "Reliable Man", isMale = true), voice("Russian_AttractiveGuy", "Attractive Guy", isMale = true),
+            voice("Russian_HandsomeChildhoodFriend", "Childhood Friend", isMale = true), voice("Russian_Bad-temperedBoy", "Bad-tempered Boy", isMale = true),
+            voice("Russian_BrightHeroine", "Bright Queen", isMale = false), voice("Russian_AmbitiousWoman", "Ambitious Woman", isMale = false),
+            voice("Russian_PessimisticGirl", "Pessimistic Girl", isMale = false), voice("Russian_CrazyQueen", "Crazy Girl", isMale = false)
+        ) else listOf(
+            VoiceChoice("English_expressive_narrator", "Expressive Narrator"), voice("English_magnetic_voiced_man", "Magnetic-voiced Man", isMale = true),
+            voice("English_Trustworth_Man", "Trustworthy Man", isMale = true), voice("English_Gentle-voiced_man", "Gentle-voiced Man", isMale = true),
+            voice("English_CalmWoman", "Calm Woman", isMale = false), voice("English_Graceful_Lady", "Graceful Lady", isMale = false),
+            voice("English_compelling_lady1", "Compelling Lady", isMale = false), voice("English_Upbeat_Woman", "Upbeat Woman", isMale = false)
         )
     );
 
@@ -107,17 +115,20 @@ enum class VoiceService(
 private const val YANDEX_MODEL = "speechkit-tts-v3"
 private const val GROK_MODEL = "grok-tts"
 
+private fun voice(id: String, name: String, isMale: Boolean) =
+    VoiceChoice(id, "$name, " + AppText.get(if (isMale) R.string.voices_male else R.string.voices_female))
+
 /** The characters of the voices are Google's own words from its docs. */
 private val GEMINI_VOICES: List<VoiceChoice> = listOf(
-    Triple("Charon", true, "рассказчик"), Triple("Iapetus", true, "чёткий"), Triple("Rasalgethi", true, "рассказчик"), Triple("Sadaltager", true, "знающий"),
-    Triple("Schedar", true, "ровный"), Triple("Orus", true, "твёрдый"), Triple("Alnilam", true, "твёрдый"), Triple("Achird", true, "дружелюбный"),
-    Triple("Algieba", true, "мягкий"), Triple("Umbriel", true, "спокойный"), Triple("Zubenelgenubi", true, "непринуждённый"), Triple("Algenib", true, "с хрипотцой"),
-    Triple("Enceladus", true, "с придыханием"), Triple("Puck", true, "бодрый"), Triple("Sadachbia", true, "живой"), Triple("Fenrir", true, "взволнованный"),
-    Triple("Kore", false, "твёрдый"), Triple("Sulafat", false, "тёплый"), Triple("Erinome", false, "чёткий"), Triple("Gacrux", false, "зрелый"),
-    Triple("Vindemiatrix", false, "нежный"), Triple("Achernar", false, "мягкий"), Triple("Despina", false, "мягкий"), Triple("Callirrhoe", false, "спокойный"),
-    Triple("Aoede", false, "лёгкий"), Triple("Autonoe", false, "яркий"), Triple("Zephyr", false, "яркий"), Triple("Laomedeia", false, "бодрый"),
-    Triple("Leda", false, "юный"), Triple("Pulcherrima", false, "напористый")
-).map { (name, isMale, character) -> VoiceChoice(name, "$name, ${if (isMale) "мужской" else "женский"}, $character") }
+    Triple("Charon", true, AppText.get(R.string.voices_narrator)), Triple("Iapetus", true, AppText.get(R.string.voices_clear)), Triple("Rasalgethi", true, AppText.get(R.string.voices_narrator)), Triple("Sadaltager", true, AppText.get(R.string.voices_knowledgeable)),
+    Triple("Schedar", true, AppText.get(R.string.voices_even)), Triple("Orus", true, AppText.get(R.string.voices_firm)), Triple("Alnilam", true, AppText.get(R.string.voices_firm)), Triple("Achird", true, AppText.get(R.string.voices_friendly)),
+    Triple("Algieba", true, AppText.get(R.string.voices_soft)), Triple("Umbriel", true, AppText.get(R.string.voices_calm)), Triple("Zubenelgenubi", true, AppText.get(R.string.voices_casual)), Triple("Algenib", true, AppText.get(R.string.voices_husky)),
+    Triple("Enceladus", true, AppText.get(R.string.voices_breathy)), Triple("Puck", true, AppText.get(R.string.voices_upbeat)), Triple("Sadachbia", true, AppText.get(R.string.voices_lively)), Triple("Fenrir", true, AppText.get(R.string.voices_excitable)),
+    Triple("Kore", false, AppText.get(R.string.voices_firm)), Triple("Sulafat", false, AppText.get(R.string.voices_warm)), Triple("Erinome", false, AppText.get(R.string.voices_clear)), Triple("Gacrux", false, AppText.get(R.string.voices_mature)),
+    Triple("Vindemiatrix", false, AppText.get(R.string.voices_gentle)), Triple("Achernar", false, AppText.get(R.string.voices_soft)), Triple("Despina", false, AppText.get(R.string.voices_smooth)), Triple("Callirrhoe", false, AppText.get(R.string.voices_calm)),
+    Triple("Aoede", false, AppText.get(R.string.voices_light)), Triple("Autonoe", false, AppText.get(R.string.voices_bright)), Triple("Zephyr", false, AppText.get(R.string.voices_bright)), Triple("Laomedeia", false, AppText.get(R.string.voices_upbeat)),
+    Triple("Leda", false, AppText.get(R.string.voices_young)), Triple("Pulcherrima", false, AppText.get(R.string.voices_forward))
+).map { (name, isMale, character) -> VoiceChoice(name, AppText.get(R.string.voices_text, name, if (isMale) AppText.get(R.string.voices_male) else AppText.get(R.string.voices_female), character)) }
 
 /** One saved voice: the service, the key, the model and who reads. */
 @Immutable
@@ -172,7 +183,7 @@ data class VoiceModel(
     fun manual(api: VoiceApi): VoiceModel = copy(api = api, baseUrl = "", modelName = "", voice = "", voiceTitle = "", style = "")
 
     companion object {
-        const val DEFAULT_STYLE = "Спокойный дружелюбный преподаватель, ровный темп, паузы между мыслями"
+        val DEFAULT_STYLE = AppText.get(R.string.voices_a_calm_friendly_teacher_an_even_pace)
         /** Older models of Google refuse the field. */
         private val GEMINI_WITH_STYLE = Regex("""gemini-(3\.[89]|[4-9])""")
     }

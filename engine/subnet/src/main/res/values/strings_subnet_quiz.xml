@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subnet_quiz_the_formula_for_usable_hosts_in_a_standard">The formula for usable hosts in a standard IPv4 subnet (except P2P /31 under RFC 3021): 2^(32 - prefix) - 2.</string>
+    <string name="subnet_quiz_match_each_cidr_prefix_length_with_the">Match each CIDR prefix length with the exact number of usable host addresses (2^(32-N) - 2):</string>
+    <string name="subnet_quiz_capacity_of_cidr_subnets">Capacity of CIDR subnets</string>
+    <string name="subnet_quiz_hosts">%1$s hosts</string>
+    <string name="subnet_quiz_a_wildcard_mask_is_found_by_inversion_255">A wildcard mask is found by inversion: 255.255.255.255 minus the ordinary subnet mask (or (block size - 1) in the octet concerned).</string>
+    <string name="subnet_quiz_connect_each_subnet_prefix_on_the_left">Connect each subnet prefix on the left with its wildcard mask for OSPF/ACLs on the right:</string>
+    <string name="subnet_quiz_match_cidr_prefixes_with_wildcard_masks">Match CIDR prefixes with wildcard masks</string>
+    <string name="subnet_quiz_a_wildcard_mask_is_the_bitwise_inverse_of">A wildcard mask is the bitwise inverse of the subnet mask: 255.255.255.255 − %1$s = %2$s.</string>
+    <string name="subnet_quiz_four_octets_separated_by_dots">Four octets separated by dots</string>
+    <string name="subnet_quiz_you_are_configuring_an_ospf_network">You are configuring an OSPF network statement for a /%1$s subnet. Calculate and enter the exact wildcard mask:</string>
+    <string name="subnet_quiz_calculate_the_wildcard_mask_for_an_acl">Calculate the wildcard mask for an ACL / OSPF</string>
+    <string name="subnet_quiz_the_mask_gives_usable_host_addresses_2_2">The mask `/%1$s` (%2$s) gives %3$s usable host addresses (2^%4$s - 2), enough for %5$s nodes without wasting addresses.</string>
+    <string name="subnet_quiz_prefix_n_or_a_mask_of_4_octets">Prefix /N or a mask of 4 octets</string>
+    <string name="subnet_quiz_a_new_vlan_must_hold_at_least_working">A new VLAN must hold at least %1$s working hosts (including the gateway). Enter the most economical subnet mask (as a prefix or a decimal mask):</string>
+    <string name="subnet_quiz_choose_the_smallest_vlsm_mask">Choose the smallest VLSM mask</string>
+    <string name="subnet_quiz_the_address_falls_into_0_0_0_0_0_0_24_64">The address %1$s falls into 0.0.0.0/0, %2$s.0/24, %2$s.64/26 and %2$s.64/28 (range .64–.79). By the longest prefix match rule the longest mask, /28, is chosen -&gt; gateway %3$s.</string>
+    <string name="subnet_quiz_a_packet_with_destination_ip_has_reached">A packet with destination IP = %1$s has reached the router. Use the routing table to find the exact next-hop IP (via ...) the packet will be sent through:</string>
+    <string name="subnet_quiz_four_adjacent_22_blocks_from_to_in_the_3rd">Four adjacent /22 blocks (from .%1$s to .%2$s in the 3rd octet) join into exactly one prefix, %3$s.</string>
+    <string name="subnet_quiz_format_a_b_c_d_len">Format: a.b.c.d/len</string>
+    <string name="subnet_quiz_you_are_configuring_a_bgp_ospf_summary">You are configuring a BGP/OSPF summary-address on an ABR for four adjacent subnets. Enter the smallest CIDR summary prefix that covers exactly all four networks:</string>
+    <string name="subnet_quiz_route_summarization">Route summarization</string>
+    <string name="subnet_quiz_the_mask_gives_the_range_the_right_answer">The mask /%1$s (%2$s) gives the range %3$s – %4$s. The right answer: %5$s (usable hosts: %6$s).</string>
+    <string name="subnet_quiz_ipv4_address">IPv4 address</string>
+    <string name="subnet_quiz_a_node_has_the_ip_calculate_and_enter_the">A node has the IP %1$s/%2$s. Calculate and enter the exact broadcast address of the subnet.</string>
+    <string name="subnet_quiz_an_interface_is_configured_with_calculate">An interface is configured with %1$s/%2$s. Calculate and enter the exact network address (network ID).</string>
+    <string name="subnet_quiz_calculate_the_broadcast_address">Calculate the broadcast address</string>
+    <string name="subnet_quiz_calculate_the_network_address_network_id">Calculate the network address (network ID)</string>
+</resources>

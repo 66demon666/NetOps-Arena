@@ -1,0 +1,35 @@
+# The player's own network. Format: docs/career-events.md
+# node: id | kind | x | y | name | price | ports (0 = one cable) | what it gives
+# need: id | goal | text; a node gives its benefit only while all of its needs hold
+my_internet | CLOUD | 0.50 | 0.06 | Internet | 0 | 0 |
+my_desk | PLACE | 0.12 | 0.40 | Your desk | 0 | 0 |
+my_router | ROUTER | 0.50 | 0.26 | Router | 6 | 3 | Advice can be given remotely: such an order takes one hour less
+my_switch | SWITCH | 0.50 | 0.52 | Switch | 8 | 12 | Twelve ports. Brings no money itself, but the router has only three
+my_phone | SERVER | 0.88 | 0.40 | Telephony | 12 | 0 | Calls are not lost: you are offered work more often, and offers wait for an answer longer
+my_lab | SERVER | 0.12 | 0.62 | Lab | 14 | 0 | A setup can be built in advance: the client will not learn about the first failed handover, and it will not take an hour. Work on diagrams gives more practice
+my_backup | SERVER | 0.32 | 0.78 | Backups | 16 | 0 | There is something to roll back to: a wrong change at a client’s does not cost trust, and if their server fails the files are intact
+my_monitor | SERVER | 0.66 | 0.78 | Monitoring | 18 | 0 | Trouble is seen before people see it: you have one and a half times more time for faults and alerts, caring for a device takes an hour instead of two
+my_hosting | SERVER | 0.88 | 0.62 | Hosting | 25 | 0 | Satisfied clients keep their sites with you: 1k ₽ a day for every three good reviews, but no more than 5
+my_install | PLACE | 0.15 | 0.92 | Installation | 0 | 0 |
+my_support | PLACE | 0.50 | 0.94 | Support | 0 | 0 |
+my_sales | PLACE | 0.85 | 0.92 | Sales | 0 | 0 |
+
+need my_router | reach my_desk my_internet | There is internet at your desk
+need my_switch | reach my_desk my_switch | The switch is connected to the rest of the network
+need my_phone | reach my_phone my_internet | Telephony has internet
+need my_phone | reach my_desk my_phone | A call reaches your desk
+need my_lab | reach my_desk my_lab | The lab is visible from the desk
+need my_lab | apart my_lab my_internet | The lab is cut off from the internet: experiments must not get out
+need my_backup | reach my_desk my_backup | The backups are visible from the desk
+need my_backup | apart my_backup my_internet | The backups are cut off from the internet: ransomware will not get to them
+need my_backup | apart my_backup my_hosting | There is no way from hosting to the backups
+need my_monitor | reach my_monitor my_internet | Monitoring sees clients over the internet
+need my_monitor | reach my_desk my_monitor | Alerts come to your desk
+need my_hosting | reach my_hosting my_internet | Sites open from the internet
+need my_hosting | apart my_hosting my_desk | A hacked site will not reach your desk
+need my_install | reach my_install my_internet | The installers have internet
+need my_install | reach my_install my_lab | The installers build setups in the lab
+need my_support | reach my_support my_internet | Support has internet
+need my_support | reach my_support my_monitor | Support sees monitoring
+need my_sales | reach my_sales my_internet | Sales has internet
+need my_sales | reach my_sales my_phone | Sales can make calls

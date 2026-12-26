@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subnet_quiz_the_formula_for_usable_hosts_in_a_standard">Формула доступных хостов в стандартной IPv4-подсети (кроме P2P /31 по RFC 3021): 2^(32 - prefix) - 2.</string>
+    <string name="subnet_quiz_match_each_cidr_prefix_length_with_the">Сопоставьте каждую длину префикса CIDR с точным числом доступных хост-адресов (2^(32-N) - 2):</string>
+    <string name="subnet_quiz_capacity_of_cidr_subnets">Ёмкость подсетей CIDR</string>
+    <string name="subnet_quiz_hosts">%1$s хостов</string>
+    <string name="subnet_quiz_a_wildcard_mask_is_found_by_inversion_255">Wildcard-маска рассчитывается инверсией: 255.255.255.255 минус обычная маска подсети (или (размер блока - 1) в соответствующем октете).</string>
+    <string name="subnet_quiz_connect_each_subnet_prefix_on_the_left">Соедините каждый префикс подсети слева с соответствующей ему Wildcard-маской для OSPF/ACL справа:</string>
+    <string name="subnet_quiz_match_cidr_prefixes_with_wildcard_masks">Сопоставление CIDR и Wildcard-масок</string>
+    <string name="subnet_quiz_a_wildcard_mask_is_the_bitwise_inverse_of">Wildcard-маска является побитовой инверсией маски подсети: 255.255.255.255 − %1$s = %2$s.</string>
+    <string name="subnet_quiz_four_octets_separated_by_dots">Четыре октета через точку</string>
+    <string name="subnet_quiz_you_are_configuring_an_ospf_network">Вы настраиваете OSPF network statement для подсети /%1$s. Вычислите и введите точную wildcard-маску:</string>
+    <string name="subnet_quiz_calculate_the_wildcard_mask_for_an_acl">Расчёт Wildcard-маски для ACL / OSPF</string>
+    <string name="subnet_quiz_the_mask_gives_usable_host_addresses_2_2">Маска `/%1$s` (%2$s) даёт %3$s доступных хост-адресов (2^%4$s - 2), чего достаточно для %5$s узлов без лишнего расхода адресов.</string>
+    <string name="subnet_quiz_prefix_n_or_a_mask_of_4_octets">Префикс /N или 4 октета маски</string>
+    <string name="subnet_quiz_a_new_vlan_must_hold_at_least_working">Для нового VLAN требуется разместить минимум %1$s рабочих хостов (включая шлюз). Введите самую экономную маску подсети (в формате префикса или десятичной маски):</string>
+    <string name="subnet_quiz_choose_the_smallest_vlsm_mask">Подбор минимальной маски VLSM</string>
+    <string name="subnet_quiz_the_address_falls_into_0_0_0_0_0_0_24_64">Адрес %1$s попадает в 0.0.0.0/0, %2$s.0/24, %2$s.64/26 и %2$s.64/28 (диапазон .64–.79). По правилу Longest Prefix Match выбирается самая длинная маска /28 -&gt; шлюз %3$s.</string>
+    <string name="subnet_quiz_a_packet_with_destination_ip_has_reached">На роутер поступил пакет с Destination IP = %1$s. Определите по таблице маршрутизации точный IP Next-Hop (via ...), через который будет переслан пакет:</string>
+    <string name="subnet_quiz_four_adjacent_22_blocks_from_to_in_the_3rd">Четыре смежных /22 блока (от .%1$s до .%2$s в 3-м октете) объединяются ровно в один префикс %3$s.</string>
+    <string name="subnet_quiz_format_a_b_c_d_len">Формат: a.b.c.d/len</string>
+    <string name="subnet_quiz_you_are_configuring_a_bgp_ospf_summary">Вы настраиваете BGP/OSPF summary-address на ABR для четырёх смежных подсетей. Введите минимальный суммарный префикс CIDR, точно покрывающий все четыре сети:</string>
+    <string name="subnet_quiz_route_summarization">Агрегация маршрутов (Route Summarization)</string>
+    <string name="subnet_quiz_the_mask_gives_the_range_the_right_answer">Маска /%1$s (%2$s) даёт диапазон %3$s – %4$s. Верный ответ: %5$s (пригодно хостов: %6$s).</string>
+    <string name="subnet_quiz_ipv4_address">IPv4-адрес</string>
+    <string name="subnet_quiz_a_node_has_the_ip_calculate_and_enter_the">Узел имеет IP %1$s/%2$s. Вычислите и введите точный широковещательный (Broadcast) адрес подсети.</string>
+    <string name="subnet_quiz_an_interface_is_configured_with_calculate">На интерфейсе настроен адрес %1$s/%2$s. Вычислите и введите точный адрес сети (Network ID).</string>
+    <string name="subnet_quiz_calculate_the_broadcast_address">Расчёт Broadcast-адреса</string>
+    <string name="subnet_quiz_calculate_the_network_address_network_id">Расчёт адреса сети (Network ID)</string>
+</resources>

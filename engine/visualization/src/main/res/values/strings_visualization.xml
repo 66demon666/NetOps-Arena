@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="visualization_nodes_on_the_path">Nodes on the path: %1$s</string>
+    <string name="visualization_map_of_the_packets_path">Map of the packet’s path</string>
+    <string name="visualization_packet_trace_tap_the_point_of_failure">Packet trace: tap the point of failure</string>
+    <string name="visualization_packet_structure">Packet structure</string>
+    <string name="visualization_node_architecture">Node architecture</string>
+    <string name="visualization_path_trace">Path trace</string>
+    <string name="visualization_2d_topology">2D topology</string>
+    <string name="visualization_rotate_the_screen">Rotate the screen</string>
+    <string name="visualization_close_full_screen">Close full screen</string>
+    <string name="visualization_zoom_in">Zoom in</string>
+    <string name="visualization_zoom_out">Zoom out</string>
+    <string name="visualization_open_full_screen">Open full screen</string>
+</resources>

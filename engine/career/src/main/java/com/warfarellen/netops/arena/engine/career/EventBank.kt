@@ -1,5 +1,7 @@
 package com.warfarellen.netops.arena.engine.career
 
+import com.warfarellen.netops.arena.model.AppLanguage
+
 /** A condition of an event: "debt:x", "fact:x", "has:x", "kind:staff", "boss.trust<40", "staff.stress>60" for anyone of a kind, "full:cable", "done:3" jobs done, "job:taken" one is being done, "clock:16-20" hours of the day, "calm:now" nothing is wrong; "!" turns it round. */
 data class Condition(val isNegative: Boolean, val verb: String, val arg: String, val stat: Stat? = null, val limit: Int = 0) {
     fun holds(s: CareerState): Boolean = isNegative != when (verb) {
@@ -79,7 +81,7 @@ class EventBank(val events: List<CareerEvent>, val entities: List<Entity>, val d
 
     companion object {
         val builtIn: EventBank by lazy {
-            fun read(name: String) = checkNotNull(EventBank::class.java.getResourceAsStream("/career/$name")) { name }.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            fun read(name: String) = checkNotNull(EventBank::class.java.getResourceAsStream("/${AppLanguage.current.dir("career")}/$name")) { name }.bufferedReader(Charsets.UTF_8).use { it.readText() }
             EventBank(parseEvents(read("events.txt")), parseEntities(read("entities.txt")), parseDebts(read("debts.txt")), Work.parseAll(read("works.txt")))
         }
 

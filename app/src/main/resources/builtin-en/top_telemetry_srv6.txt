@@ -1,0 +1,272 @@
+=== topic
+domain: MODERN_PROTOCOLS
+tier: 2
+title: Monitoring and telemetry
+short: Telemetry
+about: SNMP, gNMI, flows and logs: what to measure, how to calculate and why a graph lies
+needs: top_ip_forwarding
+=== intro
+On the graph the link is 40% loaded. Users complain about breaks, the loss counter grows. Who is lying?
+
+Nobody. The graph shows the average over five minutes, and losses happen in milliseconds. Monitoring answers only the question you asked it. Let’s learn to ask the right ones.
+=== step 1 Counter, difference and the 32-bit trap
+A device keeps not the speed but a **counter**: how many bytes have passed since the start. The monitoring system calculates the speed:
+
+**(new − old) × 8 / seconds**
+
+It was 1,000,000,000, it became 4,000,000,000 bytes in 60 seconds: 3,000,000,000 × 8 / 60 = **400 Mbit/s**.
+
+### A counter overflows
+A 32-bit counter holds about 4.29 GB. At 10 Gbit/s it goes back to zero every **3.4 seconds**. Polling once a minute will show nonsense. So always take 64-bit ones: `ifHCInOctets` instead of `ifInOctets`.
+
+### Polling or a stream
+| | SNMP | gNMI |
+|---|---|---|
+| Who starts | The server asks | The device sends by itself |
+| How often | 1–5 minutes | Seconds or by event |
+| Data | OID numbers | Names from a YANG model |
+| Transport | UDP 161 | gRPC with TLS |
+
+A large SNMP poll loads the router’s CPU. A gNMI subscription is cheaper.
+
+@q In 30 seconds a counter grew by 750,000,000 bytes. How many Mbit/s is that? => 200 ## 750,000,000 × 8 / 30 = 200,000,000.
+@q The graph of a 10G port shows a saw and unreal drops. ifInOctets is used. Which counter do you take? => ifhcinoctets ## A 32-bit one has time to overflow between polls.
+@pair ifHCInOctets == A 64-bit counter of inbound bytes
+@pair ifInOctets == Overflows on fast ports
+@pair SNMP == The server polls the device
+@pair gNMI == The device sends the data itself
+=== step 1 What to use for different questions
+| Question | Tool |
+|---|---|
+| How much traffic and how many errors? | SNMP, gNMI |
+| Who talks to whom? | NetFlow, IPFIX, sFlow |
+| What happened and when? | Syslog |
+| How does the user see it? | Active checks |
+| What is inside a packet? | A packet capture |
+
+### Flows
+**NetFlow/IPFIX** keeps a record of every flow: who, where to, port, bytes. **sFlow** takes every Nth packet and sends its beginning. With 1:1000 sampling 50 packets seen mean about 50,000. A short flow may not be seen at all.
+
+### A log is useless without time
+A router starts a line with an asterisk, `* Mar 1 00:12:44`: the time is not synchronized. You cannot match it with other devices. NTP and the UTC time zone are the first thing to set up.
+
+@q sFlow with 1:2000 sampling showed 300 packets from one address. About how many were there really? => 600000 ## 300 × 2000.
+@q You need to find out which computer filled the link. Which data source will show it? => netflow | ipfix | sflow ## SNMP will show only the total for the port.
+@pair NetFlow == Who with whom and how much
+@pair sFlow == Every Nth packet
+@pair Syslog == Events with a timestamp
+@pair Active check == Imitates a user
+=== step 2 Microbursts: 40% and losses
+A 10G port. In a second 4 Gbit passed, a load of 40%. But they passed like this: 400 ms at full speed, 600 ms of silence. If in those 400 ms 20 Gbit/s came from two ports, half stayed in the buffer, and the buffer is small.
+
+```bars
+Average over 5 minutes: 40 %
+Average over 1 second: 62 %
+The worst 10 ms: 100 %
+```
+
+### How to see it
+- the `output drops` counter grows, but the average load is low;
+- the queue depth in millisecond steps, if the chip can do it (streaming telemetry, watermark);
+- complaints from applications with “ask everyone at once” requests: storage, Hadoop, model training.
+
+### Averages hide people
+The average response time is 50 ms, but every hundredth waits 3 seconds. A page makes 100 requests, and the chance **not** to hit a slow one is 0.99 to the hundredth power, that is 37%. Almost two thirds of the pages are slow. So people look at **percentiles**: p95, p99.
+
+@q Load 35%, output drops grow every hour. What is happening? One word. => microbursts | microburst | bursts | micro-bursts ## The average hides short moments of full load.
+@q Half of the requests are faster than 20 ms, one in a hundred is longer than 2 seconds. Which percentile do you look at to see the slowest one percent? => p99 | 99 ## p50 is an ordinary request.
+@pair output drops with a low load == Microbursts
+@pair p99 == How one in a hundred lives
+@pair The average == Hides rare slow requests
+@pair A queue watermark == The greatest depth over an interval
+=== step 2 gNMI: a subscription instead of polling
+```sequence
+Collector -> Router: Capabilities: which models?
+Router --> Collector: openconfig-interfaces, openconfig-bgp
+Collector -> Router: Subscribe STREAM
+Router --> Collector: Counters every 10 s
+Router --> Collector: A BGP neighbor fell (at once)
+```
+
+Two subscription modes:
+- **SAMPLE**: a value every N seconds. For counters.
+- **ON_CHANGE**: only on a change. For states: a port, a neighbor, a temperature above the threshold.
+
+Subscribing a byte counter to ON_CHANGE means getting a stream of updates without a stop. Subscribing a port state to SAMPLE 60 s means missing a 5-second break.
+
+### A path instead of an OID
+```
+/interfaces/interface[name=Ethernet1]/state/counters/in-octets
+```
+It is clear without a handbook. But vendors do not support the OpenConfig models completely, so first request Capabilities and check the path with Get.
+
+### Security
+SNMPv2c sends the password (community) in clear text. You need SNMPv3 with `authPriv` or gNMI with TLS. Access is read-only and only from the monitoring addresses.
+
+@q You need to learn at once when a BGP neighbor falls. Which gNMI subscription mode do you choose? => on_change | on change | on-change ## The update comes at the moment of the change.
+@q Which SNMPv3 level gives both authentication and encryption? => authpriv ## noAuthNoPriv and authNoPriv do not encrypt the data.
+@pair SAMPLE == Counters at equal intervals
+@pair ON_CHANGE == States at the moment of a change
+@pair Capabilities == Which models the device can do
+@pair The community in SNMPv2c == A password in clear text
+=== step 3 An alert people look at
+Three hundred emails a night mean that not one will be read. A good alert:
+1. speaks about the **user’s pain**, not about the insides;
+2. requires an action **now**;
+3. contains a link on what to do.
+
+“CPU 90%” should not be an alert if users are fine. “Every tenth order fails” should.
+
+### Dependencies
+An uplink fell, and 200 alerts came from everything behind it. Monitoring must know the topology: if a router is unreachable, keep quiet about what is behind it.
+
+### The error budget
+A target of 99.9% a month (30 days) is **43 minutes** of downtime. Alert by the burn rate: a week’s reserve burns in an hour, wake people now; a little at a time, create a task for the morning.
+
+### Who watches the monitoring
+Is silence “all is well” or “the monitoring died”? You need a signal the other way round (**dead man's switch**): a constant alert whose absence an external service notices. And a check from outside: a monitoring server inside the network will not see that the internet is gone.
+
+@q The target is 99.9% over 30 days. How many whole minutes of downtime are allowed? => 43 ## 30 × 24 × 60 × 0.001 = 43.2.
+@q Monitoring must notice its own death. What is a signal called whose absence raises the alarm? => dead man's switch | dead man’s switch | dead mans switch | dead man switch ## An external service watches for its disappearance.
+@pair Dead man's switch == Alerts when the signals have stopped
+@pair Suppression by dependencies == One alert instead of two hundred
+@pair Error budget == The allowed downtime over a period
+@order There are too many alerts. We are putting things in order. :: Collect all alerts for a month ;; Mark which ones required action ;; Delete the rest or move them to a report ;; Describe the device dependencies ;; Add instructions to the remaining ones ;; Review the list every month
+=== points
+- Speed is the difference of the counters times 8 and divided by the time.
+- On fast ports take only 64-bit counters.
+- Losses at 40% load mean microbursts.
+- Subscribe states with ON_CHANGE, counters with SAMPLE.
+- Look at p99, not at the average.
+- Someone outside must check the monitoring.
+=== cli
+snmpget -v3 -l authPriv -u mon host IF-MIB::ifHCInOctets.10
+gnmic -a r1:57400 capabilities
+gnmic -a r1:57400 subscribe --path "/interfaces/interface/state/oper-status" --stream-mode on-change
+show interfaces Te0/1 | include rate|drops
+show policy-map interface Te0/1
+nfdump -R /flows -s srcip/bytes -n 10
+chronyc tracking
+=== sources
+RFC 3411 and RFC 3414 — SNMPv3
+RFC 2863 — The Interfaces Group MIB
+RFC 7011 — IPFIX
+OpenConfig — gNMI Specification
+RFC 5424 — The Syslog Protocol
+=== guide man_telemetry_srv6
+Why a graph lies.
+@fault A saw on a fast port => snmpget -v3 host IF-MIB::ifHCInOctets.10 => Move to a 64-bit counter.
+@fault Losses with a low load => show interfaces Te1/2 | include drops => Microbursts. Look at the queue depth.
+@fault A break did not get onto the graph => gnmic subscribe --stream-mode on-change => Subscribe states by change.
+@fault Who filled the link => nfdump -R /flows -s srcip/bytes -n 10 => Take each device’s sampling into account.
+@fault The time in logs does not match => chronyc tracking => There is no NTP synchronization.
+@num Speed = difference × 8 ÷ seconds
+@num A 32-bit counter at 10G lives 3.4 seconds
+@num 99.9% a month: 43 minutes of downtime
+@num SNMP UDP 161, trap UDP 162
+=== task mon_rate_from_counter 1 1
+title: Calculate the speed yourself
+text: The monitoring system is unavailable. From two readings enter the average speed in Mbit/s.
+cli:
+12:00:00  IF-MIB::ifHCInOctets.10 = Counter64: 80000000000
+12:02:00  IF-MIB::ifHCInOctets.10 = Counter64: 89000000000
+hint: A whole number
+answer: 600
+why: The difference is 9,000,000,000 bytes in 120 seconds: 9,000,000,000 × 8 / 120 = 600,000,000 bit/s. A common mistake: to forget to multiply by 8 and get 75.
+ref: RFC 2863
+=== task mod_gnmi_vs_snmp 1 4
+title: A break that was not on the graph
+text: A port blinked for 5 seconds, clients noticed, monitoring did not. Enter the name of the gNMI subscription mode that would have caught it.
+cli:
+R1# show logging | include Te0/3
+14:20:11 %LINK-3-UPDOWN: Interface Te0/3, changed state to down
+14:20:16 %LINK-3-UPDOWN: Interface Te0/3, changed state to up
+# monitoring: SNMP ifOperStatus, every 60 s
+14:20:00 up
+14:21:00 up
+hint: Two words with an underscore
+answer: on_change | on change
+why: Between two polls the port managed to fall and come up. ON_CHANGE sends an update at the moment of every change. SAMPLE with a step of 60 seconds would have missed the break just like SNMP.
+ref: gNMI Specification
+=== task mon_tool_match 1 2
+title: Which tool will answer
+text: Match the question and the data source.
+pairs:
+Which computer filled the link at night? == NetFlow
+Do CRC errors grow on a port? == SNMP
+In which second did an OSPF neighbor fall? == Syslog
+Does the site open from another city? == Active check
+why: SNMP knows the total for a port but not the participants. NetFlow knows the participants but not the link errors. The log keeps the time of an event. Only a check from outside gives the user’s view.
+ref: RFC 7011
+=== task mon_counter_wrap 2 1
+title: The graph shows the impossible
+text: On a 10G port the graph does not rise above 570 Mbit/s, though the neighboring device shows 8 Gbit/s. Enter the name of the counter to move to for inbound traffic.
+cli:
+$ grep oid poller.yml
+ in:  IF-MIB::ifInOctets.10     # Counter32
+ out: IF-MIB::ifHCOutOctets.10  # Counter64
+ interval: 60
+graph  in : 0–570 Mbit/s, a saw
+graph  out: 2.1 Gbit/s, even
+R1# show interface Te0/1 | include rate
+ input rate 8012000000 bits/sec
+hint: A name from IF-MIB
+answer: ifhcinoctets | if-mib::ifhcinoctets
+why: A 32-bit counter holds up to 4,294,967,295 bytes. In 60 seconds it cannot show more than that: 4.29 GB × 8 / 60 ≈ 573 Mbit/s, that is the ceiling of the graph. At 8 Gbit/s it goes back to zero every 4.3 seconds. The outbound one already uses a 64-bit counter and so is correct.
+ref: RFC 2863
+=== task mon_microburst 2 3
+title: A free port loses packets
+text: Storage is slow, and the switch ports are free. Enter the name of the port on which the queue overflows.
+cli:
+SW# show interfaces | include Te1|rate|drops
+Te1/1  output rate 6200000000 bits/sec   output drops 0
+Te1/2  output rate 2900000000 bits/sec   output drops 881204
+Te1/3  output rate 7900000000 bits/sec   output drops 0
+SW# show queueing burst-detect interface Te1/2
+ start 11:02:07.114  duration 3.1 ms  peak 11.8 MB
+ start 11:02:09.220  duration 2.8 ms  peak 11.9 MB
+# 10G ports, buffer per port 12 MB
+hint: Port name
+answer: te1/2
+why: Te1/2 has the lowest average load (29%), but only it has losses. Bursts of 3 ms fill almost the whole buffer: many servers answer one at the same time. Te1/3 is evenly loaded at 79% and loses nothing. ECN, a bigger buffer or a 25G port helps.
+ref: RFC 3168
+=== task mon_flow_sampling 2 2
+title: Who filled the link
+text: An sFlow collector shows the bytes seen, before scaling. The switches have different sampling. Enter the address that really sent the most.
+cli:
+switch  sampling  src            sampled bytes
+sw1     1:1000    10.1.0.15      900000
+sw2     1:4000    10.2.0.20      400000
+sw1     1:1000    10.1.0.33      1200000
+sw3     1:2000    10.3.0.7       700000
+hint: IPv4 address
+answer: 10.2.0.20
+why: Multiply by the sampling: 10.1.0.15 is 0.9 GB, 10.2.0.20 is 1.6 GB, 10.1.0.33 is 1.2 GB, 10.3.0.7 is 1.4 GB. By the raw numbers 10.1.0.33 seems the leader. A collector must take the sampling of each source into account.
+ref: RFC 3176
+=== task mon_p99_page 3 3
+title: The average is excellent, the complaints are many
+text: A page makes 5 independent requests in a row to one service and waits for all of them. Enter the percentage of pages that will hit at least one slow request. Round to a whole number.
+cli:
+service latency (1 hour)
+ avg  128 ms
+ p50  18 ms
+ p90  35 ms
+ p95  2100 ms
+ p99  2300 ms
+SLO dashboard: avg < 150 ms   -> OK
+# we call slow everything from p95 up
+answer: 23
+why: 5% of the requests are slow, 95% fast. All five are fast with a probability of 0.95⁵ ≈ 0.774, so 22.6% of the pages wait longer than 2 seconds. The average of 128 ms meets the target, so the panel is green: it adds up many fast answers and few slow ones. The target is set on p95 or p99.
+ref: Site Reliability Engineering
+=== task mon_silent_order 3 5
+title: Silence turned out to be an outage
+text: At night the internet went down, but there were no alerts: the monitoring server stood in the same network. The scheme must be rebuilt. Put the steps in order, starting with what closes the hole fastest.
+order:
+Connect an external check of the site with SMS alerts
+Set up a constant signal from monitoring to an external service
+Give the alerts a second path: an LTE modem or a separate provider
+Describe the dependencies so that an uplink failure gives one alert
+Turn off the uplink in a maintenance window and check the whole chain
+Repeat such a check every quarter
+why: An external check is set up in minutes and at once closes the main gap. A constant signal catches the death of monitoring itself. The second path and dependencies take work. Without a practice shutdown you will learn about a new mistake in the next outage.
+ref: Site Reliability Engineering

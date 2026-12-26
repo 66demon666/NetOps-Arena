@@ -1,6 +1,5 @@
 package com.warfarellen.netops.arena
 
-import com.warfarellen.netops.arena.ui.text.AppText
 
 import com.warfarellen.netops.arena.R
 
@@ -8,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 
 import android.os.Bundle
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -116,6 +116,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.warfarellen.netops.arena.data.local.ContentKind
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.ManualArticle
 import com.warfarellen.netops.arena.ui.NavRequest
 import com.warfarellen.netops.arena.ui.components.AiCacheSettingsDialog
@@ -178,10 +179,13 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_CAREER_EVENT = "career_event"
     }
 
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (AppLocale.isOutdated(this)) return restartApp(this)
         com.warfarellen.netops.arena.data.content.ContentWarmUp.start()
-        com.warfarellen.netops.arena.ui.text.AppText.init(this)
+        com.warfarellen.netops.arena.model.AppText.init(this)
         if (savedInstanceState == null) openWorkFrom(intent)
         enableEdgeToEdge()
         setContent {
@@ -225,7 +229,7 @@ private fun AskForNotifications(viewModel: NetOpsViewModel) {
 
 @Composable
 fun NetOpsApp(viewModel: NetOpsViewModel) {
-    com.warfarellen.netops.arena.ui.text.AppText.init(LocalContext.current)
+    com.warfarellen.netops.arena.model.AppText.init(LocalContext.current)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val coach by viewModel.coachState.collectAsStateWithLifecycle()
     val categoryPageId by viewModel.categoryPageId.collectAsStateWithLifecycle()

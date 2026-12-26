@@ -1,0 +1,408 @@
+# Small jobs for clients. Format: docs/career-events.md
+=== flower_shop
+kind: map
+level: 1
+client: Marina, flower shop
+title: A cash desk and a tablet without internet
+text: “The technician hung up a Wi-Fi access point and left. The lights are on, but the cash desk and the tablet see nothing. Tomorrow is Saturday, our busiest day!”
+pay: 6
+hours: 2
+hint: Check the path from the cash desk to the internet by the cables. The Wi-Fi access point must be connected to the router.
+node: internet | CLOUD | 0.5 | 0.06 | Internet
+node: router | ROUTER | 0.5 | 0.32 | Router
+node: ap | SWITCH | 0.5 | 0.6 | Wi-Fi
+node: till | PLACE | 0.25 | 0.88 | Cash desk
+node: tablet | PLACE | 0.75 | 0.88 | Tablet
+plain: ap
+provider: router-internet
+start: wire:ap-tablet
+goal: reach till internet | The cash desk has internet
+goal: reach tablet internet | The tablet has internet
+goal: noloop | There are no loops in the network
+solution: wire:router-ap, wire:ap-till
+
+=== car_service
+kind: map
+level: 1
+client: Rustam, car service
+title: The network hangs every five minutes
+text: “I joined the wires myself to make it more reliable. Now everything blinks at once and nothing works.”
+pay: 7
+hours: 2
+hint: Three switches are joined in a circle, and frames run round it without end. Remove one cable of the circle, but do not cut people off.
+node: internet | CLOUD | 0.5 | 0.06 | Internet
+node: router | ROUTER | 0.5 | 0.28 | Router
+node: sw1 | SWITCH | 0.5 | 0.5 | Office switch
+node: sw2 | SWITCH | 0.2 | 0.68 | Garage switch
+node: sw3 | SWITCH | 0.8 | 0.68 | Warehouse switch
+node: office | PLACE | 0.5 | 0.9 | Reception
+node: box | PLACE | 0.2 | 0.9 | Garage
+node: store | PLACE | 0.8 | 0.9 | Warehouse
+plain: sw1, sw2, sw3
+provider: router-internet
+start: wire:router-sw1, wire:sw1-sw2, wire:sw1-sw3, wire:sw2-sw3, wire:sw1-office, wire:sw2-box, wire:sw3-store
+goal: noloop | There are no loops in the network
+goal: reach office internet | Reception has internet
+goal: reach box internet | The garage has internet
+goal: reach store internet | The warehouse has internet
+solution: unwire:sw2-sw3
+
+=== hostel
+kind: map
+level: 1
+client: Ladya hostel
+title: Guests see the administrator’s computer
+text: A guest showed the administrator a folder with passport data open on their phone. The owner asks that this never happens again, but guests need the internet.
+pay: 9
+hours: 2
+hint: One VLAN is not enough: the router joins all VLANs with each other. Give the guests their own VLAN and close the way between it and the administrator’s VLAN on the router.
+node: internet | CLOUD | 0.5 | 0.06 | Internet
+node: router | ROUTER | 0.5 | 0.32 | Router
+node: sw | SWITCH | 0.5 | 0.6 | Switch
+node: desk | PLACE | 0.25 | 0.88 | Administrator
+node: visitors | PLACE | 0.75 | 0.88 | Guests
+provider: router-internet
+start: wire:router-sw, wire:sw-desk, wire:sw-visitors
+goal: apart visitors desk | Guests and the administrator do not see each other
+goal: reach visitors internet | Guests have internet
+goal: reach desk internet | The administrator has internet
+solution: vlan:visitors@30, close:1-30
+
+=== workshop
+kind: map
+level: 1
+client: Stezhok sewing workshop
+title: The second shop without shared folders
+text: A switch and a sewing technologist were put in the second shop. The patterns lie on the server in the first shop, but they cannot be opened.
+pay: 7
+hours: 2
+hint: The second shop’s switch needs one cable up. A second cable without STP will make a loop.
+node: internet | CLOUD | 0.5 | 0.06 | Internet
+node: router | ROUTER | 0.5 | 0.28 | Router
+node: sw1 | SWITCH | 0.3 | 0.55 | Shop 1
+node: sw2 | SWITCH | 0.75 | 0.55 | Shop 2
+node: cutter | PLACE | 0.12 | 0.88 | Cutter
+node: files | SERVER | 0.42 | 0.88 | Patterns
+node: tech | PLACE | 0.75 | 0.88 | Technologist
+plain: sw1, sw2
+provider: router-internet
+start: wire:router-sw1, wire:sw1-cutter, wire:sw1-files, wire:sw2-tech
+goal: reach tech files | The technologist opens the patterns
+goal: reach tech internet | The technologist has internet
+goal: reach cutter files | The cutter opens the patterns
+goal: noloop | There are no loops in the network
+solution: wire:sw1-sw2
+
+=== dentist
+kind: map
+level: 2
+client: White Row dental clinic
+title: Patients’ X-rays are visible to everyone
+text: The server with X-rays stands in one network with the waiting room Wi-Fi and is open to the internet. The doctors need the X-rays, others do not.
+pay: 16
+hours: 3
+hint: The server needs its own VLAN, the waiting room its own. On the router close the way between the waiting room and the doctors, between the waiting room and the server, and for the server the internet too.
+node: internet | CLOUD | 0.5 | 0.06 | Internet
+node: router | ROUTER | 0.5 | 0.3 | Router
+node: sw | SWITCH | 0.5 | 0.57 | Switch
+node: doctors | PLACE | 0.18 | 0.88 | Offices
+node: xray | SERVER | 0.5 | 0.88 | X-rays
+node: hall | PLACE | 0.82 | 0.88 | Waiting room
+provider: router-internet
+start: wire:router-sw, wire:sw-doctors, wire:sw-xray, wire:sw-hall
+goal: reach doctors xray | The doctors open the X-rays
+goal: apart hall xray | The waiting room does not see the X-rays
+goal: apart hall doctors | The waiting room does not see the offices
+goal: apart xray internet | The X-ray server is closed from the internet
+goal: reach hall internet | The waiting room has internet
+goal: reach doctors internet | The doctors have internet
+solution: vlan:xray@40, vlan:hall@30, close:0-40, close:30-40, close:1-30
+
+=== cafe_split
+kind: map
+level: 2
+client: Third Wave coffee shop
+title: The cash desk must be separate
+text: The bank sent its requirements: a cash desk cannot sit in one network with guest Wi-Fi and a camera. The owner needs the camera from accounting.
+pay: 14
+hours: 3
+hint: The cash desk, the guests and the camera must have different VLANs. Close every pair except accounting with the camera.
+node: internet | CLOUD | 0.5 | 0.06 | Internet
+node: router | ROUTER | 0.5 | 0.3 | Router
+node: sw | SWITCH | 0.35 | 0.57 | Switch
+node: ap | SWITCH | 0.78 | 0.57 | Wi-Fi
+node: till | PLACE | 0.12 | 0.88 | Cash desk
+node: books | PLACE | 0.37 | 0.88 | Accounting
+node: camera | SERVER | 0.62 | 0.88 | Camera
+node: visitors | PLACE | 0.87 | 0.88 | Guests
+provider: router-internet
+start: wire:router-sw, wire:sw-ap, wire:sw-till, wire:sw-books, wire:sw-camera, wire:ap-visitors
+goal: reach till internet | The cash desk has internet
+goal: apart till visitors | The cash desk and the guests do not see each other
+goal: apart till camera | The cash desk and the camera do not see each other
+goal: apart visitors camera | The guests do not see the camera
+goal: reach books camera | Accounting sees the camera
+goal: reach visitors internet | The guests have internet
+solution: vlan:till@20, vlan:visitors@30, vlan:camera@40, close:20-30, close:20-40, close:30-40
+
+=== school
+kind: map
+level: 2
+client: School No. 14
+title: Pupils got to the grade book
+text: Half of the eighth grade suddenly have top marks in the grade book. The class needs the internet, the teachers need the grade book, and they should not meet.
+pay: 15
+hours: 3
+hint: The teachers and the grade book may stay together. The class goes into its own VLAN, and the way to the old one is closed.
+node: internet | CLOUD | 0.5 | 0.06 | Internet
+node: router | ROUTER | 0.5 | 0.27 | Router
+node: core | SWITCH | 0.5 | 0.48 | Switch
+node: sw2 | SWITCH | 0.82 | 0.66 | Second floor
+node: teachers | PLACE | 0.15 | 0.88 | Teachers
+node: marks | SERVER | 0.45 | 0.88 | Grade book
+node: pupils | PLACE | 0.82 | 0.9 | Class
+provider: router-internet
+start: wire:router-core, wire:core-teachers, wire:core-marks, wire:sw2-pupils
+goal: reach pupils internet | The class has internet
+goal: apart pupils marks | The class does not see the grade book
+goal: apart pupils teachers | The class does not see the teachers
+goal: reach teachers marks | The teachers open the grade book
+solution: wire:core-sw2, vlan:pupils@30, close:1-30
+
+=== print_house
+kind: map
+level: 2
+client: Ottisk printing house
+title: A broken cable stopped the printing
+text: A forklift tore the cable between the shop and the server room, and the print run stood still for half a day. They want one broken cable to stop nothing any more.
+pay: 18
+hours: 3
+hint: You need a second path between the switches: through the third one. It makes a loop, so turn on STP on one of them. The last cable to the shop and to the server is single too: connect them to two switches.
+node: internet | CLOUD | 0.5 | 0.06 | Internet
+node: router | ROUTER | 0.5 | 0.24 | Router
+node: a | SWITCH | 0.5 | 0.45 | Server room
+node: b | SWITCH | 0.2 | 0.64 | Shop
+node: c | SWITCH | 0.8 | 0.64 | Warehouse
+node: press | PLACE | 0.25 | 0.9 | Printing
+node: jobs | SERVER | 0.75 | 0.9 | Layouts
+provider: router-internet
+start: wire:router-a, wire:a-b, wire:a-c, wire:b-press, wire:c-jobs
+goal: cable press jobs | Printing sees the layouts if any cable breaks
+goal: noloop | There are no loops in the network
+goal: reach press internet | Printing has internet
+solution: wire:b-c, stp:a, wire:c-press, wire:a-jobs
+
+=== warehouse
+kind: map
+level: 3
+client: Mayak Logistics warehouse
+title: One switch carries the whole warehouse
+text: Last night the central switch died, and the trucks stood until morning. A second one like it has been bought, but nobody knows how to turn it on.
+pay: 30
+hours: 5
+hint: Cables from the router, the hall and the server must go to both central switches. This makes loops, so turn on STP on the central ones.
+node: internet | CLOUD | 0.5 | 0.06 | Internet
+node: router | ROUTER | 0.5 | 0.24 | Router
+node: c1 | SWITCH | 0.25 | 0.45 | Center 1
+node: c2 | SWITCH | 0.75 | 0.45 | Center 2
+node: hall | SWITCH | 0.25 | 0.68 | Hall switch
+node: loaders | PLACE | 0.25 | 0.9 | Picking
+node: wms | SERVER | 0.75 | 0.9 | Stock system
+provider: router-internet
+start: wire:router-c1, wire:c1-hall, wire:hall-loaders, wire:c1-wms
+goal: node loaders wms c1 | The stock system is reachable without center 1
+goal: node loaders wms c2 | The stock system is reachable without center 2
+goal: node loaders internet c1 | There is internet without center 1
+goal: node loaders internet c2 | There is internet without center 2
+goal: noloop | There are no loops in the network
+solution: wire:router-c2, wire:c1-c2, wire:c2-hall, wire:c2-wms, stp:c1, stp:c2
+
+=== clinic
+kind: map
+level: 3
+client: Diagnost clinic
+title: A move broke the division of the network
+text: After a move the reception cannot open patients’ records, but the snack bar sees them. The previous administrator left and wrote nothing down.
+pay: 28
+hours: 5
+hint: Look at the VLAN of each place and at the closed ways. The records are now in VLAN 40, the reception in 20. The way between them is closed, and from the snack bar it is open.
+node: internet | CLOUD | 0.5 | 0.06 | Internet
+node: router | ROUTER | 0.5 | 0.27 | Router
+node: s1 | SWITCH | 0.28 | 0.52 | Floor 1
+node: s2 | SWITCH | 0.72 | 0.52 | Floor 2
+node: desk | PLACE | 0.1 | 0.88 | Reception
+node: buffet | PLACE | 0.36 | 0.88 | Snack bar
+node: doctors | PLACE | 0.64 | 0.88 | Doctors
+node: cards | SERVER | 0.9 | 0.88 | Records
+provider: router-internet
+start: wire:router-s1, wire:s1-s2, wire:s1-desk, wire:s1-buffet, wire:s2-doctors, wire:s2-cards, vlan:desk@20, vlan:buffet@30, vlan:doctors@10, vlan:cards@40, close:20-40, close:0-10, close:20-30
+goal: reach desk cards | The reception opens the records
+goal: reach doctors cards | The doctors open the records
+goal: apart buffet cards | The snack bar does not see the records
+goal: apart buffet doctors | The snack bar does not see the doctors
+goal: apart buffet desk | The snack bar does not see the reception
+goal: reach doctors internet | The doctors have internet
+goal: apart cards internet | The records are closed from the internet
+goal: reach buffet internet | The snack bar has internet
+solution: open:20-40, open:0-10, close:30-40, close:10-30, close:0-40
+
+=== coworking
+kind: map
+level: 3
+client: Beehive coworking
+title: Three companies, one printer
+text: The tenants found each other’s folders. Everyone needs the internet and the shared printer, but the neighbors must not see each other.
+pay: 32
+hours: 5
+hint: Four VLANs: one for each company and one for the printer. Close the ways between the companies and leave each a way to the printer.
+node: internet | CLOUD | 0.5 | 0.06 | Internet
+node: router | ROUTER | 0.5 | 0.28 | Router
+node: s1 | SWITCH | 0.3 | 0.54 | Switch 1
+node: s2 | SWITCH | 0.72 | 0.54 | Switch 2
+node: lawyers | PLACE | 0.1 | 0.88 | Lawyers
+node: studio | PLACE | 0.36 | 0.88 | Studio
+node: printer | SERVER | 0.62 | 0.88 | Printer
+node: startup | PLACE | 0.88 | 0.88 | Startup
+provider: router-internet
+start: wire:router-s1, wire:s1-s2, wire:s1-lawyers, wire:s1-studio, wire:s2-printer
+goal: apart lawyers studio | The lawyers and the studio do not see each other
+goal: apart lawyers startup | The lawyers and the startup do not see each other
+goal: apart studio startup | The studio and the startup do not see each other
+goal: reach lawyers printer | The lawyers can print
+goal: reach studio printer | The studio can print
+goal: reach startup printer | The startup can print
+goal: reach startup internet | The startup has internet
+goal: noloop | There are no loops in the network
+solution: wire:s2-startup, vlan:lawyers@10, vlan:studio@20, vlan:startup@30, vlan:printer@40, close:10-20, close:10-30, close:20-30
+
+=== help_addresses
+kind: help
+level: 1
+topic: top_dhcp
+questions: 3
+client: Barberry cafe
+title: Phones do not get an address
+text: “Since morning not one phone connects, it says something about 169.254. Can you give me a hint over the phone?”
+pay: 6
+hours: 2
+
+=== help_names
+kind: help
+level: 1
+topic: top_dns
+questions: 3
+client: Anna, photographer
+title: The site disappeared after a move
+text: “I moved my site to a new hosting. I see the old one, my friend the new one, and my mom nothing at all. What did I do wrong?”
+pay: 6
+hours: 2
+
+=== help_neighbours
+kind: help
+level: 1
+topic: top_ethernet_arp
+questions: 3
+client: Gennady, a neighbor
+title: Two computers do not see each other
+text: “I connected my laptop and computer through a little box with ports. The lights are on, but they do not see each other. I will pay, I am not asking for free.”
+pay: 5
+hours: 2
+
+=== help_gateway
+kind: help
+level: 1
+topic: top_ip_forwarding
+questions: 3
+client: Order pickup point
+title: It reaches the warehouse and no farther
+text: The warehouse program works, but the store’s site does not. The provider’s tech support says “check the gateway” and hangs up.
+pay: 7
+hours: 2
+
+=== help_subnets
+kind: help
+level: 2
+topic: top_cidr_vlsm
+questions: 3
+client: Kvadrat agency
+title: The addresses ran out
+text: The agency has forty people instead of twenty, and the new ones have no addresses. They ask you to calculate how to divide the network so that there is enough for everyone.
+pay: 13
+hours: 3
+
+=== help_nat
+kind: help
+level: 2
+topic: top_nat_conntrack
+questions: 3
+client: Respawn gaming club
+title: Half of them cannot get into the game
+text: While there are ten people in the club, everything is fine. The twentieth comes, and someone’s connection breaks. The owner is ready to pay for a clear answer.
+pay: 14
+hours: 3
+
+=== help_vlan
+kind: help
+level: 2
+topic: top_vlan_stp
+questions: 3
+client: A factory’s system administrator
+title: There is a VLAN, there is no connection
+text: A colleague from a factory set up a VLAN on two switches, and people on the second one have no network. They ask you to look at the output together.
+pay: 15
+hours: 3
+
+=== help_firewall
+kind: help
+level: 2
+topic: top_acl_firewall
+questions: 3
+client: Debit accounting office
+title: The bank does not work after protection was set up
+text: The director’s relative “closed everything unnecessary”. The bank’s client turned out to be unnecessary too. Payday is tomorrow.
+pay: 16
+hours: 3
+
+=== help_vpn
+kind: help
+level: 2
+topic: top_vpn_wireguard
+questions: 3
+client: Svod architecture bureau
+title: The office cannot be reached from home
+text: The tunnel comes up, but the drawings do not open. The chief architect works from home and is very unhappy.
+pay: 16
+hours: 3
+
+=== help_ospf
+kind: help
+level: 3
+topic: top_ospf_core
+questions: 3
+client: Signal, a district provider
+title: The neighbors did not agree
+text: The routers of two nodes do not become neighbors, and the district goes through the backup. A fresh look at the command output is needed.
+pay: 28
+hours: 5
+
+=== help_balancer
+kind: help
+level: 3
+topic: top_load_balancing
+questions: 3
+client: Polka online store
+title: The cart empties itself
+text: A second server was added, and customers started losing their carts. The sale is in a week.
+pay: 27
+hours: 5
+
+=== help_tcp
+kind: help
+level: 3
+topic: top_dns_tcp
+questions: 3
+client: Kadr studio
+title: There is a gigabit, but the file crawls
+text: Video goes to the data center ten times slower than it should. The provider shows a clean graph.
+pay: 26
+hours: 5

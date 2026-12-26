@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="topic_reader_step_badge">%1$d / %2$d</string>
+    <string name="topic_reader_minutes">%1$d мин чтения</string>
+    <string name="topic_reader_final_hint">Смешанные задачи по всей теме</string>
+</resources>

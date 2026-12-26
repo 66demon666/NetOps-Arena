@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.engine.topology
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.model.TopologyGraph
 import com.warfarellen.netops.arena.model.TopologyNodeSpec
 import com.warfarellen.netops.arena.model.TopologyNodeType
@@ -8,7 +9,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class TopologyGridTest {
     private val engine = ModularTopologyEngine()
 

@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.engine.subnet.ModularSubnetEngine
 import com.warfarellen.netops.arena.engine.topology.ModularTopologyEngine
 import com.warfarellen.netops.arena.model.ChallengeType
@@ -20,8 +21,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
+import org.junit.runner.RunWith
 
 /** What is actually sent to the provider, checked without a network. */
+@RunWith(AndroidJUnit4::class)
 class LlmClientRequestTest {
 
     private val config = AiConfig(AiProvider.OPENAI_COMPATIBLE, "key", "o-test", "https://api.example.com/v1")
