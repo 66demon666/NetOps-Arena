@@ -1,0 +1,306 @@
+=== topic
+domain: SWITCHING_L2
+tier: 2
+title: LACP and MTU
+short: LACP/MTU
+about: Link aggregation, spreading flows, jumbo frames and finding the place where big packets are lost
+needs: top_vlan_stp
+protocol: proto_eth_8021q
+=== intro
+Two 10G links were joined in a bundle, but copying still hits a ceiling of 9.4 Gbit/s. In the next lab `ping` passes, but writing to storage hangs on the very first megabyte.
+
+Both stories are about one thing: outside, the link is healthy, and inside there is a rule that people forgot. In the first case a flow is not split between links. In the second one switch on the path silently drops big frames.
+=== step 1 A bundle: why negotiate
+Several physical links can be glued into one logical link: a Port-Channel on Cisco, a `bond` in Linux. For STP it is one port, so nothing is blocked, and a break of one cable only reduces the bandwidth.
+
+You can glue them by hand or with the **LACP** protocol.
+
+| Mode | Behavior |
+|---|---|
+| active | Sends LACPDUs itself |
+| passive | Only answers |
+| on | Considers the link working without a check |
+
+The pair active + active or active + passive will come up. The pair passive + passive will wait forever for the first step.
+
+### What is bad about the on mode
+It does not check that the same bundle is on the other end. If a technician plugged the second cable into **another** switch, LACP will notice: a different System ID will come in the LACPDU, and the link will not join the group. The `on` mode will include it, and you will get a loop or lose half of the packets.
+
+### Reading the status
+```
+SW1# show etherchannel summary
+Flags: P - bundled  s - suspended  I - stand-alone
+       S - Layer2   U - in use     D - down
+Group  Port-channel  Protocol  Ports
+1      Po1(SU)       LACP      Gi1/0/1(P) Gi1/0/2(s)
+```
+`P` means “in the group”. `s` means that the port is connected but not accepted: there is no LACPDU from the neighbor or the settings did not match.
+
+@q One end has LACP passive, the other is passive too, the bundle does not come up. To which mode do you change at least one end? => active ## Someone has to send the first LACPDU.
+@q The output shows Po1(SU) with ports Gi1/0/1(P) Gi1/0/2(P) Gi1/0/3(s), 10G each. How many Gbit/s of total bandwidth does the bundle have now? => 20 ## A port with the s flag is not in the group.
+@pair active == Starts the LACPDU exchange first
+@pair passive == Answers if it was asked
+@pair on == Puts a port into the group without any check
+@pair The s flag == The port is not accepted into the group
+=== step 2 One flow goes over one link
+If you scatter packets of one TCP connection over different links, they arrive out of order, and TCP takes this for losses. So the device computes a **hash** of the headers and chooses a link by it. One flow has the same headers, so its link is always the same.
+
+```flow
+Take the frame’s fields: MAC, IP, ports
+Compute a hash
+The remainder of division by the number of links
+Send to the chosen link
+```
+
+Two consequences follow.
+
+**One flow is no faster than one link.** Copying over one connection through a 2×10G bundle will give no more than 10G. Several parallel connections help.
+
+**Bad fields give an imbalance.** If the hash is computed from the MAC and all traffic goes to one gateway, only the source MAC changes. If there is one client too (for example, a backup server), the whole flow lands on one link, however many ports there are.
+
+```
+SW1# show interfaces | include Gi1/0/|output rate
+Gi1/0/1   5 minute output rate 962000000 bits/sec
+Gi1/0/2   5 minute output rate 11000000 bits/sec
+SW1# show etherchannel load-balance
+  src-mac
+```
+The cure: a hash of IPs and ports (`src-dst-mixed-ip-port` on Cisco, `xmit_hash_policy=layer3+4` in Linux).
+
+> [!KEY] Each side decides only for its **outgoing** traffic. An inbound imbalance is fixed on the neighbor.
+
+@q A 4×25G bundle. What maximum speed (Gbit/s) will one TCP connection get? => 25 ## The whole flow goes over one link.
+@q An imbalance is seen in the inbound traffic of switch SW1 from a server. On whose side do you change the hash? => server | the server | on the server | server side ## The sender chooses the link for a frame.
+@pair Hash src-mac, one source server == All traffic in one link
+@pair Hash of IPs and ports, many connections == The load is split evenly
+@pair Sending frames in turn == Packets arrive out of order, TCP slows down
+=== step 1 MTU: how much fits into a frame
+The **MTU** is the largest IP packet that a link will carry whole. For Ethernet it is usually **1500 bytes**. The Ethernet header (14), the tag (4) and the FCS (4) come on top of this.
+
+Inside 1500 bytes: 20 bytes of IPv4, 20 bytes of TCP, and 1460 are left for data. This is the **MSS**.
+
+```stack
+Ethernet 14 + FCS 4 | IPv4 20 | TCP 20 | Data up to 1460
+```
+
+Data centers often use **jumbo**: 9000 bytes on servers, 9216 on switches, to leave room for service headers.
+
+### The main rule
+Inside one VLAN everyone has the same MTU. A router can report “the packet is too big”, but an L2 switch cannot: it **silently drops** the frame.
+
+### The check
+```
+$ ping -M do -s 1472 10.0.0.9     # 1472 + 8 ICMP + 20 IP = 1500
+$ ping -M do -s 8972 10.0.0.9     # check a 9000 path
+```
+`-M do` forbids fragmentation, otherwise a big packet will be cut and the check will lie.
+
+@q Which -s value checks a path with MTU 9000 for IPv4? => 8972 ## 9000 − 20 (IP) − 8 (ICMP) = 8972.
+@q ping -M do passes with -s 1392 and does not pass with -s 1393. What is the path MTU? => 1420 ## 1392 + 28 = 1420. It looks like a WireGuard tunnel.
+@pair MTU 1500 == The largest IP packet in ordinary Ethernet
+@pair MSS 1460 == The largest portion of TCP data with MTU 1500 and IPv4
+@pair MTU 9000 == Jumbo on servers in a data center
+@pair ping without -M do == The packet may be cut, and the check proves nothing
+=== step 2 Small ones pass, big ones do not
+The most recognizable sign of an MTU problem: `ping` works, SSH connects, but `ls -la` in a big folder, a web page or a disk write hangs. The handshake consists of small packets, and the data of big ones.
+
+### Where to look
+Go along the path and compare MTUs and the counters of big frames.
+
+```
+LEAF1# show interfaces Et1 | include MTU|giants
+  Ethernet MTU 9214 bytes    0 giants
+AGG-2# show interfaces Gi0/2 | include MTU|giants
+  MTU 1500 bytes             48211 giants
+```
+`giants` on AGG-2 grow, and the place is found.
+
+### Why TCP sometimes saves itself
+When a connection is set up the sides exchange their MSS. If one server has MTU 1500 and the other 9000, they will choose 1460, and everything will work. So a different MTU on two hosts is often not visible. But a small MTU **in the middle** is known to neither.
+
+| Where the smaller MTU is | What the user will see |
+|---|---|
+| On one of the hosts | TCP works, big UDP and NFS may be lost |
+| On a router | An ICMP “fragmentation needed” will come |
+| On an L2 switch | Silence and hangs |
+
+> [!TIP] Check both ways: the paths there and back may go through different devices.
+
+@q Server A has MTU 9000, B has MTU 1500, the middle has 9216. Which MSS will the sides choose for IPv4? => 1460 ## Each sends segments no larger than the MSS the other announced. B will announce 1460.
+@q Which counter grows on a switch port when frames larger than its MTU arrive? Enter the name from the output. => giants | giant ## On different platforms also oversize or MTU violations.
+@pair SSH logs in, the output hangs == Big packets are lost on the path
+@pair A smaller MTU on a router == The sender gets an ICMP with the needed size
+@pair A smaller MTU on an L2 switch == The frame disappears without a message
+@order You suspect the MTU. Put the steps in order. :: Check ping with fragmentation forbidden and a small size ;; Increase the size until the answers stop ;; Compare the port MTUs along the path ;; Find the port where giants grow ;; Fix the MTU and repeat the check both ways
+=== step 3 MLAG: a bundle to two switches
+An ordinary bundle saves you from a broken cable but not from the death of a switch. **MLAG** (vPC on Cisco Nexus) lets you connect a server with one LACP bundle to two switches. For the server both look like one: they show a common System ID.
+
+```flow
+The server sends LACPDUs into both links
+Both switches answer with one System ID
+The server builds one bundle
+The switches synchronize MAC tables over the peer-link
+```
+
+### What to fear
+**Split-brain.** The peer-link is lost, but the switches are alive. Each thinks it is the main one. That is why there is a separate **keepalive** over the management network: if the neighbor is alive, the secondary switch shuts its bundles.
+
+**A server with one port.** A host connected only to the secondary switch with an ordinary port (orphan port) stays on when the peer-link is lost, but isolated.
+
+**Different settings.** VLANs and MTU on the two switches must match. Nexus checks this itself (`show vpc consistency-parameters`) and may shut a VLAN.
+
+> [!WARN] The peer-link and keepalive do not go through the same hardware. Otherwise one fault will turn off both, and you will get split-brain.
+
+@q The peer-link fell, keepalive is alive. The vPC switch with which role will shut its bundles? => secondary | the secondary ## The secondary sees that the neighbor is alive and gives in, so that there are not two main ones.
+@q Both the peer-link and keepalive fell, but both switches are alive. What is this state called? => split-brain | split brain | dual-active | dual active ## Both think the neighbor is dead and work independently.
+@pair A common System ID == The server sees two switches as one
+@pair Peer-link == MAC synchronization and traffic between the switches
+@pair Keepalive == Tells the neighbor’s death from a peer-link break
+@pair Orphan port == A host is connected to only one of the pair
+=== points
+- LACP checks that both ends belong to one pair. The on mode does not.
+- One flow is never faster than one link of the bundle.
+- The sender chooses the link for a frame, an imbalance is cured on its side.
+- The MTU inside a VLAN is the same for everyone, a switch silently drops big frames.
+- Checking a path: `ping -M do -s MTU−28` both ways.
+- In MLAG the peer-link and keepalive go over different hardware.
+=== cli
+# Cisco IOS-XE / NX-OS
+show etherchannel summary
+show lacp neighbor
+show etherchannel load-balance
+show interfaces counters errors
+show vpc brief
+# Linux
+cat /proc/net/bonding/bond0
+ip -s link show eth0
+ping -M do -s 8972 10.0.0.9
+=== sources
+IEEE 802.1AX — Link Aggregation
+RFC 1191 — Path MTU Discovery
+RFC 4821 — Packetization Layer Path MTU Discovery
+=== guide man_lacp_mtu sw_lacp_hash
+A bundle is not complete, or big packets do not pass.
+@fault A link did not join the bundle => show etherchannel summary => The letters s or I: compare the speed, VLAN and LACP mode on both ends.
+@fault One link is full, the other is empty => show etherchannel load-balance => A MAC hash with one gateway. Move to addresses and ports.
+@fault Small packets pass, big ones do not => ping -M do -s 1472 10.0.0.9 => Reduce the size until it passes. MTU = size + 28.
+@fault Big ones are lost inside an L2 network => show interfaces | include MTU|giants => giants grow: a port has a small MTU. No ICMP will come here.
+@num ping: 1472 + 28 = 1500, 8972 + 28 = 9000
+@num LACP: active + active or active + passive
+@num One flow is no faster than one link
+=== task l2_lacp_passive_both 1 1
+title: The bundle does not come up
+text: A new bundle between SW1 and SW2 does not work, the cables were checked. You may change only SW2. Which mode do you set on its ports?
+cli:
+SW1# show running-config interface Gi1/0/1 | include channel
+ channel-group 5 mode passive
+SW2# show running-config interface Gi1/0/1 | include channel
+ channel-group 5 mode passive
+SW1# show etherchannel summary | include Po5
+5   Po5(SD)   LACP   Gi1/0/1(I) Gi1/0/2(I)
+hint: Name of an LACP mode
+answer: active | mode active
+why: Both ends are passive and wait for the other’s first step. It is enough for one to be active. The `on` mode will not do either: SW1 waits for LACPDUs, and `on` does not send them.
+ref: IEEE 802.1AX
+=== task l2_jumbo_ping_size 1 3
+title: Checking storage before launch
+text: A storage network is set to MTU 9000, IPv4. You need to check the path with one packet of the maximum size. Which number do you put instead of N?
+cli:
+$ ping -M do -c 3 -s N 10.40.0.21
+hint: Number of ICMP data bytes
+answer: 8972
+why: The MTU includes the IPv4 header (20 bytes) and ICMP (8 bytes). 9000 − 28 = 8972 is left for data. With `-s 9000` the packet would be 9028 bytes, and the host would refuse to send it.
+ref: RFC 791 • RFC 792
+=== task l2_mtu_from_probe 1 3
+title: What MTU does this link have
+text: Find the path MTU from the check results. IPv4 is used.
+cli:
+$ ping -M do -c1 -s 1472 10.9.0.1   -> no answer
+$ ping -M do -c1 -s 1464 10.9.0.1   -> 64 ttl, there is an answer
+$ ping -M do -c1 -s 1465 10.9.0.1   -> no answer
+hint: Number of bytes
+answer: 1492
+why: The largest size that passed, 1464, plus 28 bytes of headers gives 1492. This is the typical PPPoE MTU: its header takes 8 bytes.
+ref: RFC 2516
+=== task l2_lacp_suspended 2 1
+title: The third link does not join the group
+text: A server with bond0 (mode 4) is connected with three links but works on two. The cables are fine. Enter the name of the interface on the server to look into.
+cli:
+SW1# show etherchannel summary
+1  Po1(SU)  LACP  Eth1/1(P) Eth1/2(s) Eth1/3(P)
+SW1# show lldp neighbors
+Eth1/1  srv-12  eno1
+Eth1/2  srv-12  eno3
+Eth1/3  srv-12  eno2
+srv-12$ grep -E "Slave Interface|MII" /proc/net/bonding/bond0
+Slave Interface: eno1
+MII Status: up
+Slave Interface: eno2
+MII Status: up
+hint: Linux interface name
+answer: eno3
+why: Port Eth1/2 is suspended because it gets no LACPDU. By LLDP eno3 is behind it, and bond0 includes only eno1 and eno2. The eno3 interface was simply not added to the bond. The port order on the switch and the server does not match, so without LLDP it is easy to look in the wrong place.
+ref: IEEE 802.1AX
+=== task l2_mtu_jumbo_drop 2 4
+title: Writing to Ceph stalls
+text: Reading small files works, writing big ones hangs. Tap the node that drops the frames.
+cli:
+client$ ping -M do -s 8972 osd-3      -> no answer
+client$ ping -M do -s 1472 osd-3      -> there is an answer
+LEAF-1 Et1    MTU 9214   giants 0      input errors 12 (CRC)
+AGG-2  Gi0/2  MTU 1500   giants 48211  input errors 0
+LEAF-3 Et7    MTU 9214   giants 0      input errors 0
+osd-3  eth0   MTU 9000
+hops:
+client / MTU 9000
+LEAF-1 / Et1
+!AGG-2 / Gi0/2
+LEAF-3 / Et7
+osd-3 / MTU 9000
+why: Small packets pass, big ones do not, so it is the MTU in the middle. AGG-2 has a port with MTU 1500, and the giants counter grows. 12 CRC errors on LEAF-1 are a separate trifle: they do not depend on the frame size and do not explain a complete hang.
+ref: RFC 4821
+=== task l2_lag_hash_skew 2 2
+title: There is bandwidth but no speed
+text: A 4×10G bundle between switch SW1 and router RTR. Traffic from hundreds of clients to the internet goes through SW1. Enter the keyword of the balancing method that must be turned on on SW1 instead of the current one.
+cli:
+SW1# show interfaces Po1 | include output rate
+  5 minute output rate 9870000000 bits/sec
+SW1# show interfaces counters rates (Mbps out)
+Te1/0/1  9860    Te1/0/2  2    Te1/0/3  5    Te1/0/4  3
+SW1# show etherchannel load-balance
+  dst-mac
+SW1(config)# port-channel load-balance ?
+  dst-mac  src-dst-mac  src-mac  vlan-only  src-dst-mixed-ip-port
+hint: One of the words in the CLI help
+answer: src-dst-mixed-ip-port
+why: All frames to the internet have one destination MAC, the router’s MAC. The `dst-mac` hash always gives one result, and one link works. Variants with the source MAC would help partly, but a hash of IPs and ports also tells apart connections of one client, so it spreads most evenly.
+ref: IEEE 802.1AX
+=== task l2_mlag_split 3 5
+title: Half of the servers disappeared at night
+text: A pair of Nexus in vPC. At night the module on SW-B that carried both the peer-link and the mgmt link burned out. The switches themselves are alive. Servers with two links lose some of their connections. Put the actions in order to restore work without a complete shutdown.
+order:
+Confirm through the console that both switches think they are the main one
+Shut the bundle ports on SW-B
+Check that the servers work through SW-A
+Replace the module and restore keepalive over a separate path
+Restore the peer-link and wait for synchronization
+Compare consistency-parameters
+Turn on the bundle ports on SW-B
+why: In split-brain both switches accept traffic but do not exchange MACs, so some flows are lost. Leaving one of them helps fastest. Connectivity is restored in the order “keepalive, then peer-link”, so that the roles are chosen correctly. The server ports are turned on last, when tables and settings already match.
+ref: IEEE 802.1AX
+=== task l2_mtu_asymmetric 3 4
+title: Replication goes only one way
+text: Database replication from DC-1 to DC-2 works, but hangs the other way. The MTU on servers is 9000. The same checks gave different results. Enter the device and port with the mistake as “NAME PORT”.
+cli:
+db1$ ping -M do -s 8972 db2    -> no answer
+db1$ traceroute -n db2 : 10.1.0.1 (R1)  10.0.12.2 (R2)  db2
+db2$ traceroute -n db1 : 10.2.0.1 (R3)  10.0.34.2 (R4)  db1
+R1 Te0/1 MTU 9000   R2 Te0/1 MTU 9000
+R3 Te0/2 MTU 9000   R4 Te0/2 MTU 9000
+SW-X (between R1 and R2) Eth5 MTU 9216  giants 0
+SW-Y (between R3 and R4) Eth9 MTU 1500  giants 90412
+R3# show ip traffic | include frag
+  0 fragments sent, 0 couldn't fragment
+answer: sw-y eth9 | sw-y ethernet9
+why: ping fails because the reply is lost: the request arrived through R1–R2, and the reply goes through R3–R4. Between them there is the L2 switch SW-Y with MTU 1500. R3 does not know about it (its own MTU is 9000), so “couldn't fragment” is zero, and nobody sends ICMP. Replication 1→2 works because only small ACKs go back.
+ref: RFC 4821

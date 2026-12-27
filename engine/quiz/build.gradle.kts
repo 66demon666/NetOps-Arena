@@ -14,6 +14,8 @@ android {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
   }
+
+  testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
 dependencies {
@@ -21,4 +23,6 @@ dependencies {
   implementation(project(":engine:subnet"))
   implementation(project(":engine:topology"))
   testImplementation(libs.junit)
+  testImplementation(libs.androidx.junit)
+  testImplementation(libs.robolectric)
 }

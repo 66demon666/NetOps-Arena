@@ -15,7 +15,8 @@ internal object ModelJson {
         val end = text.lastIndexOf('}')
         if (start < 0) return text
         val cut = if (end > start) text.substring(start, end + 1) else text
-        if (isObject(cut)) return cut
+        // Android's parser takes a stray backslash and a trailing comma without an error, but reads them wrong:
+        // `\d` becomes `d` and `[1,]` gets a null. So the text is mended even when it parses; valid JSON does not change.
         return mend(cut).takeIf(::isObject) ?: cut
     }
 
@@ -80,9 +81,16 @@ internal object ModelJson {
             following == '}' || following == ']' -> true
             inList -> following in "\"{[-" || following.isDigit() || json.startsWithLiteral(next)
             // In an object only another key can follow.
-            following == '"' -> json.indexOf('"', next + 1).let { it > 0 && json.nextMark(it + 1) == ':' }
+            following == '"' -> json.stringEnd(next + 1).let { it > 0 && json.nextMark(it + 1) == ':' }
             else -> false
         }
+    }
+
+    /** The next quote that is not escaped, or -1. */
+    private fun String.stringEnd(from: Int): Int {
+        var i = from
+        while (i < length && this[i] != '"') i += if (this[i] == '\\') 2 else 1
+        return if (i < length) i else -1
     }
 
     private fun String.startsWithLiteral(at: Int) = listOf("true", "false", "null").any { startsWith(it, at) }

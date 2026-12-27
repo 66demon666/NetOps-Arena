@@ -1,6 +1,7 @@
 package com.warfarellen.netops.arena.data.ai
 
 import com.warfarellen.netops.arena.model.AiLanguage
+import com.warfarellen.netops.arena.model.AppLanguage
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
@@ -161,7 +162,8 @@ enum class AiPrompt(val activity: AiActivity?) {
         val path = "ai-prompts/${name.lowercase()}.txt"
         val raw = checkNotNull(AiPrompt::class.java.classLoader?.getResourceAsStream(path)) { "No $path" }
             .use { it.readBytes().toString(Charsets.UTF_8) }.replace("\r\n", "\n")
-        val header = raw.substringBefore("\n---\n").lines().map { it.substringBefore(':').trim() to it.substringAfter(':').trim() }
+        val names = if (AppLanguage.current == AppLanguage.RU) raw.substringBefore("\n---\n") else englishNames.getValue(name.lowercase())
+        val header = names.lines().map { it.substringBefore(':').trim() to it.substringAfter(':').trim() }
         Source(
             title = header.first { it.first == "title" }.second,
             about = header.firstOrNull { it.first == "about" }?.second.orEmpty(),
@@ -221,6 +223,13 @@ enum class AiPrompt(val activity: AiActivity?) {
     companion object {
         const val LANGUAGE_RULE = "language_rule"
         private const val VALUE = "value "
+
+        /** The prompts themselves are in English in any language; only their names and descriptions are translated. */
+        private val englishNames: Map<String, String> by lazy {
+            val raw = checkNotNull(AiPrompt::class.java.classLoader?.getResourceAsStream("ai-prompts-en.txt")) { "No ai-prompts-en.txt" }
+                .use { it.readBytes().toString(Charsets.UTF_8) }.replace("\r\n", "\n")
+            raw.split("=== ").drop(1).associate { it.substringBefore('\n') to it.substringAfter('\n').trim('\n') }
+        }
         private val lastValues = ConcurrentHashMap<AiPrompt, Map<String, String>>()
         private val compiled = ConcurrentHashMap<String, PromptTemplate>()
 

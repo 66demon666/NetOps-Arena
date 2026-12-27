@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.engine.quiz
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.model.CategoryInfo
 import com.warfarellen.netops.arena.model.ChallengeQuestion
 import com.warfarellen.netops.arena.model.ChallengeType
@@ -9,7 +10,9 @@ import com.warfarellen.netops.arena.model.TopicProgressRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class DomainMasteryTest {
 
     private val engine: QuizEngineContract = ModularQuizEngine()

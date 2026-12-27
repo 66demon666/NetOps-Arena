@@ -260,7 +260,7 @@ class DialogAi(
             val json = JSONObject(raw)
             val marks = json.optJSONArray("marks") ?: throw InvalidGeneratedContentException("review", listOf("needs \"marks\""))
             val promise = json.optJSONObject("promise")?.let { p ->
-                Talk.PromiseKind.entries.firstOrNull { it.name == p.optString("kind").trim().uppercase() }?.let { kind -> p.optString("text").trim().trim('.', '«', '»', '"').take(120).takeIf { it.isNotEmpty() }?.let { kind to it } }
+                Talk.PromiseKind.entries.firstOrNull { it.name == p.optString("kind").trim().uppercase() }?.let { kind -> p.optString("text").trim().trim('.', '«', '»', '“', '”', '"').take(120).takeIf { it.isNotEmpty() }?.let { kind to it } }
             }
             val found = marks.objects().mapNotNull { m ->
                 val mark = Talk.Mark.entries.firstOrNull { it.name == m.optString("mark").trim().uppercase() } ?: return@mapNotNull null

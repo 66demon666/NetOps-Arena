@@ -101,7 +101,7 @@ private fun FindingCard(f: TalkFinding, disputing: Talk.Mark?, promise: String?,
     var words by rememberSaveable { mutableStateOf("") }
     val verdict = f.verdict
     Text(markName(f.mark), style = MaterialTheme.typography.titleSmall, color = if (f.mark.trust > 0) successColor() else MaterialTheme.colorScheme.error)
-    Text("«${f.quote}»", style = MaterialTheme.typography.bodyMedium)
+    Text(stringResource(R.string.quoted, f.quote), style = MaterialTheme.typography.bodyMedium)
     if (f.mark == Talk.Mark.PROMISED) promise?.let { Text(stringResource(R.string.career_talk_promise, it), style = MaterialTheme.typography.bodyMedium) }
     when {
         verdict != null -> Text(stringResource(if (verdict.stands) R.string.career_talk_stands else R.string.career_talk_removed, verdict.comment), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

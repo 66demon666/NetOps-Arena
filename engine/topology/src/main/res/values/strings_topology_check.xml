@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="topology_check_the_task_has_no_verifiable_requirements_so">The task has no verifiable requirements, so the solution cannot be counted</string>
+    <string name="topology_check_parameter_of_node_now">Parameter of node %1$s: %2$s (now: %3$s)</string>
+    <string name="topology_check_not_set">not set</string>
+    <string name="topology_check_config_ok">Config OK: %1$s</string>
+    <string name="topology_check_node_not_found_in_the_topology">Node %1$s not found in the topology</string>
+    <string name="topology_check_configuration_requirement_not_met">Configuration requirement not met: %1$s</string>
+    <string name="topology_check_no_active_nodes_to_check_the_parameter_on">No active nodes to check the parameter on: %1$s</string>
+    <string name="topology_check_the_forbidden_direct_link_is_neutralized">The forbidden direct link %1$s — %2$s is neutralized</string>
+    <string name="topology_check_the_link_must_be_down_or_blocked">The link %1$s — %2$s must be down or blocked</string>
+    <string name="topology_check_not_enough_active_links_needed">Not enough active links: %1$s (≥ %2$s needed)</string>
+    <string name="topology_check_enough_active_links">Enough active links (%1$s ≥ %2$s)</string>
+    <string name="topology_check_too_many_active_links_with_a_maximum_of">Too many active links: %1$s with a maximum of %2$s</string>
+    <string name="topology_check_the_limit_of_active_links_is_respected">The limit of active links is respected (%1$s/%2$s)</string>
+    <string name="topology_check_traffic_bypasses_or_there_is_no_end_to_end">Traffic bypasses %1$s, or there is no end-to-end connection</string>
+    <string name="topology_check_all_traffic_is_controlled_by">All traffic is controlled by %1$s</string>
+    <string name="topology_check_no_n_1_redundancy_losing_one_of_the_links">No N+1 redundancy: losing one of the links cuts %1$s → %2$s</string>
+    <string name="topology_check_n_1_redundancy_the_path_survives_the_loss">N+1 redundancy: the path survives the loss of any single link</string>
+    <string name="topology_check_isolation_confirmed">Isolation confirmed: %1$s ✕ %2$s</string>
+    <string name="topology_check_isolation_is_broken_still_reaches">Isolation is broken: %1$s still reaches %2$s</string>
+    <string name="topology_check_the_route_metric_is_over_budget_cost_limit">The route metric is over budget: cost %1$s (limit ≤ %2$s)</string>
+    <string name="topology_check_the_route_metric_is_within_budget_cost">The route metric is within budget (cost %1$s ≤ %2$s)</string>
+    <string name="topology_check_the_metric_budget_cost_is_not_met_there_is">The metric budget cost ≤ %1$s is not met: there is no route</string>
+    <string name="topology_check_no_working_route">No working route %1$s → %2$s</string>
+    <string name="topology_check_are_connected_cost">%1$s ↔ %2$s are connected (%3$s, cost=%4$s)</string>
+    <string name="topology_check_the_topology_is_loop_free">The topology is loop-free</string>
+    <string name="topology_check_there_is_a_closed_loop_cycle_in_the_active">There is a closed loop (cycle) in the active links</string>
+    <string name="topology_check_there_are_isolated_segments_not_all_active">There are isolated segments: not all active nodes are connected into one network</string>
+    <string name="topology_check_all_active_nodes_are_connected_into_one">All active nodes are connected into one network (%1$s)</string>
+    <string name="topology_check_not_enough_active_nodes_now_needed">Not enough active nodes “%1$s”: %2$s now, ≥ %3$s needed</string>
+    <string name="topology_check_nodes">Nodes “%1$s”: %2$s/%3$s</string>
+</resources>

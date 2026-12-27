@@ -1,7 +1,6 @@
 package com.warfarellen.netops.arena.ui.screens
 
 import com.warfarellen.netops.arena.ui.components.ChipFlow
-import com.warfarellen.netops.arena.ui.text.AppText
 
 import com.warfarellen.netops.arena.R
 
@@ -60,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.data.ai.CurriculumTransfer
 import com.warfarellen.netops.arena.data.content.ProtocolHeaderBank
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.CategoryInfo
 import com.warfarellen.netops.arena.model.TopicNode
 import com.warfarellen.netops.arena.ui.NetOpsUiState

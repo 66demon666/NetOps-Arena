@@ -41,7 +41,7 @@ keytool -genkeypair -v -keystore netops-release.jks -alias netops -keyalg RSA -k
 Вместе с кодом станут видны вся история, pull request'ы и обсуждения. Поиск по истории на 23 декабря не нашёл ключей Google, OpenAI и GitHub, а файлов `.env` и личных ключей подписи в ней нет. `debug.keystore` открыт намеренно, это тестовый ключ.
 
 После этого заработает адрес политики конфиденциальности, он нужен магазинам:
-<https://github.com/66demon666/NetOps-Arena/blob/main/app/src/main/res/raw/privacy.md>
+<https://github.com/66demon666/NetOps-Arena/blob/main/app/src/main/res/raw/privacy.md> (на русском: `res/raw-ru/privacy.md`)
 
 ## 4. Выпустить версию на GitHub
 

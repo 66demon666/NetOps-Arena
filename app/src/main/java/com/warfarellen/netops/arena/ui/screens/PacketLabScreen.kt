@@ -1,6 +1,5 @@
 package com.warfarellen.netops.arena.ui.screens
 
-import com.warfarellen.netops.arena.ui.text.AppText
 
 import com.warfarellen.netops.arena.R
 
@@ -97,6 +96,7 @@ import com.warfarellen.netops.arena.engine.anatomy.PacketDissectEngineContract
 import com.warfarellen.netops.arena.engine.anatomy.ProtocolLabCodec
 import com.warfarellen.netops.arena.engine.visualization.VisualizationCanvasFrame
 import com.warfarellen.netops.arena.engine.visualization.VisualizationKind
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.HeaderField
 import com.warfarellen.netops.arena.model.HeaderRow
 import com.warfarellen.netops.arena.model.NetworkDomain

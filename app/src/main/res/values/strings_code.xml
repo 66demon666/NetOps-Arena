@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="code_live_network_ai">Live network (AI)</string>
+    <string name="code_rollback">Rollback</string>
+    <string name="code_original_version">Original version</string>
+    <string name="code_by_hand">By hand</string>
+    <string name="code_ai">AI</string>
+    <string name="code_deletion">Deletion</string>
+    <string name="code_topology">Topology</string>
+    <string name="code_import">Import</string>
+    <string name="code_course_check">Course check</string>
+    <string name="code_track">Track</string>
+    <string name="code_ai_cache">AI cache • %1$s</string>
+    <string name="code_cheat_sheet">Cheat sheet: %1$s</string>
+    <string name="code_find_a_pair_for_each_concept">Find a pair for each concept.</string>
+    <string name="code_what_belongs_to_what_match_the_pairs">What belongs to what? Match the pairs.</string>
+    <string name="code_connect_each_term_with_the_right_statement">Connect each term with the right statement.</string>
+    <string name="code_match_the_concepts_with_their_descriptions">Match the concepts with their descriptions.</string>
+    <string name="code_built_in_course">Built-in course</string>
+    <string name="code_the_right_order">"The right order: "</string>
+    <string name="code_answer_see_the_step_of_the_topic_course">Answer: %1$s. See the step “%2$s” of the topic course.</string>
+    <string name="code_protocol_scenario">Protocol / scenario</string>
+    <string name="code_category">Category</string>
+    <string name="code_topic">Topic</string>
+    <string name="code_lesson_article">Lesson / article</string>
+    <string name="code_task">Task</string>
+    <string name="code_an_interactive_2d_topology_with">An interactive 2D topology with configurable nodes for experiments and AI generation</string>
+    <string name="code_data_center_diagram_sandbox">Data center diagram (sandbox)</string>
+    <string name="code_starting_the_lab">Starting the lab…</string>
+    <string name="code_mask_hosts">mask %1$s, hosts %2$s</string>
+    <string name="code_network_broadcast">"%1$s/%2$s: network %3$s, broadcast %4$s, "</string>
+</resources>

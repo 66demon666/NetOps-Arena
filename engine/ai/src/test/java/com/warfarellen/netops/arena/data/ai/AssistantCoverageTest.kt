@@ -1,9 +1,12 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
 /** Every action tool the assistant may use is described to the model, and every lookup it may ask for has rules. */
+@RunWith(AndroidJUnit4::class)
 class AssistantCoverageTest {
     private fun names(text: String) = Regex("""(?m)^\s*([a-z_]+) \{""").findAll(text).map { it.groupValues[1] }.toSet()
 

@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.engine.career
 
+import com.warfarellen.netops.arena.model.AppLanguage
 import org.json.JSONObject
 
 /** The network of a client the player works in for one job. [plain] switches have no settings; [router] is the way out. */
@@ -20,7 +21,7 @@ data class JobPlan(
 
     companion object {
         val all: List<JobPlan> by lazy {
-            parseAll(checkNotNull(JobPlan::class.java.getResourceAsStream("/career/jobs.txt")).bufferedReader(Charsets.UTF_8).use { it.readText() })
+            parseAll(checkNotNull(JobPlan::class.java.getResourceAsStream("/${AppLanguage.current.dir("career")}/jobs.txt")).bufferedReader(Charsets.UTF_8).use { it.readText() })
         }
         private val byId by lazy { all.associateBy { it.id } }
         fun of(id: String): JobPlan? = byId[id]

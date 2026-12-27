@@ -15,6 +15,7 @@ import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.content.ContextCompat
+import com.warfarellen.netops.arena.model.AppLanguage
 import com.warfarellen.netops.arena.data.ai.AiErrorKind
 import com.warfarellen.netops.arena.data.ai.AiException
 import com.warfarellen.netops.arena.data.ai.voice.VoiceModel
@@ -35,7 +36,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
-import java.util.Locale
 import kotlin.coroutines.resume
 
 /**
@@ -49,7 +49,7 @@ object PodcastController {
         INITIALISING,
         READY,
         /** The engine reports no Russian. It is still used: some engines do not report their languages properly. */
-        NO_RUSSIAN_VOICE,
+        NO_VOICE_FOR_LANGUAGE,
         NO_ENGINE,
         /** The engine started but could not voice the text. */
         FAILED
@@ -175,14 +175,15 @@ object PodcastController {
 
     /** Voice and rate as in the phone's settings. They may have changed since the last phrase. */
     private fun applySettings(engine: TextToSpeech) {
-        val speaksRussian = runCatching {
-            // A Russian voice picked in the settings stays; otherwise the engine chooses its own Russian one.
-            engine.voice?.locale?.language.orEmpty().startsWith("ru") || engine.setLanguage(Locale("ru", "RU")) >= TextToSpeech.LANG_AVAILABLE
+        val speaksLanguage = runCatching {
+            // A voice of the app's language picked in the settings stays; otherwise the engine chooses its own one.
+            val language = AppLanguage.current
+            engine.voice?.locale?.language.orEmpty().startsWith(language.tag) || engine.setLanguage(language.locale) >= TextToSpeech.LANG_AVAILABLE
         }.getOrDefault(false)
         val systemRate = app?.let { Settings.Secure.getInt(it.contentResolver, Settings.Secure.TTS_DEFAULT_RATE, 100) } ?: 100
         engine.setSpeechRate(systemRate / 100f * _state.value.speed)
         val label = runCatching { engine.engines.firstOrNull { it.name == boundEngine }?.label }.getOrNull()
-        _state.update { it.copy(voice = if (speaksRussian) Voice.READY else Voice.NO_RUSSIAN_VOICE, engineLabel = label ?: boundEngine.orEmpty()) }
+        _state.update { it.copy(voice = if (speaksLanguage) Voice.READY else Voice.NO_VOICE_FOR_LANGUAGE, engineLabel = label ?: boundEngine.orEmpty()) }
     }
 
     private val progressListener = object : UtteranceProgressListener() {

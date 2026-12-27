@@ -2,9 +2,9 @@ package com.warfarellen.netops.arena.ui.coach
 
 import com.warfarellen.netops.arena.R
 
-import com.warfarellen.netops.arena.ui.text.AppText
 
 import androidx.compose.runtime.Immutable
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.ManualArticle
 import com.warfarellen.netops.arena.model.ManualSection
 

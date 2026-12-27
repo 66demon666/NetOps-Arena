@@ -1,6 +1,5 @@
 package com.warfarellen.netops.arena.ui.screens
 
-import com.warfarellen.netops.arena.ui.text.AppText
 
 import com.warfarellen.netops.arena.R
 
@@ -60,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.ui.coach.AssistantUiState
 import com.warfarellen.netops.arena.ui.coach.ChatMessage
 import com.warfarellen.netops.arena.ui.components.InfoNote

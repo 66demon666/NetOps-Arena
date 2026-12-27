@@ -14,6 +14,8 @@ android {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
   }
+
+  testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
 dependencies {
@@ -29,6 +31,8 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.okhttp)
   testImplementation(libs.junit)
+  testImplementation(libs.androidx.junit)
+  testImplementation(libs.robolectric)
   testImplementation(libs.kotlinx.coroutines.test)
   // Real org.json for JVM unit tests (the Android stub throws "not mocked").
   testImplementation("org.json:json:20240303")

@@ -39,9 +39,9 @@ import com.warfarellen.netops.arena.engine.career.Stat
 import com.warfarellen.netops.arena.engine.career.Talk
 import com.warfarellen.netops.arena.engine.career.Tick
 import com.warfarellen.netops.arena.engine.career.Tool
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.model.Skill
-import com.warfarellen.netops.arena.ui.text.AppText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable

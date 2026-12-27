@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="code_do_not_save_automatically_add_to_the_bank">Не сохранять автоматически — добавлять в базу кнопкой «В базу» во время сессии</string>
+    <string name="code_only_by_hand_with_a_button">Только вручную (по кнопке)</string>
+    <string name="code_add_an_ai_task_to_your_own_bank">Добавлять задачу ИИ в собственную базу автоматически после верного решения</string>
+    <string name="code_only_solved_ones">Только успешно решённые</string>
+    <string name="code_save_every_ai_quiz_and_topology_to_the">Сразу сохранять все сгенерированные ИИ квизы и топологии в локальный банк</string>
+    <string name="code_save_all_ai_tasks">Автокеш всех задач ИИ</string>
+    <string name="code_one_key_for_models_from_different">Один ключ для моделей разных компаний.</string>
+    <string name="code_create_the_key_in_the_singapore_region">Ключ создавайте в регионе Сингапур: у каждого региона свои ключи и свой адрес.</string>
+    <string name="code_check_the_rfc_and_the_cli_output_for_this">Проверьте RFC и вывод CLI для данной темы.</string>
+    <string name="code_topic_use_show_iproute2_tcpdump_to">"# Тема: %1$s\n# Используйте show / iproute2 / tcpdump для диагностики протокола"</string>
+    <string name="code_reference">Справочник: %1$s</string>
+    <string name="code_imported_engineering_topic">Импортированная инженерная тема</string>
+    <string name="code_external_category">Внешняя категория</string>
+    <string name="code_topic_categoryid_tier_2_titleru_topic_name">"\n{\n  \"topic\": {\n    \"categoryId\": \"%1$s\",\n    \"tier\": 2,\n    \"titleRu\": \"Название темы\",\n    \"shortLabel\": \"Коротко\",\n    \"descriptionRu\": \"Одно-два предложения: о чём тема и зачем она инженеру\"\n  },\n  \"article\": {\n    \"section\": \"THEORY_NETWORK\",\n    \"title\": \"Заголовок статьи справочника\",\n    \"summary\": \"Краткое описание статьи\",\n    \"cliSnippet\": \"show ip route\",\n    \"keyPoints\": [\"Ключевой факт 1\", \"Ключевой факт 2\"],\n    \"sources\": [\"RFC XXXX\"]\n  },\n  \"questions\": [\n    {\n      \"id\": \"q_1\",\n      \"challengeType\": \"EXACT_INPUT\",\n      \"difficulty\": 2,\n      \"title\": \"Заголовок задачи\",\n      \"scenario\": \"Условие: что нужно ввести\",\n      \"cliOutput\": \"фрагмент вывода оборудования (можно оставить пустым)\",\n      \"expectedAnswers\": [\"правильный ответ\", \"допустимая запись ответа\"],\n      \"inputHint\": \"формат ответа\",\n      \"postMortem\": \"Разбор: почему ответ именно такой\",\n      \"standardRef\": \"RFC XXXX\"\n    },\n    {\n      \"id\": \"q_2\",\n      \"challengeType\": \"MATCH_PAIRS\",\n      \"difficulty\": 2,\n      \"title\": \"Сопоставление\",\n      \"scenario\": \"Соедините элементы\",\n      \"pairs\": [\n        {\"left\": \"Элемент 1\", \"right\": \"Значение 1\"},\n        {\"left\": \"Элемент 2\", \"right\": \"Значение 2\"},\n        {\"left\": \"Элемент 3\", \"right\": \"Значение 3\"}\n      ],\n      \"postMortem\": \"Разбор пар\",\n      \"standardRef\": \"RFC XXXX\"\n    },\n    {\n      \"id\": \"q_3\",\n      \"challengeType\": \"ORDERED_SEQUENCE\",\n      \"difficulty\": 2,\n      \"title\": \"Порядок шагов\",\n      \"scenario\": \"Выстройте шаги по порядку\",\n      \"options\": [\"Шаг C\", \"Шаг A\", \"Шаг B\"],\n      \"correctOrderIndices\": [1, 2, 0],\n      \"postMortem\": \"Пояснение последовательности\",\n      \"standardRef\": \"RFC XXXX\"\n    }\n  ]\n}\n    "</string>
+</resources>

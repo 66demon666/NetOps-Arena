@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.engine.subnet.ModularSubnetEngine
 import com.warfarellen.netops.arena.engine.topology.ModularTopologyEngine
 import com.warfarellen.netops.arena.model.LessonSectionsCodec
@@ -22,8 +23,10 @@ import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.Collections
+import org.junit.runner.RunWith
 
 /** What goes wrong at the provider is named, repeated when that can help, and costs as little finished work as possible. */
+@RunWith(AndroidJUnit4::class)
 class AiErrorTest {
     private val requests: MutableList<JSONObject> = Collections.synchronizedList(mutableListOf())
 
@@ -113,6 +116,8 @@ class AiErrorTest {
         val fine = """{"a":"x \"y\" \u0041","b":[true,null,-1,{"c":"d"}]}"""
         assertEquals(fine, ModelJson.clean(fine))
         assertEquals(fine, ModelJson.mend(fine))
+        val quotedKey = """{"a":"x","say \"hi\"":"y"}"""
+        assertEquals(quotedKey, ModelJson.clean(quotedKey))
         assertFalse(ModelJson.isObject(ModelJson.clean("""{"a":"never closed""")))
     }
 

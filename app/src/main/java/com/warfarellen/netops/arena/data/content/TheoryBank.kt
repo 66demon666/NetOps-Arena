@@ -1,5 +1,7 @@
 package com.warfarellen.netops.arena.data.content
 
+import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.ManualArticle
 import com.warfarellen.netops.arena.model.ManualSection
 import com.warfarellen.netops.arena.model.NetworkDomain
@@ -19,24 +21,13 @@ object TheoryBank {
             domain = NetworkDomain.SWITCHING_L2,
             topicId = "top_ethernet_arp",
             section = ManualSection.THEORY_DEVICE,
-            title = "Внутреннее устройство L2-коммутатора: PHY, Parser, CAM и MMU",
-            summary = "Современный коммутатор разделён на аппаратный Data Plane (Packet ASIC) и управляющий Control Plane (CPU). Входящий кадр через трансивер SFP+/QSFP и SerDes попадает в Ingress Parser (разбор 802.1Q и PACL), затем за один такт ищется в ассоциативной памяти CAM (Dst MAC + VLAN → выходной порт). После матрицы Crossbar и общего буфера памяти MMU (где строятся 8 очередей CoS VOQ) кадр уходит в выходной порт на линейной скорости (Wire-Speed). CPU получает только служебные кадры (BPDU, LACP, ARP, SSH) через ограничитель скорости CoPP.",
-            cliSnippet = """
-[Rx PHY/SerDes] -> [Ingress Parser/PACL] -> [CAM 128K + STP] -> [Crossbar + MMU VOQ] -> [Tx PHY]
-                          |
-                    (Trap: BPDU/LACP)
-                          v
-                   [CoPP Rate-Limiter] -> [Control Plane CPU]
-
-# Проверка загрузки CPU и аппаратных дропов буфера MMU:
-show processes cpu sorted
-show platform hardware fed switch active qos queue stats
-show storm-control interface Gi1/0/1
-            """.trimIndent(),
+            title = AppText.get(R.string.theory_articles_inside_an_l2_switch_phy_parser_cam_and_mmu),
+            summary = AppText.get(R.string.theory_articles_a_modern_switch_is_split_into_a_hardware),
+            cliSnippet = AppText.get(R.string.theory_articles_rx_phy_serdes_ingress_parser_pacl_cam_128k).trimIndent(),
             keyPoints = listOf(
-                "Cut-Through начинает отправку, как только прочитал заголовок и узнал выходной порт (задержка порядка сотен наносекунд), Fragment-Free ждёт первые 64 байта, а Store-and-Forward принимает весь кадр и проверяет FCS, отсеивая битые кадры.",
-                "CAM хранит точные бинарные совпадения (MAC+VLAN), а TCAM поддерживает маски с «безразличными» битами (ACL, QoS, PBR).",
-                "Переполнение общего буфера MMU (microburst от 40G→10G fan-in) лечится настройкой ECN и буферного профиля, а не добавлением CPU."
+                AppText.get(R.string.theory_articles_cut_through_starts_sending_as_soon_as_it),
+                AppText.get(R.string.theory_articles_cam_keeps_exact_binary_matches_mac_vlan),
+                AppText.get(R.string.theory_articles_overflow_of_the_shared_mmu_buffer_a)
             ),
             sources = listOf(
                 "Cisco / Arista Campus & DC Switch Architecture Whitepapers",
@@ -49,24 +40,13 @@ show storm-control interface Gi1/0/1
             domain = NetworkDomain.ROUTING_L3,
             topicId = "top_ip_forwarding",
             section = ManualSection.THEORY_DEVICE,
-            title = "Архитектура маршрутизатора: RIB/FIB, Adjacency Table и Slow Path",
-            summary = "Маршрутизатор отделяет расчёт маршрутов от их пересылки. Процессор (Route Processor) строит программную таблицу RIB (BGP/OSPF/Static) и скачивает лучшие маршруты (RIB → FIB Sync) вместе с ARP-данными в аппаратные линейные карты (TCAM FIB + SRAM Adjacency Table). При обычном транзите (Fast Path / CEF) роутер снимает L2-заголовок, проверяет ACL/uRPF, находит LPM-префикс в TCAM, уменьшает TTL на 1, пересчитывает IPv4 checksum и прикрепляет готовый Next-Hop MAC из Adjacency. В CPU (Slow Path через CoPP) попадают только исключения: TTL=1, IP Options, ARP Glean, For-Us пакеты BGP/OSPF.",
-            cliSnippet = """
-[Rx NIC] -> [ACL/uRPF/NAT] -> [TCAM FIB + Adjacency] -> [TTL-1 & L2 Rewrite] -> [HQoS Deep Buffer]
-                 |                      |
-           (For-Us BGP)          (TTL=1 / ARP Glean)
-                 +----------+-----------+
-                            v
-                     [CoPP Limiter] -> [Route Processor CPU (RIB)] ==(DMA Sync)==> [TCAM FIB]
-
-# Проверка синхронизации RIB vs FIB и счетчиков Punt/CoPP:
-show ip cef 172.16.40.73 internal
-show policy-map interface control-plane
-            """.trimIndent(),
+            title = AppText.get(R.string.theory_articles_router_architecture_rib_fib_adjacency),
+            summary = AppText.get(R.string.theory_articles_a_router_separates_calculating_routes_from),
+            cliSnippet = AppText.get(R.string.theory_articles_rx_nic_acl_urpf_nat_tcam_fib_adjacency_ttl).trimIndent(),
             keyPoints = listOf(
-                "Если traceroute показывает высокий RTT или `* * *` на промежуточном роутере, но не на конечном хосте — это ограничение генерации ICMP Time Exceeded в CoPP CPU, а не проблема транзита!",
-                "Adjacency Incomplete (Glean) заставляет первый пакет к новому локальному хосту идти через CPU ARP-резолв, последующие летят аппаратно.",
-                "Граничные WAN-роутеры используют глубокие буферы (Deep Buffer) и HQoS-шейперы для сглаживания переходов скорости 100G → 1G/10G."
+                AppText.get(R.string.theory_articles_if_traceroute_shows_a_high_rtt_or_on_an),
+                AppText.get(R.string.theory_articles_an_incomplete_adjacency_glean_makes_the),
+                AppText.get(R.string.theory_articles_border_wan_routers_use_deep_buffers_and)
             ),
             sources = listOf(
                 "Cisco Express Forwarding (CEF) Architecture & Punt/Inject Pipeline",
@@ -79,20 +59,13 @@ show policy-map interface control-plane
             domain = NetworkDomain.OVERLAY_CLOUD,
             topicId = "top_vxlan_base",
             section = ManualSection.THEORY_DEVICE,
-            title = "L3 Свитч (MLS) и Clos Fabric ASIC: SVI, ECMP и VXLAN VTEP",
-            summary = "Многоуровневый коммутатор (MLS / Leaf-Spine ASIC) объединяет L2 и L3 конвейеры в едином кристалле. Если Dst MAC кадра совпадает с локальным Router-MAC интерфейса SVI, конвейер переключается с L2 CAM на L3 Unified TCAM, выполняет Inter-VLAN маршрутизацию (смену VLAN-тега, TTL−1, MAC rewrite) на линейной скорости 100G/400G. В фабриках Clos этот же ASIC вычисляет 5-Tuple хеш для балансировки ECMP между Spine-аплинками и аппаратно инкапсулирует/декапсулирует пакеты VXLAN (+50B UDP/4789).",
-            cliSnippet = """
-[QSFP28 100G] -> [My-MAC SVI + 5-Tuple Hash] -> [Unified L2/L3 TCAM + ECMP] -> [VLAN Swap / VXLAN Encap] -> [Shared MMU ECN]
-
-# Проверка SVI, ECMP-хеша и туннеля VXLAN NVE:
-show interface vlan 10
-show ip route 10.0.9.0/24 detail
-show nve peers
-            """.trimIndent(),
+            title = AppText.get(R.string.theory_articles_l3_switch_mls_and_clos_fabric_asic_svi),
+            summary = AppText.get(R.string.theory_articles_a_multilayer_switch_mls_leaf_spine_asic),
+            cliSnippet = AppText.get(R.string.theory_articles_qsfp28_100g_my_mac_svi_5_tuple_hash).trimIndent(),
             keyPoints = listOf(
-                "Для ECMP (и LACP) критичен разный Hash Seed на уровнях Leaf и Spine — иначе возникает Polarization (весь трафик падает в один линк).",
-                "VXLAN-инкапсуляция добавляет ровно 50 байт (14B Outer Eth + 20B IP + 8B UDP + 8B VXLAN) — без Jumbo MTU 9000+ на Underlay происходит тихая потеря крупных пакетов.",
-                "Anycast Gateway в BGP EVPN позволяет всем Leaf-коммутаторам иметь один и тот же виртуальный IP и Router-MAC для бесшовной миграции VM."
+                AppText.get(R.string.theory_articles_for_ecmp_and_lacp_different_hash_seeds_at),
+                AppText.get(R.string.theory_articles_vxlan_encapsulation_adds_exactly_50_bytes),
+                AppText.get(R.string.theory_articles_an_anycast_gateway_in_bgp_evpn_lets_all)
             ),
             sources = listOf(
                 "RFC 7348 — Virtual eXtensible Local Area Network (VXLAN)",
@@ -105,19 +78,13 @@ show nve peers
             domain = NetworkDomain.SECURITY_VPN,
             topicId = "top_acl_firewall",
             section = ManualSection.THEORY_DEVICE,
-            title = "Архитектура Stateful NGFW и L4/L7 балансировщиков нагрузки",
-            summary = "В отличие от stateless-роутера, межсетевой экран (NGFW) и балансировщик хранят таблицу активных сессий (Conntrack / State Table). Первый пакет (SYN) проходит медленный путь: проверку зон безопасности, NAT/PAT, L7 App-ID/TLS-инспекцию и создание записи сессии; последующие пакеты сгружаются на Fast Path / NIC Offload (eBPF XDP или FPGA/ASIC). Ключевое правило эксплуатации: асимметричная маршрутизация (когда прямой пакет идёт через FW-1, а обратный через FW-2 без синхронизации стейтов) вызывает мгновенный дроп как out-of-state.",
-            cliSnippet = """
-# Проверка таблицы соединений и потерь conntrack в Linux/Netfilter:
-conntrack -C
-sysctl net.netfilter.nf_conntrack_max
-dmesg -T | grep -i "nf_conntrack: table full"
-ipvsadm -Ln --stats               # L4 IPVS / Maglev ECMP stats
-            """.trimIndent(),
+            title = AppText.get(R.string.theory_articles_architecture_of_a_stateful_ngfw_and_l4_l7),
+            summary = AppText.get(R.string.theory_articles_unlike_a_stateless_router_a_firewall_ngfw),
+            cliSnippet = AppText.get(R.string.theory_articles_check_the_connection_table_and_conntrack).trimIndent(),
             keyPoints = listOf(
-                "В L4 DSR (Direct Server Return) балансировщик меняет только Dst MAC на бэкенд, оставляя VIP в IP-заголовке — ответ уходит клиенту напрямую в обход LB (снимая нагрузку с исходящего канала).",
-                "Переполнение `nf_conntrack_max` приводит к тихому сбросу всех новых TCP/UDP сессий при свободном CPU и канале.",
-                "Stateful HA-пара (Active/Standby или State-Sync) требует выделенного высокоскоростного линка синхронизации сессий и одинаковых таймеров TCP state."
+                AppText.get(R.string.theory_articles_in_l4_dsr_direct_server_return_the_load),
+                AppText.get(R.string.theory_articles_overflow_of_nf_conntrack_max_silently),
+                AppText.get(R.string.theory_articles_a_stateful_ha_pair_active_standby_or_state)
             ),
             sources = listOf(
                 "Linux Netfilter / nftables Conntrack & eBPF XDP Documentation",

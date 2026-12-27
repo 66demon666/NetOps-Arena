@@ -29,7 +29,7 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w392dp-h850dp-xhdpi")
+@Config(sdk = [34], qualifiers = "ru-w392dp-h850dp-xhdpi")
 class LiveLessonSheetTest {
 
     @get:Rule

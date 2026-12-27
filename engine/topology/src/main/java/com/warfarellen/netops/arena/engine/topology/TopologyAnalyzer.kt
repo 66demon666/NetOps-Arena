@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.engine.topology
 
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.HopStatus
 import com.warfarellen.netops.arena.model.NodeConfigRequirement
 import com.warfarellen.netops.arena.model.TopologyDeviceConfig
@@ -185,27 +186,27 @@ class TopologyAnalyzer {
             if (minCount > 0) {
                 val actual = operationalNodes.count { it.type == type }
                 if (actual >= minCount) {
-                    passed.add("Состав узлов «${type.titleRu}»: $actual/$minCount")
+                    passed.add(AppText.get(R.string.topology_check_nodes, type.titleRu, actual, minCount))
                 } else {
-                    failed.add("Недостаточно активных узлов «${type.titleRu}»: сейчас $actual, требуется ≥ $minCount")
+                    failed.add(AppText.get(R.string.topology_check_not_enough_active_nodes_now_needed, type.titleRu, actual, minCount))
                 }
             }
         }
 
         if (objective.requireAllNodesConnected) {
             if (areAllOperationalNodesConnected(graph, operationalNodes)) {
-                passed.add("Все активные узлы объединены в единый связный контур (${operationalNodes.size})")
+                passed.add(AppText.get(R.string.topology_check_all_active_nodes_are_connected_into_one, operationalNodes.size))
             } else {
-                failed.add("Есть изолированные сегменты: не все активные узлы соединены в общую сеть")
+                failed.add(AppText.get(R.string.topology_check_there_are_isolated_segments_not_all_active))
             }
         }
 
         val cycleFound = hasCycle(graph)
         if (objective.forbidCycles) {
             if (cycleFound) {
-                failed.add("Обнаружена замкнутая петля (цикл) в активных линках")
+                failed.add(AppText.get(R.string.topology_check_there_is_a_closed_loop_cycle_in_the_active))
             } else {
-                passed.add("Топология свободна от петель (Loop-Free)")
+                passed.add(AppText.get(R.string.topology_check_the_topology_is_loop_free))
             }
         }
 
@@ -228,9 +229,9 @@ class TopologyAnalyzer {
             }
             if (pathWithCost != null && pathWithCost.first.isNotEmpty()) {
                 val pathStr = pathWithCost.first.joinToString(" -> ") { nameOf(it) }
-                passed.add("Связность ${nameOf(fromId)} ↔ ${nameOf(toId)} есть ($pathStr, cost=${pathWithCost.second})")
+                passed.add(AppText.get(R.string.topology_check_are_connected_cost, nameOf(fromId), nameOf(toId), pathStr, pathWithCost.second))
             } else {
-                failed.add("Нет рабочего маршрута ${nameOf(fromId)} → ${nameOf(toId)}")
+                failed.add(AppText.get(R.string.topology_check_no_working_route, nameOf(fromId), nameOf(toId)))
             }
         }
 
@@ -238,53 +239,53 @@ class TopologyAnalyzer {
         if (maxCostBudget != null && src != null && dst != null) {
             val res = primaryPathResult ?: shortestPathWithCost(graph, src, dst)
             if (res == null) {
-                failed.add("Бюджет метрики Cost ≤ $maxCostBudget не выполнен: маршрут отсутствует")
+                failed.add(AppText.get(R.string.topology_check_the_metric_budget_cost_is_not_met_there_is, maxCostBudget))
             } else if (res.second <= maxCostBudget) {
-                passed.add("Метрика маршрута в бюджете (Cost ${res.second} ≤ $maxCostBudget)")
+                passed.add(AppText.get(R.string.topology_check_the_route_metric_is_within_budget_cost, res.second, maxCostBudget))
             } else {
-                failed.add("Превышен бюджет метрики маршрута: Cost ${res.second} (лимит ≤ $maxCostBudget)")
+                failed.add(AppText.get(R.string.topology_check_the_route_metric_is_over_budget_cost_limit, res.second, maxCostBudget))
             }
         }
 
         for ((fromId, toId) in objective.forbiddenReachablePairs) {
             if (isReachable(graph, fromId, toId)) {
-                failed.add("Нарушена изоляция: ${nameOf(fromId)} всё ещё достигает ${nameOf(toId)}")
+                failed.add(AppText.get(R.string.topology_check_isolation_is_broken_still_reaches, nameOf(fromId), nameOf(toId)))
             } else {
-                passed.add("Изоляция подтверждена: ${nameOf(fromId)} ✕ ${nameOf(toId)}")
+                passed.add(AppText.get(R.string.topology_check_isolation_confirmed, nameOf(fromId), nameOf(toId)))
             }
         }
 
         if (objective.minLinkDisjointPaths >= 2 && src != null && dst != null) {
             if (hasSingleLinkRedundancy(graph, src, dst)) {
-                passed.add("Резервирование N+1: путь выдерживает обрыв любого одного линка")
+                passed.add(AppText.get(R.string.topology_check_n_1_redundancy_the_path_survives_the_loss))
             } else {
-                failed.add("Нет резервирования N+1: при обрыве одного из линков связь ${nameOf(src)} → ${nameOf(dst)} рвётся")
+                failed.add(AppText.get(R.string.topology_check_no_n_1_redundancy_losing_one_of_the_links, nameOf(src), nameOf(dst)))
             }
         }
 
         val requiredHop = objective.requiredIntermediateNodeId
         if (requiredHop != null && src != null && dst != null) {
             if (mustPassThrough(graph, src, dst, requiredHop)) {
-                passed.add("Весь трафик контролируется через ${nameOf(requiredHop)}")
+                passed.add(AppText.get(R.string.topology_check_all_traffic_is_controlled_by, nameOf(requiredHop)))
             } else {
-                failed.add("Трафик обходит ${nameOf(requiredHop)} или отсутствует сквозная связь")
+                failed.add(AppText.get(R.string.topology_check_traffic_bypasses_or_there_is_no_end_to_end, nameOf(requiredHop)))
             }
         }
 
         val activeCount = graph.links.count { it.isActive }
         objective.maxActiveLinks?.let { maxAllowed ->
             if (activeCount <= maxAllowed) {
-                passed.add("Лимит активных линков соблюдён ($activeCount/$maxAllowed)")
+                passed.add(AppText.get(R.string.topology_check_the_limit_of_active_links_is_respected, activeCount, maxAllowed))
             } else {
-                failed.add("Превышен лимит активных линков: $activeCount при максимуме $maxAllowed")
+                failed.add(AppText.get(R.string.topology_check_too_many_active_links_with_a_maximum_of, activeCount, maxAllowed))
             }
         }
 
         objective.requiredActiveLinkCountMin?.let { minReq ->
             if (activeCount >= minReq) {
-                passed.add("Достаточно активных соединений ($activeCount ≥ $minReq)")
+                passed.add(AppText.get(R.string.topology_check_enough_active_links, activeCount, minReq))
             } else {
-                failed.add("Недостаточно активных линков: $activeCount (нужно ≥ $minReq)")
+                failed.add(AppText.get(R.string.topology_check_not_enough_active_links_needed, activeCount, minReq))
             }
         }
 
@@ -293,9 +294,9 @@ class TopologyAnalyzer {
                 link.isActive && ((link.fromId == a && link.toId == b) || (link.fromId == b && link.toId == a))
             }
             if (activeForbidden) {
-                failed.add("Линк ${nameOf(a)} — ${nameOf(b)} должен быть отключён или заблокирован")
+                failed.add(AppText.get(R.string.topology_check_the_link_must_be_down_or_blocked, nameOf(a), nameOf(b)))
             } else {
-                passed.add("Прямой запрещённый линк ${nameOf(a)} — ${nameOf(b)} нейтрализован")
+                passed.add(AppText.get(R.string.topology_check_the_forbidden_direct_link_is_neutralized, nameOf(a), nameOf(b)))
             }
         }
 
@@ -314,7 +315,7 @@ class TopologyAnalyzer {
                     "$selector: ${req.fieldKey} = ${req.expectedValue}"
                 }
                 if (candidates.isEmpty()) {
-                    failed.add("Нет активных узлов для проверки параметра: $label")
+                    failed.add(AppText.get(R.string.topology_check_no_active_nodes_to_check_the_parameter_on, label))
                     continue
                 }
                 val matched = if (requireAll) {
@@ -323,16 +324,16 @@ class TopologyAnalyzer {
                     candidates.any { matchesNodeConfigRequirement(it.config, req) }
                 }
                 if (matched) {
-                    passed.add("Конфиг ОК: $label")
+                    passed.add(AppText.get(R.string.topology_check_config_ok, label))
                 } else {
-                    failed.add("Не выполнено требование конфигурации: $label")
+                    failed.add(AppText.get(R.string.topology_check_configuration_requirement_not_met, label))
                 }
                 continue
             }
 
             val node = nodeById[selector]
             if (node == null) {
-                failed.add("Узел $selector не найден в топологии")
+                failed.add(AppText.get(R.string.topology_check_node_not_found_in_the_topology, selector))
                 continue
             }
             val matched = matchesNodeConfigRequirement(node.config, req)
@@ -340,10 +341,10 @@ class TopologyAnalyzer {
                 "${node.label}: ${req.fieldKey} = ${req.expectedValue}"
             }
             if (matched) {
-                passed.add("Конфиг ОК: $label")
+                passed.add(AppText.get(R.string.topology_check_config_ok, label))
             } else {
-                val actual = readNodeConfigValue(node.config, req.fieldKey).ifBlank { "не задано" }
-                failed.add("Параметр узла ${node.label}: $label (сейчас: $actual)")
+                val actual = readNodeConfigValue(node.config, req.fieldKey).ifBlank { AppText.get(R.string.topology_check_not_set) }
+                failed.add(AppText.get(R.string.topology_check_parameter_of_node_now, node.label, label, actual))
             }
         }
 
@@ -355,7 +356,7 @@ class TopologyAnalyzer {
 
         // An objective without a single checkable requirement can not be "solved".
         if (passed.isEmpty() && failed.isEmpty()) {
-            failed.add("В задаче нет проверяемых требований — решение не может быть засчитано")
+            failed.add(AppText.get(R.string.topology_check_the_task_has_no_verifiable_requirements_so))
         }
 
         return TopologyEvaluation(

@@ -11,18 +11,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import com.warfarellen.netops.arena.model.AppLanguage
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ArchivedItem
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 /** Saved incidents or talks: a tap opens one or goes on with it, without a new request. */
 @Composable
 fun ArchiveList(items: List<ArchivedItem>, onOpen: (String) -> Unit, onDelete: (String) -> Unit, modifier: Modifier = Modifier) = ListGroup(modifier.testTag("archive")) {
     items.forEachIndexed { i, item ->
         if (i > 0) ListDivider()
-        val at = SimpleDateFormat("d MMM, HH:mm", Locale("ru")).format(Date(item.updatedAtMillis))
+        val at = SimpleDateFormat("d MMM, HH:mm", AppLanguage.current.locale).format(Date(item.updatedAtMillis))
         ListRow(
             item.title,
             subtitle = stringResource(if (item.isDone) R.string.archive_done else R.string.archive_open, at),

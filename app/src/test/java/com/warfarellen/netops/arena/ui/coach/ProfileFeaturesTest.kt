@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.ui.coach
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.data.local.EngineerProfileEntity
 import com.warfarellen.netops.arena.model.CategoryInfo
 import com.warfarellen.netops.arena.model.EngineerLevel
@@ -12,7 +13,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class ProfileFeaturesTest {
 
     private val categories = NetworkDomain.entries.map {

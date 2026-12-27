@@ -1,5 +1,7 @@
 package com.warfarellen.netops.arena.model
 
+import com.warfarellen.netops.arena.core.model.R
+
 /** Result of the automatic specialization estimate. */
 data class SpecializationGuess(
     val specialization: Specialization,
@@ -59,12 +61,12 @@ object SpecializationDetector {
             if (winner != Specialization.GENERALIST) {
                 val trackIds = winner.trackCategoryIds(categories)
                 val answeredIn = topics.filter { it.categoryId in trackIds }.sumOf { it.answered }
-                if (totalAnswered > 0 && answeredIn > 0) add("${answeredIn * 100 / totalAnswered}% решённых задач — в этом треке")
-                keywords[winner]?.takeIf { it.isNotEmpty() }?.let { add("в «О себе»: ${it.take(4).joinToString()}") }
+                if (totalAnswered > 0 && answeredIn > 0) add(AppText.get(R.string.code_of_solved_tasks_are_in_this_track, answeredIn * 100 / totalAnswered))
+                keywords[winner]?.takeIf { it.isNotEmpty() }?.let { add(AppText.get(R.string.code_in_about_me, it.take(4).joinToString())) }
             } else if (!enough) {
-                add("мало данных: решите ${MIN_ANSWERS - totalAnswered} задач или заполните «О себе»")
+                add(AppText.get(R.string.code_too_little_data_solve_more_tasks_or_fill, MIN_ANSWERS - totalAnswered))
             } else {
-                add("интересы распределены ровно")
+                add(AppText.get(R.string.code_your_interests_are_spread_evenly))
             }
         }
         val maxRaw = raw.values.maxOrNull()?.takeIf { it > 0 } ?: 1.0

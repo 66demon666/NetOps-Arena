@@ -1,0 +1,248 @@
+=== topic
+domain: OVERLAY_CLOUD
+tier: 2
+title: VXLAN: L2 over L3
+short: VXLAN
+about: How a frame travels inside UDP, what the network below must be able to do and how to find where a segment was lost
+needs: top_lacp_mtu, top_ecmp_clos
+protocol: proto_vxlan
+=== intro
+A virtual machine was moved to the next row, and it must keep its address. So its VLAN must be there too. Stretching a VLAN across the whole data center means stretching STP, storms and the limit of 4094 numbers with it.
+
+VXLAN solves the task differently: a frame is put into an ordinary UDP packet and carried over a routed network. Below there is a reliable IP fabric, and above the hosts think they are in one switch.
+=== step 1 An envelope for a frame
+A device that packs and unpacks frames is called a **VTEP**. It is a leaf or the server itself.
+
+```stack
+Outer Ethernet: 14 bytes | Outer IP: 20 bytes, from VTEP to VTEP | UDP: 8 bytes, port 4789 | VXLAN: 8 bytes, the VNI number | The host’s original frame
+```
+
+The **VNI** is a segment number, 24 bits, about 16 million. The link “VLAN 100 ↔ VNI 10100” is set on every VTEP, and it is the **VNI** that matters: VLAN numbers may differ between leaf switches.
+
+```sequence
+VM A -> Leaf 1: A frame for VM B, VLAN 100
+note: The MAC of B lives behind VTEP 10.0.0.2
+Leaf 1 -> Leaf 2: UDP 4789, VNI 10100, the frame inside
+Leaf 2 -> VM B: The original frame
+```
+
+The middle of the network sees ordinary UDP between two addresses and knows nothing about virtual machines.
+
+### Plus 50 bytes
+14 + 20 + 8 + 8 = **50**. For a VM to send 1500, the IP MTU below must be at least **1550**. In practice people set 9000 and more.
+
+@q A VNI takes 24 bits, a VLAN ID 12 bits. How many times more segments fit? => 4096 ## 2^(24−12) = 4096.
+@q The network below has IP MTU 1500 and cannot be changed. Which MTU do you set inside the virtual machines (IPv4 outside)? => 1450 ## 1500 − 50.
+@pair VTEP == Packs and unpacks frames
+@pair VNI == The segment number inside VXLAN
+@pair Underlay == The IP network that carries packets between VTEPs
+@pair Overlay == The virtual segment that hosts see
+=== step 2 What VXLAN requires from the network below
+Not much, but strictly.
+
+**1. The VTEPs see each other.** VTEP addresses are loopbacks, they are announced in OSPF or BGP. A check with the right source: `ping 10.0.0.2 source 10.0.0.1`.
+
+**2. A spare MTU on every link.** One port with 1500, and small packets pass while big ones disappear.
+```
+leaf1# ping 10.0.0.2 source 10.0.0.1 packet-size 1522 df-bit
+```
+Here 1522 is data, together with the IP and ICMP headers (28 bytes) it is exactly 1550. You must check with a size **above 1500**.
+
+**3. ECMP.** The outer addresses of all packets between two leaf switches are the same. For flows to spread over the spines, a VTEP puts a hash of the inner fields into the UDP **source port**. A firewall that allows only one source port will break VXLAN.
+
+**4. Open UDP 4789.** Linux historically uses 8472. If one end is Linux and the other a switch, the port is stated explicitly (`dstport 4789`).
+
+> [!WARN] By RFC 7348 a VTEP has no right to fragment VXLAN packets, and the receiving one may silently drop fragments. A packet that is too big is simply lost.
+
+@q VMs on different leaf switches ping each other, SSH connects and hangs on output. What do you check first in the network below? The abbreviation. => mtu ## Big frames plus 50 bytes do not pass over some link.
+@q A Linux host and a switch do not exchange VXLAN. In the capture Linux sends to UDP 8472. Which port does the switch expect? => 4789 ## This is the port assigned by IANA. In Linux you set dstport 4789.
+@pair UDP source port == A hash of the inner flow, needed for ECMP
+@pair Destination port 4789 == A VTEP recognizes VXLAN by it
+@pair A loopback as the VTEP address == Reachable over any of the links
+@order VMs on different leaf switches do not see each other. Check from the bottom up. :: The neighboring VTEP’s loopback is reachable ;; A big packet between the loopbacks passes ;; The VNI is the same on both leaf switches ;; The neighbor is in the VTEP list ;; The remote VM’s MAC is known ;; The VM’s port is in the right VLAN
+=== step 2 How a VTEP knows where a MAC is
+A frame for an unknown MAC, ARP and multicast (together **BUM**) must be delivered to all VTEPs of the segment. Two ways:
+
+- **multicast**: each VNI has its own group, the network below makes the copies. The load is lower, but multicast must be set up below.
+- **ingress replication**: the ingress leaf itself sends a copy to every VTEP. Simple, but for 50 leaf switches that is 49 copies.
+
+And addresses can be learned in two ways:
+
+| | Flood and learn | EVPN |
+|---|---|---|
+| Source | Arriving frames | BGP announcements |
+| The first frame | Sent to everyone | Straight to the address |
+| ARP | Goes to everyone | The leaf answers itself |
+| Scale | Small | Large |
+
+### Reading the table in Linux
+```
+$ bridge fdb show dev vxlan100
+00:00:00:00:00:00 dst 10.0.0.2 self permanent
+00:00:00:00:00:00 dst 10.0.0.3 self permanent
+52:54:00:aa:00:07 dst 10.0.0.3 self
+```
+The zero MAC is the list of BUM receivers. The third line: a particular VM lives behind 10.0.0.3. If a VTEP is not among the zero lines, its hosts **will not hear ARP**.
+
+@q A segment has 20 VTEPs, ingress replication. How many copies of an ARP request will the ingress VTEP send? => 19 ## One to each except itself.
+@q The fdb has no zero entry for 10.0.0.4. Requests of which protocol will stop reaching the hosts behind it? => arp ## The zero entries are responsible for broadcast and unknown addresses.
+@pair BUM == Broadcast, unknown unicast and multicast
+@pair Ingress replication == The ingress VTEP makes the copies
+@pair The zero MAC in the fdb == Whom to send BUM to
+@pair ARP suppression == The leaf answers ARP instead of a distant host
+=== step 3 Hidden pitfalls
+**The CPU is overloaded by checksums.** On servers with VXLAN the card may not be able to offload tunnels. The speed falls from 25G to 3–4G with 100% on one core. The check: `ethtool -k eth0 | grep tnl`. You need `tx-udp_tnl-segmentation: on` and driver support.
+
+**A broken checksum.** There are known card + driver pairs where the card does not finish the checksum of the inner packet. On the sender `cksum incorrect` in a capture is normal: the card must calculate the checksum, after the capture. But on the **receiver** the checksum must be correct. `cksum incorrect` there, TCP does not open, ping works? Confirm it: turn the offload off (`ethtool -K vxlan100 tx-checksum-ip-generic off`) and see it come alive.
+
+**Repeated MACs.** Two VMs from one template with one MAC in one VNI: the table keeps moving between VTEPs, and both have half of a connection.
+
+**Security.** VXLAN has neither encryption nor a check of the sender. Whoever can send UDP 4789 to a VTEP can inject a frame into **any** VNI. So at the network border 4789 to VTEP addresses is closed, and IPsec or MACsec is added between sites.
+
+@q Which UDP port to VTEP addresses is closed at the border so that nobody injects a frame into a segment? => 4789 | udp 4789 | udp/4789 ## VXLAN has no check of the sender.
+@q ping between VMs works, TCP does not open, “cksum incorrect” on receipt. Which card function do you turn off as a check? => offload | tx offload | offloading | checksum offload | tx checksum offload ## The card makes a mistake calculating the inner packet’s checksum.
+@pair cksum incorrect on the receiver == A suspicion of the card’s offload
+@pair A MAC keeps moving between VTEPs == Two VMs with the same MAC
+@pair 25G turned into 3G == There is no tunnel offload
+@pair UDP 4789 is open from outside == A frame can be injected into any segment
+=== points
+- VXLAN adds 50 bytes over IPv4, the network below must have a spare MTU.
+- The VNI joins segments, VLAN numbers on the leaf switches may differ.
+- Diagnosis goes from the bottom up: loopback, MTU, VNI, neighbors, MAC.
+- The UDP source port carries a hash of the flow, it must not be filtered.
+- Linux may use port 8472 instead of 4789 by default.
+- VXLAN neither encrypts nor checks the sender.
+=== cli
+# NX-OS
+show nve peers
+show nve vni
+show mac address-table vni 10100
+ping 10.0.0.2 source 10.0.0.1 packet-size 1522 df-bit
+# Linux
+ip -d link show vxlan100
+bridge fdb show dev vxlan100
+tcpdump -ni eth0 udp port 4789 -vv
+ethtool -k eth0 | grep tnl
+=== sources
+RFC 7348 — Virtual eXtensible Local Area Network (VXLAN)
+RFC 8365 — Network Virtualization Overlay Using EVPN
+=== guide man_vxlan_base mls_vxlan_encap
+A segment between leaf switches does not work: from the bottom up.
+@fault A leaf does not see its neighbor => show nve peers => Down or missing: the loopback is unreachable or there is no common VNI.
+@fault Small packets pass, big ones do not => ping 10.0.0.2 source 10.0.0.1 packet-size 1522 df-bit => It does not pass: the MTU on a fabric link is too small.
+@fault There is a neighbor, no host => show mac address-table vni 10100 => No MAC: the port, the VLAN or the VLAN to VNI link.
+@fault ARP does not arrive => bridge fdb show dev vxlan100 | grep 00:00:00:00:00:00 => No line with the needed VTEP: it does not get the copies.
+@num UDP 4789, in old Linux 8472
+@num +50 bytes over IPv4, +70 over IPv6
+@num VNI is 24 bits
+=== task ovl_vxlan_mtu_overhead 1 1
+title: Which MTU to order from the fabric
+text: Virtual machines use jumbo with MTU 8950 and will not change it. The network below is IPv4 without tags. What minimum IP MTU is needed on the fabric links?
+hint: Number of bytes
+answer: 9000
+why: To a VM’s IP packet VXLAN adds its Ethernet header (14), VXLAN (8), UDP (8) and outer IPv4 (20), 50 bytes in all. 8950 + 50 = 9000. The value 8950 inside a VM is usually chosen for the sake of a fabric with 9000.
+ref: RFC 7348
+=== task vxl_which_vtep 1 3
+title: Which VTEP does the machine live behind
+text: The VM with MAC 52:54:00:aa:00:09 does not answer. From the table determine the IP of the VTEP on which to look for it.
+cli:
+$ bridge fdb show dev vxlan100
+00:00:00:00:00:00 dst 10.0.0.2 self permanent
+00:00:00:00:00:00 dst 10.0.0.3 self permanent
+52:54:00:aa:00:07 dst 10.0.0.3 self
+52:54:00:aa:00:09 dst 10.0.0.2 self
+hint: IPv4 address
+answer: 10.0.0.2
+why: The last line links the machine’s MAC with VTEP 10.0.0.2. The lines with the zero MAC do not point to a particular machine: they are a list of whom to send ARP and unknown frames to.
+ref: RFC 7348
+=== task vxl_path_order 1 1
+title: A frame’s path between racks
+text: VM A sends a frame to VM B on another leaf. Put the events in order.
+order:
+VM A sends an ordinary Ethernet frame
+Leaf 1 finds the VTEP behind which the receiver’s MAC lives
+Leaf 1 packs the frame into UDP and sets the VNI
+The spine forwards the packet by the outer IP address
+Leaf 2 removes the outer headers and chooses the segment by the VNI
+VM B gets the original frame
+why: The hosts do not know about the tunnel. The spine looks only at the outer IP, so it has neither the VLANs nor the MACs of the virtual machines. The VNI is needed at the very end for the frame to get into the right segment.
+ref: RFC 7348
+=== task ovl_vtep_vni_mismatch 2 2
+title: The segment did not join
+text: Servers of one network on Leaf-1 and Leaf-2 do not see each other. Leaf-1 is the model. Enter the VNI that the APP network must have on Leaf-2.
+cli:
+Leaf-1: summary of show vlan and show vxlan
+VLAN 100  APP    vn-segment 10100
+VLAN 200  DB     vn-segment 10200
+Leaf-2: summary of show vlan and show vxlan
+VLAN 150  APP    vn-segment 10150
+VLAN 200  DB     vn-segment 10200
+Leaf-1# show nve peers
+10.0.0.2   Up
+hint: A number
+answer: 10100
+why: The VNI defines the segment: on Leaf-1 it is 10100, on Leaf-2 10150, so these are two different networks. Different VLAN numbers (100 and 150) do no harm by themselves, they work only inside their own leaf. A neighbor in the Up state says only that the VTEPs see each other.
+ref: RFC 7348
+=== task vxl_linux_port 2 2
+title: The server and the switch talk past each other
+text: A Linux server is being connected to a fabric as a VTEP. Enter the ip link parameter (a word and a number) that is missing.
+cli:
+srv$ ip -d link show vxlan100
+vxlan id 10100 local 10.0.0.50 dev eth0 srcport 0 0 dstport 8472
+srv$ tcpdump -ni eth0 udp
+10.0.0.50.41822 > 10.0.0.2.8472: OTV, instance 10100
+leaf2# show nve vxlan-params
+VxLAN Dest. UDP Port: 4789
+srv$ ping -M do -s 1572 10.0.0.2     -> ok
+hint: For example mtu 1500
+answer: dstport 4789
+why: The server sends to the old Linux port 8472, and the switch expects 4789. The VNI matches, the MTU is enough. The interface is created again with `dstport 4789`.
+ref: RFC 7348
+=== task vxl_firewall_sport 2 2
+title: Every eighth flow works
+text: A firewall was put between two data centers, and some connections between VMs disappeared, always the same ones. Tap the device with the mistake.
+cli:
+leaf1$ tcpdump: 10.0.0.1.49152 > 10.0.0.9.4789 VXLAN vni 10100
+leaf1$ tcpdump: 10.0.0.1.57811 > 10.0.0.9.4789 VXLAN vni 10100
+FW# show rule vxlan
+ permit udp host 10.0.0.1 range 49152 50999 host 10.0.0.9 eq 4789
+ deny   udp any any eq 4789   (hits 884120)
+leaf9# show nve peers : 10.0.0.1 Up
+hops:
+leaf1 / VTEP 10.0.0.1
+!FW / vxlan rule
+spine / ECMP
+leaf9 / VTEP 10.0.0.9
+why: The VXLAN source port is a hash of the inner flow, it changes over a wide range. The rule lets through only 49152–50999, so flows with another hash always get denied. The source port is not limited in such rules.
+ref: RFC 7348
+=== task vxl_offload_checksum 3 4
+title: There is ping, there is no TCP
+text: After a kernel update the VMs on host7 lost TCP with other nodes. The MTU was checked. Which function do you turn off on the vxlan100 interface of host7 to test the hypothesis? Enter the name from the ethtool output.
+cli:
+host7$ tcpdump -ni vxlan100 -vv tcp
+10.8.0.7.40110 > 10.8.0.9.443: Flags [S], cksum 0x1a2b (incorrect -> 0x7c40)
+host9$ tcpdump -ni vxlan100 -vv tcp
+10.8.0.7.40110 > 10.8.0.9.443: Flags [S], cksum 0x1a2b (incorrect -> 0x7c40)
+host9$ nstat -az TcpInCsumErrors
+TcpInCsumErrors   5120
+host7$ ethtool -k vxlan100
+rx-checksumming: on
+tx-checksum-ip-generic: on
+tcp-segmentation-offload: on
+generic-receive-offload: on
+rx-vlan-offload: off [fixed]
+answer: tx-checksum-ip-generic
+why: On the sender a wrong checksum in a capture means nothing yet: with offload the card finishes it after the capture. But the same value 0x1a2b came to host9, so nobody calculated the checksum. tx-checksum-ip-generic is responsible for it. After `ethtool -K vxlan100 tx-checksum-ip-generic off` the kernel will calculate it. Segmentation offload is about big packets, and here even a SYN does not pass. ping does not suffer: the kernel calculates the ICMP checksum itself.
+ref: ethtool(8)
+=== task vxl_underlay_debug_order 3 3
+title: A new leaf does not hear ARP
+text: Leaf-12 was added to a fabric with ingress replication without EVPN. Its hosts ping other VMs only if ARP is written by hand. Put the steps in order so that each rules out some of the causes.
+order:
+Check Leaf-12’s loopback from other leaf switches with a big packet
+Compare the segment’s VNI on Leaf-12 and its neighbors
+Check on the old leaf switches whether Leaf-12 is in the list of BUM receivers
+Add Leaf-12 to this list
+Delete the manual ARP entries
+Check connectivity with an empty cache
+why: Unicast with manual ARP works, so the path, MTU and VNI are most likely right, but this is confirmed in a minute. It is broadcast that does not arrive: the old leaf switches do not know that Leaf-12 needs a copy. Without deleting the manual entries the check would prove nothing.
+ref: RFC 7348

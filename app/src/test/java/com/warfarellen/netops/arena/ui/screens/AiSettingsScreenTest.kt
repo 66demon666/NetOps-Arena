@@ -40,7 +40,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w392dp-h850dp-hdpi")
+@Config(sdk = [34], qualifiers = "ru-w392dp-h850dp-hdpi")
 class AiSettingsScreenTest {
 
     @get:Rule

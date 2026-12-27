@@ -1,6 +1,8 @@
 package com.warfarellen.netops.arena.data.content
 
 import androidx.compose.runtime.Immutable
+import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.model.AppText
 
 /**
  * "Кругозор": short windows into areas next to classic networking, so the engineer does not get stuck
@@ -24,216 +26,216 @@ object HorizonBank {
     val cards: List<HorizonCard> = listOf(
         HorizonCard(
             id = "hz_ptp",
-            area = "Время и синхронизация",
-            title = "PTP: время с точностью до наносекунд",
-            summary = "Precision Time Protocol (IEEE 1588) синхронизирует часы через обмен метками времени, которые ставит само сетевое железо. Boundary и transparent clock в коммутаторах компенсируют задержку внутри устройства.",
-            whyItMatters = "Биржи, 5G-фронтхол и распределённые БД требуют общего времени; сеть становится частью системы точного времени.",
-            aiPrompt = "Объясни, как PTP компенсирует задержку в коммутаторах (boundary/transparent clock), и дай мини-задачу на расчёт offset."
+            area = AppText.get(R.string.horizon_time_and_synchronization),
+            title = AppText.get(R.string.horizon_ptp_time_accurate_to_nanoseconds),
+            summary = AppText.get(R.string.horizon_the_precision_time_protocol_ieee_1588),
+            whyItMatters = AppText.get(R.string.horizon_stock_exchanges_5g_fronthaul_and),
+            aiPrompt = AppText.get(R.string.horizon_explain_how_ptp_compensates_for_the_delay)
         ),
         HorizonCard(
             id = "hz_rdma",
-            area = "Сети хранения и ИИ-кластеры",
-            title = "RoCEv2 и lossless Ethernet",
-            summary = "RDMA over Converged Ethernet передаёт память между серверами в обход CPU. Ему нужна сеть почти без потерь: PFC приостанавливает трафик по классам, ECN и DCQCN снижают скорость источника до переполнения буферов.",
-            whyItMatters = "Обучение нейросетей и NVMe-oF упираются в сеть; неправильный PFC вызывает deadlock и шторма пауз.",
+            area = AppText.get(R.string.horizon_storage_networks_and_ai_clusters),
+            title = AppText.get(R.string.horizon_rocev2_and_lossless_ethernet),
+            summary = AppText.get(R.string.horizon_rdma_over_converged_ethernet_moves_memory),
+            whyItMatters = AppText.get(R.string.horizon_neural_network_training_and_nvme_of_are),
             relatedTopicId = "top_ecmp_clos",
-            aiPrompt = "Расскажи, чем опасен PFC storm в фабрике для RoCEv2 и как его диагностировать по счётчикам."
+            aiPrompt = AppText.get(R.string.horizon_tell_me_why_a_pfc_storm_is_dangerous_in_a)
         ),
         HorizonCard(
             id = "hz_p4",
-            area = "Программируемые сети",
-            title = "P4: программирование конвейера ASIC",
-            summary = "P4 описывает, как устройство разбирает заголовки, ищет в таблицах и меняет пакет. Компилятор превращает программу в конфигурацию программируемого чипа или софт-свитча.",
-            whyItMatters = "Позволяет добавлять свои протоколы и телеметрию (INT) без замены железа — новый взгляд на «как устроен коммутатор».",
-            aiPrompt = "Покажи минимальную P4-программу L2-форвардинга и объясни parser → match-action → deparser."
+            area = AppText.get(R.string.horizon_programmable_networks),
+            title = AppText.get(R.string.horizon_p4_programming_the_asic_pipeline),
+            summary = AppText.get(R.string.horizon_p4_describes_how_a_device_parses_headers),
+            whyItMatters = AppText.get(R.string.horizon_it_lets_you_add_your_own_protocols_and),
+            aiPrompt = AppText.get(R.string.horizon_show_a_minimal_p4_program_for_l2)
         ),
         HorizonCard(
             id = "hz_ebpf",
-            area = "Linux и ядро",
-            title = "eBPF/XDP: сеть внутри ядра Linux",
-            summary = "eBPF запускает проверенные программы прямо в ядре. XDP обрабатывает пакет ещё в драйвере — так строят DDoS-фильтры и балансировщики на миллионы пакетов в секунду.",
-            whyItMatters = "Kubernetes-сети (Cilium), наблюдаемость и балансировка всё чаще работают на eBPF, а не на iptables.",
+            area = AppText.get(R.string.horizon_linux_and_the_kernel),
+            title = AppText.get(R.string.horizon_ebpf_xdp_networking_inside_the_linux),
+            summary = AppText.get(R.string.horizon_ebpf_runs_verified_programs_right_in_the),
+            whyItMatters = AppText.get(R.string.horizon_kubernetes_networking_cilium_observability),
             relatedTopicId = "top_k8s_net",
-            aiPrompt = "Сравни путь пакета через iptables и через XDP/eBPF и предложи задачу на отладку с bpftool."
+            aiPrompt = AppText.get(R.string.horizon_compare_the_path_of_a_packet_through)
         ),
         HorizonCard(
             id = "hz_sre_slo",
-            area = "SRE и надёжность",
-            title = "SLO и бюджет ошибок для сети",
-            summary = "SLO — целевой уровень сервиса (например, 99.95% успешных запросов), бюджет ошибок — допустимая доля сбоев. Изменения выкатывают, пока бюджет не исчерпан.",
-            whyItMatters = "Переводит «сеть работает» на язык бизнеса и помогает решать, что важнее: новая фича или стабилизация.",
-            aiPrompt = "Помоги сформулировать SLI и SLO для корпоративной WAN и посчитать бюджет ошибок на месяц."
+            area = AppText.get(R.string.horizon_sre_and_reliability),
+            title = AppText.get(R.string.horizon_slos_and_an_error_budget_for_the_network),
+            summary = AppText.get(R.string.horizon_an_slo_is_a_target_level_of_service_for),
+            whyItMatters = AppText.get(R.string.horizon_it_translates_the_network_works_into_the),
+            aiPrompt = AppText.get(R.string.horizon_help_me_define_slis_and_slos_for_a)
         ),
         HorizonCard(
             id = "hz_observability",
-            area = "Наблюдаемость",
-            title = "Метрики, логи, трассы: три сигнала",
-            summary = "Метрики показывают тренды, логи — события, распределённые трассы — путь запроса через сервисы. Вместе они отвечают на вопрос «где именно тормозит».",
-            whyItMatters = "Половина «сетевых» инцидентов оказывается в приложении; трассы быстро это показывают и экономят часы спора.",
+            area = AppText.get(R.string.horizon_observability),
+            title = AppText.get(R.string.horizon_metrics_logs_traces_three_signals),
+            summary = AppText.get(R.string.horizon_metrics_show_trends_logs_show_events),
+            whyItMatters = AppText.get(R.string.horizon_half_of_the_network_incidents_turn_out_to),
             relatedTopicId = "top_telemetry_srv6",
-            aiPrompt = "Разбери кейс «сайт тормозит»: как по метрикам, логам и трассам понять, сеть это или приложение."
+            aiPrompt = AppText.get(R.string.horizon_take_apart_the_case_the_site_is_slow_how)
         ),
         HorizonCard(
             id = "hz_iac",
-            area = "Автоматизация",
-            title = "Сеть как код: GitOps для конфигураций",
-            summary = "Конфигурации хранятся в Git, изменения проходят ревью и тесты (Batfish, pyATS), а выкатываются автоматически через Ansible/Nornir/Terraform.",
-            whyItMatters = "Снижает число ошибок при ручных правках и делает изменения воспроизводимыми и откатываемыми.",
-            aiPrompt = "Предложи пайплайн CI для сетевых конфигов: проверки до выкатки, выкатка, откат. Дай пример задачи."
+            area = AppText.get(R.string.horizon_automation),
+            title = AppText.get(R.string.horizon_network_as_code_gitops_for_configurations),
+            summary = AppText.get(R.string.horizon_configurations_are_kept_in_git_changes_go),
+            whyItMatters = AppText.get(R.string.horizon_it_cuts_the_number_of_mistakes_in_manual),
+            aiPrompt = AppText.get(R.string.horizon_suggest_a_ci_pipeline_for_network_configs)
         ),
         HorizonCard(
             id = "hz_zero_trust",
-            area = "Безопасность",
-            title = "Zero Trust вместо периметра",
-            summary = "Доступ даётся не по IP-сегменту, а по личности пользователя, состоянию устройства и контексту, на каждый запрос. Сегментация уходит до уровня приложения (ZTNA, микросегментация).",
-            whyItMatters = "Меняет роль сети: VLAN и ACL перестают быть главной защитой, важны идентичность и телеметрия.",
+            area = AppText.get(R.string.horizon_security),
+            title = AppText.get(R.string.horizon_zero_trust_instead_of_a_perimeter),
+            summary = AppText.get(R.string.horizon_access_is_given_not_by_ip_segment_but_by),
+            whyItMatters = AppText.get(R.string.horizon_it_changes_the_role_of_the_network_vlans),
             relatedTopicId = "top_nac_ports",
-            aiPrompt = "Сравни VPN-доступ и ZTNA на примере удалённого сотрудника. Какие сетевые изменения потребуются?"
+            aiPrompt = AppText.get(R.string.horizon_compare_vpn_access_and_ztna_for_a_remote)
         ),
         HorizonCard(
             id = "hz_wifi",
-            area = "Беспроводные сети",
-            title = "Wi-Fi 6/7: OFDMA, MLO и эфир как общая среда",
-            summary = "Эфир — полудуплексная среда: все клиенты делят канал. OFDMA делит канал на ресурсные блоки, Wi-Fi 7 MLO использует несколько диапазонов сразу.",
-            whyItMatters = "Большинство пользователей подключены по Wi-Fi; «медленная сеть» часто означает шум, интерференцию и плохой роуминг.",
-            aiPrompt = "Объясни, почему на 2.4 ГГц только три непересекающихся канала, и дай задачу на планирование каналов."
+            area = AppText.get(R.string.horizon_wireless_networks),
+            title = AppText.get(R.string.horizon_wi_fi_6_7_ofdma_mlo_and_the_air_as_a),
+            summary = AppText.get(R.string.horizon_the_air_is_a_half_duplex_medium_all),
+            whyItMatters = AppText.get(R.string.horizon_most_users_are_connected_over_wi_fi_a_slow),
+            aiPrompt = AppText.get(R.string.horizon_explain_why_there_are_only_three_non)
         ),
         HorizonCard(
             id = "hz_optics",
-            area = "Физический уровень",
-            title = "Оптика: бюджет мощности и FEC",
-            summary = "Связь держится, пока мощность на приёмнике выше чувствительности с запасом. Затухание волокна, разъёмы и сварки съедают бюджет; FEC исправляет ошибки ценой небольшой задержки.",
-            whyItMatters = "Флапы 100G/400G часто вызваны грязным коннектором или нехваткой бюджета, а не протоколами.",
-            aiPrompt = "Посчитай бюджет мощности для 10 км линка 100G-LR4 и объясни, какие счётчики DOM смотреть при флапах."
+            area = AppText.get(R.string.horizon_physical_layer),
+            title = AppText.get(R.string.horizon_optics_power_budget_and_fec),
+            summary = AppText.get(R.string.horizon_the_link_holds_while_the_power_at_the),
+            whyItMatters = AppText.get(R.string.horizon_100g_400g_flaps_are_often_caused_by_a),
+            aiPrompt = AppText.get(R.string.horizon_calculate_the_power_budget_for_a_10_km)
         ),
         HorizonCard(
             id = "hz_cdn_anycast",
-            area = "Интернет-масштаб",
-            title = "Anycast и CDN",
-            summary = "Один IP анонсируется из многих точек мира, и BGP приводит пользователя к ближайшей. Так работают корневые DNS-серверы и CDN.",
-            whyItMatters = "Показывает BGP как инструмент доставки контента и защиты от DDoS, а не только как протокол между провайдерами.",
+            area = AppText.get(R.string.horizon_internet_scale),
+            title = AppText.get(R.string.horizon_anycast_and_cdn),
+            summary = AppText.get(R.string.horizon_one_ip_is_announced_from_many_points_of),
+            whyItMatters = AppText.get(R.string.horizon_it_shows_bgp_as_a_tool_for_content),
             relatedTopicId = "top_load_balancing",
-            aiPrompt = "Как anycast распределяет DDoS-атаку по точкам присутствия и что ломается при длинных TCP-сессиях?"
+            aiPrompt = AppText.get(R.string.horizon_how_does_anycast_spread_a_ddos_attack_over)
         ),
         HorizonCard(
             id = "hz_k8s_net",
-            area = "Облака и контейнеры",
-            title = "Сеть Kubernetes: Pod, Service, Ingress",
-            summary = "Каждый Pod получает свой IP, Service даёт стабильный виртуальный адрес и балансировку, CNI-плагин решает, как пакеты ходят между узлами (overlay или маршрутизация).",
-            whyItMatters = "Сетевые инженеры всё чаще отвечают за связность кластеров и их стык с фабрикой ЦОД.",
+            area = AppText.get(R.string.horizon_clouds_and_containers),
+            title = AppText.get(R.string.horizon_kubernetes_networking_pod_service_ingress),
+            summary = AppText.get(R.string.horizon_every_pod_gets_its_own_ip_a_service_gives),
+            whyItMatters = AppText.get(R.string.horizon_network_engineers_are_more_and_more_often),
             relatedTopicId = "top_k8s_net",
-            aiPrompt = "Проследи путь пакета от Pod A на узле 1 до Pod B на узле 2 при CNI с VXLAN и при CNI с BGP."
+            aiPrompt = AppText.get(R.string.horizon_follow_the_path_of_a_packet_from_pod_a_on)
         ),
         HorizonCard(
             id = "hz_cloud_vpc",
-            area = "Облака и контейнеры",
-            title = "VPC в публичном облаке",
-            summary = "Облачная сеть — программная: маршрутные таблицы, security groups, NAT-шлюзы и транзитные хабы настраиваются через API. Нет L2-широковещания, а MTU и лимиты задаёт провайдер.",
-            whyItMatters = "Гибридные сети соединяют ЦОД и облако через VPN/Direct Connect с BGP — классические навыки в новой среде.",
-            aiPrompt = "Сравни VPC с классическим ЦОД: чего нет в облаке (L2, multicast) и как это влияет на дизайн?"
+            area = AppText.get(R.string.horizon_clouds_and_containers),
+            title = AppText.get(R.string.horizon_vpc_in_a_public_cloud),
+            summary = AppText.get(R.string.horizon_a_cloud_network_is_software_route_tables),
+            whyItMatters = AppText.get(R.string.horizon_hybrid_networks_connect_a_data_center_and),
+            aiPrompt = AppText.get(R.string.horizon_compare_a_vpc_with_a_classic_data_center)
         ),
         HorizonCard(
             id = "hz_sdwan",
             area = "WAN",
-            title = "SD-WAN: выбор канала по качеству",
-            summary = "SD-WAN строит оверлей поверх любых каналов (MPLS, интернет, LTE) и направляет приложения по пути с лучшими задержкой, потерями и джиттером, переключаясь за секунды.",
-            whyItMatters = "Меняет дизайн филиальных сетей и требует понимания туннелей, QoS и политик приложений.",
+            title = AppText.get(R.string.horizon_sd_wan_choosing_a_link_by_quality),
+            summary = AppText.get(R.string.horizon_sd_wan_builds_an_overlay_on_top_of_any),
+            whyItMatters = AppText.get(R.string.horizon_it_changes_the_design_of_branch_networks),
             relatedTopicId = "top_vpn_wireguard",
-            aiPrompt = "Объясни, как SD-WAN измеряет качество канала и принимает решение о переключении видеозвонка."
+            aiPrompt = AppText.get(R.string.horizon_explain_how_sd_wan_measures_link_quality)
         ),
         HorizonCard(
             id = "hz_qos_voice",
-            area = "Качество обслуживания",
-            title = "QoS для голоса и видео",
-            summary = "Голосу важны задержка (<150 мс), джиттер и потери, а не полоса. DSCP-маркировка, приоритетная очередь (LLQ) и shaping на стыке с провайдером защищают его от загрузок.",
-            whyItMatters = "Пользователь замечает плохой звонок мгновенно; QoS — один из немногих способов исправить это без апгрейда канала.",
-            aiPrompt = "Спроектируй QoS-политику для филиала 50 Мбит/с с голосом, видео и бэкапом. Объясни выбор очередей."
+            area = AppText.get(R.string.horizon_quality_of_service),
+            title = AppText.get(R.string.horizon_qos_for_voice_and_video),
+            summary = AppText.get(R.string.horizon_voice_cares_about_delay_150_ms_jitter_and),
+            whyItMatters = AppText.get(R.string.horizon_a_user_notices_a_bad_call_instantly_qos_is),
+            aiPrompt = AppText.get(R.string.horizon_design_a_qos_policy_for_a_50_mbit_s_branch)
         ),
         HorizonCard(
             id = "hz_mobile_5g",
-            area = "Мобильные сети",
-            title = "5G-ядро и сетевые срезы",
-            summary = "5G Core построен из облачных функций (AMF, SMF, UPF), а network slicing выделяет логические сети с разными гарантиями поверх одной инфраструктуры.",
-            whyItMatters = "Транспорт для 5G требует точного времени, сегментной маршрутизации и автоматизации — пересечение с ЦОД-навыками.",
+            area = AppText.get(R.string.horizon_mobile_networks),
+            title = AppText.get(R.string.horizon_5g_core_and_network_slices),
+            summary = AppText.get(R.string.horizon_the_5g_core_is_built_from_cloud_functions),
+            whyItMatters = AppText.get(R.string.horizon_5g_transport_needs_precise_time_segment),
             relatedTopicId = "top_telemetry_srv6",
-            aiPrompt = "Расскажи, как UPF связан с транспортной сетью и зачем 5G нужны SRv6 и PTP."
+            aiPrompt = AppText.get(R.string.horizon_tell_me_how_the_upf_is_connected_to_the)
         ),
         HorizonCard(
             id = "hz_ddos",
-            area = "Безопасность",
-            title = "DDoS: объёмные, протокольные и L7-атаки",
-            summary = "Объёмные атаки забивают канал (отражение через DNS/NTP/memcached), протокольные истощают состояние (SYN flood), L7 имитируют пользователей. Защита многоуровневая: RTBH/FlowSpec, scrubbing-центры, rate-limit, WAF.",
-            whyItMatters = "Сетевой инженер — первая линия обороны: от него ждут фильтрации на границе за минуты.",
+            area = AppText.get(R.string.horizon_security),
+            title = AppText.get(R.string.horizon_ddos_volumetric_protocol_and_l7_attacks),
+            summary = AppText.get(R.string.horizon_volumetric_attacks_fill_the_link),
+            whyItMatters = AppText.get(R.string.horizon_a_network_engineer_is_the_first_line_of),
             relatedTopicId = "top_rpki_urpf",
-            aiPrompt = "Сравни RTBH и BGP FlowSpec для отражения атаки на один IP и дай задачу на настройку."
+            aiPrompt = AppText.get(R.string.horizon_compare_rtbh_and_bgp_flowspec_for_stopping)
         ),
         HorizonCard(
             id = "hz_tls_pki",
-            area = "Криптография",
-            title = "PKI: цепочки сертификатов и их сбои",
-            summary = "Сертификат подписан промежуточным CA, тот — корневым. Сервер должен отдать полную цепочку; клиенты проверяют срок, имя (SAN) и отзыв (OCSP).",
-            whyItMatters = "Просроченный сертификат — одна из самых частых причин «сеть упала», и её ищут сетевики.",
+            area = AppText.get(R.string.horizon_cryptography),
+            title = AppText.get(R.string.horizon_pki_certificate_chains_and_how_they_fail),
+            summary = AppText.get(R.string.horizon_a_certificate_is_signed_by_an_intermediate),
+            whyItMatters = AppText.get(R.string.horizon_an_expired_certificate_is_one_of_the_most),
             relatedTopicId = "top_quic_tls",
-            aiPrompt = "Как по выводу openssl s_client найти ошибку цепочки сертификатов? Дай три типичных кейса."
+            aiPrompt = AppText.get(R.string.horizon_how_do_i_find_a_certificate_chain_error_in)
         ),
         HorizonCard(
             id = "hz_dns_ops",
-            area = "Сервисы",
-            title = "DNS в эксплуатации: TTL, кеши, split-horizon",
-            summary = "DNS-ответы кешируются на всех уровнях согласно TTL. Split-horizon отдаёт разные ответы внутренним и внешним клиентам, а неудачный TTL растягивает миграцию на часы.",
-            whyItMatters = "«Это всегда DNS» — в инцидентах сначала проверяют разрешение имён.",
+            area = AppText.get(R.string.horizon_services),
+            title = AppText.get(R.string.horizon_dns_in_operation_ttl_caches_split_horizon),
+            summary = AppText.get(R.string.horizon_dns_replies_are_cached_at_every_level),
+            whyItMatters = AppText.get(R.string.horizon_it_is_always_dns_in_incidents_name),
             relatedTopicId = "top_dns",
-            aiPrompt = "Спланируй миграцию сервиса на новый IP с минимальным простоем: что сделать с TTL и когда?"
+            aiPrompt = AppText.get(R.string.horizon_plan_the_migration_of_a_service_to_a_new)
         ),
         HorizonCard(
             id = "hz_capacity",
-            area = "Планирование",
-            title = "Планирование ёмкости и 95-й перцентиль",
-            summary = "Каналы планируют по пиковому, а не среднему трафику; провайдеры часто считают по 95-му перцентилю. Рост закладывают с запасом на отказ одного линка (N+1).",
-            whyItMatters = "Позволяет заранее обосновать бюджет на апгрейд и не узнать о нехватке от пользователей.",
-            aiPrompt = "Как посчитать 95-й перцентиль по 5-минутным замерам и спланировать апгрейд с учётом N+1?"
+            area = AppText.get(R.string.horizon_planning),
+            title = AppText.get(R.string.horizon_capacity_planning_and_the_95th_percentile),
+            summary = AppText.get(R.string.horizon_links_are_planned_for_peak_traffic_not),
+            whyItMatters = AppText.get(R.string.horizon_it_lets_you_justify_an_upgrade_budget_in),
+            aiPrompt = AppText.get(R.string.horizon_how_do_i_calculate_the_95th_percentile)
         ),
         HorizonCard(
             id = "hz_incident_mgmt",
-            area = "Процессы",
-            title = "Управление инцидентами и blameless postmortem",
-            summary = "Роли (incident commander, связь, техника), таймлайн и разбор без поиска виноватых превращают аварию в улучшения процессов.",
-            whyItMatters = "Сеньор и архитектор отвечают не только за конфиги, но и за то, как команда работает в аварии.",
-            aiPrompt = "Помоги написать postmortem для падения BGP-сессии с провайдером: структура и пример текста."
+            area = AppText.get(R.string.horizon_processes),
+            title = AppText.get(R.string.horizon_incident_management_and_blameless),
+            summary = AppText.get(R.string.horizon_roles_incident_commander_communications),
+            whyItMatters = AppText.get(R.string.horizon_a_senior_engineer_or_architect_is),
+            aiPrompt = AppText.get(R.string.horizon_help_me_write_a_postmortem_for_a_bgp)
         ),
         HorizonCard(
             id = "hz_ipv6_only",
-            area = "Адресация",
-            title = "IPv6-only и NAT64/DNS64",
-            summary = "Крупные сети переходят на IPv6-only внутри, а доступ к IPv4-интернету дают NAT64 и DNS64 (синтез AAAA). 464XLAT закрывает приложения, которым нужен IPv4.",
-            whyItMatters = "Экономит адреса и упрощает сеть, но меняет привычную диагностику.",
+            area = AppText.get(R.string.horizon_addressing),
+            title = AppText.get(R.string.horizon_ipv6_only_and_nat64_dns64),
+            summary = AppText.get(R.string.horizon_large_networks_are_moving_to_ipv6_only),
+            whyItMatters = AppText.get(R.string.horizon_it_saves_addresses_and_makes_the_network),
             relatedTopicId = "top_ipv6_nat",
-            aiPrompt = "Объясни путь запроса к ipv4-only сайту из IPv6-only сети через DNS64 и NAT64."
+            aiPrompt = AppText.get(R.string.horizon_explain_the_path_of_a_request_to_an_ipv4)
         ),
         HorizonCard(
             id = "hz_mpls",
-            area = "Транспорт",
-            title = "MPLS L3VPN: VRF, RD и RT",
-            summary = "Провайдер изолирует клиентов через VRF; RD делает префиксы уникальными, RT решает, в какие VRF импортировать маршрут. Метки MPLS переносят трафик через ядро без IP-поиска.",
-            whyItMatters = "Классика операторских сетей и основа понимания EVPN, где используются те же RD/RT.",
+            area = AppText.get(R.string.horizon_transport),
+            title = AppText.get(R.string.horizon_mpls_l3vpn_vrf_rd_and_rt),
+            summary = AppText.get(R.string.horizon_the_provider_isolates_customers_with_vrfs),
+            whyItMatters = AppText.get(R.string.horizon_a_classic_of_service_provider_networks_and),
             relatedTopicId = "top_mpls_sr",
-            aiPrompt = "Сравни RD и RT на примере двух клиентов с одинаковыми адресами 10.0.0.0/24."
+            aiPrompt = AppText.get(R.string.horizon_compare_rd_and_rt_using_two_customers_with)
         ),
         HorizonCard(
             id = "hz_green",
-            area = "Инфраструктура",
-            title = "Энергопотребление сети",
-            summary = "Оптика 400G и большие ASIC потребляют сотни ватт на устройство. Энергоэффективность влияет на выбор платформ, охлаждение и стоимость владения.",
-            whyItMatters = "Архитектору нужно учитывать ватты на порт так же, как гигабиты на порт.",
-            aiPrompt = "Как сравнить два коммутатора spine по энергоэффективности? Какие метрики и допущения использовать?"
+            area = AppText.get(R.string.horizon_infrastructure),
+            title = AppText.get(R.string.horizon_network_power_consumption),
+            summary = AppText.get(R.string.horizon_400g_optics_and_large_asics_use_hundreds),
+            whyItMatters = AppText.get(R.string.horizon_an_architect_has_to_count_watts_per_port),
+            aiPrompt = AppText.get(R.string.horizon_how_do_i_compare_two_spine_switches_by)
         ),
         HorizonCard(
             id = "hz_llm_netops",
-            area = "ИИ в эксплуатации",
-            title = "LLM-ассистенты для NetOps",
-            summary = "Языковые модели помогают разбирать логи, писать конфиги и runbook, но ошибаются уверенно. Нужны проверки: симуляция (Batfish), dry-run и ревью человеком.",
-            whyItMatters = "Умение ставить задачи ИИ и проверять результат становится частью профессии.",
-            aiPrompt = "Предложи безопасный процесс, в котором ИИ готовит изменение конфига, а сеть защищена от его ошибок."
+            area = AppText.get(R.string.horizon_ai_in_operations),
+            title = AppText.get(R.string.horizon_llm_assistants_for_netops),
+            summary = AppText.get(R.string.horizon_language_models_help_parse_logs_and_write),
+            whyItMatters = AppText.get(R.string.horizon_setting_tasks_for_ai_and_checking_the),
+            aiPrompt = AppText.get(R.string.horizon_suggest_a_safe_process_in_which_ai)
         )
     )
 

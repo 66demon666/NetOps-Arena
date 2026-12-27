@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_title">App language</string>
+    <string name="language_caption">The language of screens, lessons, tasks and games. AI writes in it too</string>
+    <string name="language_system">As on the phone</string>
+    <string name="language_change">Change the language?</string>
+    <string name="language_change_text">The app will restart. AI generation in progress will stop, and what is ready will be kept.</string>
+    <string name="language_restart">Restart</string>
+    <string name="language_cancel">Cancel</string>
+</resources>

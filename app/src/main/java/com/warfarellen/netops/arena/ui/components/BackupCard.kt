@@ -1,7 +1,5 @@
 package com.warfarellen.netops.arena.ui.components
 
-import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.restartApp
 import com.warfarellen.netops.arena.data.AppBackup
 import com.warfarellen.netops.arena.data.InvalidBackupException
 import com.warfarellen.netops.arena.data.NewerBackupException
@@ -132,11 +131,4 @@ fun BackupCard() {
             confirmButton = { Button(onClick = { restartApp(context) }) { Text(stringResource(R.string.backup_restart)) } }
         )
     }
-}
-
-/** A fresh process is the simplest way to drop everything the ViewModel remembers from the old data. */
-private fun restartApp(context: Context) {
-    val component = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName)?.component)
-    context.startActivity(Intent.makeRestartActivityTask(component))
-    Runtime.getRuntime().exit(0)
 }

@@ -1,5 +1,7 @@
 package com.warfarellen.netops.arena.data.content
 
+import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.ChallengeQuestion
 import com.warfarellen.netops.arena.model.ChallengeType
 import com.warfarellen.netops.arena.model.GameMode
@@ -24,8 +26,8 @@ object TopologyChallengeBank {
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 1,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
-            title = "Ликвидация L2-петли в треугольнике коммутации",
-            scenario = "Коммутаторы SW-CORE, SW-LEAF1 и SW-LEAF2 соединены кольцом без активного RSTP, из-за чего сеть парализована широковещательным штормом. Разомкните L2-петлю (заблокируйте или удалите один линк), сохранив связность обоих Leaf с SW-CORE.",
+            title = AppText.get(R.string.topology_tasks_removing_an_l2_loop_in_a_switching),
+            scenario = AppText.get(R.string.topology_tasks_the_switches_sw_core_sw_leaf1_and_sw_leaf2),
             topologyGraph = TopologyGraph(
                 id = "g_stp_loop",
                 title = "L2 Ring Storm",
@@ -58,9 +60,9 @@ object TopologyChallengeBank {
                 allowToggleLink = true,
                 allowDeleteLink = true,
                 allowEditNodeConfig = true,
-                hintRu = "Нажмите на лишний линк между SW-LEAF1 и SW-LEAF2 и переведите его в BLOCKED."
+                hintRu = AppText.get(R.string.topology_tasks_tap_the_extra_link_between_sw_leaf1_and_sw)
             ),
-            postMortem = "В L2-домене без маршрутизации замкнутый цикл вызывает бесконечную репликацию broadcast/unknown-unicast кадров. RSTP переводит один из избыточных портов в состояние Blocking/Discarding, сохраняя дерево связности.",
+            postMortem = AppText.get(R.string.topology_tasks_in_an_l2_domain_without_routing_a_closed),
             standardRef = "IEEE 802.1w • RSTP Loop-Free Tree"
         ),
 
@@ -71,8 +73,8 @@ object TopologyChallengeBank {
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 2,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
-            title = "Выборы RSTP Root Bridge и размыкание кольца",
-            scenario = "После подключения коммутатора доступа SW-LEAF2 трафик ядра перестроился через него, а в нижнем сегменте образовался широковещательный цикл. Инспектируйте STP-приоритеты устройств: назначьте SW-CORE корневым мостом (минимальный приоритет ядра из стандартных пресетов), верните SW-LEAF2 значение по умолчанию IEEE 802.1D и разомкните кольцо.",
+            title = AppText.get(R.string.topology_tasks_rstp_root_bridge_election_and_opening_the),
+            scenario = AppText.get(R.string.topology_tasks_after_the_access_switch_sw_leaf2_was),
             topologyGraph = TopologyGraph(
                 id = "g_stp_root_cfg",
                 title = "STP Priority Hijack",
@@ -102,16 +104,16 @@ object TopologyChallengeBank {
                 requiredReachablePairs = listOf("sw_leaf2" to "sw_core"),
                 forbidCycles = true,
                 requiredNodeConfigs = listOf(
-                    NodeConfigRequirement("sw_core", "stpPriority", "4096", "SW-CORE: назначить Root Bridge (наивысший приоритет STP)"),
-                    NodeConfigRequirement("sw_leaf2", "stpPriority", "32768", "SW-LEAF2: вернуть стандартный приоритет STP по умолчанию")
+                    NodeConfigRequirement("sw_core", "stpPriority", "4096", AppText.get(R.string.topology_tasks_sw_core_make_it_the_root_bridge_the_best)),
+                    NodeConfigRequirement("sw_leaf2", "stpPriority", "32768", AppText.get(R.string.topology_tasks_sw_leaf2_restore_the_default_stp_priority))
                 ),
                 allowAddLink = false,
                 allowToggleLink = true,
                 allowDeleteLink = true,
                 allowEditNodeConfig = true,
-                hintRu = "Выберите SW-CORE и SW-LEAF2 в инспекторе настроек ниже схемы (задайте 4096 и 32768), а линк SW-LEAF1 — SW-LEAF2 переведите в BLOCKED."
+                hintRu = AppText.get(R.string.topology_tasks_select_sw_core_and_sw_leaf2_in_the)
             ),
-            postMortem = "В STP/RSTP побеждает коммутатор с НАИМЕНЬШИМ Bridge ID (STP Priority + MAC). Без Root Guard на портах доступа случайный коммутатор с приоритетом 0 или 4096 перехватывает роль Root Bridge и ломает оптимальную топологию.",
+            postMortem = AppText.get(R.string.topology_tasks_in_stp_rstp_the_switch_with_the_lowest),
             standardRef = "IEEE 802.1w • STP Root Guard & Priority"
         ),
 
@@ -122,8 +124,8 @@ object TopologyChallengeBank {
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 2,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
-            title = "Резервирование N+1 в фабрике Spine-Leaf",
-            scenario = "В фабрике Clos серверные стойки Leaf-1 и Leaf-2 должны выдерживать обрыв любого одного оптического линка без потери связности. Добавьте недостающий аплинк так, чтобы путь Leaf-1 ↔ Leaf-2 имел резервирование N+1 (не более 4 активных линков).",
+            title = AppText.get(R.string.topology_tasks_n_1_redundancy_in_a_spine_leaf_fabric),
+            scenario = AppText.get(R.string.topology_tasks_in_a_clos_fabric_the_server_racks_leaf_1),
             topologyGraph = TopologyGraph(
                 id = "g_clos_n1",
                 title = "Clos Spine-Leaf",
@@ -160,9 +162,9 @@ object TopologyChallengeBank {
                 allowToggleLink = true,
                 allowDeleteLink = true,
                 allowEditNodeConfig = true,
-                hintRu = "Включите режим «Соединить» и проложите аплинк от LEAF-1 к SPINE-2."
+                hintRu = AppText.get(R.string.topology_tasks_turn_on_the_connect_mode_and_run_an_uplink)
             ),
-            postMortem = "В архитектуре Spine-Leaf каждый Leaf обязан быть подключён ко всем Spine-узлам. Это даёт равноценный ECMP и гарантию, что выход из строя любого аплинка или Spine сохранит полную связность.",
+            postMortem = AppText.get(R.string.topology_tasks_in_a_spine_leaf_architecture_every_leaf),
             standardRef = "RFC 7938 • BGP in Data Centers (Clos)"
         ),
 
@@ -173,8 +175,8 @@ object TopologyChallengeBank {
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 3,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
-            title = "Настройка VXLAN Underlay MTU и поднятие узла",
-            scenario = "Между CE-Branch и PE-2 пропала L2VPN-связность поверх VXLAN+QinQ: при передаче 1500B кадров на транзите растут счётчики Giants, интерфейс удалённого VTEP не активен, а VNI на сторонах рассогласован (эталонный VNI настроен на PE-Metro). Проверьте параметры всех PE-узлов и устраните три проблемы.",
+            title = AppText.get(R.string.topology_tasks_vxlan_underlay_mtu_and_bringing_a_node_up),
+            scenario = AppText.get(R.string.topology_tasks_l2vpn_connectivity_over_vxlan_qinq_is_lost),
             topologyGraph = TopologyGraph(
                 id = "g_vxlan_mtu",
                 title = "VXLAN Underlay Fabric",
@@ -217,17 +219,17 @@ object TopologyChallengeBank {
                 sourceNodeId = "ce1",
                 targetNodeId = "pe2",
                 requiredNodeConfigs = listOf(
-                    NodeConfigRequirement("pe1", "mtu", ">=1600", "PE-Metro: увеличить Underlay MTU под VXLAN+QinQ"),
-                    NodeConfigRequirement("pe2", "adminUp", "true", "PE-2: активировать порт / форвардинг"),
-                    NodeConfigRequirement("pe2", "vni", "10500", "PE-2: согласовать VNI с эталонным значением на PE-Metro")
+                    NodeConfigRequirement("pe1", "mtu", ">=1600", AppText.get(R.string.topology_tasks_pe_metro_raise_the_underlay_mtu_for_vxlan)),
+                    NodeConfigRequirement("pe2", "adminUp", "true", AppText.get(R.string.topology_tasks_pe_2_enable_the_port_forwarding)),
+                    NodeConfigRequirement("pe2", "vni", "10500", AppText.get(R.string.topology_tasks_pe_2_match_the_vni_with_the_reference))
                 ),
                 allowAddLink = false,
                 allowToggleLink = false,
                 allowDeleteLink = false,
                 allowEditNodeConfig = true,
-                hintRu = "Тапните PE-Metro (поставьте MTU 1600 или 9000) и PE-2 (включите Admin UP и исправьте custom-параметр vni на 10500)."
+                hintRu = AppText.get(R.string.topology_tasks_tap_pe_metro_set_mtu_1600_or_9000_and_pe_2)
             ),
-            postMortem = "VXLAN добавляет 50–54 байта внешнего заголовка поверх Ethernet-кадра, поэтому Underlay обязан иметь MTU >= 1550 (на практике 1600 или Jumbo 9000). Кроме того, L2-связность между VTEP требует совпадения VNI и активного Admin UP состояния узлов.",
+            postMortem = AppText.get(R.string.topology_tasks_vxlan_adds_50_54_bytes_of_outer_header_on),
             standardRef = "RFC 7348 • VXLAN Underlay MTU & VNI"
         ),
 
@@ -238,8 +240,8 @@ object TopologyChallengeBank {
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 2,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
-            title = "Ликвидация обхода DMZ Firewall (Shadow Link)",
-            scenario = "Аудит безопасности выявил несанкционированный прямой маршрут от Edge-WAN к базе Prod-DB в обход межсетевого экрана, а сам DMZ-NGFW пропускает весь трафик без фильтрации. Ликвидируйте обходной путь и переведите экран на строгий DMZ-профиль.",
+            title = AppText.get(R.string.topology_tasks_removing_a_path_around_the_dmz_firewall),
+            scenario = AppText.get(R.string.topology_tasks_a_security_audit_has_found_an_unauthorized),
             topologyGraph = TopologyGraph(
                 id = "g_dmz_bypass",
                 title = "DMZ Security Enforcement",
@@ -273,15 +275,15 @@ object TopologyChallengeBank {
                 targetNodeId = "db",
                 requiredIntermediateNodeId = "fw",
                 requiredNodeConfigs = listOf(
-                    NodeConfigRequirement("fw", "firewallPolicy", "STRICT_DMZ", "DMZ-NGFW: активировать строгий DMZ-профиль")
+                    NodeConfigRequirement("fw", "firewallPolicy", "STRICT_DMZ", AppText.get(R.string.topology_tasks_dmz_ngfw_enable_the_strict_dmz_profile))
                 ),
                 allowAddLink = false,
                 allowToggleLink = true,
                 allowDeleteLink = true,
                 allowEditNodeConfig = true,
-                hintRu = "Отключите прямой линк Border-RTR — Prod-DB и в настройках DMZ-NGFW укажите Firewall Policy = STRICT_DMZ."
+                hintRu = AppText.get(R.string.topology_tasks_disable_the_direct_link_border_rtr_prod_db)
             ),
-            postMortem = "Наличие «теневых» транзитных линков в обход Firewall нарушает сегментацию и вызывает асимметричную маршрутизацию (дроп SYN-ACK на Stateful FW). Политика должна применяться централизованно в choke-point.",
+            postMortem = AppText.get(R.string.topology_tasks_shadow_transit_links_around_a_firewall),
             standardRef = "NIST SP 800-41 • Firewall Architecture"
         ),
 
@@ -292,8 +294,8 @@ object TopologyChallengeBank {
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 3,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
-            title = "Согласование OSPF Area 0 и BGP AS при запуске филиала",
-            scenario = "Новый маршрутизатор Branch-RTR (выделенная клиентская AS 65020) должен войти в единую магистральную зону OSPF с Core-RTR. Сейчас канал выключен, а в конфигурации филиала допущены ошибки OSPF Area и BGP ASN. Сверьте настройки Core-RTR и исправьте запуск филиала.",
+            title = AppText.get(R.string.topology_tasks_matching_ospf_area_0_and_the_bgp_as_when),
+            scenario = AppText.get(R.string.topology_tasks_the_new_router_branch_rtr_the_dedicated),
             topologyGraph = TopologyGraph(
                 id = "g_ospf_cfg_fix",
                 title = "OSPF/BGP Provisioning",
@@ -320,16 +322,16 @@ object TopologyChallengeBank {
                 sourceNodeId = "hq_srv",
                 targetNodeId = "branch_rtr",
                 requiredNodeConfigs = listOf(
-                    NodeConfigRequirement("branch_rtr", "ospfArea", "0", "Branch-RTR: согласовать OSPF Area с магистралью Core-RTR"),
-                    NodeConfigRequirement("branch_rtr", "bgpAsn", "65020", "Branch-RTR: указать выделенную AS филиала по спецификации")
+                    NodeConfigRequirement("branch_rtr", "ospfArea", "0", AppText.get(R.string.topology_tasks_branch_rtr_match_the_ospf_area_with_the)),
+                    NodeConfigRequirement("branch_rtr", "bgpAsn", "65020", AppText.get(R.string.topology_tasks_branch_rtr_set_the_dedicated_branch_as))
                 ),
                 allowAddLink = false,
                 allowToggleLink = true,
                 allowDeleteLink = false,
                 allowEditNodeConfig = true,
-                hintRu = "Переведите линк Core-RTR — Branch-RTR в UP и в настройках Branch-RTR задайте OSPF Area = 0 и BGP ASN = 65020."
+                hintRu = AppText.get(R.string.topology_tasks_set_the_link_core_rtr_branch_rtr_to_up_and)
             ),
-            postMortem = "Для установления OSPF-соседства Area ID обязан строго совпадать по обе стороны канала, а в eBGP удалённый peer ожидает согласованный remote-as. Ошибки параметров L3 приводят к состоянию Idle/Down даже при поднятой физике.",
+            postMortem = AppText.get(R.string.topology_tasks_for_an_ospf_adjacency_the_area_id_must),
             standardRef = "RFC 2328 / RFC 4271 • OSPF & eBGP Provisioning"
         ),
 
@@ -340,14 +342,14 @@ object TopologyChallengeBank {
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 2,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
-            title = "Аварийное переключение BGP с отказавшего узла",
-            scenario = "Узел BGP-Core2 вышел из строя (FAIL), разорвав магистраль между ЦОД-А и ЦОД-Б. Введите в эксплуатацию резервную тёмную оптику через узел BGP-Reserve, чтобы восстановить сквозную связность.",
+            title = AppText.get(R.string.topology_tasks_emergency_bgp_switchover_from_a_failed),
+            scenario = AppText.get(R.string.topology_tasks_the_node_bgp_core2_has_failed_fail_and_cut),
             topologyGraph = TopologyGraph(
                 id = "g_bgp_failover",
                 title = "BGP Core Failover",
                 nodes = listOf(
                     TopologyNodeSpec(
-                        "dc_a", "ЦОД-А", "10.10.0.0/16", TopologyNodeType.CLIENT, 0.14f, 0.50f, HopStatus.OK,
+                        "dc_a", AppText.get(R.string.topology_tasks_dc_a), "10.10.0.0/16", TopologyNodeType.CLIENT, 0.14f, 0.50f, HopStatus.OK,
                         config = TopologyDeviceConfig(managementIp = "10.10.0.1/16", bgpAsn = 65001)
                     ),
                     TopologyNodeSpec(
@@ -359,7 +361,7 @@ object TopologyChallengeBank {
                         config = TopologyDeviceConfig(managementIp = "172.16.10.3/32", bgpAsn = 65011, adminUp = true)
                     ),
                     TopologyNodeSpec(
-                        "dc_b", "ЦОД-Б", "10.20.0.0/16", TopologyNodeType.SERVER, 0.86f, 0.50f, HopStatus.OK,
+                        "dc_b", AppText.get(R.string.topology_tasks_dc_b), "10.20.0.0/16", TopologyNodeType.SERVER, 0.86f, 0.50f, HopStatus.OK,
                         config = TopologyDeviceConfig(managementIp = "10.20.0.1/16", bgpAsn = 65002)
                     )
                 ),
@@ -376,9 +378,9 @@ object TopologyChallengeBank {
                 allowAddLink = false,
                 allowToggleLink = true,
                 allowDeleteLink = false,
-                hintRu = "Тапните по обоим отключённым (DOWN) резервным линкам через BGP-Reserve, чтобы перевести их в UP."
+                hintRu = AppText.get(R.string.topology_tasks_tap_both_disabled_down_backup_links)
             ),
-            postMortem = "При выходе из строя транзитного BGP/OSPF-роутера трафик перенаправляется через резервный путь. Для исключения blackholing в продакшне используют BFD (RFC 5880) и преднастроенные резервные сессии.",
+            postMortem = AppText.get(R.string.topology_tasks_when_a_transit_bgp_ospf_router_fails),
             standardRef = "RFC 4271 / RFC 5880 • BFD Failover"
         ),
 
@@ -389,8 +391,8 @@ object TopologyChallengeBank {
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 2,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
-            title = "Карантин скомпрометированного хоста (NAC Quarantine)",
-            scenario = "На сервере Core-Auth зафиксированы аномальные попытки подбора учётных данных и сканирования SMB-порта с хоста 10.30.0.45. Вычислите скомпрометированный узел в инспекторе и изолируйте его от сети, сохранив доступ доверенной станции Admin-WS.",
+            title = AppText.get(R.string.topology_tasks_quarantine_of_a_compromised_host_nac),
+            scenario = AppText.get(R.string.topology_tasks_the_server_core_auth_has_recorded_abnormal),
             topologyGraph = TopologyGraph(
                 id = "g_nac_quarantine",
                 title = "Incident Containment",
@@ -425,9 +427,9 @@ object TopologyChallengeBank {
                 allowToggleLink = true,
                 allowDeleteLink = true,
                 allowEditNodeConfig = true,
-                hintRu = "Отключите линк именно от Host-B к Dist-SW (или выключите Admin UP на Host-B)."
+                hintRu = AppText.get(R.string.topology_tasks_disable_the_link_from_host_b_to_dist_sw_or)
             ),
-            postMortem = "Быстрая локализация инцидента (Containment) требует точечной блокировки порта (802.1X CoA Disconnect / ACL / Shutdown) скомпрометированного узла без деградации соседних доверенных сервисов.",
+            postMortem = AppText.get(R.string.topology_tasks_fast_containment_of_an_incident_needs_a),
             standardRef = "IEEE 802.1X • Dynamic Quarantine"
         ),
 
@@ -438,8 +440,8 @@ object TopologyChallengeBank {
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 2,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
-            title = "Подключение филиала строго через VPN-шлюз",
-            scenario = "Новый филиал Branch-Siberia должен получить доступ к корпоративной системе HQ-ERP. Прямое незашифрованное соединение Branch → HQ-ERP запрещено политикой безопасности — трафик обязан проходить через WG-Hub-HQ.",
+            title = AppText.get(R.string.topology_tasks_connecting_a_branch_strictly_through_a_vpn),
+            scenario = AppText.get(R.string.topology_tasks_the_new_branch_branch_siberia_must_get),
             topologyGraph = TopologyGraph(
                 id = "g_wg_hub",
                 title = "WireGuard Branch Integration",
@@ -470,9 +472,9 @@ object TopologyChallengeBank {
                 allowAddLink = true,
                 allowToggleLink = true,
                 allowDeleteLink = true,
-                hintRu = "Нажмите «Соединить», затем Branch-Siberia и WG-Hub-HQ (прямой линк в HQ-ERP запрещён)."
+                hintRu = AppText.get(R.string.topology_tasks_tap_connect_then_branch_siberia_and_wg_hub)
             ),
-            postMortem = "Hub-and-Spoke с контролем трафика на VPN-концентраторе гарантирует шифрование (ChaCha20-Poly1305 в WireGuard) и единую точку фильтрации доступа к внутренним ресурсам ЦОД.",
+            postMortem = AppText.get(R.string.topology_tasks_hub_and_spoke_with_traffic_control_on_the),
             standardRef = "WireGuard Cryptokey Routing"
         ),
 
@@ -483,8 +485,8 @@ object TopologyChallengeBank {
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 3,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
-            title = "Замыкание резервного кольца ЦОД (N+1 Backbone)",
-            scenario = "Межплощадочное кольцо из 4 узлов SRv6 разорвано в сегменте DC-East — DC-South (линия в DOWN). Восстановите резервный контур так, чтобы любая пара узлов (DC-West ↔ DC-South и DC-East ↔ DC-Core4) выдерживала обрыв любого одного магистрального линка.",
+            title = AppText.get(R.string.topology_tasks_closing_the_backup_data_center_ring_n_1),
+            scenario = AppText.get(R.string.topology_tasks_the_inter_site_ring_of_4_srv6_nodes_is),
             topologyGraph = TopologyGraph(
                 id = "g_srv6_ring",
                 title = "Backbone Ring Resilience",
@@ -509,9 +511,9 @@ object TopologyChallengeBank {
                 allowAddLink = true,
                 allowToggleLink = true,
                 allowDeleteLink = false,
-                hintRu = "Активируйте (UP) магистральный линк DC-East — DC-South, чтобы замкнуть резервное кольцо N+1."
+                hintRu = AppText.get(R.string.topology_tasks_enable_up_the_backbone_link_dc_east_dc)
             ),
-            postMortem = "Топология кольца или Partial Mesh с двумя независимыми путями — обязательная база для протоколов мгновенного локального ремонта (TI-LFA / FRR), обеспечивающая переключение трафика быстрее 50 мс.",
+            postMortem = AppText.get(R.string.topology_tasks_a_ring_or_partial_mesh_with_two),
             standardRef = "RFC 8986 / TI-LFA • Backbone Resilience"
         ),
 
@@ -522,8 +524,8 @@ object TopologyChallengeBank {
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 2,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
-            title = "Построение с нуля: периметр DMZ с фильтрацией трафика",
-            scenario = "На схеме даны только внешний контур ISP-WAN и защищаемый сервер Fin-Core. Спроектируйте безопасный периметр с нуля: добавьте на холст минимум 1 пограничный маршрутизатор и 1 межсетевой экран, выстройте цепочку транзита без прямого линка ISP-WAN — Fin-Core и активируйте на экране политику STRICT_DMZ.",
+            title = AppText.get(R.string.topology_tasks_built_from_scratch_a_dmz_perimeter_with),
+            scenario = AppText.get(R.string.topology_tasks_the_diagram_has_only_the_external_isp_wan),
             topologyGraph = TopologyGraph(
                 id = "g_build_dmz_scratch",
                 title = "Greenfield DMZ Perimeter",
@@ -554,7 +556,7 @@ object TopologyChallengeBank {
                         nodeId = "ANY:FIREWALL",
                         fieldKey = "firewallPolicy",
                         expectedValue = "STRICT_DMZ",
-                        descriptionRu = "На межсетевом экране активировать политику STRICT_DMZ"
+                        descriptionRu = AppText.get(R.string.topology_tasks_enable_the_strict_dmz_policy_on_the)
                     )
                 ),
                 allowAddNode = true,
@@ -563,9 +565,9 @@ object TopologyChallengeBank {
                 allowToggleLink = true,
                 allowDeleteLink = true,
                 allowEditNodeConfig = true,
-                hintRu = "Добавьте на схему Маршрутизатор и Межсетевой экран через панель устройств, соедините ISP-WAN -> Роутер -> FW -> Fin-Core и задайте на FW политику STRICT_DMZ."
+                hintRu = AppText.get(R.string.topology_tasks_add_a_router_and_a_firewall_to_the_diagram)
             ),
-            postMortem = "Многоэшелонированный периметр разделяет функции граничной маршрутизации (eBGP/NAT/QoS на Border Router) и инспекции сессий L4–L7 на Stateful NGFW в точке обязательного транзита (Choke Point).",
+            postMortem = AppText.get(R.string.topology_tasks_a_layered_perimeter_separates_border),
             standardRef = "NIST SP 800-41 • Greenfield DMZ Design"
         ),
 
@@ -576,8 +578,8 @@ object TopologyChallengeBank {
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 1,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
-            title = "Построение с нуля: кампусное дерево L2 без петель",
-            scenario = "Два отдела (Floor-1 и Floor-2) необходимо подключить к корпоративному серверу Corp-NAS. Постройте иерархическую L2-сеть коммутации: добавьте не менее 2 коммутаторов L2, объедините все узлы без замкнутых петель и назначьте корневой мост с приоритетом RSTP 4096.",
+            title = AppText.get(R.string.topology_tasks_built_from_scratch_a_loop_free_l2_campus),
+            scenario = AppText.get(R.string.topology_tasks_two_departments_floor_1_and_floor_2_must),
             topologyGraph = TopologyGraph(
                 id = "g_build_campus_l2",
                 title = "Campus L2 Hierarchy",
@@ -600,7 +602,7 @@ object TopologyChallengeBank {
                         nodeId = "ANY:SWITCH",
                         fieldKey = "stpPriority",
                         expectedValue = "4096",
-                        descriptionRu = "Назначить хотя бы один коммутатор ядра Root Bridge (STP Priority = 4096)"
+                        descriptionRu = AppText.get(R.string.topology_tasks_make_at_least_one_core_switch_the_root)
                     )
                 ),
                 allowAddNode = true,
@@ -609,9 +611,9 @@ object TopologyChallengeBank {
                 allowToggleLink = true,
                 allowDeleteLink = true,
                 allowEditNodeConfig = true,
-                hintRu = "Добавьте 2 коммутатора (например Core-SW и Access-SW), соедините их деревом без циклов и задайте STP Priority = 4096 на корневом коммутаторе."
+                hintRu = AppText.get(R.string.topology_tasks_add_2_switches_for_example_core_sw_and)
             ),
-            postMortem = "Древовидная иерархия Access -> Distribution/Core с явно зафиксированным Root Bridge (Priority 4096) предсказуемо формирует пути L2-трафика и исключает широковещательные штормы.",
+            postMortem = AppText.get(R.string.topology_tasks_a_tree_hierarchy_access_distribution_core),
             standardRef = "IEEE 802.1Q / 802.1w • Campus Switching Design"
         ),
 
@@ -622,8 +624,8 @@ object TopologyChallengeBank {
             modeTag = GameMode.TOPOLOGY_LAB,
             difficulty = 3,
             challengeType = ChallengeType.TOPOLOGY_BUILD,
-            title = "Построение с нуля: отказоустойчивое ядро N+1 с Jumbo MTU",
-            scenario = "Спроектируйте отказоустойчивую транспортную фабрику между кластером App-Node и хранилищем NVMe-Target. Прямое соединение запрещено: добавьте минимум 2 маршрутизатора, обеспечьте резервирование N+1 (2 непересекающихся пути) с метрикой маршрута ≤ 30 и настройте на всех маршрутизаторах Jumbo MTU ≥ 9000.",
+            title = AppText.get(R.string.topology_tasks_built_from_scratch_a_fault_tolerant_n_1),
+            scenario = AppText.get(R.string.topology_tasks_design_a_fault_tolerant_transport_fabric),
             topologyGraph = TopologyGraph(
                 id = "g_build_dual_core",
                 title = "NVMe-oF N+1 Fabric",
@@ -652,7 +654,7 @@ object TopologyChallengeBank {
                         nodeId = "ALL:ROUTER",
                         fieldKey = "mtu",
                         expectedValue = ">=9000",
-                        descriptionRu = "На всех маршрутизаторах фабрики включить Jumbo Frames (MTU ≥ 9000)"
+                        descriptionRu = AppText.get(R.string.topology_tasks_enable_jumbo_frames_mtu_9000_on_all_fabric)
                     )
                 ),
                 allowAddNode = true,
@@ -661,9 +663,9 @@ object TopologyChallengeBank {
                 allowToggleLink = true,
                 allowDeleteLink = true,
                 allowEditNodeConfig = true,
-                hintRu = "Добавьте 2 маршрутизатора (верхнее и нижнее плечо ECMP), подключите каждый к App-Node и NVMe-Target и выставьте на обоих роутерах MTU 9000 или 9216."
+                hintRu = AppText.get(R.string.topology_tasks_add_2_routers_the_upper_and_lower_ecmp)
             ),
-            postMortem = "Для трафика систем хранения (NVMe-oF / iSCSI) критичны два независимых L3 ECMP-плеча без единой точки отказа линка и сквозной Jumbo MTU ≥ 9000 байт во избежание фрагментации и падения IOPS.",
+            postMortem = AppText.get(R.string.topology_tasks_storage_traffic_nvme_of_iscsi_needs_two),
             standardRef = "RFC 7938 • High-Throughput Dual-Plane ECMP"
         )
     )

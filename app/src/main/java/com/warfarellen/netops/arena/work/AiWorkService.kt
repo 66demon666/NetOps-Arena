@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.work
 
+import com.warfarellen.netops.arena.AppLocale
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -21,6 +22,8 @@ import kotlinx.coroutines.launch
  * The work itself is done by [AiWork]; the service only shows it and stops itself when nothing runs.
  */
 class AiWorkService : Service() {
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val work by lazy { AiBackground.shared(this).work }
     private val notifications by lazy { AiWorkNotifications(this) }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_sampling_title">Температура и другие параметры</string>
+    <string name="ai_sampling_subtitle">Действуют только в этом режиме. Проверка фактов и ответов всегда идёт с низкой температурой, на неё ползунки не влияют</string>
+    <string name="ai_sampling_none">%1$s не даёт менять температуру и другие параметры: они заданы самим сервисом. Разнообразие можно менять через промпты.</string>
+    <string name="ai_sampling_needs_no_thinking">Пока %1$s размышляет, эти параметры не действуют: %2$s. Чтобы их настроить, выключите размышления.</string>
+    <string name="ai_sampling_unknown">Приложение не знает возможностей %1$s. Если сервер не примет параметр, запрос уйдёт без него. Это покажет кнопка проверки ниже.</string>
+    <string name="ai_sampling_reset">Вернуть все на «Авто»</string>
+    <string name="ai_sampling_temperature">Температура</string>
+    <string name="ai_sampling_temperature_auto">приложение само подбирает температуру для каждого шага</string>
+    <string name="ai_sampling_temperature_low">точнее и предсказуемее, но материалы больше похожи друг на друга</string>
+    <string name="ai_sampling_temperature_middle">баланс точности и разнообразия</string>
+    <string name="ai_sampling_temperature_high">разнообразнее, но больше ошибок и испорченных ответов</string>
+    <string name="ai_sampling_top_p">Top P</string>
+    <string name="ai_sampling_top_p_hint">чем меньше, тем реже модель берёт маловероятные слова. Обычно меняют либо его, либо температуру</string>
+    <string name="ai_sampling_presence">Штраф за повтор тем</string>
+    <string name="ai_sampling_presence_hint">чем больше, тем охотнее модель переходит к новому</string>
+    <string name="ai_sampling_frequency">Штраф за повтор слов</string>
+    <string name="ai_sampling_frequency_hint">чем больше, тем реже повторяются одни и те же слова. Высокие значения портят термины и команды</string>
+    <string name="ai_sampling_refused">Сервер не принял параметры: %1$s. Запросы идут без них</string>
+</resources>

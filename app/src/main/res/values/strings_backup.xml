@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="backup_title">Копия данных</string>
-    <string name="backup_subtitle">Сохранить всё в файл или загрузить из файла</string>
-    <string name="backup_hint">В файл попадают прогресс, материалы и задачи (ваши и от ИИ), топологии и настройки. API-ключи не сохраняются, после загрузки их нужно ввести заново.</string>
-    <string name="backup_save">Сохранить в файл</string>
-    <string name="backup_load">Загрузить из файла</string>
-    <string name="backup_saving">Сохраняю копию…</string>
-    <string name="backup_loading">Загружаю копию…</string>
-    <string name="backup_saved">Копия сохранена.</string>
-    <string name="backup_save_failed">Не удалось сохранить копию. Проверьте свободное место и попробуйте другую папку.</string>
-    <string name="backup_load_failed">Не удалось загрузить копию. Попробуйте ещё раз.</string>
-    <string name="backup_invalid">Это не копия данных NetOps Arena, или файл повреждён. Данные в приложении не изменились.</string>
-    <string name="backup_newer">Копия сделана в более новой версии приложения. Обновите приложение и попробуйте снова.</string>
-    <string name="backup_confirm_title">Заменить все данные?</string>
-    <string name="backup_confirm_text">Прогресс, материалы и настройки в этом приложении заменятся данными из файла. Отменить это нельзя.</string>
-    <string name="backup_confirm">Заменить</string>
-    <string name="backup_cancel">Отмена</string>
-    <string name="backup_done_title">Данные загружены</string>
-    <string name="backup_done_text">Чтобы увидеть их, перезапустите приложение.</string>
-    <string name="backup_restart">Перезапустить</string>
+    <string name="backup_title">Data backup</string>
+    <string name="backup_subtitle">Save everything to a file or load it from a file</string>
+    <string name="backup_hint">The file holds your progress, materials and tasks (yours and from AI), topologies and settings. API keys are not saved, so you will need to enter them again after loading.</string>
+    <string name="backup_save">Save to a file</string>
+    <string name="backup_load">Load from a file</string>
+    <string name="backup_saving">Saving the backup…</string>
+    <string name="backup_loading">Loading the backup…</string>
+    <string name="backup_saved">Backup saved.</string>
+    <string name="backup_save_failed">Could not save the backup. Check the free space and try another folder.</string>
+    <string name="backup_load_failed">Could not load the backup. Try again.</string>
+    <string name="backup_invalid">This is not a NetOps Arena backup, or the file is damaged. The data in the app has not changed.</string>
+    <string name="backup_newer">The backup was made in a newer version of the app. Update the app and try again.</string>
+    <string name="backup_confirm_title">Replace all data?</string>
+    <string name="backup_confirm_text">Progress, materials and settings in this app will be replaced with data from the file. This cannot be undone.</string>
+    <string name="backup_confirm">Replace</string>
+    <string name="backup_cancel">Cancel</string>
+    <string name="backup_done_title">Data loaded</string>
+    <string name="backup_done_text">Restart the app to see it.</string>
+    <string name="backup_restart">Restart</string>
 </resources>

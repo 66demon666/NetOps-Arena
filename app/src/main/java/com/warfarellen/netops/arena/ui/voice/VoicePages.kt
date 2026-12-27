@@ -68,6 +68,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.warfarellen.netops.arena.model.AppLanguage
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiModel
 import com.warfarellen.netops.arena.data.ai.AiPrices
@@ -162,7 +163,7 @@ fun RecordingsRoute(controller: VoiceController) {
 @Composable
 private fun size(bytes: Long): String {
     val mb = bytes / 1024.0 / 1024.0
-    fun text(value: Double) = (if (value >= 10) "%.0f" else "%.1f").format(java.util.Locale("ru"), value)
+    fun text(value: Double) = (if (value >= 10) "%.0f" else "%.1f").format(AppLanguage.current.locale, value)
     return if (mb >= 1024) stringResource(R.string.voice_size_gb, text(mb / 1024)) else stringResource(R.string.voice_size_mb, text(mb))
 }
 

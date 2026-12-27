@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="code_live_network_ai">Живая сеть (AI)</string>
+    <string name="code_rollback">Откат</string>
+    <string name="code_original_version">Исходная версия</string>
+    <string name="code_by_hand">Вручную</string>
+    <string name="code_ai">ИИ</string>
+    <string name="code_deletion">Удаление</string>
+    <string name="code_topology">Топология</string>
+    <string name="code_import">Импорт</string>
+    <string name="code_course_check">Проверка курса</string>
+    <string name="code_track">Трек</string>
+    <string name="code_ai_cache">AI Кеш • %1$s</string>
+    <string name="code_cheat_sheet">Шпаргалка: %1$s</string>
+    <string name="code_find_a_pair_for_each_concept">Найдите пару для каждого понятия.</string>
+    <string name="code_what_belongs_to_what_match_the_pairs">Что к чему относится? Сопоставьте пары.</string>
+    <string name="code_connect_each_term_with_the_right_statement">Соедините каждый термин с верным утверждением.</string>
+    <string name="code_match_the_concepts_with_their_descriptions">Сопоставьте понятия и их описание.</string>
+    <string name="code_built_in_course">Built-in курс</string>
+    <string name="code_the_right_order">"Верный порядок: "</string>
+    <string name="code_answer_see_the_step_of_the_topic_course">Ответ: %1$s. См. шаг «%2$s» курса темы.</string>
+    <string name="code_protocol_scenario">Протокол / сценарий</string>
+    <string name="code_category">Категория</string>
+    <string name="code_topic">Тема</string>
+    <string name="code_lesson_article">Урок / статья</string>
+    <string name="code_task">Задача</string>
+    <string name="code_an_interactive_2d_topology_with">Интерактивная 2D-топология с настройкой узлов для экспериментов и AI-генерации</string>
+    <string name="code_data_center_diagram_sandbox">Схема ЦОД (Песочница)</string>
+    <string name="code_starting_the_lab">Инициализация стенда...</string>
+    <string name="code_mask_hosts">маска %1$s, хостов %2$s</string>
+    <string name="code_network_broadcast">"%1$s/%2$s: сеть %3$s, broadcast %4$s, "</string>
+</resources>

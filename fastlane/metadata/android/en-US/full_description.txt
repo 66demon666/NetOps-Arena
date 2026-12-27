@@ -1,4 +1,4 @@
-NetOps Arena is a practice app for network engineers. The interface and all lessons are in Russian.
+NetOps Arena is a practice app for network engineers. The interface, lessons and tasks are in English and Russian.
 
 No ads, accounts or analytics. Courses, tasks and labs work offline.
 

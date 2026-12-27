@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.warfarellen.netops.arena.data.ai.voice.DriveAccess
 import com.warfarellen.netops.arena.data.ai.voice.VoiceSettings
+import com.warfarellen.netops.arena.engine.ai.R
+import com.warfarellen.netops.arena.model.AppText
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -39,16 +41,16 @@ enum class AiCacheMode(
     val subtitleRu: String
 ) {
     ALL_GENERATED(
-        titleRu = "Автокеш всех задач ИИ",
-        subtitleRu = "Сразу сохранять все сгенерированные ИИ квизы и топологии в локальный банк"
+        titleRu = AppText.get(R.string.code_save_all_ai_tasks),
+        subtitleRu = AppText.get(R.string.code_save_every_ai_quiz_and_topology_to_the)
     ),
     ONLY_SOLVED(
-        titleRu = "Только успешно решённые",
-        subtitleRu = "Добавлять задачу ИИ в собственную базу автоматически после верного решения"
+        titleRu = AppText.get(R.string.code_only_solved_ones),
+        subtitleRu = AppText.get(R.string.code_add_an_ai_task_to_your_own_bank)
     ),
     MANUAL_ONLY(
-        titleRu = "Только вручную (по кнопке)",
-        subtitleRu = "Не сохранять автоматически — добавлять в базу кнопкой «В базу» во время сессии"
+        titleRu = AppText.get(R.string.code_only_by_hand_with_a_button),
+        subtitleRu = AppText.get(R.string.code_do_not_save_automatically_add_to_the_bank)
     )
 }
 

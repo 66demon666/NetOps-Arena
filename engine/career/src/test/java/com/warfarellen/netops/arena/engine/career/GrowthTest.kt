@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.engine.career
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.engine.career.CareerState.Companion.DAY
 import com.warfarellen.netops.arena.engine.career.CareerState.Companion.HOUR
 import org.json.JSONObject
@@ -9,7 +10,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class GrowthTest {
     private val engine = CareerEngine()
     private fun start() = engine.start(1, 20_000L * DAY + 9 * HOUR).copy(nextEventAt = 1000 * DAY)

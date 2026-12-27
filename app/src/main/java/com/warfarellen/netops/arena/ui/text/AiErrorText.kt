@@ -3,6 +3,7 @@ package com.warfarellen.netops.arena.ui.text
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiErrorKind
 import com.warfarellen.netops.arena.data.ai.AiErrors
+import com.warfarellen.netops.arena.model.AppText
 
 /** What the player reads when an AI request failed: the reason and what to do about it, instead of the provider's own words. */
 object AiErrorText {

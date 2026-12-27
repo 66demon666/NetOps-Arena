@@ -20,13 +20,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.warfarellen.netops.arena.model.AppLanguage
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiSampling
 import com.warfarellen.netops.arena.data.ai.ReasoningChoice
 import com.warfarellen.netops.arena.data.ai.ReasoningSupport
 import com.warfarellen.netops.arena.data.ai.SamplingParam
 import com.warfarellen.netops.arena.data.ai.SamplingSupport
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -91,7 +91,7 @@ private fun SamplingSlider(param: SamplingParam, steps: List<Double>, saved: Dou
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(param.titleRes()), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Text(
-                value?.let { "%.2f".format(Locale("ru"), it) } ?: stringResource(R.string.ai_reasoning_auto),
+                value?.let { "%.2f".format(AppLanguage.current.locale, it) } ?: stringResource(R.string.ai_reasoning_auto),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,

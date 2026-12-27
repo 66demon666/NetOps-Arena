@@ -1,0 +1,307 @@
+=== topic
+domain: OVERLAY_CLOUD
+tier: 3
+title: EVPN: running the fabric
+short: EVPN
+about: EVPN route types, a gateway on every leaf, moving machines and dual-homed servers
+needs: top_vxlan_base, top_bgp_policy
+protocol: proto_vxlan
+=== intro
+Bare VXLAN learns addresses from traffic: a frame came in, remember it. With ten racks this is bearable; with a hundred every ARP wakes the whole data center, and a dead VTEP stays in the tables until the timer expires.
+
+EVPN gives this job to BGP. A leaf saw a host and **announced** it: MAC, IP, segment. The others know everything in advance. And since it is BGP, everything you already know applies: neighbors, reflectors, RD, RT and looking at routes.
+=== step 2 Five route types
+| Type | Contains | Without it |
+|---|---|---|
+| 1 | A server’s connection to several leaf switches | Slow switchover |
+| 2 | MAC and IP of a host | Unknown frames are flooded |
+| 3 | “I take part in this VNI” | ARP does not arrive |
+| 4 | Who sends BUM for a shared server | Double copies |
+| 5 | IP prefix | No way out |
+
+In practice types **2, 3 and 5** solve 90% of questions.
+
+### Reading a type 2 route
+```
+leaf1# show bgp l2vpn evpn
+Route Distinguisher: 10.0.0.2:32867
+*>i[2]:[0]:[0]:[48]:[5254.00aa.0009]:[32]:[10.8.0.9]/272
+      10.0.0.2      100    0 65002 i
+      RT:65000:10100 RT:65000:50001 ENCAP:8
+      Router MAC:5010.0000.1b08
+```
+- `[2]` is the route type;
+- the MAC and IP of the host;
+- `10.0.0.2` is the VTEP it lives behind;
+- **two RTs**: 10100 for the L2 segment, 50001 for the routing table (VRF).
+
+Is the host visible only by MAC, without an IP? Then the leaf has not seen any ARP from it yet. Such a “silent” host does not get the benefits of ARP suppression.
+
+@q Hosts of one segment on different leaf switches do not hear each other’s ARP, though the VTEPs are reachable. Routes of which type are most likely missing? A number. => 3 | type 3 ## Type 3 tells whom to send BUM to in this VNI.
+@q You need to pass a default from the border router into the fabric. Which route type? A number. => 5 | type 5 ## Type 5 carries IP prefixes with no tie to a MAC.
+@pair Type 2 == A host: MAC and, if known, IP
+@pair Type 3 == A VTEP takes part in BUM delivery
+@pair Type 5 == A subnet or a default
+@pair Type 4 == Choosing who sends BUM for a shared server
+=== step 2 A gateway on every leaf
+In an ordinary network there is one gateway, and traffic between two subnets in one rack travels through the whole data center and back. In EVPN there is a gateway **on every leaf**, with the same IP and MAC (**anycast gateway**). A VM has moved, and its gateway is the same.
+
+### How a leaf routes
+**Symmetric IRB**: the ingress leaf routes from segment A into the tenant’s common **L3 VNI**, the egress leaf from the L3 VNI into segment B.
+
+```sequence
+VM 10.8.0.7 -> Leaf 1: Packet to 10.9.0.5, to the gateway’s MAC
+note: Leaf 1 looks up 10.9.0.5 in the VRF
+Leaf 1 -> Leaf 2: VXLAN, L3 VNI 50001, router MAC of Leaf 2
+note: Leaf 2 looks up 10.9.0.5 in the VRF
+Leaf 2 -> VM 10.9.0.5: Frame in segment B
+```
+A leaf does not have to hold all of the tenant’s segments, only its own.
+
+**Asymmetric IRB**: the ingress leaf does all the work, so every segment is needed on every leaf. Simpler, but scales worse.
+
+### A typical failure
+There is connectivity inside one segment but not between segments. So the L2 VNI is fine; check the **L3 VNI**: is it the same on both leaf switches, is it tied to the VRF, does the RT match.
+
+> [!TIP] Do not ping an anycast gateway from another leaf and draw conclusions: the nearest one will answer. For checks give every leaf a separate loopback in the VRF.
+
+@q VMs in one subnet on different leaf switches see each other, in different subnets they do not. The VNI of which layer should you check? => l3 | l3 vni ## With symmetric IRB, traffic between subnets goes over the L3 VNI.
+@q A server moved from leaf 3 to leaf 8, and its gateway address did not have to change. What is such a gateway called? => anycast gateway | anycast | distributed anycast gateway ## The gateway’s IP and MAC are the same on all leaf switches.
+@pair Anycast gateway == The same gateway IP and MAC on all leaf switches
+@pair L3 VNI == The common number for routing inside a VRF
+@pair Symmetric IRB == Both leaf switches route
+@pair Asymmetric IRB == The ingress leaf routes, all segments are needed everywhere
+=== step 2 A move and a duplicate
+A VM has migrated. The new leaf saw it and announced the same MAC. How do the others know who is right? By the **MAC Mobility** counter: every move increases the sequence number, and the higher one wins.
+
+```
+leaf1# show bgp l2vpn evpn 5254.00aa.0009 | include seq|from
+  10.0.0.2 from spine1, MM seq 3
+  10.0.0.8 from spine1, MM seq 4, best
+```
+
+### When the counter runs by itself
+Two machines with the same MAC. Leaf 2 announced seq 5, leaf 8 answered seq 6, leaf 2 seq 7. By RFC 7432 five moves within 180 seconds count as a duplicate: the leaf stops the war and writes to the log.
+
+```
+leaf8: MAC 5254.00aa.0009, VNI 10100:
+ detected as duplicate, 5 moves in 180 s
+```
+
+### The migration went through, but there is no connectivity
+The new leaf learns about the VM only when the VM sends something. After a migration the hypervisor sends a GARP or RARP on its behalf. If this frame is lost, the whole data center sends traffic to the old leaf until the VM speaks up itself.
+
+@q One MAC is announced by two leaf switches: seq 7 and seq 12. Which seq will the others send traffic to? => 12 ## A higher number means a later move.
+@q MM seq grows every second, there are no migrations. What do two machines have in common? => mac | mac address | mac-address | the same mac ## Two leaf switches take turns announcing one MAC as their own.
+@pair MM seq growing without migrations == Two hosts with one MAC
+@pair A higher seq value == The fresher location
+@pair RARP from the hypervisor == Tells the new leaf about the machine that arrived
+@order A VM migrated between leaf switches. Put the events in order. :: The hypervisor starts the VM in the new place ;; It sends a GARP or RARP on its behalf ;; The new leaf remembers the MAC on its port ;; It announces a type 2 route with a higher number ;; The other leaf switches change the destination VTEP ;; The old leaf withdraws its route
+=== step 3 A server on two leaf switches without a peer-link
+MLAG needs a pair of identical switches and a link between them. EVPN **multihoming** (ESI) does the same in a standard way: the server is connected by LACP to two or more leaf switches, and they announce a common segment number, the **ESI**.
+
+Three questions have to be solved:
+
+| Problem | Solution | Type |
+|---|---|---|
+| BUM reaches the server twice | One **DF** sends it | 4 |
+| BUM from the server returns to it through the second leaf | Split horizon by ESI | 1 |
+| The link has died, and there are thousands of MACs | One withdrawal instead of a thousand | 1 |
+
+The last one is called **mass withdrawal**: the leaf withdraws one type 1 route, and everyone at once stops sending to it for this segment.
+
+**Aliasing**: only one leaf has learned the MAC, but the remote ones know that the second is connected to the same ESI and split traffic between both.
+
+### What must match
+The ESI and the **LACP System ID** on both leaf switches. If the System ID differs, the server will bring up only one link of the two. If the ESI differs, the leaf switches will not know that the server is shared: the MAC will “migrate” between them with a growing seq.
+
+@q A server is connected by LACP to two leaf switches, but only one link in the bundle is active. What must match on the leaf switches for the server? => system id | lacp system id | system-id | lacp system-id ## The server bundles only links to one System ID.
+@q MM seq grows for all MACs of a server connected to two leaf switches. Which identifier on the leaf switches was not made the same? => esi ## Without a common ESI the leaf switches think the host is moving.
+@pair DF == The only one who sends BUM to the server
+@pair Mass withdrawal == One withdrawal instead of thousands
+@pair Aliasing == Traffic goes to both leaf switches, though one has learned the MAC
+@pair ESI == The common number of a server’s connection
+=== step 3 The route is missing: following the chain
+```flow
+Leaf 2 learned the MAC on a port
+Leaf 2 announced it in BGP
+Spine passed it on without touching the next hop
+Leaf 1 accepted it: the RT matched the import
+Leaf 1 wrote the MAC with the VTEP address
+```
+
+Checking every point:
+1. `show mac address-table` on leaf 2;
+2. `show bgp l2vpn evpn <mac>` on leaf 2;
+3. the same on the spine and on leaf 1;
+4. `show l2route evpn mac all` on leaf 1.
+
+### Two spine mistakes
+**The spine changes the next hop.** In eBGP this is the default behavior. Then leaf 1 sends VXLAN to the spine, and the spine is not a VTEP. You need `next-hop-unchanged`.
+
+**The spine throws routes away.** It has no VNIs, so no RT matches an import, and it does not store them. You need `retain route-target all`.
+
+### Automatic RTs in eBGP
+An RT is often built as `AS:VNI`. Every leaf has its own AS, so one segment gets **different** RTs, and the import does not work. The solution: set the RT by hand or rewrite the AS (`rewrite-evpn-rt-asn`).
+
+@q Leaf 1 sees a type 2 route whose next hop is the spine’s address. Which setting is missing on the spine? => next-hop-unchanged | next hop unchanged | set ip next-hop unchanged ## The next hop must stay the VTEP’s address.
+@q A leaf in AS 65012 uses automatic RTs. Which RT will it put on VNI 10100 routes? => 65012:10100 ## The neighbor in AS 65011 gets 65011:10100, and without extra configuration they do not match.
+@pair The route is not on the spine, though the leaf sent it == retain route-target all is needed
+@pair The next hop is the spine’s address == next-hop-unchanged is needed
+@pair The route is in BGP but the MAC is not in the table == The RT did not match
+=== points
+- Type 2 is hosts, type 3 is BUM participants, type 5 is prefixes.
+- The L2 VNI works inside a segment, the L3 VNI between segments.
+- The gateway is the same on all leaf switches; moving a VM does not change it.
+- MM seq growing without migrations means a duplicate MAC or different ESIs.
+- The spine must keep the next hop and other people’s RTs.
+- Automatic RTs in an eBGP fabric do not match without extra configuration.
+=== cli
+# NX-OS
+show bgp l2vpn evpn summary
+show bgp l2vpn evpn 5254.00aa.0009
+show l2route evpn mac all
+show nve vni
+show vxlan
+# Arista EOS
+show bgp evpn route-type mac-ip
+show bgp evpn route-type imet
+# FRR
+vtysh -c "show bgp l2vpn evpn route type 5"
+vtysh -c "show evpn vni 10100"
+=== sources
+RFC 7432 — BGP MPLS-Based Ethernet VPN
+RFC 8365 — Network Virtualization Overlay Using EVPN
+RFC 9135 — Integrated Routing and Bridging in EVPN
+RFC 9136 — IP Prefix Advertisement in EVPN
+=== guide man_evpn_vxlan
+Where in the chain the route got lost.
+@fault A host is not visible from another leaf => show bgp l2vpn evpn 5254.00aa.0009 => Check in turn: the host’s leaf, the spine, the client’s leaf.
+@fault Works inside a network, not between networks => show nve vni => Compare the L3 VNI and VRF on both leaf switches.
+@fault A MAC jumps around => show bgp l2vpn evpn 5254.00aa.0009 | include seq => The number grows by itself: a duplicate MAC or different ESIs.
+@fault The tunnel is built to the spine => show bgp l2vpn evpn | include 10.0.0.1 => The spine changes the next hop. next-hop-unchanged is needed.
+@num Type 2 hosts, type 3 flooding, type 5 prefixes
+@num A duplicate: 5 moves within 180 seconds
+@num L2 VNI inside a network, L3 VNI between networks
+=== task ovl_bgp_evpn_type2_type5 1 1
+title: Read the route
+text: Four EVPN routes came to a leaf. Enter the number of the line with the route that gives hosts a way to the internet.
+cli:
+1  [2]:[0]:[0]:[48]:[5254.00aa.0009]:[0]:[0.0.0.0]
+2  [2]:[0]:[0]:[48]:[5254.00aa.0009]:[32]:[10.8.0.9]
+3  [3]:[0]:[32]:[10.0.0.2]
+4  [5]:[0]:[0]:[0]:[0.0.0.0]
+hint: Line number
+answer: 4
+why: The first number in brackets is the type. Type 5 carries a prefix, and 0.0.0.0 with length 0 is the default. Lines 1 and 2 describe one host: first only the MAC, then the MAC with the IP. Line 3 says that the VTEP 10.0.0.2 takes part in flooding.
+ref: RFC 9136
+=== task evpn_where_is_host 1 1
+title: Which leaf is the machine on
+text: Enter the address of the VTEP the VM 10.8.0.9 is behind now.
+cli:
+leaf1# show bgp l2vpn evpn 10.8.0.9
+Route Distinguisher: 10.0.0.8:32867
+  [2]:[0]:[0]:[48]:[5254.00aa.0009]:[32]:[10.8.0.9]
+    Next hop 10.0.0.8, received label 10100 50001
+    from 10.0.0.101 (spine1)
+    Extcommunity: RT:65000:10100 RT:65000:50001
+hint: IPv4 address
+answer: 10.0.0.8
+why: The VTEP is given as the next hop. The address 10.0.0.101 belongs to spine1, which only passed the route on. The start of the RD matches the VTEP here too, but do not rely on it: the administrator chooses the RD format.
+ref: RFC 7432
+=== task evpn_types_match 1 1
+title: Which route is missing
+text: Match the symptom with the route type to look for first.
+pairs:
+Hosts of a segment do not hear ARP from another leaf == Type 3
+A leaf floods frames for one VM to everyone == Type 2
+A VRF has no path to an external subnet == Type 5
+A server on two leaf switches gets two copies of a broadcast == Type 4
+why: Type 3 forms the list of BUM receivers. Without type 2 the MAC is unknown and the frame is flooded. Type 5 brings prefixes. With type 4 the leaf switches agree which of them is the DF, so that there is one copy.
+ref: RFC 7432
+=== task hc_evpn_silent_host_pairs 2 3
+title: The migration went through, there is no connectivity
+text: A VM moved from leaf2 to leaf8 but was unreachable for 4 minutes until it sent a packet itself. Which frame should the hypervisor have sent right after the migration? Enter the abbreviation of either of the two that fit.
+cli:
+12:00:00 migration completed, vm-db9 -> host in rack 8
+leaf1# show bgp l2vpn evpn 5254.00aa.0009   (12:03)
+  next hop 10.0.0.2, MM seq 0, best
+leaf8# show mac address-table | include 00aa.0009   (12:03)
+  (no entries)
+12:04:02 leaf8: MAC 5254.00aa.0009 learned on Eth1/12
+leaf1# show bgp l2vpn evpn 5254.00aa.0009   (12:05)
+  next hop 10.0.0.8, MM seq 1, best
+hint: Four letters
+answer: rarp | garp | gratuitous arp | reverse arp
+why: Leaf8 learned about the machine only from its first frame at 12:04. Until then everyone sent traffic to leaf2. The hypervisor must announce the VM itself: VMware sends RARP, QEMU sends GARP or RARP. Check whether port security on leaf8 cuts this frame.
+ref: RFC 7432
+=== task evpn_l3vni_missing 2 2
+title: Neighbors are visible, another subnet is not
+text: The VM 10.8.0.7 (leaf1) sees 10.8.0.9 (leaf2) but does not see 10.9.0.5 (leaf2). Enter the number of the VNI that must be corrected on leaf2, in its right form.
+cli:
+leaf1# show nve vni
+nve1  10100  UnicastBGP  Up  CP  L2 [100]
+nve1  50001  n/a         Up  CP  L3 [TENANT-A]
+leaf2# show nve vni
+nve1  10100  UnicastBGP  Up  CP  L2 [100]
+nve1  10200  UnicastBGP  Up  CP  L2 [200]
+nve1  50010  n/a         Up  CP  L3 [TENANT-A]
+hint: A number
+answer: 50001
+why: The L2 VNI 10100 works inside the subnet, and it matches. Between subnets traffic goes over the L3 VNI, and for TENANT-A it differs: 50001 and 50010. The absence of 10200 on leaf1 is not an error: with symmetric IRB it does not need somebody else’s segment.
+ref: RFC 9135
+=== task evpn_spine_nexthop 2 5
+title: A tunnel to the spine
+text: After spine2 was added, some VMs lost connectivity. Tap the device whose configuration must be fixed.
+cli:
+leaf1# show bgp l2vpn evpn 5254.00aa.0009
+  Path 1: next hop 10.0.0.2   from spine1  65000 65002
+  Path 2: next hop 10.0.0.102 from spine2  65000 65002, best
+leaf1# show nve peers
+10.0.0.2     Up
+10.0.0.102   Down
+spine2# show interface loopback0 | include Address
+  Internet Address is 10.0.0.102/32
+hops:
+leaf1 / VTEP 10.0.0.1
+spine1 / 10.0.0.101
+!spine2 / 10.0.0.102
+leaf2 / VTEP 10.0.0.2
+why: Spine2 replaced the next hop with its own address, as eBGP normally does. Leaf1 tries to build VXLAN to spine2, which is not a VTEP. Spine2 needs `next-hop-unchanged` for the EVPN family, as is already done on spine1.
+ref: RFC 8365
+=== task evpn_rt_auto 3 5
+title: The routes arrived and disappeared
+text: The new leaf 12 (AS 65012) sees the hosts of segment 10100 in BGP but does not put them into the MAC table. Automatic RTs must not be changed across the whole fabric. Enter the RT that must be added to the import on leaf 12 to accept hosts from leaf 7.
+cli:
+leaf12# show bgp l2vpn evpn 5254.00aa.0077
+  next hop 10.0.0.7, from spine1, path 65000 65007
+  Extcommunity: RT:65007:10100 ENCAP:8
+leaf12# show running-config evpn
+evpn
+  vni 10100 l2
+    rd auto
+    route-target import auto
+    route-target export auto
+leaf12# show l2route evpn mac evi 100 | include 0077
+(empty)
+leaf12# show nve peers | include 10.0.0.7
+(empty)
+answer: 65007:10100
+why: An automatic RT is built as AS:VNI. The import on leaf 12 is 65012:10100, and the route is marked 65007:10100. Adding one RT solves the problem for leaf 7, but it would have to be repeated for every neighbor. That is why eBGP fabrics set a common RT by hand or rewrite the AS at the border. The empty nve peers list is a consequence, not the cause.
+ref: RFC 8365
+=== task evpn_esi_flap 3 4
+title: A server jumps between two leaf switches
+text: The server db4 is connected by LACP to leaf3 and leaf4. The bundle has both links, but connectivity is unstable. Enter the ESI that must be set on leaf4.
+cli:
+leaf1# show bgp l2vpn evpn 5254.00db.0004 | include hop|seq
+  next hop 10.0.0.3, MM seq 881
+  next hop 10.0.0.4, MM seq 882, best
+leaf3# show running-config interface Po40
+  evpn ethernet-segment identifier 0000:0000:0000:0000:0304
+  lacp system-id 0200.0000.0040
+leaf4# show running-config interface Po40
+  evpn ethernet-segment identifier 0000:0000:0000:0000:0340
+  lacp system-id 0200.0000.0040
+answer: 0000:0000:0000:0000:0304
+why: The System ID matches, so the server brought up both links. The ESI differs (0304 and 0340), and for the fabric these are two different connections: the MAC “moves” with every frame, as seq 882 shows. With a common ESI the leaf switches will know that it is one server, and traffic will split between both.
+ref: RFC 7432

@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.engine.career.CareerEngine
 import com.warfarellen.netops.arena.engine.career.CareerState
 import com.warfarellen.netops.arena.engine.career.EntityKind
@@ -12,7 +13,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class CareerAiTest {
     private val engine = CareerEngine()
     private val state = engine.apply(engine.start(1, 1_700_000_000_000), com.warfarellen.netops.arena.engine.career.Effect.Contract, 0).first.copy(entities = EventBank.builtIn.entities, chapter = 4)

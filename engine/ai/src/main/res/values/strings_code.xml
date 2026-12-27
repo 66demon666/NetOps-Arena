@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="code_do_not_save_automatically_add_to_the_bank">Do not save automatically; add to the bank with the “Save the task to the bank” button during the session</string>
+    <string name="code_only_by_hand_with_a_button">Only by hand (with a button)</string>
+    <string name="code_add_an_ai_task_to_your_own_bank">Add an AI task to your own bank automatically after a correct solution</string>
+    <string name="code_only_solved_ones">Only solved ones</string>
+    <string name="code_save_every_ai_quiz_and_topology_to_the">Save every AI quiz and topology to the local bank at once</string>
+    <string name="code_save_all_ai_tasks">Save all AI tasks</string>
+    <string name="code_one_key_for_models_from_different">One key for models from different companies.</string>
+    <string name="code_create_the_key_in_the_singapore_region">Create the key in the Singapore region: every region has its own keys and its own address.</string>
+    <string name="code_check_the_rfc_and_the_cli_output_for_this">Check the RFC and the CLI output for this topic.</string>
+    <string name="code_topic_use_show_iproute2_tcpdump_to">"# Topic: %1$s\n# Use show / iproute2 / tcpdump to diagnose the protocol"</string>
+    <string name="code_reference">Reference: %1$s</string>
+    <string name="code_imported_engineering_topic">Imported engineering topic</string>
+    <string name="code_external_category">External category</string>
+    <string name="code_topic_categoryid_tier_2_titleru_topic_name">"\n{\n  \"topic\": {\n    \"categoryId\": \"%1$s\",\n    \"tier\": 2,\n    \"titleRu\": \"Topic name\",\n    \"shortLabel\": \"Short\",\n    \"descriptionRu\": \"One or two sentences: what the topic is about and why an engineer needs it\"\n  },\n  \"article\": {\n    \"section\": \"THEORY_NETWORK\",\n    \"title\": \"Reference article title\",\n    \"summary\": \"Short description of the article\",\n    \"cliSnippet\": \"show ip route\",\n    \"keyPoints\": [\"Key fact 1\", \"Key fact 2\"],\n    \"sources\": [\"RFC XXXX\"]\n  },\n  \"questions\": [\n    {\n      \"id\": \"q_1\",\n      \"challengeType\": \"EXACT_INPUT\",\n      \"difficulty\": 2,\n      \"title\": \"Task title\",\n      \"scenario\": \"The task: what to type in\",\n      \"cliOutput\": \"a piece of device output (may be empty)\",\n      \"expectedAnswers\": [\"the right answer\", \"another accepted form\"],\n      \"inputHint\": \"answer format\",\n      \"postMortem\": \"Explanation: why this is the answer\",\n      \"standardRef\": \"RFC XXXX\"\n    },\n    {\n      \"id\": \"q_2\",\n      \"challengeType\": \"MATCH_PAIRS\",\n      \"difficulty\": 2,\n      \"title\": \"Matching\",\n      \"scenario\": \"Connect the items\",\n      \"pairs\": [\n        {\"left\": \"Item 1\", \"right\": \"Value 1\"},\n        {\"left\": \"Item 2\", \"right\": \"Value 2\"},\n        {\"left\": \"Item 3\", \"right\": \"Value 3\"}\n      ],\n      \"postMortem\": \"Explanation of the pairs\",\n      \"standardRef\": \"RFC XXXX\"\n    },\n    {\n      \"id\": \"q_3\",\n      \"challengeType\": \"ORDERED_SEQUENCE\",\n      \"difficulty\": 2,\n      \"title\": \"Order of steps\",\n      \"scenario\": \"Put the steps in order\",\n      \"options\": [\"Step C\", \"Step A\", \"Step B\"],\n      \"correctOrderIndices\": [1, 2, 0],\n      \"postMortem\": \"Explanation of the order\",\n      \"standardRef\": \"RFC XXXX\"\n    }\n  ]\n}\n    "</string>
+</resources>

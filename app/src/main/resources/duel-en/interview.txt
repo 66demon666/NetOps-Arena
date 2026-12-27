@@ -1,0 +1,258 @@
+# Built-in interviews. Format: DialogBank.kt
+=== office | GENERAL | 1 | Marina | Polygraf, a printing house of 80 people | Network engineer
+Hello, my name is Marina, I am responsible for IT. Our network is small, but it must not stand idle. Let’s talk about how you work.
+T VLAN
+Q We have one big office and one network for everyone. Is it worth dividing, and why?
+E Dividing limits broadcast traffic | Different groups get different access rules | Between VLANs you need a router and rules on it
+4 Yes: guests, accounting and equipment should be put into separate VLANs. There is less extra traffic, and access between groups is set by rules on the router. | Both the reason and the method are named: a VLAN divides, and rules decide who may go where.
+2 Yes, we need VLANs, it is safer that way. >> And if I just hand out VLANs and set up nothing else, will guests see accounting? | The right solution, but without explaining what makes it safer.
+> 3 They will, if the router joins these networks without limits. So access rules are needed too. | After the follow-up you named the main thing: VLANs alone are not enough.
+> 1 No, a VLAN will not let them through by itself. | The router will join the VLANs with each other until a rule denies it.
+1 It is not worth it, with 80 computers dividing will only slow the network down. | A switch divides a network without a noticeable delay, and the security benefit is there even with 80 computers.
+T DHCP
+Q In the morning some employees have no network, their addresses are 169.254. What do you start with?
+E Such an address means that DHCP did not answer | Check the server, the free addresses and the path to it | Find out what the affected people have in common
+4 The clients did not get a DHCP answer in time. I will see what the affected ones have in common: a VLAN or a switch. Then I will check the server itself and whether the pool has addresses left. | You narrowed the area at once and named both common causes.
+2 It is a DHCP problem, I will restart the server. >> You restarted it, it did not help. Why are only some people without a network? | The cause is guessed, but a blind restart may erase the traces.
+> 3 The others probably still have a valid old lease, or the trouble is in one VLAN only. I will check the pool and the relaying of requests. | Good: you explained why it did not break for everyone.
+> 1 Maybe their computers are newer. | A computer’s age does not affect whether DHCP answered.
+1 I will enter everyone’s addresses by hand, it is more reliable. | Manual addresses hide the cause and later give conflicts.
+T Wi-Fi
+Q In the meeting room Wi-Fi hardly works when it is full, though the signal is excellent. What can it be?
+E The air is shared, and devices wait for each other | A strong signal does not mean a free channel | You need separate channels, 5 GHz, more access points
+4 A signal and free air are different things. Twenty devices share one channel. I will check the channel load, move people to 5 GHz and, if needed, add an access point on another channel. | A precise explanation and actions in order, from free to paid.
+2 Too many people, we need one more access point. >> You put a second one beside it, on the same channel. Will it help? | The direction is right, but the cause is not explained.
+> 3 Hardly: on one channel the access points will wait for each other. Different channels are needed. | Right, a shared channel stays shared.
+> 1 Yes, there are twice as many access points now. | Two access points on one channel share the same air time.
+1 I will turn the access point’s power up to the maximum. | The signal is excellent already. Power will not add air time and will disturb the neighboring access points.
+T Troubleshooting
+Q An accountant says: “The accounting app does not work.” Nothing else is known. What do you do?
+E Find out who has the problem and since when | Separate: the computer, the network, the server, the program | Check one guess at a time
+4 I will ask whether it is only hers or everyone’s, since when, and what is on the screen. Then I will check the connection to the server and whether the service itself answers. That will show whether it is the network or the program. | You narrowed the task with questions and only then started checking.
+2 I will check ping to the server. >> There is ping, but the app does not open. What next? | A useful check, but two questions should have come before it.
+> 3 So there is a path to the server. I will check the service’s port and whether it is running, and ask the accountant’s colleagues too. | Right: ping confirms the path but not the service.
+> 1 So the network is fine, let her call the programmers. | Ping does not check the port and the firewall, and it is too early to hand the task over without data.
+1 I will reboot the server, it usually helps. | You will stop everyone’s work because of one person’s complaint and lose the traces.
+T Working with people
+Q You made a configuration mistake yourself, and the shop floor stood still for twenty minutes. Nobody understood why. What will you do?
+E Tell about it yourself | Describe the cause and what to change so that it does not happen again | Do not look for someone to blame
+4 I will tell my manager myself: what I did, why we stood still and what I will change now. For example, I will prepare a rollback plan and change settings outside working hours. | Honest and with a conclusion. There is usually more trust after this.
+2 I will tell if they ask. >> The director asked: “What was that?” | You are not going to lie, but others may repeat the same mistake.
+> 3 It was my configuration mistake. Everything is already fixed, and how to avoid it is written down. | A straight answer. It would have been better not to wait for the question.
+> 1 I will say that the power blinked. | This is easy to check, and trust is hard to win back.
+1 I will say nothing: it works again, after all. | The cause will stay unknown, and people will look for it in vain.
+
+=== campus | ENTERPRISE | 2 | Andrei | Northern Bank, 40 offices | Enterprise network engineer
+Good afternoon, I am Andrei, I lead the network group. We have branches, redundancy and strict maintenance windows. Let’s go through some practice.
+T STP
+Q The network has two core switches and rings to the floors. Which one will be the STP root, and why does it matter?
+E The root is set by hand with a priority | Otherwise a random, often old switch becomes the root | The second core is made the backup root
+4 I will set the root myself: a low priority for one core, the next one for the second. Otherwise the switch with the lowest MAC will become the root, and traffic will go through it. | A complete answer: both the setting and the price of doing nothing.
+2 A core switch will be the root. >> And how will it become the root if nothing is configured? | Right, but it does not happen by itself.
+> 3 By itself it may not: with equal priorities the lowest MAC wins. A priority must be set. | Yes, the default choice is random for you.
+> 1 STP will choose the most powerful one itself. | STP knows nothing about power, it compares the priority and the MAC.
+1 It is better to turn STP off, it only blocks ports. | With rings and without STP the network will go down from the very first broadcast frame.
+T OSPF
+Q Two routers are connected, but the OSPF adjacency does not come up. What will you check?
+E Parameters that must match: area, timers, mask, authentication | The MTU, if they are stuck in ExStart | Connectivity on the interface and passive mode
+4 First connectivity and whether OSPF is on for both interfaces. Then what must match: area, timers, mask, authentication. If they are stuck in ExStart, I will check the MTU. | You go in order and know what the neighbor’s state says.
+2 I will check that the areas match. >> The areas match, the neighbor hangs in ExStart. What does that say? | One of the causes, but far from the only one.
+> 3 Hellos pass, but the database exchange does not. It looks like a different MTU. | Right, this is the classic cause.
+> 1 Probably the cable is broken. | With a broken cable it would not have reached ExStart.
+1 I will write static routes. | There will be connectivity, but the cause will stay, and in a break traffic will not reroute.
+T Gateway redundancy
+Q Users have one gateway address. What happens if this router dies, and how do you get around it?
+E Without a backup the way out of the network is lost | HSRP or VRRP keeps a shared virtual address | Track the uplink, not only the device itself
+4 Without a backup people will lose everything outside their own network. I will set up a pair with VRRP: a virtual address will be the gateway. And I will add uplink tracking, otherwise a live router without an uplink will stay the master. | You took into account a case that is usually forgotten.
+2 I will set up HSRP or VRRP. >> The master router is alive, but its uplink is broken. What will VRRP do? | The right technology, let’s check the details.
+> 3 By itself nothing, the role will not change. You need to track the uplink and lower the priority. | Exactly, without this traffic will go into a dead end.
+> 1 It will switch over itself, that is what it is for. | VRRP watches its neighbor, not the uplink.
+1 I will give users two gateways, the computer will sort it out. | Workstations switch badly between two gateways, you cannot rely on it.
+T Troubleshooting
+Q In a branch small pages open over the VPN, but big files and mail with attachments hang. Your version?
+E It looks like the MTU: big packets do not pass | A check with a ping that forbids fragmentation | Cured with the MSS and by allowing ICMP messages
+4 It looks like the MTU: the tunnel added headers, and a full packet does not fit. I will check with pings of different sizes with fragmentation forbidden, then reduce the MSS and see whether we cut ICMP. | The sign is recognized, the check confirms it, the cure is right.
+2 Probably the link is weak. >> The link is 5% loaded. Small passes, big does not. What does it look like? | Checking the link is reasonable, but the symptom is different: it is about size, not speed.
+> 3 Then it is about the packet size: a full one does not fit into the tunnel. I will check the MTU. | Right, now the symptom fits.
+> 1 Then the mail server is to blame. | It is not only mail that hangs, and what everything shares is one tunnel.
+1 I will reinstall the VPN on both sides. | The same settings will come back, and the problem too.
+T Working with people
+Q The head of an office demands access right now, without a request. They are angry and in a hurry. What will you do?
+E Find out what they really need | Do not break the rule but help in a fast legitimate way | Stay calm
+4 I will ask what is burning. If it is urgent, I will take it through the fast procedure with the duty manager’s approval and help to fill in the request myself. I will not open access around the rules. | The work moves, the rule is intact, and the person is not left alone.
+2 I will refuse: not without a request. >> They say: “The cash desk is standing still because of you.” | The rule is kept, but the person is left with the problem.
+> 3 Then it is an incident. I bring in the duty manager, we approve it now and fill in the request together. | You found a fast legitimate way.
+> 1 The rules are the same for everyone. | True, but the cash desk is standing still, and you offered no way out.
+1 I will open it, then we will sort it out. | People forget to close such access, and in a bank it is also a violation.
+
+=== isp | PROVIDER | 3 | Rustam | Volga Telecom, a regional operator | Backbone network engineer
+Greetings, I am Rustam. We have a backbone, links to other operators and on-call shifts. The questions will be to the point.
+T BGP
+Q The same prefix comes to you from two operators. How do you send outbound traffic through the one you need?
+E For outbound traffic inside your own network local preference is used | It is compared before the AS path length | It does not affect inbound traffic
+4 I control outbound traffic myself: I set a higher local preference on the routes from the operator I need. It is compared before the AS path and works across our whole AS. Inbound cannot be changed this way. | The right tool and a clear limit to what it does.
+2 I will lengthen the AS path for the second operator. >> You will lengthen it in your announcements? Which traffic will that change? | Prepending is used, but more often for the other direction.
+> 3 You are right, it will affect inbound. For outbound I need local preference. | You sorted out the direction yourself.
+> 1 Both directions at once. | Each side chooses its own outbound path, so the directions are set up separately.
+1 I will turn the second link off. | Traffic will go where it should, but the backup will go with it.
+T Route leak
+Q A customer with two operators accidentally gave you the whole table from their second operator. What will happen, and how do you prevent it?
+E Traffic to other networks will go through the customer | A filter by the customer’s prefix list and a prefix limit | An RPKI check adds to filters but does not replace them
+4 The customer’s routes are preferred for us, and foreign traffic will go through their link. Every customer must have a filter of their prefixes and a limit on their number. RPKI is useful, but it will not save you from a leak with the right origin. | Excellent: you named both the protection and its limits.
+2 RPKI must be turned on. >> In a leak the origin of the routes is real. What will the origin check say? | The check is needed, but against another mistake.
+> 3 That everything is right. So here you need a filter of the customer’s prefixes and a limit. | Exactly, the origin did not change.
+> 1 It will drop them, the route came from the wrong one. | The origin check compares the last AS in the path, not the neighbor that passed the route on.
+1 Nothing terrible, more routes are only better. | The traffic of half the internet will go through the customer’s link, and it will go down.
+T MPLS
+Q Why does an operator need MPLS if there is ordinary IP routing?
+E Transit nodes do not need customers’ routes | VPNs for customers with overlapping addresses | Control over the path of traffic
+4 The core does not need to know customers’ routes: it forwards by labels. VPNs work on top of this, where customers’ addresses may be the same, and traffic can be sent not only over the shortest path. | Real reasons are named, not “labels are faster”.
+2 Forwarding by labels is faster. >> Modern hardware looks up a route at port speed. What is left then? | Historically true, but today it is not the main thing.
+> 3 VPNs for customers with the same addresses and a core without customers’ routes. | Yes, that is what MPLS is kept for.
+> 1 Then nothing, it is legacy. | Most operator VPNs rest on it.
+1 MPLS encrypts customers’ traffic. | Labels encrypt nothing, they only separate.
+T Troubleshooting
+Q Night, a backbone node is down, dozens of customers are calling. What do you do in the first five minutes?
+E Estimate the scale and restore connectivity, not look for the cause | Declare an incident and divide the roles | Reroute traffic, collect data before a reboot
+4 I will declare an incident, one person answers the customers. I will see what is still alive and move traffic to the backup. I will save the node’s logs, and we will look for the cause when connectivity is back. | The order is right: first the service, then the cause.
+2 I will go into the node’s logs to look for the cause. >> Twenty minutes have passed, the cause is unclear, the customers are down. | The data is needed, but customers need connectivity.
+> 3 I stop the search and move traffic to the backup path. The review comes later. | You changed the priority correctly.
+> 1 I will go on, I am close. | The thrill of the search costs customers hours of downtime.
+1 I will reboot the node, and then we will see. | If it does not help, you will have lost both time and traces.
+T A colleague’s mistake
+Q A colleague on duty brought a link down with a typo in a filter. At the review everyone looks at them. You lead the review. What will you say?
+E Examine the conditions, not the person | Why nothing stopped the typo | Concrete changes with a deadline
+4 I will ask not “who” but why one typo could bring a link down. We need a check by a second person, a trial run and an automatic rollback. We will write down who does it and by when. | Such a review makes the network more reliable and people more honest.
+2 I will ask them to be more careful. >> A month later someone else made a typo. | It is gentle, but it will change nothing.
+> 3 So it is not about care. We need a check before applying and an automatic rollback. | The right conclusion.
+> 1 I will take the bonus away from both. | After that people will stop telling about mistakes.
+1 Let them explain to everyone how they let it happen. | Public humiliation teaches people to hide mistakes.
+
+=== dc | DATACENTER | 3 | Olga | Clover, an online store | Data center network engineer
+Hello, I am Olga. We have our own data center, a fabric and many virtual machines. Let’s start.
+T Leaf-spine
+Q Why did data centers move from three tiers with STP to leaf-spine?
+E Traffic is mostly between servers | All paths work at once thanks to ECMP | The same number of hops between any racks, growth by adding a spine
+4 Most traffic now goes between servers. In leaf-spine there is the same short path between any racks, all links work at once through ECMP instead of waiting as an STP backup. If bandwidth is short, we add a spine. | The reason, the mechanism and the way to grow.
+2 It is faster and more reliable. >> What exactly makes it faster? | The conclusion is right, but without a reason.
+> 3 STP kept some links closed, and here ECMP loads all of them at once. | Yes, this is the main difference.
+> 1 The switches there are newer. | It is about the design, not the age.
+1 To save on cables. | There are actually more cables: every leaf is connected to every spine.
+T VXLAN
+Q A virtual machine moves to another rack with the same IP. There is routing between the racks. How does it work?
+E VXLAN carries layer 2 frames inside UDP | EVPN tells behind which node this address is now | A spare MTU is needed
+4 VXLAN lies on top of a routed fabric: a frame travels inside UDP between VTEPs. After the move the new leaf announces the machine’s address through EVPN, and the others send there. And the fabric’s MTU must be larger for the headers. | You see the data, the control and the hidden pitfall.
+2 VXLAN is used, it stretches a VLAN. >> How do the others learn that the machine has moved? | Right, but this is half of the answer.
+> 3 The new leaf will announce its MAC and IP through EVPN with a higher sequence number. | Exactly, that is what EVPN is for.
+> 1 The machine will tell everyone its new address itself. | The address does not change, the place does, and the network tells about it.
+1 The machine will have to change its IP. | Then all connections will break. That is exactly what people avoid.
+T Load balancing
+Q One of the servers behind a load balancer answers with error 500, but traffic goes to it. Why, and what do you change?
+E The health check looks only at the port | The application’s answer must be checked | Do not take all servers out at once
+4 Most likely the balancer checks only the port, and it is open. I will make a check of a page that answers 200 when the application is healthy. And I will set a limit so that a common failure does not take all servers out at once. | The cause and the cure, with the side effect taken into account.
+2 I will take this server out by hand. >> Tomorrow another one will break the same way, at night. | Fast and right, but it is a one-time measure.
+> 3 So we need a check of the application’s answer, not the port. | Right, let the balancer do it.
+> 1 The person on duty will take that one out too. | Until morning customers will see errors.
+1 I will add more servers, the share of errors will be smaller. | The errors will stay, just less often. The ill server is still at work.
+T Troubleshooting
+Q Between two servers about one flow in eight is lost, the others go perfectly. Where do you look?
+E ECMP spreads flows over paths | One of the links or nodes is faulty | Look for errors on ports along all the paths
+4 It looks like ECMP with one ill path: some flows always get to it. I will look at the error counters on the links of all paths and run a traceroute with different ports. I will take the ill link out. | You read the symptom: it is a share of flows, not of packets.
+2 I will check the servers’ network cards. >> The cards are fine. Why are the same connections always good and others always bad? | A legitimate check, but the symptom points to the fabric.
+> 3 Flows are divided between paths by a hash. The bad ones get to a faulty path. | Exactly.
+> 1 Just bad luck. | It is the constancy that says this is not chance.
+1 I will increase the buffers on the switches. | With a lack of buffers all flows would suffer a little.
+T Planning
+Q There is a sale in two weeks, and the developers ask to update the fabric too, “since we are preparing anyway”. Your answer?
+E Do not change everything at once before the peak | Estimate the risk and offer a date after it | Check the spare capacity and the rollback plan
+4 I will move the update to after the sale. Now I will check the spare capacity of the links, run a load test and freeze changes a week before. I will explain the risk to the developers and give them a date. | A refusal with an explanation and a date, that is the adult way.
+2 I will update if I have time to test. >> On Friday before the sale the test is not finished. | You think about testing, but you left the risk in place.
+> 3 So I do not update. We freeze changes and come back to it after the peak. | It is good that you have a point of refusal.
+> 1 I will take the risk, most of it is tested. | It is the untested part that breaks, and on the most expensive day.
+1 I will update at night, nobody will notice. | They will notice in the morning, when there is no time to roll back.
+
+=== sec | SECURITY | 2 | Igor | Medlab, a network of clinics | Network security engineer
+Hello, I am Igor. We have medical data and inspections by the regulator. I want to understand how you think.
+T Firewall
+Q You inherited a firewall with three hundred rules, nobody remembers half of them. How will you put it in order?
+E Look at the hit counters | Do not delete at once, turn off and observe | Every rule has an owner and a term
+4 I will turn on the counters and see what gets hits. Dead rules I will first turn off and wait, then delete. For the rest I will find an owner, a reason and a review date. | Careful, verifiable and with the future in mind.
+2 I will delete the rules nobody remembers. >> One of them let a report through to the ministry once a quarter. | The goal is right, but the method is dangerous.
+> 3 Then first turn them off and observe longer, and ask the system owners about rare exchanges. | A correct amendment.
+> 1 The ministry will call if anything happens. | Learning about a breakage from the regulator is expensive.
+1 I will not touch it, it works. | Among forgotten rules there is almost always extra access.
+T Segmentation
+Q A clinic has a CT scanner with an old Windows, it cannot be updated. What will you do?
+E A separate segment | Allow only the needed addresses and ports | Watch the traffic
+4 I will move it to a separate segment and allow only the exchange with the image server on the needed port. I will close the internet and set up monitoring: any new connection from it is suspicious. | Since it cannot be cured, you limited the damage.
+2 I will put an antivirus on it. >> The manufacturer forbids installing programs on it. | The thought is clear, but with such equipment it is often not allowed.
+> 3 Then I protect it from outside: a separate segment and only the needed ports. | Yes, if we cannot do it inside, we protect around it.
+> 1 Then nothing can be done. | The network around the scanner is in your hands.
+1 I will ask the doctors to be more careful. | An infection does not need a doctor’s help, network access is enough.
+T IPsec
+Q A tunnel between clinics comes up, but no data goes. What will you check?
+E Phase 1 and phase 2 are different steps | The network descriptions on both sides must match | Routes, rules and NAT
+4 If the control part is up, I look at phase two: whether the network descriptions on the two sides match. Then the route into the tunnel, the firewall rules and whether this traffic gets under NAT. | You go from the tunnel to the data and remember about NAT.
+2 I will check the keys. >> The keys are wrong, and the tunnel came up? | With wrong keys there would be no tunnel.
+> 3 Right, so the keys are fine. I look at the network descriptions, routes and NAT. | It is good that you gave up a version.
+> 1 I will change them to new ones anyway. | An action without a reason, and one more possible breakage.
+1 I will replace IPsec with the ordinary internet, it will come up faster. | Medical data will go in clear text.
+T Incident
+Q A computer at the reception is encrypting files on a server right now. Your first actions?
+E Isolate it from the network without turning it off | Stop the spread, check the neighbors | Keep the traces, report by the plan
+4 I will shut the computer’s network port but leave the power on: there are traces in memory. I will close access to the server, check whether anyone else is encrypting, and call the people responsible by the plan. I will check the backups before restoring. | First stop it, then investigate, and the traces are intact.
+2 I will pull the computer’s plug. >> It is off. And what about the others? | You stopped the encryption, but the traces in memory are gone.
+> 3 I will check who else is writing to the server in bulk, and isolate the segment. | Right, an infected computer is rarely the only one.
+> 1 The others work, don’t they? | The infection may have reached them earlier and be waiting.
+1 I will start an antivirus scan. | While the scan runs, files are being encrypted.
+T Working with people
+Q An employee admitted that they opened an attachment from an email. What will you tell them?
+E Thank them for reporting | Ask for details without blame | Do not punish for admitting it
+4 I will thank them: they saved us hours. I will ask when it was and what they saw. And then I will check why the email got through at all. | After such an answer the next person will come at once too.
+2 I will ask them not to do it again. >> Next time another employee said nothing. Why? | It is fair, but it sounds like a reprimand.
+> 3 They saw that people are scolded for admitting it. We should thank those who report. | Yes, the speed of reporting matters more than teaching manners.
+> 1 Because the training is bad. | Training will not help if it is scary to admit.
+1 I will write a report so that others learn the lesson. | The lesson will be not to report, rather than not to open.
+
+=== cloud | CLOUD | 2 | Polina | Takt, a delivery service | Network engineer in the platform team
+Hi, I am Polina. We live in the cloud and try to configure nothing by hand. Tell me how you work.
+T Networking in the cloud
+Q A service in a private subnet cannot download updates from the internet. It must not get a public address. What will you do?
+E You need a NAT gateway in a public subnet | A default route from the private subnet to it | Inbound from outside stays closed
+4 I will put a NAT gateway in a public subnet and point the private subnet’s default route to it. The service will get out, and nobody will be able to connect to it from outside, as before. | A solution and an understanding of why it is safe.
+2 I will put in a NAT gateway. >> You did, but there is still no access. | Right, but it is only one of the two steps.
+> 3 I will check the route table: the private subnet needs a default route to the gateway. | That is exactly what people forget.
+> 1 I will wait, the cloud needs time. | Without a route you can wait forever.
+1 I will give it a public address for five minutes. | The condition was different, and such “five minutes” often stay forever.
+T Infrastructure as code
+Q A colleague fixed a rule by hand in the console, but the network is described in Terraform. How will it end?
+E The next apply will bring the old one back | The plan will show the difference | Changes only through code, urgent ones moved there at once
+4 The next apply will put everything back as it was, and what they were fixing will break. I will look at the plan, move the fix into the code, and we will agree: by hand only in an incident, moved into the code the same day. | The consequences, the repair and an agreement.
+2 Terraform will give an error. >> There will be no error. What will it do with the manual fix? | It will notice the difference but will not consider it an error.
+> 3 It will offer to put it back as in the code. So the fix must go into the code. | Right, that is why a plan is read carefully.
+> 1 It will keep it, it is newer. | Its source of truth is the code, not the date of the fix.
+1 Nothing, the cloud will remember the last one. | Until the next apply. Then the fix will disappear.
+T Automation
+Q A setting must be changed on two hundred switches. How will you approach it?
+E First a check on a small group | A repeated run must do no harm | A check of the result and a rollback
+4 I will describe the desired state, not commands, so that a repeated run does no harm. I will do a dry run, then two switches, then waves with a check after each. The rollback is ready in advance. | This is how you change a network instead of trying your luck.
+2 I will write a script and run it through the list. >> The script failed on the fortieth switch. What next? | A script is good, but a plan for a failure is needed in advance.
+> 3 If it describes a state, I will run it again: it will skip what is done. And then I will go on in parts. | Right, repeatability saves you.
+> 1 I will run it for all of them again. | If a repeat is not safe, you may break the first forty.
+1 I will go into each one by hand, it is more reliable. | On two hundred devices a mistake is almost certain, and it is hard to find.
+T Troubleshooting
+Q After a release service A does not see service B. The address of B is right, B itself works. What will you check?
+E Security groups and network rules | Routes and DNS | What changed in the release
+4 I will start with what changed in the release. Then I will check the rules: does B let in the new group or the addresses of A on the needed port. And I will look in the flow logs for where the packet is dropped. | From the change to the place of failure, without guessing.
+2 I will check ping. >> Ping is closed for everyone in the cloud. What will you check with? | A useful habit, but ICMP is often closed in the cloud.
+> 3 I will connect to the needed port from A and look at the flow logs. | Right, check what is really used.
+> 1 So the network is broken, I will write to support. | A closed ping says nothing.
+1 I will open B to all addresses to check. | The check will turn into a hole if it is forgotten.
+T Working with people
+Q Developers complain that the network team slows everything down: a rule takes three days. What will you suggest?
+E Understand where the time goes | Give independence within safe limits | Agree on a term for the rest
+4 I will see where the three days go. I will let them make typical rules themselves through code with an automatic check, and for the rest we will agree on one day. | You remove the cause instead of arguing about blame.
+2 I will ask them to order rules in advance. >> They say they learn about them only the day before. | Reasonable, but it moves the inconvenience onto them.
+> 3 Then let them do typical cases themselves by a template, and we check. | This way the waiting disappears.
+> 1 So let them plan better. | The problem will stay, and the relations will get worse.
+1 I will say that security is more important than speed. | Then they will find a way around you.

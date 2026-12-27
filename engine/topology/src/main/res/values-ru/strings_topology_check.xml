@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="topology_check_the_task_has_no_verifiable_requirements_so">В задаче нет проверяемых требований — решение не может быть засчитано</string>
+    <string name="topology_check_parameter_of_node_now">Параметр узла %1$s: %2$s (сейчас: %3$s)</string>
+    <string name="topology_check_not_set">не задано</string>
+    <string name="topology_check_config_ok">Конфиг ОК: %1$s</string>
+    <string name="topology_check_node_not_found_in_the_topology">Узел %1$s не найден в топологии</string>
+    <string name="topology_check_configuration_requirement_not_met">Не выполнено требование конфигурации: %1$s</string>
+    <string name="topology_check_no_active_nodes_to_check_the_parameter_on">Нет активных узлов для проверки параметра: %1$s</string>
+    <string name="topology_check_the_forbidden_direct_link_is_neutralized">Прямой запрещённый линк %1$s — %2$s нейтрализован</string>
+    <string name="topology_check_the_link_must_be_down_or_blocked">Линк %1$s — %2$s должен быть отключён или заблокирован</string>
+    <string name="topology_check_not_enough_active_links_needed">Недостаточно активных линков: %1$s (нужно ≥ %2$s)</string>
+    <string name="topology_check_enough_active_links">Достаточно активных соединений (%1$s ≥ %2$s)</string>
+    <string name="topology_check_too_many_active_links_with_a_maximum_of">Превышен лимит активных линков: %1$s при максимуме %2$s</string>
+    <string name="topology_check_the_limit_of_active_links_is_respected">Лимит активных линков соблюдён (%1$s/%2$s)</string>
+    <string name="topology_check_traffic_bypasses_or_there_is_no_end_to_end">Трафик обходит %1$s или отсутствует сквозная связь</string>
+    <string name="topology_check_all_traffic_is_controlled_by">Весь трафик контролируется через %1$s</string>
+    <string name="topology_check_no_n_1_redundancy_losing_one_of_the_links">Нет резервирования N+1: при обрыве одного из линков связь %1$s → %2$s рвётся</string>
+    <string name="topology_check_n_1_redundancy_the_path_survives_the_loss">Резервирование N+1: путь выдерживает обрыв любого одного линка</string>
+    <string name="topology_check_isolation_confirmed">Изоляция подтверждена: %1$s ✕ %2$s</string>
+    <string name="topology_check_isolation_is_broken_still_reaches">Нарушена изоляция: %1$s всё ещё достигает %2$s</string>
+    <string name="topology_check_the_route_metric_is_over_budget_cost_limit">Превышен бюджет метрики маршрута: Cost %1$s (лимит ≤ %2$s)</string>
+    <string name="topology_check_the_route_metric_is_within_budget_cost">Метрика маршрута в бюджете (Cost %1$s ≤ %2$s)</string>
+    <string name="topology_check_the_metric_budget_cost_is_not_met_there_is">Бюджет метрики Cost ≤ %1$s не выполнен: маршрут отсутствует</string>
+    <string name="topology_check_no_working_route">Нет рабочего маршрута %1$s → %2$s</string>
+    <string name="topology_check_are_connected_cost">Связность %1$s ↔ %2$s есть (%3$s, cost=%4$s)</string>
+    <string name="topology_check_the_topology_is_loop_free">Топология свободна от петель (Loop-Free)</string>
+    <string name="topology_check_there_is_a_closed_loop_cycle_in_the_active">Обнаружена замкнутая петля (цикл) в активных линках</string>
+    <string name="topology_check_there_are_isolated_segments_not_all_active">Есть изолированные сегменты: не все активные узлы соединены в общую сеть</string>
+    <string name="topology_check_all_active_nodes_are_connected_into_one">Все активные узлы объединены в единый связный контур (%1$s)</string>
+    <string name="topology_check_not_enough_active_nodes_now_needed">Недостаточно активных узлов «%1$s»: сейчас %2$s, требуется ≥ %3$s</string>
+    <string name="topology_check_nodes">Состав узлов «%1$s»: %2$s/%3$s</string>
+</resources>

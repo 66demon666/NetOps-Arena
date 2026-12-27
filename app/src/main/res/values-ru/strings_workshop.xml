@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workshop_page_subtitle">Управление учебными материалами</string>
+    <string name="workshop_materials_title">Материалы</string>
+    <string name="workshop_materials_caption">Всё, что вы изучаете и решаете, можно править и дополнять</string>
+    <string name="workshop_tasks_title">Банк задач</string>
+    <string name="workshop_tasks_sub">Задач: %1$d. Правка, генерация ИИ, история, импорт</string>
+    <string name="workshop_lessons_title">Уроки и справочник</string>
+    <string name="workshop_lessons_sub">Статей: %1$d. Темы, треки, импорт из JSON с шаблоном</string>
+    <string name="workshop_topologies_title">Студия топологий</string>
+    <string name="workshop_topologies_sub">Редактор схем, генерация по описанию, сохранённые схемы</string>
+</resources>

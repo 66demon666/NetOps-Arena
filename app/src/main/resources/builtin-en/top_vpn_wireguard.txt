@@ -1,0 +1,298 @@
+=== topic
+domain: SECURITY_VPN
+tier: 1
+title: WireGuard
+short: WireGuard
+about: A simple tunnel in which one parameter is responsible for routes, for access and for half of the mistakes
+needs: top_ip_forwarding, top_nat_conntrack
+=== intro
+A WireGuard configuration fits on a phone screen. It has no hundred encryption options, phases and states. But it has the parameter `AllowedIPs`, which almost everyone gets wrong, and a habit of keeping silent: on a mistake the tunnel writes nothing.
+
+Let’s learn to read `wg show` so that the silence makes sense.
+=== step 1 Keys instead of logins
+Each side has a pair of keys. The private one stays on the device, the public one is given to the peer. Whoever knows the private key is that peer. Addresses do not matter here.
+
+```
+[Interface]                      # laptop
+PrivateKey = <laptop’s private>
+Address    = 10.77.0.2/32
+
+[Peer]                           # office
+PublicKey  = <office’s public>
+Endpoint   = vpn.example.com:51820
+AllowedIPs = 10.77.0.0/24, 10.20.0.0/16
+```
+
+Everything goes over one UDP port. Usually 51820, but any port will do.
+
+### A tunnel without a “connection”
+There is no “connected” state. The handshake happens when there is something to send. So right after `wg-quick up` there is nothing in `wg show`: send a ping.
+
+```
+$ wg show wg0
+peer: AbC...=
+  endpoint: 203.0.113.10:51820
+  allowed ips: 10.77.0.0/24, 10.20.0.0/16
+  latest handshake: 41 seconds ago
+  transfer: 1.20 MiB received, 380 KiB sent
+```
+With a live exchange the handshake is renewed about every two minutes. “5 minutes ago” with traffic going means that the connection is lost.
+
+@q Which of the peer’s keys is written into the Peer section? => public | public key | the public key ## The private key never leaves the device.
+@q The tunnel was brought up, there is no latest handshake, there was no traffic. Which command triggers a handshake most simply? => ping ## It starts with the first data packet.
+@pair PrivateKey == Stays on the device
+@pair PublicKey in Peer == Says whom to trust
+@pair Endpoint == Where to send UDP
+@pair latest handshake == The main sign of a live tunnel
+=== step 1 AllowedIPs: a route and a pass at once
+One list works in two directions:
+
+- **when sending** it is a routing table: “encrypt a packet to 10.20.5.5 for this peer”;
+- **when receiving** it is a filter: “from this peer I accept only these source addresses”.
+
+```flow
+A packet to 10.20.5.5
+Look for the peer whose AllowedIPs contains it
+Encrypt with its key
+The peer decrypted it
+Is the source in its AllowedIPs for me? If not, drop
+```
+
+### What to write
+| Where | AllowedIPs |
+|---|---|
+| On the server, for the laptop | Only its address: 10.77.0.2/32 |
+| On the laptop, office access | The office networks |
+| On the laptop, all traffic | 0.0.0.0/0, ::/0 |
+
+The main mistake: on the server two clients were given `10.77.0.0/24`. One network belongs to **only one** peer, and the second takes it away. The one added last works.
+
+> [!KEY] AllowedIPs answers the question “whose addresses are these”, not “where may it go”. Access is limited by a firewall on the server.
+
+@q Two clients on the server have AllowedIPs = 10.77.0.0/24. How many of them will the server be able to answer? => 1 | one ## The network stays with the last one.
+@q A peer is written with AllowedIPs 10.77.0.2/32, but its packets come with the inner address 192.168.1.5 and are dropped. Which network do you add to the list? With the /24 mask. => 192.168.1.0/24 ## The source must be in this peer’s list.
+@pair AllowedIPs when sending == Chooses whom to encrypt for
+@pair AllowedIPs when receiving == Checks the source address
+@pair 0.0.0.0/0 on a client == All IPv4 traffic into the tunnel
+@pair 10.77.0.2/32 on the server == One address of one client
+=== step 2 Three pictures in wg show
+**1. We send but do not receive.** `transfer: 0 B received, 4.2 KiB sent`, no handshake. The packets do not arrive, or the server does not recognize us. WireGuard **does not answer** a wrong key, so a port scanner does not see it, and you cannot tell a closed port from a typo in the key. Check on the server: `tcpdump -ni eth0 udp port 51820`.
+
+- no packets: the address, NAT, firewall;
+- there are packets, no answer: the keys.
+
+**2. There is a handshake, but the network behind the server is unreachable.** The tunnel is fine. Look at `ip_forward`, the firewall and the return route: does the office network know that 10.77.0.0/24 lives behind the server?
+
+**3. It works while the client itself talks.** The client is behind NAT, and after half a minute of silence the router forgets the entry. The server cannot start first. `PersistentKeepalive = 25` **on the client** helps.
+
+### Clock
+The handshake contains a timestamp, it protects from replay. A device without a battery (Raspberry Pi) wakes up with a date in the past, and the server silently ignores it until its time catches up with the last known one.
+
+@q On the server tcpdump sees UDP from the client on 51820, there are no answers. What do you compare on the client and the server? => keys | key | the keys | public keys ## The packets arrived, the server does not recognize the sender.
+@q The server cannot reach a client behind NAT after a minute of silence. Which parameter do you add on the client? => persistentkeepalive | persistentkeepalive = 25 | persistentkeepalive=25 ## It keeps the NAT entry alive.
+@pair 0 B received and sent grows == No answer: the path or keys
+@pair The handshake is fresh, no network == A route, firewall or ip_forward
+@pair The connection disappears in silence == NAT forgot the entry
+@order A client is connected but does not see the server 10.20.0.9 in the office. :: Check the time of the last handshake ;; Ping the server’s address inside the tunnel ;; Check AllowedIPs on the client ;; Check ip_forward and the firewall on the VPN server ;; Check the return route in the office
+=== step 2 MTU and a DNS leak
+### Counting the overhead
+WireGuard adds: outer IP (20 or 40) + UDP (8) + header and signature (32).
+
+- over IPv4: 20 + 8 + 32 = **60**;
+- over IPv6: 40 + 8 + 32 = **80**.
+
+The default is `1420` = 1500 − 80, it suits both. If the provider uses PPPoE (1492), you need 1412. In mobile networks it may be even less, a reliable value is 1280.
+
+The sign is familiar: pages open every other time, SSH hangs on long output, a ping with a small packet is fine.
+
+### DNS past the tunnel
+All traffic goes into the VPN, but names are asked from the provider. It sees which sites you open. You need `DNS = 10.77.0.1` in the Interface section and a rule that does not let port 53 out past the tunnel.
+
+Forgot `::/0`? Then IPv6 goes directly, past the VPN, even if IPv4 is completely in the tunnel.
+
+@q The outer link is PPPoE with MTU 1492, IPv6 is possible outside. Which MTU do you set on wg0? => 1412 ## 1492 − 80.
+@q AllowedIPs = 0.0.0.0/0, but IPv6 goes past the tunnel. What must be added? => ::/0 ## Without it the ordinary route applies to IPv6, and there is a leak.
+@pair 60 bytes == Overhead over IPv4
+@pair 80 bytes == Overhead over IPv6
+@pair MTU 1280 == A safe value for mobile networks
+@pair DNS in the Interface section == Names are resolved through the tunnel
+=== step 3 Branches, a star and two internets
+**A star.** Branches A and B are connected through a center. For A to see B, A’s AllowedIPs for the center must include B’s networks, and the other way round. The center forwards: `ip_forward` and a `wg0 → wg0` rule.
+
+| Node | Peer | AllowedIPs |
+|---|---|---|
+| A | Center | 10.77.0.0/24, 10.2.0.0/16 (network B) |
+| B | Center | 10.77.0.0/24, 10.1.0.0/16 (network A) |
+| Center | A | 10.77.0.11/32, 10.1.0.0/16 |
+| Center | B | 10.77.0.12/32, 10.2.0.0/16 |
+
+### Dynamic routing
+BGP or OSPF over WireGuard changes the kernel’s routes but **not AllowedIPs**. There is a route, but no peer is chosen: `Required key not available`. The solution: a separate interface for each peer with `AllowedIPs = 0.0.0.0/0` and `Table = off`, and routing decides.
+
+OSPF uses multicast, so 224.0.0.5 must be in AllowedIPs too.
+
+### Roaming
+The server remembers the address the last correct packet came from. A phone moved from Wi-Fi to LTE, and the sessions did not break. The other side of this: `Endpoint` in `wg show` is the last known address, not the one written in the file.
+
+### Revoking access
+There is no expiry date and no revocation list. A dismissed employee keeps working until their `[Peer]` is deleted on **every** server. Keep a register of keys with their owners.
+
+@q There is a route to 10.2.0.0/16 through wg0, but ping writes “Required key not available”. Which parameter of the peer does not have this network? => allowedips | allowed ips | allowed-ips ## The kernel does not know whose key to encrypt with.
+@q An employee left. Which section with their key must be deleted on every server? => peer | [peer] ## Keys have no expiry, access will not end by itself.
+@pair Table = off == Do not create routes from AllowedIPs
+@pair Required key not available == The destination address is in no list
+@pair Roaming == The server answers the last correct address
+@pair A key register == Helps to revoke access
+=== points
+- AllowedIPs is a route when sending and a source filter when receiving.
+- On the server each client gets its own /32, not the whole network.
+- WireGuard is silent on a wrong key, tell the causes apart with a capture on the server.
+- A client behind NAT needs PersistentKeepalive 25.
+- Overhead: 60 bytes over IPv4, 80 over IPv6.
+- A full tunnel needs both 0.0.0.0/0 and ::/0.
+=== cli
+wg show wg0
+wg show wg0 latest-handshakes
+wg syncconf wg0 <(wg-quick strip wg0)
+ip route get 10.20.0.9
+tcpdump -ni eth0 udp port 51820
+ping -M do -s 1392 10.77.0.1
+sysctl net.ipv4.ip_forward
+=== sources
+WireGuard: Next Generation Kernel Network Tunnel — J. Donenfeld
+wireguard.com — Protocol & Cryptography
+man-pages — wg(8), wg-quick(8)
+=== guide man_ports_security
+The tunnel is silent: reading wg show.
+@fault 0 B received => tcpdump -ni eth0 udp port 51820 => Nothing on the server: the path. There are packets: the keys or the client’s clock.
+@fault There is a handshake, no network => ip route get 10.20.0.9 => Check AllowedIPs, ip_forward and the return route.
+@fault Only one client works => wg show wg0 allowed-ips => A peer has (none): another one took the network.
+@fault The connection disappears in silence => wg show wg0 persistent-keepalive => off on a client behind NAT. Set 25.
+@fault Required key not available => wg show wg0 allowed-ips => The destination address is in no list.
+@num Overhead 60 bytes over IPv4, 80 over IPv6
+@num MTU 1420 by default
+@num During an exchange the handshake is no older than 2–3 minutes
+=== task wg_needs_keepalive 1 3
+title: The camera is visible only after its report
+text: A camera behind a home router is connected to a server over WireGuard. The server sees it only for a few seconds after it sends something itself. Enter the parameter that must be added on the camera.
+cli:
+server$ ping 10.77.0.21         # right after the camera’s report
+64 bytes from 10.77.0.21: time=31 ms
+server$ ping 10.77.0.21         # after 2 minutes of silence
+100% packet loss
+camera# cat /etc/wireguard/wg0.conf | grep -A4 Peer
+[Peer]
+PublicKey = Srv...=
+Endpoint = vpn.example.com:51820
+AllowedIPs = 10.77.0.0/24
+hint: Parameter name
+answer: persistentkeepalive | persistentkeepalive = 25 | persistentkeepalive=25
+why: The router forgets a UDP entry after a short silence, and there is nowhere to pass the server’s packet. A camera with PersistentKeepalive = 25 will remind of itself every 25 seconds. On the server the parameter would not help: the one behind NAT must start.
+ref: wg(8)
+=== task wg_mtu_calc 1 4
+title: MTU for the tunnel
+text: The provider’s link has MTU 1500, the tunnel may go over both IPv4 and IPv6. What is the largest safe MTU for wg0?
+hint: A number
+answer: 1420
+why: The worst case is IPv6 outside: 40 + 8 + 32 = 80 bytes, 1500 − 80 = 1420. If the outer address is certainly IPv4, 1440 is possible, but when the network changes big packets will start disappearing.
+ref: wg-quick(8)
+=== task wg_handshake_where 1 3
+title: The server is silent
+text: A client does not connect. From the capture decide where to look, and enter the parameter of the Peer section on the server that must be compared with the client.
+cli:
+client$ wg show wg0
+  transfer: 0 B received, 5.92 KiB sent
+server$ tcpdump -ni eth0 udp port 51820
+198.51.100.44.40112 > 203.0.113.10.51820: UDP, length 148
+198.51.100.44.40112 > 203.0.113.10.51820: UDP, length 148
+198.51.100.44.40112 > 203.0.113.10.51820: UDP, length 148
+hint: Parameter name
+answer: publickey | public key
+why: The 148-byte packets are the start of a handshake, and they reached the server, so the path is open. The server is silent because it did not find a peer with this key. Most often the wrong public key was written into the file. More rarely the client’s clock is to blame.
+ref: WireGuard Protocol
+=== task sec_wireguard_allowedips 2 2
+title: Only the last client works
+text: A second client was added, and the first one lost its connection though its handshake is fresh. Which AllowedIPs must be set on the server for client A? Enter it with the mask.
+cli:
+server$ cat /etc/wireguard/wg0.conf
+[Peer]  # client A, Address = 10.77.0.11/32
+PublicKey = Aaa...=
+AllowedIPs = 10.77.0.0/24
+[Peer]  # client B, Address = 10.77.0.12/32
+PublicKey = Bbb...=
+AllowedIPs = 10.77.0.0/24
+server$ wg show wg0 allowed-ips
+Aaa...=   (none)
+Bbb...=   10.77.0.0/24
+hint: Address with a mask
+answer: 10.77.0.11/32
+why: One network can belong to only one peer. On loading B took it from A, and the server no longer encrypts replies for A and drops its packets by the source address. Both must be given only their own /32.
+ref: wg(8)
+=== task wg_return_route 2 3
+title: There is a tunnel, there is no office
+text: Client 10.77.0.2 sees the VPN server but not the server 10.20.0.9. Enter the network to which a route must be added on the office gateway through 10.20.0.5.
+cli:
+client$ ping 10.77.0.1          -> ok
+client$ ping 10.20.0.9          -> 100% loss
+vpn$ sysctl net.ipv4.ip_forward -> 1
+vpn$ tcpdump -ni eth1 icmp      # office interface, address 10.20.0.5
+10.77.0.2 > 10.20.0.9: ICMP echo request
+10.77.0.2 > 10.20.0.9: ICMP echo request
+srv$ tcpdump -ni eth0 icmp
+10.77.0.2 > 10.20.0.9: ICMP echo request
+10.20.0.9 > 10.77.0.2: ICMP echo reply
+gw# show ip route 10.77.0.2
+% Network not in table  (gateway of last resort: 198.51.100.1)
+hint: Network with a mask
+answer: 10.77.0.0/24
+why: The request arrived, the server answered, but the office gateway does not know where 10.77.0.0/24 is and sent the reply to the internet. A route to 10.77.0.0/24 through 10.20.0.5 is needed. NAT on the VPN server would hide the problem too, but in the logs all clients would look like one address.
+ref: wg-quick(8)
+=== task wg_clock_skew 2 3
+title: The sensor is silent after a power cut
+text: A sensor without a clock battery does not connect after a power failure, though nothing was changed. Enter one word: what is wrong on the sensor.
+cli:
+server$ wg show wg0 latest-handshakes
+Sns...=  1766390400          # December 22, 2025, before the power cut
+sensor$ wg show wg0
+  transfer: 0 B received, 9.1 KiB sent
+sensor$ date
+Thu Jan  1 03:04:11 UTC 1970
+sensor$ wg show wg0 public-key       # matches the entry on the server
+Sns...=
+server$ tcpdump -ni eth0 udp port 51820
+192.0.2.60.38211 > 203.0.113.10.51820: UDP, length 148
+hint: One word
+answer: time | clock | date | the time | the clock | the date
+why: The handshake contains a timestamp, and the server accepts only one newer than the last. For it a sensor from 1970 is a replay of an old packet. The time must be synchronized before the tunnel comes up, and not through the tunnel itself.
+ref: WireGuard Protocol
+=== task wg_bgp_allowedips 3 5
+title: BGP came up, traffic does not go
+text: There are WireGuard and BGP between the nodes. A branch announced a new network, the route appeared, but packets do not leave. Enter the AllowedIPs value that is set on a separate point-to-point interface so that only routing decides (IPv4).
+cli:
+hub$ ip route get 10.31.0.9
+10.31.0.9 via 10.99.1.2 dev wg-b1 src 10.99.1.1
+hub$ ping 10.31.0.9
+ping: sendmsg: Required key not available
+hub$ wg show wg-b1
+peer: Br1...=
+  allowed ips: 10.99.1.2/32, 10.30.0.0/16
+  latest handshake: 22 seconds ago
+hub$ vtysh -c "show ip bgp 10.31.0.0/16" | grep best
+  valid, external, best
+hub$ ping -c1 10.30.0.9     -> ok
+answer: 0.0.0.0/0
+why: BGP changed the kernel’s table, but AllowedIPs stayed the same, and WireGuard does not know whose key to encrypt a packet to 10.31.0.0/16 with. With a separate interface per peer you set 0.0.0.0/0 and `Table = off`, otherwise wg-quick will take all traffic. The firewall then takes over checking the source.
+ref: wg(8)
+=== task wg_key_rotation 3 5
+title: The server’s key leaked
+text: The VPN server’s private key got into a public repository. 200 clients are updated over an internal management channel that goes through this same tunnel. Put the steps in order so as not to lose the clients.
+order:
+Bring up a second interface with a new key and another port
+Check the second interface on one test client
+Send clients the new public key and port over the old tunnel
+Watch how many clients have made a handshake on the new interface
+Find the ones left behind and update them another way
+Turn off the old interface and delete the old key
+Find out how the key got into the repository
+why: Changing the key at once means cutting everyone off: the management channel goes through the same tunnel. Two interfaces let you move without a break. But strangers already know the old key, so the move takes hours, not weeks. Deleting the file from the repository does not save the key: it stays in the history.
+ref: wg(8)

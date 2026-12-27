@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.engine.career.CareerEngine
 import com.warfarellen.netops.arena.engine.career.EventBank
 import com.warfarellen.netops.arena.engine.career.Talk
@@ -25,7 +26,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class DialogAiTest {
     private val config = AiConfig(apiKey = "k")
     private val prompts = mutableListOf<Pair<String, String>>()

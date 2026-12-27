@@ -1,0 +1,307 @@
+=== topic
+domain: MODERN_PROTOCOLS
+tier: 1
+title: DNS without guessing
+short: DNS
+about: Who answers a query, how long an answer lives, why SERVFAIL is not NXDOMAIN and how to move without downtime
+needs: top_ip_forwarding
+=== intro
+“It’s always DNS” became a joke long ago because it is often true. But saying “DNS is to blame” is not enough. Is it a client with an outdated answer? Your resolver? The domain’s server? A signature that expired at night?
+
+One `dig` command answers everything, if you read all of it and not only the last line.
+=== step 1 Who asks whom
+A program asks a **resolver** (a company or provider server). The resolver walks the tree itself and remembers the answer. An **authoritative** server keeps the real records of the domain.
+
+```sequence
+Laptop -> Resolver: www.example.com?
+Resolver -> Root: www.example.com?
+Root --> Resolver: Ask the com servers
+Resolver -> com servers: www.example.com?
+com servers --> Resolver: Ask ns1.example.com
+Resolver -> ns1.example.com: www.example.com?
+ns1.example.com --> Resolver: 203.0.113.80, TTL 300
+Resolver --> Laptop: 203.0.113.80
+```
+A second client gets the answer straight from the resolver’s memory until the **TTL** runs out.
+
+### Reading dig
+```
+$ dig www.example.com
+;; ->>HEADER<<- status: NOERROR
+;; flags: qr rd ra; ANSWER: 1
+www.example.com.  212  IN  A  203.0.113.80
+;; Query time: 1 msec
+;; SERVER: 10.0.0.53#53
+```
+212 is the **remaining** TTL, so the answer is from the cache. The `aa` flag (it is not here) would mean an answer from the owner of the zone itself.
+
+@q A dig answer has the aa flag. Which server answered? => authoritative | authoritative server | the authoritative server | zone owner | zone server ## aa means authoritative answer.
+@q The record’s TTL is 3600. The resolver stored it 600 seconds ago. Which number will dig show? => 3000 ## The remaining time is shown.
+@pair Resolver == Walks the tree and remembers answers
+@pair Authoritative server == Keeps the real records of the zone
+@pair TTL == How many seconds to remember an answer
+@pair SERVER in dig output == Who answered
+@order A resolver looks for www.example.com with an empty cache. :: A query to the root servers ;; A query to the com zone servers ;; A query to the example.com server ;; Storing the answer in the cache ;; The answer to the client
+=== step 1 Records and answers
+| Type | What it contains |
+|---|---|
+| A / AAAA | An IPv4 / IPv6 address |
+| CNAME | Another name, look there |
+| MX | Who receives mail |
+| NS | The zone’s servers |
+| TXT | Text: SPF, DKIM, confirmations |
+| PTR | A name by address |
+| CAA | Who may issue certificates |
+
+A name with a CNAME cannot have other ordinary records. That is why a CNAME is forbidden at the root of a domain (`example.com`): NS and SOA must be there.
+
+### Four different kinds of “does not work”
+| Status | Meaning |
+|---|---|
+| NXDOMAIN | There is no such name |
+| NOERROR, ANSWER: 0 | The name exists, such a record does not |
+| SERVFAIL | The resolver could not find out |
+| REFUSED | This server does not answer you |
+
+**SERVFAIL** does not say that the name is missing. It says that something broke on the way: the zone’s server is silent or the signature is wrong.
+
+Absence is remembered too. Someone asked for a name before the record was created, got NXDOMAIN, and the resolver remembers it for as long as the SOA says.
+
+@q dig for an AAAA query answers: the name exists, such a record does not. What status will the answer have? => noerror ## NXDOMAIN would say that the name itself does not exist.
+@q Why can’t you put a CNAME on example.com? Which record must be there together with SOA? => ns ## A CNAME does not get along with other records.
+@pair NXDOMAIN == The name does not exist
+@pair SERVFAIL == The resolver could not get an answer
+@pair REFUSED == The server refuses to answer you
+@pair CAA == Who may issue a certificate
+=== step 2 Moving without downtime
+The record’s TTL is 86400. You change the address, and for a day some people go to the old server. You cannot clear someone else’s cache. So you prepare **in advance**:
+
+```flow
+A day before the move lower the TTL to 300
+Wait for the old TTL: 24 hours
+Change the address
+The old server keeps working for a while
+Check that requests to it have stopped
+Bring the big TTL back
+```
+You must wait for the **old** TTL, not the new one: the caches hold a record that says 86400.
+
+### Who does not listen to the TTL
+- old versions of Java may remember the address until a restart;
+- nginx remembers the `proxy_pass` address at start. To make it ask again you need `resolver` and a name in a variable (or the `resolve` parameter in upstream);
+- browsers and open connections.
+
+So the old server is not turned off at once, its log is watched.
+
+### Changing the zone’s servers
+NS records are kept **at the registrar** and in the zone itself. First move all records to the new servers, then change the NS. The delegation TTL in com is two days, and the old servers must answer all this time.
+
+@q The record’s TTL is 43200. It was lowered to 60. After how many hours is it safe to change the address? => 12 ## You must wait out the old TTL: 43200 / 3600.
+@q The address was changed, the TTL has expired, but nginx sends traffic to the old one. Which directive is missing? => resolver ## Without it the name is resolved once at start.
+@pair Lower the TTL in advance == Speeds up the future change
+@pair Wait for the old TTL == That is how long records live in other caches
+@pair The old server’s log == Shows who has not moved yet
+=== step 2 Encryption: DoT, DoH, DoQ
+Ordinary DNS is visible to everyone on the path. It can be read and forged.
+
+| | Port | What the administrator sees |
+|---|---|---|
+| DNS | 53 | All names |
+| DoT (TLS) | TCP 853 | That it is DNS, but not the names |
+| DoH (HTTPS) | TCP 443 | Almost the same as a website |
+| DoQ (QUIC) | UDP 853 | That it is DNS, but not the names |
+
+For a company DoH creates a problem: the browser asks for names past the internal resolver. Internal sites do not open, and the filter of dangerous domains does not work. It is solved by configuring browsers with a policy. For Firefox there is a special name `use-application-dns.net`: an NXDOMAIN answer turns off automatic DoH.
+
+### Size and TCP
+DNS does not live on UDP alone. A big answer comes with the **tc** flag (truncated), and the client repeats over **TCP 53**. If a firewall closed TCP 53, some names stop resolving, usually those with DNSSEC or long TXT.
+
+The recommended UDP size is 1232 bytes, to avoid fragmentation.
+
+@q Short names resolve, but a domain with long TXT does not. The answer has the tc flag. Which protocol and port do you open? => tcp 53 | tcp/53 | 53/tcp | 53 tcp ## After a truncated answer the client repeats over TCP.
+@q An administrator closed TCP 853, but browsers still encrypt DNS. On which TCP port? => 443 | tcp 443 | tcp/443 ## DoH uses the port of ordinary HTTPS.
+@pair DoT == TCP 853
+@pair DoH == TCP 443, looks like an ordinary website
+@pair DoQ == UDP 853
+@pair The tc flag == The answer is truncated, repeat over TCP
+=== step 3 DNSSEC: a signature and its term
+DNSSEC does not encrypt. It **signs** answers so that they cannot be forged. The chain of trust starts at the root:
+
+```flow
+The root signs the key of the com zone
+com keeps a fingerprint of the example.com key: the DS record
+example.com signs its own records: RRSIG
+The resolver checks the whole chain
+```
+
+One link breaks, and the resolver answers **SERVFAIL**. For the user the domain has disappeared.
+
+### Three common failures
+1. **The signature expired.** An RRSIG has an end date. The renewal automation stopped, and two weeks later the domain was gone.
+2. **The DS did not match the key.** They moved to another DNS hosting, but the DS at the registrar stayed old.
+3. **The resolver’s clock.** The time drifted, and all signatures are “not valid yet” or “already expired”.
+
+### A quick check
+```
+$ dig example.com            -> SERVFAIL
+$ dig example.com +cd        -> NOERROR, 203.0.113.80
+```
+`+cd` asks not to check the signature. With it there is an answer, without it there is none: **DNSSEC** is to blame. If one domain is broken, the zone is at fault. If all signed ones are broken, it is your resolver.
+
+@q dig gives SERVFAIL, but dig +cd returns an address. What is broken? => dnssec ## The data is there, the signature check fails.
+@q All signed domains give SERVFAIL on one resolver and work on another. What do you check first on the first one? => time | the time | clock | the clock | ntp | system time ## Signatures are valid within a certain time interval.
+@pair RRSIG == A signature of records with an expiry date
+@pair DS == A key fingerprint in the parent zone
+@pair +cd == Answer without checking the signature
+@pair DNSSEC == Authenticity without encryption
+@order You move a signed domain to another DNS hosting in the simplest way. :: Remove the DS at the registrar ;; Wait until the old DS disappears from caches ;; Move the records and change the NS ;; Wait for the delegation to update ;; Turn on signing at the new hosting ;; Publish the new DS
+=== points
+- SERVFAIL means “could not find out”, NXDOMAIN means “no such name”.
+- Before changing an address lower the TTL and wait for the old TTL.
+- DNS uses TCP 53 too, you must not close it.
+- DoH goes over 443 and bypasses the internal resolver.
+- With +cd there is an answer, without it SERVFAIL: DNSSEC is breaking.
+- An expired signature turns off the whole domain.
+=== cli
+dig www.example.com +noall +answer +comments
+dig www.example.com @ns1.example.com +norecurse
+dig www.example.com +trace
+dig example.com +dnssec +multiline
+dig example.com +cd
+dig example.com TXT +tcp
+resolvectl query www.example.com
+rndc flushname www.example.com
+=== sources
+RFC 1034 and RFC 1035 — Domain Names
+RFC 2308 — Negative Caching of DNS Queries
+RFC 4033, 4034, 4035 — DNS Security Extensions
+RFC 7858 — DNS over TLS
+RFC 8484 — DNS Queries over HTTPS
+RFC 9250 — DNS over Dedicated QUIC Connections
+=== guide man_dns
+One dig command for every cause.
+@fault Old address => dig www.example.com @10.0.0.53 => The second number is the remaining TTL. Compare with the zone server’s answer.
+@fault SERVFAIL => dig example.com +cd => An answer appeared: DNSSEC is broken. No: the zone’s server is silent.
+@fault NXDOMAIN right after creation => dig example.com SOA => The resolver remembered the absence. Wait for the time in the SOA.
+@fault Long answers do not work => dig example.com TXT +tcp => Timeout: TCP 53 is closed.
+@fault Unclear where it breaks => dig www.example.com +trace => You see every step from the root.
+@num DNS 53 UDP and TCP, DoT 853, DoH 443
+@num Before a move lower the TTL and wait for the old TTL
+@num Flags: aa zone owner, tc truncated, ad signature checked
+=== task dns_cache_left 1 1
+title: When the new address will be seen
+text: The site’s address was changed. In how many seconds will this resolver learn the new address?
+cli:
+$ dig www.example.com @ns1.example.com +noall +answer +comments
+;; flags: qr aa rd
+www.example.com.   3600  IN  A  203.0.113.90
+$ dig www.example.com @10.0.0.53 +noall +answer +comments
+;; flags: qr rd ra
+www.example.com.   840   IN  A  203.0.113.80
+hint: Number of seconds
+answer: 840
+why: The resolver 10.0.0.53 keeps the old address, and it has 840 seconds left to live. The zone’s server (the aa flag) already gives the new one with the full TTL 3600. Until 840 seconds pass the resolver will ask nobody.
+ref: RFC 1035
+=== task dns_status_match 1 2
+title: Four answers, four causes
+text: Match the dig answer with the conclusion.
+pairs:
+status NXDOMAIN == No such name, check for a typo or the zone
+status NOERROR, ANSWER: 0 == The name exists but has no record of this type
+status SERVFAIL == The resolver could not get or verify the answer
+status REFUSED == The server does not serve your address
+why: NXDOMAIN and an empty NOERROR are confident answers. SERVFAIL tells you about a failure on the way: the zone’s server is silent or the signature is wrong. REFUSED usually means that you asked the wrong server or are not in the access list.
+ref: RFC 1035
+=== task mod_doh_dot_ports 1 4
+title: Past the internal DNS
+text: Browsers on some laptops do not open internal sites. The firewall log shows how they ask for names. Enter the abbreviation of this protocol.
+cli:
+notebook$ nslookup wiki.corp.local            -> 10.5.0.20
+browser: wiki.corp.local                      -> server not found
+fw# show log source 10.1.3.44
+udp 10.1.3.44 -> 10.0.0.53:53       allow     # system
+tcp 10.1.3.44 -> 198.51.100.53:443  allow     # browser, SNI dns.example.net
+tcp 10.1.3.44 -> 203.0.113.80:443   allow     # websites
+hint: Three letters
+answer: doh | dns over https
+why: The system asks the internal server on port 53 and knows the name. The browser goes to an external DNS over TCP 443, that is DoH. DoT would go to port 853. The external server does not know the corp.local zone. It is fixed with a browser policy.
+ref: RFC 8484
+=== task dns_migration_wait 2 3
+title: Too hasty with the TTL
+text: The address must be changed on the 15th at 09:00. On the 14th at 12:00 the TTL was lowered to 300. For how many hours after the change may some resolvers still give the old address?
+cli:
+# zone log
+10th 09:00  www 86400 A 203.0.113.80
+14th 12:00  www 300   A 203.0.113.80
+15th 09:00  www 300   A 203.0.113.90
+hint: A whole number of hours
+answer: 3
+why: A resolver that stored the record on the 14th at 11:59 keeps it for 86400 seconds, until 11:59 on the 15th. The change was at 09:00, so for almost 3 hours it will give the old address. The TTL should have been lowered at least a day ahead, before 09:00 on the 14th.
+ref: RFC 1035
+=== task dns_tcp_blocked 2 4
+title: One domain in a hundred does not resolve
+text: After a change of firewall rules the resolver stopped finding some names. Enter the protocol and port that must be opened.
+cli:
+$ dig small.example @203.0.113.53
+status: NOERROR, ANSWER: 1, MSG SIZE 62
+$ dig big.example TXT @203.0.113.53
+;; Truncated, retrying in TCP mode.
+;; Connection to 203.0.113.53#53 for big.example failed: timed out.
+$ dig big.example TXT @203.0.113.53 +ignore
+;; flags: qr aa tc rd; ANSWER: 0
+fw# show rule dns-out
+permit udp host 10.0.0.53 any eq 53
+deny   ip  any any
+hint: For example udp 123
+answer: tcp 53 | tcp/53 | 53/tcp | 53 tcp
+why: The big answer did not fit into UDP, the server set the tc flag, and dig repeated over TCP. The rule permits only UDP. Small answers get through, so the complaints look random.
+ref: RFC 7766
+=== task mod_dnssec_servfail_time 2 5
+title: The domain disappeared at midnight
+text: A partner’s domain stopped opening for your users. Enter the type of the record that the partner must renew.
+cli:
+$ date -u
+Tue Dec 22 00:20:11 UTC 2026
+$ dig shop.example @10.0.0.53          -> SERVFAIL
+$ dig shop.example @10.0.0.53 +cd      -> NOERROR 198.51.100.7
+$ dig cloud.example @10.0.0.53 +dnssec -> NOERROR, flags: ad
+$ dig shop.example +dnssec +cd +multiline
+shop.example. 300 IN A 198.51.100.7
+shop.example. 300 IN RRSIG A 13 2 300 (
+       20261222000000 20261208000000 41023 shop.example. ... )
+$ dig DS shop.example +short
+41023 13 2 9F2A...
+hint: DNS record type
+answer: rrsig
+why: The first date in the RRSIG is the end of the term: December 22, 2026, 00:00:00 UTC. It is 00:20 now, the signature has expired. Another signed domain passes the check (the ad flag), so the clock and the resolver are fine. The key number 41023 matches the DS, so the DS need not be changed. The partner must sign the zone again.
+ref: RFC 4034
+=== task dns_split_horizon 3 5
+title: One name, two answers
+text: Over the VPN employees sometimes get the internal address and sometimes the external one, with no pattern. Enter the address of the DNS server to remove from the VPN settings.
+cli:
+notebook$ resolvectl status wg0
+ DNS Servers: 10.0.0.53 10.0.0.54 198.51.100.53
+ DNS Domain:  ~corp.example
+$ for s in 10.0.0.53 10.0.0.54 198.51.100.53; do dig +short crm.corp.example @$s; done
+10.5.0.30
+10.5.0.30
+203.0.113.30
+$ dig crm.corp.example @10.0.0.54 | grep -E "time|flags"
+;; flags: qr aa rd ra    ;; Query time: 180 msec
+$ dig crm.corp.example @198.51.100.53 | grep -E "time|flags"
+;; flags: qr rd ra       ;; Query time: 9 msec
+answer: 198.51.100.53
+why: A list of DNS servers is not “main and backup” with the same answers: a client may ask any of them and often stays with the fastest. The external server knows only the public address. 10.0.0.54 is slow, and that is worth a look, but it answers correctly. All servers in the list must give the same answers.
+ref: RFC 9499
+=== task dns_dnssec_ds_order 3 5
+title: Changing a key without disappearing
+text: You need to change the KSK of a signed zone with the “double signature” method so that the domain does not disappear even for a minute. Put the steps in order.
+order:
+Publish the new key next to the old one and sign the DNSKEY set with both
+Wait until the old DNSKEY set disappears from caches
+Replace the DS at the registrar with the new key’s fingerprint
+Make sure the parent zone gives the new DS
+Wait until the old DS disappears from caches
+Remove the old key and its signature
+why: At any moment a resolver may have the old DS or the old DNSKEY. While the set is signed with both keys, any combination works. Removing the old key before the old DS disappears means breaking the chain and getting SERVFAIL.
+ref: RFC 6781

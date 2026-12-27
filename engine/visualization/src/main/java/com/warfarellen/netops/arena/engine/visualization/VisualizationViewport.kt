@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.warfarellen.netops.arena.model.AppText
 
 tailrec fun Context.findVisualizationActivity(): Activity? = when (this) {
     is Activity -> this
@@ -155,7 +156,7 @@ fun VisualizationCanvasFrame(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.OpenInFull,
-                    contentDescription = "Открыть во весь экран",
+                    contentDescription = AppText.get(R.string.visualization_open_full_screen),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -250,7 +251,7 @@ fun ZoomToolbarRow(
                     .size(40.dp)
                     .testTag("${testTagPrefix}_zoom_out")
             ) {
-                Icon(Icons.Rounded.Remove, contentDescription = "Уменьшить масштаб", modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Remove, contentDescription = AppText.get(R.string.visualization_zoom_out), modifier = Modifier.size(18.dp))
             }
             Text(
                 text = "${(scale * 100).toInt()}%",
@@ -268,7 +269,7 @@ fun ZoomToolbarRow(
                     .size(40.dp)
                     .testTag("${testTagPrefix}_zoom_in")
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Увеличить масштаб", modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Add, contentDescription = AppText.get(R.string.visualization_zoom_in), modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -386,7 +387,7 @@ fun FullscreenVisualizationModal(
                         onClick = onDismiss,
                         modifier = Modifier.testTag("${testTagPrefix}_fullscreen_close")
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Закрыть полноэкранный режим")
+                        Icon(Icons.Rounded.Close, contentDescription = AppText.get(R.string.visualization_close_full_screen))
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -414,7 +415,7 @@ fun FullscreenVisualizationModal(
                         },
                         modifier = Modifier.testTag("${testTagPrefix}_fullscreen_rotate")
                     ) {
-                        Icon(Icons.Rounded.ScreenRotation, contentDescription = "Повернуть экран")
+                        Icon(Icons.Rounded.ScreenRotation, contentDescription = AppText.get(R.string.visualization_rotate_the_screen))
                     }
                 }
 

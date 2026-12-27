@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The folder this file is in; the app learns its language from it. -->
+    <string name="language_tag">en</string>
+</resources>

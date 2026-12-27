@@ -447,13 +447,13 @@ fun ChipFlow(
             expandIndicator = {
                 androidx.compose.material3.AssistChip(
                     onClick = { expanded = true },
-                    label = { Text(com.warfarellen.netops.arena.ui.text.AppText.get(com.warfarellen.netops.arena.R.string.chip_flow_more)) }
+                    label = { Text(com.warfarellen.netops.arena.model.AppText.get(com.warfarellen.netops.arena.R.string.chip_flow_more)) }
                 )
             },
             collapseIndicator = {
                 androidx.compose.material3.AssistChip(
                     onClick = { expanded = false },
-                    label = { Text(com.warfarellen.netops.arena.ui.text.AppText.get(com.warfarellen.netops.arena.R.string.chip_flow_less)) }
+                    label = { Text(com.warfarellen.netops.arena.model.AppText.get(com.warfarellen.netops.arena.R.string.chip_flow_less)) }
                 )
             },
             minRowsToShowCollapse = collapsedLines + 1

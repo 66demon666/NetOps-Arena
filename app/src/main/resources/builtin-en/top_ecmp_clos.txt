@@ -1,0 +1,249 @@
+=== topic
+domain: ROUTING_L3
+tier: 3
+title: Clos fabric and ECMP
+short: Clos/ECMP
+about: How many spines you need, how a hash spreads flows, why one link is full while its neighbors are empty
+needs: top_bgp_ops, top_lacp_mtu
+protocol: proto_ipv6
+=== intro
+An old network has two big core switches: one works, the other waits. To grow you buy an even bigger box. A Clos fabric is the opposite: many identical small devices, all links work at the same time, and growth means “add one more”.
+
+We pay for this with evenness. The bandwidth is shared, but every flow takes one path, and an unlucky spread fills one link while the others are empty.
+=== step 1 Leaf, spine and arithmetic
+Servers plug into a **leaf**, every leaf is connected to **every** spine. Leaf switches are not connected to each other, and neither are spines.
+
+```flow
+Server A
+Leaf 1
+Any of the spines
+Leaf 7
+Server B
+```
+The path between any racks is the same: leaf, spine, leaf. The delay is predictable, and the server’s place does not matter.
+
+### Oversubscription
+A leaf with 48 ports of 25G to servers and 6 uplinks of 100G:
+- down 48 × 25 = 1200G;
+- up 6 × 100 = 600G;
+- oversubscription **2:1**.
+
+3:1 is enough for ordinary loads, 1:1 is built for storage and model training.
+
+### What one more spine gives
+Two spines: one failure takes away 50% of the bandwidth. Four: 25%. Eight: 12.5%. So more medium spines are better than two huge ones.
+
+The number of spine ports limits the number of leaf switches. A 32-port spine means at most 32 leaf switches. Beyond that a third level (super-spine) is added.
+
+@q A leaf has 48 ports of 10G down and 4 uplinks of 40G. What is the oversubscription? Format N:1. => 3:1 ## 480 / 160 = 3.
+@q A fabric has 5 spines. What percentage of the bandwidth between leaf switches is lost when one fails? => 20 | 20% ## One of five.
+@pair Leaf == Servers are connected here
+@pair Spine == Connects all leaf switches, has no servers
+@pair Oversubscription 1:1 == All servers can talk at full speed
+@pair Number of spine ports == The limit on the number of leaf switches
+=== step 2 BGP inside the fabric
+A fabric often has no OSPF: every link is an eBGP session. Why?
+
+- policy and filters on every link;
+- there is no common database, a failure concerns only the neighbors;
+- one protocol for both the fabric and EVPN.
+
+### AS numbers
+Each leaf has its own AS, **all spines share one**. Then a route leaf → spine → leaf → another spine is dropped: the second spine sees its own AS in the path. This removes the needless search through long paths during failures.
+
+### Settings it does not work without
+**multipath-relax.** Paths to one address through different leaf switches or providers have different AS. By default BGP shares load only with the **same** AS_PATH, not simply the same length.
+```
+router bgp 65001
+ bgp bestpath as-path multipath-relax
+ address-family ipv4 unicast
+  maximum-paths 8
+```
+
+**Unnumbered.** Addresses on links are not needed: neighbors come up over IPv6 link-local, and IPv4 routes are carried with an IPv6 next hop (RFC 8950). On a hundred links this saves hours.
+
+**Timers.** The default is 60/180. In a fabric people set 3/9 and BFD.
+
+@q Two copies of a service announce one /32 from leaf switches in AS 65011 and 65012. The path length is the same, but one path is used. Which FRR parameter is needed? => multipath-relax | bgp bestpath as-path multipath-relax | as-path multipath-relax ## It allows ECMP with different AS of the same length.
+@q A route went leaf1 → spine1 → leaf2 → spine2. All spines are in AS 65000. Which AS number makes spine2 drop the route? => 65000 | as65000 | as 65000 ## It sees its own number in AS_PATH.
+@pair One AS shared by all spines == Cuts off long detours through a leaf
+@pair multipath-relax == ECMP with different AS of the same length
+@pair maximum-paths == How many paths to use at the same time
+@pair BGP unnumbered == Neighbors without IPv4 addresses on links
+=== step 2 The hash: luck and the lack of it
+A leaf chooses an uplink by a hash of five fields: two addresses, two ports, the protocol. One flow is one path, the packet order is kept.
+
+With thousands of small flows the spread is almost even. Problems come from **elephants**: a few huge flows. Four 40G flows on four 100G links should land one on each, but with a probability above 90% at least two will hit the same link.
+
+### Polarization
+Leaf and spine compute the **same** hash with the same starting number. The leaf sent all flows with an even hash to spine 1. Spine 1 computes the same hash again, sees only even ones and sends them into one and the same link.
+
+```
+SPINE1# show interfaces counters rates | include Mbps
+Et1   Mbps out 91200
+Et2   Mbps out    14
+```
+The cure: a different **seed** at each level.
+
+### Tunnels
+If the outer header of all packets of a tunnel is the same (GRE, IPsec), the hash is the same too. VXLAN solves this: a hash of the inner fields goes into the UDP source port.
+
+@q All flows of one GRE tunnel land on one link of eight. Which addresses are the same for the hash? => outer | the outer ones | outer addresses | external | tunnel addresses ## A device usually hashes the outer header, and there is one for the whole tunnel.
+@q The spread is even on the leaf, but on the spine everything leaves through one port of two. What must differ on leaf and spine? One word. => seed | hash seed | hash-seed ## The same seed repeats the same decision, this is polarization.
+@pair Polarization == The second level repeats the first one’s decision
+@pair Elephant == One flow that takes most of a link
+@pair UDP source port in VXLAN == Spreads tunnel flows over paths
+@pair Sending packets in turn == Even load, but packets arrive out of order
+=== step 3 Failures you do not see at once
+**Rehashing.** It was a remainder of division by 4, now it is by 3: almost all flows changed their path, not a quarter. For routes this is harmless, but if there are **different servers** behind the paths (anycast, load balancers), connections will come to the wrong place and get an RST. The cure is **resilient hashing**. It redistributes only the flows of the lost path.
+
+**Half a link.** An uplink of two cables lost one. The leaf still considers this spine equal to the others and sends the same share into half the bandwidth. Weighted ECMP helps, or a rule “too few links in the bundle, shut all of it”.
+
+**A gray failure.** The link works but loses 0.5% of packets. The protocols are happy, the error counter grows. For TCP this is a speed drop of several times for 1/N of the flows, “random” from the users’ point of view.
+
+### How to find a gray failure
+Run a check with many source ports: each port gives its own path.
+```
+for p in $(seq 40000 40063); do
+  nping --tcp -g $p -p 443 -c 100 10.9.0.30 | grep Lost
+done
+```
+Losses are steady on some of the ports, so one of the paths is to blame. Then `traceroute` with the same source port shows which.
+
+> [!TIP] “It works for me but not for them” in a fabric often means different paths. Compare source ports.
+
+@q 1% loss is seen on 8 of 64 tested source ports, the rest have 0. About how many equal paths are in the fabric if one is broken? => 8 ## 8/64 = 1/8 of the flows hit the bad path.
+@q One of the paths to a group of load balancers was lost, and connections were reset even on the live ones. Which feature redistributes only the flows of the lost path? Two words. => resilient hashing | consistent hashing | resilient ecmp ## The other flows keep their path.
+@pair Losses on 1/N of the flows == A gray failure on one path
+@pair Connections reset after one path is lost == Rehashing touched the live ones
+@pair Half of the bundle to a spine is gone == Weighted ECMP or a link threshold is needed
+@order A complaint: “sometimes slow, sometimes not”. Put the search in order. :: Run a check with many source ports ;; Pick out the ports with steady losses ;; Run traceroute with such a port ;; Check errors on the links of this path ;; Take the link out of service ;; Repeat the check
+=== points
+- Every leaf is connected to every spine, the path between racks is the same.
+- Oversubscription = bandwidth to servers / uplink bandwidth.
+- In an eBGP fabric all spines get one AS.
+- ECMP over different AS needs multipath-relax.
+- The same seed at two levels leads to polarization.
+- Losses on part of the flows are found by going through source ports.
+=== cli
+# FRR
+vtysh -c "show bgp summary"
+vtysh -c "show ip route 10.9.0.30"
+ip route get 10.9.0.30 ipproto tcp sport 40007 dport 443
+# Arista EOS
+show ip route 10.9.0.30
+show interfaces counters errors
+# NX-OS
+show routing hash 10.1.0.20 10.9.0.30
+=== sources
+RFC 7938 — Use of BGP for Routing in Large-Scale Data Centers
+RFC 2992 — Analysis of an Equal-Cost Multi-Path Algorithm
+RFC 8950 — Advertising IPv4 NLRI with an IPv6 Next Hop
+=== guide man_ecmp_clos mls_ecmp_hash
+Uneven load and floating losses in a fabric.
+@fault One uplink is full => show routing hash 10.1.0.20 10.9.0.30 => Check which link is chosen for the flow. One heavy flow is possible.
+@fault Half of the links are empty on the spine => show ip load-sharing => The same hash at two levels. A different seed is needed.
+@fault Every eighth flow is bad => for p in $(seq 33434 33441); do traceroute -U -p $p 10.0.9.9; done => The bad path will show on some of the ports.
+@fault Fewer shared paths than expected => show ip route 10.0.9.0/24 => Count the next hops: a spine is missing.
+@num A flow: two addresses, two ports, the protocol
+@num Oversubscription = down ÷ up, usually 3:1, 1:1 for storage
+@num Losing one spine of N takes away 1/N of the bandwidth
+=== task clos_oversubscription 1 1
+title: Are there enough uplinks
+text: A leaf has 32 ports of 25G taken by servers. The uplinks are 100G each. The requirement: oversubscription no worse than 2:1. What is the minimum number of uplinks?
+hint: A number
+answer: 4
+why: To the servers 32 × 25 = 800G. With 2:1 you need 400G up, that is 4 links of 100G. To allow for a failure of one spine it is worth taking a fifth: otherwise you get 2.67:1 in a failure.
+ref: RFC 7938
+=== task clos_wiring_error 1 1
+title: An extra cable in the fabric
+text: A technician sent a list of connections. One cable breaks the leaf-spine scheme. Enter the line number.
+cli:
+1  leaf1 Et49 - spine1 Et1
+2  leaf1 Et50 - spine2 Et1
+3  leaf2 Et49 - spine1 Et2
+4  leaf2 Et50 - leaf3 Et50
+5  leaf3 Et49 - spine1 Et3
+hint: A digit
+answer: 4
+why: A leaf is connected only to spines. Line 4 links two leaf switches, so leaf2 and leaf3 have only one path left through spine1, and its failure will cut off both racks. It should be leaf2 Et50 – spine2 and leaf3 Et50 – spine2. The exception is a special peer-link for MLAG.
+ref: RFC 7938
+=== task clos_spine_loss 1 1
+title: One spine under maintenance
+text: A fabric has 4 spines, each leaf has one 100G link to each. One spine was turned off. How many Gbit/s of uplinks does a leaf have left?
+hint: A number
+answer: 300
+why: Three links of 100G are left. Connectivity between racks is kept, the path is still leaf – spine – leaf, only the bandwidth fell, by 25%.
+ref: RFC 7938
+=== task l3_ecmp_polarization 2 3
+title: Why the links are loaded unevenly
+text: Four fabrics, four pictures. Match the picture with the cause.
+pairs:
+Even on the leaf, one port of two is used on the spine == The same seed at both levels
+All traffic between two sites in one link of eight == One GRE tunnel for everything
+One link at 95%, the others at 20%, only six flows == Elephants landed on one path
+The links are even, but TCP keeps repeating packets == Packets are sent in turn into different links
+why: Polarization is seen exactly at the second level. A tunnel hides the inner addresses from the hash. A few big flows do not average out. Sending in turn is perfectly even but breaks the packet order, and TCP takes this for losses.
+ref: RFC 2992
+=== task clos_multipath_relax 2 2
+title: Two copies of a service, one works
+text: A service announces 10.99.0.1/32 from two leaf switches. All traffic goes to the first. Enter the FRR command from the router bgp section that is missing on spine1.
+cli:
+spine1# show bgp ipv4 unicast 10.99.0.1/32
+Paths: (2 available, best #1)
+  65011
+    10.0.1.1 from leaf1, valid, external, best
+  65012
+    10.0.2.1 from leaf2, valid, external
+spine1# show running-config
+router bgp 65000
+ neighbor FABRIC timers 3 9
+ address-family ipv4 unicast
+  maximum-paths 16
+answer: bgp bestpath as-path multipath-relax
+why: The paths are of equal length, but the AS differ: 65011 and 65012. `maximum-paths 16` allows several paths but by default requires the same AS_PATH. `multipath-relax` eases this condition to the same length.
+ref: RFC 7938
+=== task clos_hash_debug 2 4
+title: Slow only for some
+text: Of 64 tested source ports 16 have losses, always the same ones. leaf4 has four uplinks. Enter the leaf4 port that must be taken out of service.
+cli:
+leaf4# show interfaces counters errors
+Port   FCS    Rx-Err   Tx-Err
+Et49   0      0        0
+Et50   3      3        0
+Et51   48812  48812    0
+Et52   0      0        0
+leaf4# show interfaces status | include Et49|Et50|Et51|Et52
+Et49 connected 100G  Et50 connected 100G
+Et51 connected 100G  Et52 connected 100G
+hint: Port name
+answer: et51 | ethernet51 | 51
+why: 16 of 64 is a quarter, that is one of four paths. Et51 has tens of thousands of FCS errors, though the link is up and the protocols are happy. Three errors on Et50 are a trace of the past, they do not explain steady losses. The link is taken out of ECMP, then the optics are replaced.
+ref: RFC 7938
+=== task clos_partial_uplink 3 4
+title: Exactly one spine is overloaded
+text: Every leaf is connected to each of 4 spines with a 2×100G bundle. On leaf7 one cable to spine3 died. The 640G load of leaf7 going up is spread evenly by the hash between the spines. How many Gbit/s will be lost on the bundle to spine3?
+cli:
+leaf7# show port-channel summary
+Po1 spine1  Et49(P) Et50(P)
+Po2 spine2  Et51(P) Et52(P)
+Po3 spine3  Et53(P) Et54(D)
+Po4 spine4  Et55(P) Et56(P)
+leaf7# show ip route 10.0.0.0/8 | grep -c via
+4
+answer: 60
+why: Each spine gets 640 / 4 = 160G. Po3 has one 100G link left, the extra 60G are lost, though the other bundles have 40G free each. If you shut Po3 completely (`min-links 2`), three bundles get 213G each with a capacity of 200G: losses remain but are smaller, about 40G. Weights are best: weighted ECMP.
+ref: RFC 7938
+=== task clos_spine_replace_order 3 4
+title: Replacing a spine without a single break
+text: A fabric has 4 spines, the peak uplink load is 60%. You need to replace spine2. Put the actions in order.
+order:
+Check that three spines can carry the peak load
+Make sure the other spines have no errors and all sessions are up
+Move traffic away from spine2 by making its routes worse
+Wait for zero counters on its links
+Turn off the power and replace the device
+Bring the sessions up with worse routes and check the optics and errors
+Bring the ordinary routes back
+why: 60% on four becomes 80% on three, that is acceptable. A hidden fault on another spine would turn the work into an outage, so it is looked for in advance. Routes are made worse (for example, with a prepend) rather than sessions being broken. The new spine is first checked without load: bad optics show up as errors before users appear.
+ref: RFC 7938 • RFC 8326

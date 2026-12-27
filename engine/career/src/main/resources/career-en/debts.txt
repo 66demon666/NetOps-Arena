@@ -1,0 +1,26 @@
+no_scheme | No plan and no labels on the cables
+no_backup | There are no real copies of the data
+shadow_server | The shared folders live on your computer
+open_admin | The router’s management is visible from the internet
+weak_router | A home router carries the whole office
+single_isp | One provider without a backup
+flat_network | The network is not divided: everyone sees everyone
+open_port | The warehouse system’s port is open to the whole world
+old_gear | Switches without updates
+stale_configs | The settings were saved once and are getting stale
+no_configs | The settings are not saved anywhere
+no_sla | There is no agreement with the client about response time
+fake_reserve | The backup cable lies in the same trench
+untrained | Pavel was given tickets without training
+bottleneck | You alone decide everything
+fear | The team is afraid to admit mistakes
+single_core | The network core has no pair
+bus_factor | Only one person understands the core
+no_security | Nobody is responsible for security
+no_remote | There is no remote access to the network at night
+open_remote | Remote access without protection
+shadow_it | Sales connect equipment themselves
+alert_flood | Important alerts drown in hundreds of emails
+conflict | Lunch with a supplier before the tender
+understaffed | There are fewer people than work
+open_client | The pharmacies’ cash desks sit in your shared network

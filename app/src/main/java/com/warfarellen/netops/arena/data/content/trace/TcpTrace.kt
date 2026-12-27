@@ -1,5 +1,7 @@
 package com.warfarellen.netops.arena.data.content.trace
 
+import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.ProtocolTrace
 import com.warfarellen.netops.arena.model.TraceFault
 import com.warfarellen.netops.arena.model.TraceField
@@ -15,127 +17,127 @@ private const val RFC = "https://www.rfc-editor.org/rfc/rfc9293"
 
 /** Client 10.0.0.5 opens and closes a connection to 10.0.0.80:443; no data in between, to keep the numbers readable. */
 internal fun tcpTrace() = ProtocolTrace(
-    id = "trace_tcp", titleRu = "TCP: рукопожатие и закрытие", rfcRef = "RFC 9293",
-    summaryRu = "Три сегмента открывают соединение, четыре закрывают его. Следите, как номера seq и ack связывают сегменты друг с другом.",
+    id = "trace_tcp", titleRu = AppText.get(R.string.trace_tcp_tcp_handshake_and_close), rfcRef = "RFC 9293",
+    summaryRu = AppText.get(R.string.trace_tcp_three_segments_open_a_connection_four),
     actors = listOf(C, S),
     initialStates = mapOf(C to "CLOSED", S to "LISTEN"),
     steps = listOf(
-        TraceStep(C, S, "SYN seq=1000", "Клиент открывает соединение и сообщает свой начальный номер (ISN). Сервер слушает порт, поэтому запоминает номер клиента, отвечает SYN-ACK и переходит в SYN-RECEIVED.",
+        TraceStep(C, S, "SYN seq=1000", AppText.get(R.string.trace_tcp_the_client_opens_the_connection_and_gives),
             mapOf(C to "SYN-SENT", S to "SYN-RECEIVED"),
             fields = listOf(
-                TraceField("Flags", "SYN", "Единственный сегмент соединения с SYN без ACK. По нему удобно искать попытки открытия в дампе."),
-                TraceField("Seq", "1000", "В жизни ISN случайный. Wireshark по умолчанию показывает относительный номер 0."),
-                TraceField("MSS", "1460", "Сколько байт данных сторона готова принять в сегменте: MTU 1500 минус 40 байт заголовков IP и TCP."),
-                TraceField("Window scale", "7 (×128)", "Опция есть только в сегментах с SYN. Если её нет хотя бы у одной стороны, окно ограничено 65 535 байтами.")
+                TraceField("Flags", "SYN", AppText.get(R.string.trace_tcp_the_only_segment_of_a_connection_with_syn)),
+                TraceField("Seq", "1000", AppText.get(R.string.trace_tcp_in_real_life_the_isn_is_random_by_default)),
+                TraceField("MSS", "1460", AppText.get(R.string.trace_tcp_how_many_bytes_of_data_this_side_is_ready)),
+                TraceField("Window scale", "7 (×128)", AppText.get(R.string.trace_tcp_this_option_exists_only_in_segments_with))
             )),
-        TraceStep(S, C, "SYN, ACK seq=5000 ack=1001", "Сервер подтверждает SYN клиента и присылает свой начальный номер. Клиент получил подтверждение своего SYN, поэтому для него соединение уже открыто.",
+        TraceStep(S, C, "SYN, ACK seq=5000 ack=1001", AppText.get(R.string.trace_tcp_the_server_acknowledges_the_clients_syn),
             mapOf(C to "ESTABLISHED", S to "SYN-RECEIVED"),
             fields = listOf(
-                TraceField("Flags", "SYN, ACK", "Один сегмент делает два дела: подтверждает чужой SYN и передаёт свой."),
-                TraceField("Seq", "5000", "Начальный номер сервера. Нумерация в каждую сторону своя."),
-                TraceField("Ack", "1001", "«Жду байт 1001». SYN занимает один номер, хотя данных в нём нет."),
-                TraceField("MSS", "1460", "Стороны не договариваются об общем MSS: каждая учитывает значение соседа при отправке.")
+                TraceField("Flags", "SYN, ACK", AppText.get(R.string.trace_tcp_one_segment_does_two_things_it)),
+                TraceField("Seq", "5000", AppText.get(R.string.trace_tcp_the_servers_initial_number_each_direction)),
+                TraceField("Ack", "1001", AppText.get(R.string.trace_tcp_i_expect_byte_1001_a_syn_takes_one_number)),
+                TraceField("MSS", "1460", AppText.get(R.string.trace_tcp_the_sides_do_not_agree_on_a_common_mss))
             )),
-        TraceStep(C, S, "ACK seq=1001 ack=5001", "Последний сегмент рукопожатия. Теперь и сервер знает, что его номер дошёл. Этот ACK может сразу нести данные.",
+        TraceStep(C, S, "ACK seq=1001 ack=5001", AppText.get(R.string.trace_tcp_the_last_segment_of_the_handshake_now_the),
             mapOf(C to "ESTABLISHED", S to "ESTABLISHED"),
             fields = listOf(
-                TraceField("Flags", "ACK", "С этого момента ACK стоит в каждом сегменте."),
-                TraceField("Seq", "1001", "Следующий номер после SYN. Чистый ACK номеров не расходует."),
-                TraceField("Ack", "5001", "Подтверждён SYN сервера: 5000 + 1."),
-                TraceField("Window", "502", "Реальное окно: 502 × 128 = 64 256 байт, если масштаб из SYN равен 7.")
+                TraceField("Flags", "ACK", AppText.get(R.string.trace_tcp_from_this_moment_ack_is_set_in_every)),
+                TraceField("Seq", "1001", AppText.get(R.string.trace_tcp_the_next_number_after_the_syn_a_pure_ack)),
+                TraceField("Ack", "5001", AppText.get(R.string.trace_tcp_the_servers_syn_is_acknowledged_5000_1)),
+                TraceField("Window", "502", AppText.get(R.string.trace_tcp_the_real_window_502_128_64_256_bytes_if))
             )),
-        TraceStep(C, S, "FIN, ACK seq=1001 ack=5001", "Клиенту больше нечего отправлять. Сервер сразу подтвердит FIN, но его приложение ещё может досылать данные, поэтому у сервера CLOSE-WAIT.",
+        TraceStep(C, S, "FIN, ACK seq=1001 ack=5001", AppText.get(R.string.trace_tcp_the_client_has_nothing_more_to_send_the),
             mapOf(C to "FIN-WAIT-1", S to "CLOSE-WAIT"),
             fields = listOf(
-                TraceField("Flags", "FIN, ACK", "FIN закрывает только одно направление: от клиента к серверу."),
-                TraceField("Seq", "1001", "Данных не было, поэтому номер не изменился. FIN тоже занимает один номер."),
-                TraceField("Ack", "5001", "От сервера ничего нового не пришло.")
+                TraceField("Flags", "FIN, ACK", AppText.get(R.string.trace_tcp_fin_closes_only_one_direction_from_the)),
+                TraceField("Seq", "1001", AppText.get(R.string.trace_tcp_there_was_no_data_so_the_number_has_not)),
+                TraceField("Ack", "5001", AppText.get(R.string.trace_tcp_nothing_new_has_come_from_the_server))
             )),
-        TraceStep(S, C, "ACK seq=5001 ack=1002", "Сервер подтвердил FIN. Соединение закрыто наполовину: клиент ждёт, пока сервер закроет свою сторону.",
+        TraceStep(S, C, "ACK seq=5001 ack=1002", AppText.get(R.string.trace_tcp_the_server_has_acknowledged_the_fin_the),
             mapOf(C to "FIN-WAIT-2", S to "CLOSE-WAIT"),
             fields = listOf(
-                TraceField("Flags", "ACK", "Часто этот ACK склеивается с FIN сервера, и закрытие занимает три сегмента."),
-                TraceField("Ack", "1002", "Подтверждён FIN клиента: 1001 + 1.")
+                TraceField("Flags", "ACK", AppText.get(R.string.trace_tcp_this_ack_is_often_merged_with_the_servers)),
+                TraceField("Ack", "1002", AppText.get(R.string.trace_tcp_the_clients_fin_is_acknowledged_1001_1))
             )),
-        TraceStep(S, C, "FIN, ACK seq=5001 ack=1002", "Приложение на сервере вызвало close(). Клиент отвечает ACK и ждёт 2×MSL в TIME-WAIT, чтобы повторить ACK при потере и не спутать поздние дубликаты с новым соединением.",
+        TraceStep(S, C, "FIN, ACK seq=5001 ack=1002", AppText.get(R.string.trace_tcp_the_application_on_the_server_has_called),
             mapOf(C to "TIME-WAIT", S to "LAST-ACK"),
             fields = listOf(
-                TraceField("Flags", "FIN, ACK", "Закрывается второе направление."),
-                TraceField("Seq", "5001", "Сервер тоже не передавал данных."),
-                TraceField("Ack", "1002", "Повторяет последнее подтверждение.")
+                TraceField("Flags", "FIN, ACK", AppText.get(R.string.trace_tcp_the_second_direction_is_closing)),
+                TraceField("Seq", "5001", AppText.get(R.string.trace_tcp_the_server_has_not_sent_any_data_either)),
+                TraceField("Ack", "1002", AppText.get(R.string.trace_tcp_repeats_the_last_acknowledgment))
             )),
-        TraceStep(C, S, "ACK seq=1002 ack=5002", "Сервер получил последний ACK и освободил соединение. Клиент перейдёт в CLOSED по таймеру TIME-WAIT.",
+        TraceStep(C, S, "ACK seq=1002 ack=5002", AppText.get(R.string.trace_tcp_the_server_has_received_the_last_ack_and),
             mapOf(C to "TIME-WAIT", S to "CLOSED"),
             fields = listOf(
-                TraceField("Seq", "1002", "FIN клиента занял номер 1001."),
-                TraceField("Ack", "5002", "Подтверждён FIN сервера: 5001 + 1. Если этот ACK потеряется, сервер повторит FIN.")
+                TraceField("Seq", "1002", AppText.get(R.string.trace_tcp_the_clients_fin_took_number_1001)),
+                TraceField("Ack", "5002", AppText.get(R.string.trace_tcp_the_servers_fin_is_acknowledged_5001_1_if))
             ))
     ),
     faults = listOf(
         TraceFault(
-            "tcp_syn_drop", "SYN не доходит до сервера",
-            "Клиент шлёт SYN, ответа нет. На сервере tcpdump пуст.",
+            "tcp_syn_drop", AppText.get(R.string.trace_tcp_the_syn_does_not_reach_the_server),
+            AppText.get(R.string.trace_tcp_the_client_sends_a_syn_there_is_no_answer),
             listOf(
-                TraceStep(C, S, "SYN seq=1000", "Первый SYN отброшен по пути, например ACL или фаерволом.", mapOf(C to "SYN-SENT"), lost = true),
-                TraceStep(C, S, "SYN seq=1000 (повтор через 1 с)", "Сработал таймер повтора. Номер тот же: это тот же сегмент.", mapOf(C to "SYN-SENT"), lost = true),
-                TraceStep(C, S, "SYN seq=1000 (ещё через 2 с)", "Интервал удваивается. Сервер по-прежнему ничего не видит.", mapOf(C to "SYN-SENT"), lost = true)
+                TraceStep(C, S, "SYN seq=1000", AppText.get(R.string.trace_tcp_the_first_syn_is_dropped_on_the_way_for), mapOf(C to "SYN-SENT"), lost = true),
+                TraceStep(C, S, AppText.get(R.string.trace_tcp_syn_seq_1000_retry_after_1_s), AppText.get(R.string.trace_tcp_the_retransmission_timer_fired_the_number), mapOf(C to "SYN-SENT"), lost = true),
+                TraceStep(C, S, AppText.get(R.string.trace_tcp_syn_seq_1000_after_2_s_more), AppText.get(R.string.trace_tcp_the_interval_doubles_the_server_still_sees), mapOf(C to "SYN-SENT"), lost = true)
             ),
-            "Клиент остаётся в SYN-SENT, пока не закончатся повторы, и приложение получает timeout. Раз сервер не видит SYN, причина на пути: ACL, фаервол или маршрут. Идите дампом от клиента к серверу и ищите узел, после которого SYN исчезает.",
+            AppText.get(R.string.trace_tcp_the_client_stays_in_syn_sent_until_the),
             evidence = "$ ss -tn state syn-sent\nLocal Address:Port  Peer Address:Port\n10.0.0.5:51514      10.0.0.80:443"
         ),
         TraceFault(
-            "tcp_refused", "Порт закрыт: сервер отвечает RST",
-            "Приложение сразу пишет Connection refused.",
+            "tcp_refused", AppText.get(R.string.trace_tcp_the_port_is_closed_the_server_answers_rst),
+            AppText.get(R.string.trace_tcp_the_application_says_connection_refused_at),
             listOf(
-                TraceStep(C, S, "SYN seq=1000", "SYN дошёл, но порт 443 никто не слушает.", mapOf(C to "SYN-SENT")),
-                TraceStep(S, C, "RST, ACK seq=0 ack=1001", "Хост отвечает сбросом. Клиент проверяет ack, понимает, что RST относится к его SYN, и закрывает попытку без повторов.", mapOf(C to "CLOSED"),
+                TraceStep(C, S, "SYN seq=1000", AppText.get(R.string.trace_tcp_the_syn_has_arrived_but_nobody_listens_on), mapOf(C to "SYN-SENT")),
+                TraceStep(S, C, "RST, ACK seq=0 ack=1001", AppText.get(R.string.trace_tcp_the_host_answers_with_a_reset_the_client), mapOf(C to "CLOSED"),
                     fields = listOf(
-                        TraceField("Flags", "RST, ACK", "RST означает: такого соединения или порта у меня нет."),
-                        TraceField("Ack", "1001", "По этому номеру клиент отличает настоящий ответ от чужого RST.")
+                        TraceField("Flags", "RST, ACK", AppText.get(R.string.trace_tcp_rst_means_i_have_no_such_connection_or)),
+                        TraceField("Ack", "1001", AppText.get(R.string.trace_tcp_by_this_number_the_client_tells_a_real))
                     ))
             ),
-            "Мгновенный отказ говорит, что сеть работает: до хоста дошёл SYN и вернулся ответ. Проверьте, запущен ли сервис и на каком адресе он слушает (ss -ltn). Частая причина: сервис слушает только 127.0.0.1. Фаервол с действием reject тоже может прислать RST.",
+            AppText.get(R.string.trace_tcp_an_instant_refusal_says_that_the_network),
             evidence = "10.0.0.5.51514 > 10.0.0.80.443:\n  Flags [S], seq 1000, win 64240\n10.0.0.80.443 > 10.0.0.5.51514:\n  Flags [R.], seq 0, ack 1001, win 0",
             initialStates = mapOf(S to "CLOSED")
         ),
         TraceFault(
-            "tcp_ack_lost", "Последний ACK не доходит",
-            "Клиент уверен, что соединение открыто, а на сервере растёт число полуоткрытых соединений.",
+            "tcp_ack_lost", AppText.get(R.string.trace_tcp_the_last_ack_does_not_arrive),
+            AppText.get(R.string.trace_tcp_the_client_is_sure_the_connection_is_open),
             listOf(
-                TraceStep(C, S, "SYN seq=1000", "SYN дошёл.", mapOf(C to "SYN-SENT", S to "SYN-RECEIVED")),
-                TraceStep(S, C, "SYN, ACK seq=5000 ack=1001", "SYN-ACK дошёл, клиент считает соединение открытым.", mapOf(C to "ESTABLISHED", S to "SYN-RECEIVED")),
-                TraceStep(C, S, "ACK seq=1001 ack=5001", "ACK потерян: дальше по этому пути сегменты клиента не проходят.", mapOf(C to "ESTABLISHED"), lost = true),
-                TraceStep(S, C, "SYN, ACK seq=5000 ack=1001 (повтор)", "Сервер не дождался ACK и повторяет SYN-ACK. Клиент ответит ещё одним ACK, но и он потеряется.", mapOf(S to "SYN-RECEIVED"))
+                TraceStep(C, S, "SYN seq=1000", AppText.get(R.string.trace_tcp_the_syn_has_arrived), mapOf(C to "SYN-SENT", S to "SYN-RECEIVED")),
+                TraceStep(S, C, "SYN, ACK seq=5000 ack=1001", AppText.get(R.string.trace_tcp_the_syn_ack_has_arrived_and_the_client), mapOf(C to "ESTABLISHED", S to "SYN-RECEIVED")),
+                TraceStep(C, S, "ACK seq=1001 ack=5001", AppText.get(R.string.trace_tcp_the_ack_is_lost_from_here_on_the_clients), mapOf(C to "ESTABLISHED"), lost = true),
+                TraceStep(S, C, AppText.get(R.string.trace_tcp_syn_ack_seq_5000_ack_1001_retry), AppText.get(R.string.trace_tcp_the_server_has_not_received_the_ack_and), mapOf(S to "SYN-RECEIVED"))
             ),
-            "Сервер ждёт в SYN-RECEIVED и повторяет SYN-ACK. Одиночная потеря безвредна: первый же сегмент с данными тоже несёт ACK. Если сегменты клиента теряются постоянно, ищите stateful-фаервол, который видит только одно направление (асимметричный маршрут). Много таких записей с разных адресов похоже на SYN flood.",
+            AppText.get(R.string.trace_tcp_the_server_waits_in_syn_received_and),
             evidence = "$ ss -tn state syn-recv\nLocal Address:Port  Peer Address:Port\n10.0.0.80:443       10.0.0.5:51514"
         )
     ),
     guide = TraceGuide(
         states = listOf(
-            TraceState("CLOSED", "Соединения нет.", "Приложение вызывает connect() или listen()."),
-            TraceState("LISTEN", "Сервер ждёт SYN от любого клиента.", "Пришёл SYN: отправка SYN-ACK и переход в SYN-RECEIVED."),
-            TraceState("SYN-SENT", "Клиент отправил SYN и ждёт ответ.", "SYN-ACK ведёт в ESTABLISHED, RST или конец повторов ведёт в CLOSED."),
-            TraceState("SYN-RECEIVED", "Сервер ответил SYN-ACK и ждёт последний ACK. В Linux видно как SYN-RECV.", "ACK ведёт в ESTABLISHED."),
-            TraceState("ESTABLISHED", "Соединение открыто, данные идут в обе стороны.", "Свой close() ведёт в FIN-WAIT-1, чужой FIN ведёт в CLOSE-WAIT."),
-            TraceState("FIN-WAIT-1", "Сторона отправила FIN и ждёт его подтверждения.", "ACK ведёт в FIN-WAIT-2. Встречный FIN раньше ACK ведёт в CLOSING."),
-            TraceState("FIN-WAIT-2", "Свой FIN подтверждён, ждём FIN соседа. Данные от него ещё принимаются.", "FIN соседа ведёт в TIME-WAIT."),
-            TraceState("CLOSE-WAIT", "Сосед закрыл свою сторону, а наше приложение ещё нет.", "close() ведёт в LAST-ACK. Если таких соединений всё больше, приложение забывает закрывать сокеты: таймера выхода у этого состояния нет."),
-            TraceState("CLOSING", "Обе стороны закрылись одновременно: чужой FIN получен, свой ещё не подтверждён.", "ACK ведёт в TIME-WAIT."),
-            TraceState("LAST-ACK", "Сторона, закрывшаяся второй, ждёт подтверждения своего FIN.", "ACK ведёт в CLOSED."),
-            TraceState("TIME-WAIT", "Закрывшийся первым ждёт, пока старые сегменты исчезнут из сети. Это нормальное состояние, а не утечка.", "Через 2×MSL переход в CLOSED.")
+            TraceState("CLOSED", AppText.get(R.string.trace_tcp_there_is_no_connection), AppText.get(R.string.trace_tcp_the_application_calls_connect_or_listen)),
+            TraceState("LISTEN", AppText.get(R.string.trace_tcp_the_server_waits_for_a_syn_from_any_client), AppText.get(R.string.trace_tcp_a_syn_has_arrived_send_syn_ack_and_move_to)),
+            TraceState("SYN-SENT", AppText.get(R.string.trace_tcp_the_client_has_sent_a_syn_and_waits_for_an), AppText.get(R.string.trace_tcp_syn_ack_leads_to_established_rst_or_the)),
+            TraceState("SYN-RECEIVED", AppText.get(R.string.trace_tcp_the_server_has_answered_syn_ack_and_waits), AppText.get(R.string.trace_tcp_ack_leads_to_established)),
+            TraceState("ESTABLISHED", AppText.get(R.string.trace_tcp_the_connection_is_open_data_flows_both), AppText.get(R.string.trace_tcp_your_own_close_leads_to_fin_wait_1_the)),
+            TraceState("FIN-WAIT-1", AppText.get(R.string.trace_tcp_this_side_has_sent_a_fin_and_waits_for_its), AppText.get(R.string.trace_tcp_ack_leads_to_fin_wait_2_a_fin_from_the)),
+            TraceState("FIN-WAIT-2", AppText.get(R.string.trace_tcp_our_fin_is_acknowledged_we_wait_for_the), AppText.get(R.string.trace_tcp_the_neighbors_fin_leads_to_time_wait)),
+            TraceState("CLOSE-WAIT", AppText.get(R.string.trace_tcp_the_neighbor_has_closed_its_side_and_our), AppText.get(R.string.trace_tcp_close_leads_to_last_ack_if_there_are_more)),
+            TraceState("CLOSING", AppText.get(R.string.trace_tcp_both_sides_closed_at_the_same_time_the), AppText.get(R.string.trace_tcp_ack_leads_to_time_wait)),
+            TraceState("LAST-ACK", AppText.get(R.string.trace_tcp_the_side_that_closed_second_waits_for_its), AppText.get(R.string.trace_tcp_ack_leads_to_closed)),
+            TraceState("TIME-WAIT", AppText.get(R.string.trace_tcp_the_side_that_closed_first_waits_for_old), AppText.get(R.string.trace_tcp_after_2_msl_it_moves_to_closed))
         ),
         timers = listOf(
-            TraceTimer("RTO (повтор)", "1 с в начале", "Нет подтверждения: сегмент отправляется снова, а интервал удваивается. После измерения RTT значение пересчитывается (RFC 6298)."),
-            TraceTimer("Повторы SYN", "6 в Linux", "tcp_syn_retries. Приложение получает ошибку примерно через две минуты."),
-            TraceTimer("TIME-WAIT", "2×MSL", "По RFC MSL равен 2 минутам. В Linux состояние длится 60 с."),
-            TraceTimer("Keepalive", "2 часа", "По умолчанию выключен, включает приложение. Фаерволы часто забывают тихое соединение раньше.")
+            TraceTimer(AppText.get(R.string.trace_tcp_rto_retry), AppText.get(R.string.trace_tcp_1_s_at_first), AppText.get(R.string.trace_tcp_no_acknowledgment_the_segment_is_sent)),
+            TraceTimer(AppText.get(R.string.trace_tcp_syn_retries), AppText.get(R.string.trace_tcp_6_on_linux), AppText.get(R.string.trace_tcp_tcp_syn_retries_the_application_gets_an)),
+            TraceTimer("TIME-WAIT", "2×MSL", AppText.get(R.string.trace_tcp_by_the_rfc_the_msl_is_2_minutes_on_linux)),
+            TraceTimer("Keepalive", AppText.get(R.string.trace_tcp_2_hours), AppText.get(R.string.trace_tcp_off_by_default_the_application_turns_it_on))
         ),
         links = listOf(
-            TraceLink("RFC 9293, 3.3.2: автомат состояний", "$RFC#section-3.3.2"),
-            TraceLink("RFC 9293, 3.5: установка соединения", "$RFC#section-3.5"),
-            TraceLink("RFC 9293, 3.6: закрытие соединения", "$RFC#section-3.6"),
-            TraceLink("RFC 6298: таймер повторной передачи", "https://www.rfc-editor.org/rfc/rfc6298")
+            TraceLink(AppText.get(R.string.trace_tcp_rfc_9293_3_3_2_state_machine), "$RFC#section-3.3.2"),
+            TraceLink(AppText.get(R.string.trace_tcp_rfc_9293_3_5_establishing_a_connection), "$RFC#section-3.5"),
+            TraceLink(AppText.get(R.string.trace_tcp_rfc_9293_3_6_closing_a_connection), "$RFC#section-3.6"),
+            TraceLink(AppText.get(R.string.trace_tcp_rfc_6298_retransmission_timer), "https://www.rfc-editor.org/rfc/rfc6298")
         ),
         topicId = "top_dns_tcp"
     )

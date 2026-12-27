@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="header_ai_label">ИИ</string>
-    <string name="ask_assistant_here">Открыть ассистента: он видит эту страницу</string>
-    <string name="topic_ask_assistant">Задать ассистенту вопрос по этой теме</string>
-    <string name="page_lesson">Урок «%1$s», шаг %2$d из %3$d. %4$s</string>
-    <string name="page_article">Статья справочника «%1$s» (article_id=%2$s)</string>
-    <string name="page_category">Категория: %1$s (category_id=%2$s)</string>
-    <string name="page_session">Решение задач: %1$s, задача %2$d из %3$d</string>
-    <string name="page_session_result">Итоги решения задач: %1$s</string>
-    <string name="page_live">Живой инцидент</string>
-    <string name="page_packet_lab">Wire Lab: поля заголовков протоколов</string>
-    <string name="page_anatomy">Анатомия устройства: %1$s</string>
-    <string name="page_studio">Студия топологий</string>
-    <string name="page_question_bank">Банк задач</string>
-    <string name="page_ai_settings">Настройки ИИ</string>
+    <string name="header_ai_label">AI</string>
+    <string name="ask_assistant_here">Open the assistant: it sees this page</string>
+    <string name="topic_ask_assistant">Ask the assistant about this topic</string>
+    <string name="page_lesson">Lesson “%1$s”, step %2$d of %3$d. %4$s</string>
+    <string name="page_article">Reference article “%1$s” (article_id=%2$s)</string>
+    <string name="page_category">Category: %1$s (category_id=%2$s)</string>
+    <string name="page_session">Solving tasks: %1$s, task %2$d of %3$d</string>
+    <string name="page_session_result">Results of the tasks: %1$s</string>
+    <string name="page_live">Live incident</string>
+    <string name="page_packet_lab">Wire Lab: protocol header fields</string>
+    <string name="page_anatomy">Device anatomy: %1$s</string>
+    <string name="page_studio">Topology studio</string>
+    <string name="page_question_bank">Task bank</string>
+    <string name="page_ai_settings">AI settings</string>
 </resources>

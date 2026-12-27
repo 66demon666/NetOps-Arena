@@ -1,0 +1,243 @@
+=== topic
+domain: ROUTING_L3
+tier: 3
+title: MPLS and Segment Routing
+short: MPLS/SR
+about: Labels instead of addresses, L3VPN with RD and RT, a path as a list of segments in SR-MPLS and SRv6
+needs: top_bgp_policy
+protocol: proto_ipv6
+=== intro
+A provider connects a thousand companies, and half of them have 10.0.0.0/8 inside. Routers in the middle of the network cannot keep the tables of all customers, and they do not need to: their job is to carry a packet to the right edge.
+
+MPLS solves this with a label: the edge stuck it on, the middle looks only at it. Segment Routing takes the next step: let the edge write the whole route on the label, and the middle keeps nothing about tunnels.
+=== step 2 The label: stick, change, remove
+The label stands between Ethernet and IP. An entry takes **4 bytes**.
+
+```packet
+Label: 20
+TC (priority): 3
+S (last): 1
+TTL: 8
+```
+
+```sequence
+CE1 -> PE1: IP packet to 10.2.0.5
+PE1 -> P: Added labels: 16005 transport, 24001 customer
+P -> PE2: Removed the top one, 24001 is left
+PE2 -> CE2: Removed the last one, gave the IP
+```
+
+- **PE** stands at the edge and knows customers.
+- **P** stands in the middle and knows only labels.
+- There are usually two labels. The top one delivers to the right PE, the bottom one tells it **whose** packet this is.
+
+### Why the next to last removes the label
+This is PHP. If PE2 removed the label, it would have to look up twice: first the label, then the next one. The router before it removes the top one in advance. PE2 asks for this by announcing label 3 (implicit null).
+
+> [!WARN] Each label is +4 bytes. Two labels on top of 1500 give 1508, so the MTU in the core is raised in advance.
+
+@q A customer packet is 1500 bytes, the core has three labels. What MPLS MTU is needed at minimum? => 1512 ## 1500 + 3 × 4.
+@q The stack has labels 16005 (top) and 24001. By which of them does PE2 recognize the customer? => 24001 ## The bottom label stands for the VPN, the top one brought the packet to PE2.
+@pair PE == Knows customers, adds and removes labels
+@pair P == Forwards by labels, does not know customers
+@pair Top label == Delivery to the right edge
+@pair Bottom label == Shows whose packet this is
+@order A customer packet’s path through MPLS. :: PE1 finds the customer and the route in its table ;; PE1 adds two labels ;; P forwards by the top label ;; The next to last router removes the top one ;; PE2 chooses the customer by the bottom one ;; PE2 gives out an ordinary IP packet
+=== step 2 L3VPN: RD and RT are not the same
+Two customers have the same network 10.0.0.0/24. BGP would see one prefix and choose one. So a **Route Distinguisher** is added in front: `65000:101:10.0.0.0/24` and `65000:102:10.0.0.0/24`. Now these are different routes.
+
+A **Route Target** decides something else: **into which tables** a route will get. It is a mark that is set on export and checked on import.
+
+| | RD | RT |
+|---|---|---|
+| Question | How to tell apart? | Who to show it to? |
+| How many per route | One | As many as you like |
+| A mistake leads to | One of the routes missing | No connectivity or a leak to a stranger |
+
+### A common service for everyone
+You need to give two customers access to an NTP server. The service’s table exports RT `65000:900`, the customers import it. The customers export `65000:901`, the service imports it. The customers **do not see** each other because they do not import the other’s `65000:901`.
+
+@q There is no connectivity between branches: PE2 gets the route over BGP, but it is not in the customer’s VRF. Which VPN attribute do you check? => rt | route target | route-target ## The RT decides whether a route gets into the table. The RD does not affect import.
+@q VRF A exports 65000:10. VRF B imports 65000:30 and does not see A’s routes. Which RT must B add to its import? => 65000:10 ## The receiver’s import must match the source’s export.
+@pair RD == Makes identical prefixes different
+@pair RT export == The mark that is set on a route
+@pair RT import == Which marks a table accepts
+@pair VRF == A customer’s separate routing table
+=== step 3 Segment Routing: the sender writes the route
+In ordinary MPLS a separate protocol, LDP, hands out labels, and for tunnels with a set path RSVP-TE keeps state **on every router**. Thousands of tunnels are thousands of entries and slow convergence.
+
+Segment Routing removes both. The IGP itself announces labels, and the path lies in the packet as a list.
+
+- **Prefix-SID**: “to node R5 by the shortest path”. Index 5 with base 16000 gives label **16005**, the same across the whole network.
+- **Adjacency-SID**: “through this very link”. It makes sense only on its own router.
+
+The list `[16003, 16005]` means: first to R3, then to R5. The middle knows nothing about a “tunnel”.
+
+### TI-LFA
+Every router computes a detour for every link in advance and keeps a ready list of labels. In a break it switches in under 50 ms without waiting for the others. The detour matches the path **after** convergence, so there is no second switch.
+
+### A requirement for the base
+The label range (**SRGB**) should be the same on all routers. It can be different, but then the same target gets different numbers on different nodes, and diagnosis turns into torture.
+
+@q The SRGB base is 16000, the node index is 42. Which label leads to this node? => 16042 ## Label = base + index.
+@q The label list is [16007, 24015], where 24015 is an Adjacency-SID of router R7. Through which router will the packet certainly pass? => r7 ## 16007 leads to R7, and only it understands the label of its own link.
+@pair Prefix-SID == To a node by the shortest path, one label for the whole network
+@pair Adjacency-SID == Through a particular link of a particular router
+@pair TI-LFA == A ready detour in case of a break
+@pair RSVP-TE == Keeps tunnel state on every node
+=== step 3 SRv6: a segment is an address
+SRv6 does the same without MPLS: an IPv6 address serves as a segment, and the list lies in a header extension (SRH).
+
+A SID consists of parts:
+```stack
+Locator: 2001:db8:0:5::/64, where to deliver | Function: e001, what to do | Arguments: usually empty
+```
+
+| Function | Action |
+|---|---|
+| End | Move to the next segment |
+| End.X | Send into the given link |
+| End.DT4 | Remove the header, look up IPv4 in the VRF |
+
+For the middle this is an **ordinary IPv6 packet**. A router that knows nothing about SRv6 will simply forward it by the locator. So it can be introduced gradually.
+
+### The price
+Each segment is 16 bytes against 4 in MPLS. Outer IPv6 (40) + SRH (8) + three SIDs (48) = 96 bytes per packet. Compressed segments (**uSID**) put several instructions into one address.
+
+### Security
+Someone else’s packet with your SID as the destination will enter a customer’s VRF. Packets from outside to the locator range are always denied at the border.
+
+@q How many bytes do an outer IPv6 header and an SRH with two SIDs add? => 80 ## 40 + 8 + 2 × 16 = 80.
+@q A router in the middle does not support SRv6, its address is not among the segments. By which IPv6 field will it forward the packet? => destination address | destination | the destination address | dst ## For it this is ordinary IPv6 forwarding.
+@pair Locator == The part of a SID by which a packet is delivered to a node
+@pair End.DT4 == Remove the header and look up IPv4 in the customer’s table
+@pair End.X == Send into a particular link
+@pair uSID == Packing several segments into one address
+=== points
+- The top label leads to the PE, the bottom one stands for the customer.
+- Each label adds 4 bytes, the core MTU is raised in advance.
+- The RD tells identical prefixes apart, the RT decides which tables they get into.
+- In SR the path is written in the packet, the middle keeps no tunnel state.
+- Node label = SRGB base + index, the base is made the same everywhere.
+- The SRv6 locator range is closed at the network border.
+=== cli
+# Cisco IOS-XR
+show mpls forwarding
+show bgp vpnv4 unicast vrf CUST-A
+show segment-routing traffic-eng policy
+# FRR / Linux
+vtysh -c "show mpls table"
+vtysh -c "show bgp ipv4 vpn"
+ip -6 route show table localsid
+ip route add 10.2.0.0/24 encap seg6 mode encap segs 2001:db8:0:5:e001:: dev eth0
+=== sources
+RFC 3031 — Multiprotocol Label Switching Architecture
+RFC 4364 — BGP/MPLS IP Virtual Private Networks
+RFC 8402 — Segment Routing Architecture
+RFC 8754 — IPv6 Segment Routing Header
+RFC 8986 — SRv6 Network Programming
+=== guide man_mpls_sr
+Labels, VPNs and segments.
+@fault The VPN does not work, the core is fine => show bgp vpnv4 unicast all 10.1.0.0 => No route: the Route Target. There is one: check the transport label.
+@fault No label to the PE => show mpls forwarding-table 10.0.0.9 32 => No entry: LDP is not up or the loopback is not a /32.
+@fault Big packets are lost => ping mpls ipv4 10.0.0.9/32 size 1508 => Some link has an MPLS MTU smaller than needed.
+@fault The SR path breaks off => show segment-routing mpls connected-prefix-sid-map ipv4 => An index is repeated or the SRGBs differ.
+@num A label is 20 bits, an entry is 4 bytes
+@num Cisco’s default SRGB is 16000–23999
+@num A VPN adds two labels: 8 bytes
+=== task mpls_label_role 1 1
+title: Two labels in a capture
+text: A packet was caught in the core. By the bottom label find which customer it belongs to. Enter the VRF name.
+cli:
+tcpdump: MPLS (label 16005, tc 0, ttl 62)
+              (label 24012, tc 0, [S], ttl 62)
+         IP 10.0.0.7 > 10.0.5.9
+PE2# show mpls forwarding | include 240
+24011  Unlabeled  10.0.0.0/16[V]  VRF ALFA
+24012  Unlabeled  10.0.0.0/16[V]  VRF BETA
+PE2# show mpls forwarding | include 16005
+16005  Pop         PE2 loopback
+hint: A name from the output
+answer: beta | vrf beta
+why: Label 24012 is marked with the S bit, it is the last in the stack and points to VRF BETA. Both customers have the network 10.0.0.0/16, so the owner cannot be found by the IP address.
+ref: RFC 3031 • RFC 4364
+=== task mpls_mtu 1 1
+title: The MTU for the core
+text: Customers were promised MTU 1500. In the core a packet may have up to 4 labels (transport, a TI-LFA detour of two, and the VPN). What minimum MPLS MTU is needed on core links?
+hint: Number of bytes
+answer: 1516
+why: Each label is 4 bytes: 1500 + 4 × 4 = 1516. If you count only the usual two labels, the network will work until the first break, and then big packets will start disappearing on the detour.
+ref: RFC 3032
+=== task mpls_sid_calc 1 3
+title: The label of a new node
+text: The SRGB base in the whole network is 16000. Node R23 was given index 123. Which top label will we see on packets going to R23?
+hint: A number
+answer: 16123
+why: A node’s label is the base plus the index: 16000 + 123. The base is the same on all routers, so the label is one for the whole network too.
+ref: RFC 8402
+=== task mpls_rt_mismatch 2 2
+title: A branch does not see headquarters
+text: A branch of customer ALFA behind PE2 does not get the routes of headquarters behind PE1. Enter the RT that must be added to import on PE2.
+cli:
+PE1 vrf ALFA: rd 65000:101  export 65000:1010  import 65000:1010
+PE2 vrf ALFA: rd 65000:201  export 65000:1010  import 65000:1001
+PE2# show bgp vpnv4 unicast rd 65000:101 10.10.0.0/16
+  Extended Community: RT:65000:1010
+  Not advertised to VRF ALFA (no matching import)
+hint: Format AS:number
+answer: 65000:1010
+why: Headquarters puts RT 65000:1010 on the route, but PE2 expects 65000:1001: the digits are swapped. Different RDs on two PEs are not a mistake, they are made different on purpose for fault tolerance.
+ref: RFC 4364
+=== task mod_srv6_segment_routing 2 4
+title: Choose the technology
+text: Match the requirement with what solves it.
+pairs:
+Go around a break in under 50 ms without storing tunnels == TI-LFA
+Take a flow through a particular link of router R7 == Adjacency-SID after the R7 label
+Pass an IPv4 packet into a customer’s table without MPLS == The SRv6 function End.DT4
+Give two customers a common server but not each other == Different RTs for customers and the service
+why: TI-LFA keeps a ready detour on every node. Only its owner understands an Adjacency-SID, so the node label is needed first. End.DT4 removes the outer header and looks in the VRF. Visibility between VRFs is controlled only by RT import.
+ref: RFC 8402 • RFC 8986 • RFC 4364
+=== task hc_tap_mpls_qinq_mtu 2 1
+title: The site opens, a file does not download
+text: Two offices are connected through a provider’s MPLS. Small packets pass. In the core a customer packet gets two labels. Tap the device with the wrong setting.
+cli:
+CE-1    IP MTU 1500
+PE-1    to core: MPLS MTU 1508   drops 0
+P-CORE  to PE-2: MPLS MTU 1504   drops 90211
+PE-2    to CE-2: IP MTU 1500     drops 0
+PE-2    announces explicit null
+P-CORE  to PE-1: MPLS MTU 9000   CRC 2
+hops:
+CE-1 / IP 1500
+PE-1 / MPLS 1508
+!P-CORE / to PE-2
+PE-2 / IP 1500
+why: A 1500-byte packet with two labels takes 1508. P-CORE lets 1504 through toward PE-2 and drops the biggest ones. You get 1504 if you count on the next to last router removing the top label, but PE-2 asked for explicit null, and two labels remain. PE-1 has exactly 1508, a tight fit but correct.
+ref: RFC 3032
+=== task mpls_shared_service 3 2
+title: Customers saw each other
+text: Customers ALFA and BETA were given access to the common service VRF SHARED. After that ALFA sees BETA’s networks. Enter the RT that must be removed from import in VRF ALFA so that access to the service is kept.
+cli:
+vrf ALFA    export 65000:10, 65000:901   import 65000:10, 65000:900, 65000:901
+vrf BETA    export 65000:20, 65000:901   import 65000:20, 65000:900
+vrf SHARED  export 65000:900             import 65000:901
+ALFA# show ip route vrf ALFA bgp
+B  10.90.0.0/24   (SHARED)
+B  10.20.0.0/16   (BETA)
+answer: 65000:901
+why: Customers set RT 65000:901 so that SHARED sees them. ALFA imports it too and so gets BETA’s networks. The service comes with the mark 65000:900, it must not be touched. BETA does not see ALFA’s networks, so the complaint came from one side only.
+ref: RFC 4364
+=== task mpls_sr_migration_order 3 3
+title: From LDP to Segment Routing without a break
+text: A core of 30 routers works on LDP. All support SR-MPLS. Customer traffic must not be interrupted. Put the steps in order.
+order:
+Check that the SRGB range is free on all routers
+Make a table of unique node indexes
+Turn on SR on all routers, leaving the preference with LDP
+Make sure there are SR labels for every node
+Switch the routers to prefer SR one by one
+Check that traffic by LDP labels has stopped
+Turn off LDP
+why: LDP and SR labels can live side by side, so first a second network of labels is built without using it. A taken range or a repeated index would break some of the paths, so they are checked before turning on. LDP is turned off last, when the counters have proved that it is not needed.
+ref: RFC 8661

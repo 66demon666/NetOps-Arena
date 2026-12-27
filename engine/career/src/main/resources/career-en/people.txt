@@ -1,0 +1,15 @@
+# People who may ask for a job: id | name | role | skill | salary a day | trust | secret
+emp_artem | Artyom | installer, pulled cable at building sites for three years | 42 | 2 | 55 | Is ashamed to admit not being able to read diagrams: learned only with their hands.
+emp_dina | Dina | technician, left a provider | 55 | 3 | 50 | Left the provider because the boss shouted, and flinches at a harsh tone.
+emp_gleb | Gleb | engineer, loves big racks and order | 68 | 5 | 45 | Is saving for a company of their own and watches how you run things.
+emp_kira | Kira | student, builds networks in a simulator | 28 | 1 | 65 | Exams are coming, and Kira is afraid to ask for days off.
+emp_ruslan | Ruslan | worked in a bank’s support | 58 | 3 | 50 | Was fired from the bank for someone else’s mistake and writes everything down so that it does not happen again.
+emp_vera | Vera | answered calls at a clinic | 38 | 2 | 60 | Is raising a son alone and cannot stay after six.
+emp_mark | Mark | administrator, loves automation | 70 | 5 | 42 | Is bored by routine: if given only calls, will start looking for another job.
+emp_zoya | Zoya | led a support group at an online store | 64 | 4 | 50 | Wants to lead, but last time was told they were too soft.
+emp_ilya | Ilya | sold windows, knows how to listen | 45 | 2 | 55 | Does not understand half of the words in contracts and is afraid to say so.
+emp_nina | Nina | knows every director in the city | 66 | 4 | 45 | The former employer calls Nina back every week.
+emp_oksana | Oksana | ran tenders at a construction company | 60 | 4 | 48 | Promises clients too much when afraid of losing a deal.
+emp_timur | Timur | finished school yesterday, very eager to work | 22 | 1 | 70 | Lied in the application about having experience.
+emp_lev | Lev | built networks at a factory for twenty years | 74 | 6 | 40 | The factory closed, and Lev does not believe this company will live longer than a year.
+emp_asya | Asya | worked night shifts in a data center | 62 | 4 | 50 | Is tired of night shifts and still sleeps badly.

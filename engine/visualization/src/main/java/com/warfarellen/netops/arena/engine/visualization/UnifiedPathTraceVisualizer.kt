@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.HopStatus
 import com.warfarellen.netops.arena.model.TopologyHop
 import kotlin.math.roundToInt
@@ -69,7 +70,7 @@ fun UnifiedPathTraceVisualizer(
     revealedFaultIndex: Int? = null,
     onHopClick: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier,
-    title: String = if (selectable) "Трассировка пакета: тапните на точку сбоя" else "Карта прохождения пакета"
+    title: String = if (selectable) AppText.get(R.string.visualization_packet_trace_tap_the_point_of_failure) else AppText.get(R.string.visualization_map_of_the_packets_path)
 ) {
     if (hops.isEmpty()) return
 
@@ -114,7 +115,7 @@ fun UnifiedPathTraceVisualizer(
 
     VisualizationCanvasFrame(
         title = title,
-        subtitle = "Узлов в пути: ${hops.size}",
+        subtitle = AppText.get(R.string.visualization_nodes_on_the_path, hops.size),
         kind = VisualizationKind.PATH_TRACE,
         modifier = Modifier,
         inlineHeight = minHeight,

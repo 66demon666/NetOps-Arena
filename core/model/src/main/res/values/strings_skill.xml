@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="skill_leading">Leading</string>
+    <string name="skill_answering_in_an_interview">Answering in an interview</string>
+    <string name="skill_spotting_mistakes">Spotting mistakes</string>
+    <string name="skill_explaining_simply">Explaining simply</string>
+    <string name="skill_troubleshooting">Troubleshooting</string>
+    <string name="skill_services_and_transport">Services and transport</string>
+    <string name="skill_addressing_and_subnets">Addressing and subnets</string>
+    <string name="skill_switching_and_vlans">Switching and VLANs</string>
+</resources>

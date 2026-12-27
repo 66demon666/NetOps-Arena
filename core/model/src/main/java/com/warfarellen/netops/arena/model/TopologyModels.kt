@@ -1,24 +1,25 @@
 package com.warfarellen.netops.arena.model
 
 import androidx.compose.runtime.Immutable
+import com.warfarellen.netops.arena.core.model.R
 
 enum class TopologyNodeType(
     val titleRu: String,
     val shortBadge: String
 ) {
-    ROUTER("Маршрутизатор", "RTR"),
-    SWITCH("Коммутатор L2", "SW"),
-    FIREWALL("Межсетевой экран", "FW"),
-    SERVER("Сервер", "SRV"),
-    CLIENT("Клиент / Хост", "HOST"),
-    CLOUD("Облако / ISP", "WAN")
+    ROUTER(AppText.get(R.string.topology_router), "RTR"),
+    SWITCH(AppText.get(R.string.topology_l2_switch), "SW"),
+    FIREWALL(AppText.get(R.string.topology_firewall), "FW"),
+    SERVER(AppText.get(R.string.topology_server), "SRV"),
+    CLIENT(AppText.get(R.string.topology_client_host), "HOST"),
+    CLOUD(AppText.get(R.string.topology_cloud_isp), "WAN")
 }
 
 enum class TopologyLinkStatus(val titleRu: String) {
-    UP("Активен"),
-    DEGRADED("Деградация"),
-    DOWN("Обрыв"),
-    BLOCKED("Блокирован")
+    UP(AppText.get(R.string.topology_active)),
+    DEGRADED(AppText.get(R.string.topology_degraded)),
+    DOWN(AppText.get(R.string.topology_down)),
+    BLOCKED(AppText.get(R.string.topology_blocked))
 }
 
 @Immutable
@@ -91,7 +92,7 @@ data class TopologyLinkSpec(
 @Immutable
 data class TopologyGraph(
     val id: String = "topo_custom",
-    val title: String = "Сетевая топология",
+    val title: String = AppText.get(R.string.topology_network_topology),
     val description: String = "",
     val nodes: List<TopologyNodeSpec> = emptyList(),
     val links: List<TopologyLinkSpec> = emptyList()
@@ -141,8 +142,8 @@ data class TopologyObjective(
                 val t = TopologyNodeType.entries.firstOrNull { it.name == tName }
                 val base = t?.titleRu ?: tName
                 return when (prefix) {
-                    "ALL" -> "все узлы «$base»"
-                    "ANY" -> "любой узел «$base»"
+                    "ALL" -> AppText.get(R.string.topology_all_nodes, base)
+                    "ANY" -> AppText.get(R.string.topology_any_node, base)
                     else -> base
                 }
             }
@@ -151,49 +152,49 @@ data class TopologyObjective(
 
         minNodeCountByType.forEach { (type, minCount) ->
             if (minCount > 0) {
-                add("Разместить на схеме: ${type.titleRu} — не менее $minCount шт.")
+                add(AppText.get(R.string.topology_place_on_the_diagram_at_least, type.titleRu, minCount))
             }
         }
         if (sourceNodeId != null && targetNodeId != null) {
-            add("Обеспечить рабочую связность: ${label(sourceNodeId)} ↔ ${label(targetNodeId)}")
+            add(AppText.get(R.string.topology_provide_a_working_connection, label(sourceNodeId), label(targetNodeId)))
         }
         requiredReachablePairs.forEach { (a, b) ->
             if (a != sourceNodeId || b != targetNodeId) {
-                add("Маршрут должен работать: ${label(a)} ↔ ${label(b)}")
+                add(AppText.get(R.string.topology_the_route_must_work, label(a), label(b)))
             }
         }
         if (minLinkDisjointPaths >= 2 && sourceNodeId != null && targetNodeId != null) {
-            add("Отказоустойчивость N+1: минимум 2 независимых пути без общей точки отказа линка")
+            add(AppText.get(R.string.topology_n_1_fault_tolerance_at_least_2_independent))
         }
         if (forbidCycles) {
-            add("Отсутствие активных петель коммутации (Loop-Free топология)")
+            add(AppText.get(R.string.topology_no_active_switching_loops_loop_free))
         }
         requiredIntermediateNodeId?.let { hop ->
-            add("Обязательный транзит трафика через: ${label(hop)}")
+            add(AppText.get(R.string.topology_traffic_must_pass_through, label(hop)))
         }
         maxPathCost?.let { budget ->
-            add("Бюджет метрики кратчайшего маршрута (Cost): ≤ $budget")
+            add(AppText.get(R.string.topology_metric_budget_of_the_shortest_path_cost, budget))
         }
         forbiddenReachablePairs.forEach { (a, b) ->
-            add("Строгая сегментация / изоляция: ${label(a)} ✕ ${label(b)}")
+            add(AppText.get(R.string.topology_strict_segmentation_isolation, label(a), label(b)))
         }
         forbiddenActiveLinks.forEach { (a, b) ->
-            add("Запрещён прямой активный линк: ${label(a)} — ${label(b)}")
+            add(AppText.get(R.string.topology_no_direct_active_link, label(a), label(b)))
         }
         if (requireAllNodesConnected) {
-            add("Все активные узлы схемы включены в единый связный контур")
+            add(AppText.get(R.string.topology_all_active_nodes_are_connected_into_one))
         }
         requiredActiveLinkCountMin?.let { minL ->
-            add("Минимум активных каналов связи: ≥ $minL")
+            add(AppText.get(R.string.topology_minimum_active_links, minL))
         }
         maxActiveLinks?.let { maxL ->
-            add("Лимит активных каналов связи: ≤ $maxL")
+            add(AppText.get(R.string.topology_maximum_active_links, maxL))
         }
         requiredNodeConfigs.forEach { cfg ->
             if (cfg.descriptionRu.isNotBlank()) {
-                add("Конфигурация: ${cfg.descriptionRu}")
+                add(AppText.get(R.string.topology_configuration, cfg.descriptionRu))
             } else {
-                add("Настройка ${label(cfg.nodeId)}: параметр ${cfg.fieldKey}")
+                add(AppText.get(R.string.topology_settings_of_parameter, label(cfg.nodeId), cfg.fieldKey))
             }
         }
     }

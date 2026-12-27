@@ -14,7 +14,7 @@ import com.warfarellen.netops.arena.data.ai.voice.VoiceClient
 import com.warfarellen.netops.arena.data.ai.voice.VoiceModel
 import com.warfarellen.netops.arena.data.ai.voice.VoiceSettings
 import com.warfarellen.netops.arena.data.ai.voice.VoiceStorage
-import com.warfarellen.netops.arena.ui.text.AppText
+import com.warfarellen.netops.arena.model.AppText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

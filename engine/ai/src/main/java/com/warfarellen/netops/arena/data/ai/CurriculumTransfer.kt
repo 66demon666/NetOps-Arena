@@ -1,7 +1,9 @@
 package com.warfarellen.netops.arena.data.ai
 
+import com.warfarellen.netops.arena.engine.ai.R
 import com.warfarellen.netops.arena.engine.anatomy.AnatomyJsonCodec
 import com.warfarellen.netops.arena.engine.anatomy.DeviceArchitectureType
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.ChallengeType
 import com.warfarellen.netops.arena.model.LessonSectionsCodec
 import com.warfarellen.netops.arena.model.ManualSection
@@ -97,64 +99,7 @@ object CurriculumTransfer {
      * Ready-to-fill JSON skeleton for the manual import button: a topic, a short article and one
      * question of each supported text-based type. Replace the placeholder values and import.
      */
-    fun buildJsonTemplate(categoryId: String): String = """
-{
-  "topic": {
-    "categoryId": "$categoryId",
-    "tier": 2,
-    "titleRu": "Название темы",
-    "shortLabel": "Коротко",
-    "descriptionRu": "Одно-два предложения: о чём тема и зачем она инженеру"
-  },
-  "article": {
-    "section": "THEORY_NETWORK",
-    "title": "Заголовок статьи справочника",
-    "summary": "Краткое описание статьи",
-    "cliSnippet": "show ip route",
-    "keyPoints": ["Ключевой факт 1", "Ключевой факт 2"],
-    "sources": ["RFC XXXX"]
-  },
-  "questions": [
-    {
-      "id": "q_1",
-      "challengeType": "EXACT_INPUT",
-      "difficulty": 2,
-      "title": "Заголовок задачи",
-      "scenario": "Условие: что нужно ввести",
-      "cliOutput": "фрагмент вывода оборудования (можно оставить пустым)",
-      "expectedAnswers": ["правильный ответ", "допустимая запись ответа"],
-      "inputHint": "формат ответа",
-      "postMortem": "Разбор: почему ответ именно такой",
-      "standardRef": "RFC XXXX"
-    },
-    {
-      "id": "q_2",
-      "challengeType": "MATCH_PAIRS",
-      "difficulty": 2,
-      "title": "Сопоставление",
-      "scenario": "Соедините элементы",
-      "pairs": [
-        {"left": "Элемент 1", "right": "Значение 1"},
-        {"left": "Элемент 2", "right": "Значение 2"},
-        {"left": "Элемент 3", "right": "Значение 3"}
-      ],
-      "postMortem": "Разбор пар",
-      "standardRef": "RFC XXXX"
-    },
-    {
-      "id": "q_3",
-      "challengeType": "ORDERED_SEQUENCE",
-      "difficulty": 2,
-      "title": "Порядок шагов",
-      "scenario": "Выстройте шаги по порядку",
-      "options": ["Шаг C", "Шаг A", "Шаг B"],
-      "correctOrderIndices": [1, 2, 0],
-      "postMortem": "Пояснение последовательности",
-      "standardRef": "RFC XXXX"
-    }
-  ]
-}
-    """.trimIndent()
+    fun buildJsonTemplate(categoryId: String): String = AppText.get(R.string.code_topic_categoryid_tier_2_titleru_topic_name, categoryId).trimIndent()
 
     fun parseCurriculumPackJson(
         rawText: String,
@@ -175,7 +120,7 @@ object CurriculumTransfer {
                     id = catId,
                     titleRu = catObj.optString("titleRu").trim(),
                     shortCode = catObj.optString("shortCode").ifBlank { catId.take(8) }.trim(),
-                    subtitleRu = catObj.optString("subtitleRu").ifBlank { "Внешняя категория" }.trim(),
+                    subtitleRu = catObj.optString("subtitleRu").ifBlank { AppText.get(R.string.code_external_category) }.trim(),
                     sourceLabel = sourceLabel
                 )
             } else {
@@ -206,7 +151,7 @@ object CurriculumTransfer {
                 titleRu = titleRu,
                 shortLabel = topicObj.optString("shortLabel").ifBlank { titleRu.take(14) }.trim(),
                 descriptionRu = topicObj.optString("descriptionRu")
-                    .ifBlank { "Импортированная инженерная тема" }
+                    .ifBlank { AppText.get(R.string.code_imported_engineering_topic) }
                     .trim(),
                 prerequisitesCsv = "",
                 linkedProtocolId = topicObj.optString("linkedProtocolId").takeIf { it.isNotBlank() && it != "null" },
@@ -263,7 +208,7 @@ object CurriculumTransfer {
             .distinct()
 
         val artTitle = articleObj?.optString("title")?.trim()?.takeIf { it.isNotBlank() }
-            ?: "Справочник: ${topic.titleRu}"
+            ?: AppText.get(R.string.code_reference, topic.titleRu)
 
         val artSummary = articleObj?.optString("summary")?.trim()?.takeIf { it.isNotBlank() }
             ?: topic.descriptionRu
@@ -271,7 +216,7 @@ object CurriculumTransfer {
         val firstCli = questions.firstNotNullOfOrNull { it.cliOutput?.takeIf { c -> c.isNotBlank() } }
         val artSnippet = articleObj?.optString("cliSnippet")?.trim()?.takeIf { it.isNotBlank() }
             ?: firstCli
-            ?: "# Тема: ${topic.titleRu}\n# Используйте show / iproute2 / tcpdump для диагностики протокола"
+            ?: AppText.get(R.string.code_topic_use_show_iproute2_tcpdump_to, topic.titleRu)
 
         val keyPoints = jsonArrayToList(articleObj?.optJSONArray("keyPoints"))
             .ifEmpty {
@@ -399,7 +344,7 @@ object CurriculumTransfer {
             inputHint = qObj.optString("inputHint", ""),
             correctOrderCsv = orderList.joinToString(","),
             topologyJson = topologyPayloadJson,
-            postMortem = qObj.optString("postMortem").ifBlank { "Проверьте RFC и вывод CLI для данной темы." },
+            postMortem = qObj.optString("postMortem").ifBlank { AppText.get(R.string.code_check_the_rfc_and_the_cli_output_for_this) },
             standardRef = qObj.optString("standardRef").ifBlank { "NetOps Custom" },
             sourceLabel = sourceLabel,
             section = qObj.optInt("section").coerceAtLeast(0)

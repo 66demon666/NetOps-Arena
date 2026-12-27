@@ -2,13 +2,16 @@ package com.warfarellen.netops.arena.ui.components
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.model.LessonSection
 import com.warfarellen.netops.arena.ui.screens.sectionsToText
 import com.warfarellen.netops.arena.ui.screens.textToSections
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class MarkdownLiteTest {
 
     @Test

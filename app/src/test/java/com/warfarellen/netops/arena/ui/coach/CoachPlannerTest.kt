@@ -17,7 +17,7 @@ class CoachPlannerTest {
 
     @org.junit.Before
     fun initText() {
-        com.warfarellen.netops.arena.ui.text.AppText.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        com.warfarellen.netops.arena.model.AppText.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
     }
 
     private fun topic(id: String, domain: NetworkDomain, health: TopicHealth = TopicHealth.UNEXPLORED, attempts: Int = 0) =

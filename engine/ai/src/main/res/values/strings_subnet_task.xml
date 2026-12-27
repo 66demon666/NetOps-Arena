@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subnet_task_number_of_usable_host_addresses_an_integer">Number of usable host addresses (an integer)</string>
+    <string name="subnet_task_wildcard_mask_in_decimal_form">Wildcard mask in decimal form</string>
+    <string name="subnet_task_mask_in_decimal_form_e_g_255_255_255_0">Mask in decimal form, e.g. 255.255.255.0</string>
+    <string name="subnet_task_ipv4_address_of_the_last_host">IPv4 address of the last host</string>
+    <string name="subnet_task_ipv4_address_of_the_first_host">IPv4 address of the first host</string>
+    <string name="subnet_task_ipv4_address_e_g_10_0_0_255">IPv4 address, e.g. 10.0.0.255</string>
+    <string name="subnet_task_ipv4_network_address_e_g_10_0_0_0">IPv4 network address, e.g. 10.0.0.0</string>
+</resources>

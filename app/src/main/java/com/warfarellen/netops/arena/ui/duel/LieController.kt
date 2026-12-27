@@ -11,6 +11,7 @@ import com.warfarellen.netops.arena.data.ai.DisputeReview
 import com.warfarellen.netops.arena.data.ai.LieAi
 import com.warfarellen.netops.arena.data.content.LieBank
 import com.warfarellen.netops.arena.engine.career.LogEntry
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.EngineerLevel
 import com.warfarellen.netops.arena.model.Evidence
 import com.warfarellen.netops.arena.model.LieRun
@@ -18,7 +19,6 @@ import com.warfarellen.netops.arena.model.LieTask
 import com.warfarellen.netops.arena.model.LieTaskCodec
 import com.warfarellen.netops.arena.model.Skill
 import com.warfarellen.netops.arena.ui.text.AiErrorText
-import com.warfarellen.netops.arena.ui.text.AppText
 import com.warfarellen.netops.arena.work.AiTask
 import com.warfarellen.netops.arena.work.AiWork
 import kotlinx.coroutines.CoroutineScope

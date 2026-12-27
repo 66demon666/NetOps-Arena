@@ -1,0 +1,296 @@
+=== topic
+domain: OVERLAY_CLOUD
+tier: 3
+title: Kubernetes networking
+short: K8s/CNI
+about: Pods, Service, DNS and NetworkPolicy through a network engineer’s eyes, plus the packet’s path through kube-proxy and eBPF
+needs: top_linux_net, top_nat_conntrack
+protocol: proto_vxlan
+=== intro
+“The pod does not see the service.” Anything may stand behind these words: DNS, an empty list of endpoints, a policy, the MTU, an ordinary mistake in the application.
+
+The good news: Kubernetes does not invent networking again. A pod is a Linux namespace, a Service is DNAT, a network plugin is routes or VXLAN. You need to know which layer is responsible for what and check them in order.
+=== step 1 Three networks of one cluster
+| Network | Example | Where it lives |
+|---|---|---|
+| Nodes | 10.1.0.0/24 | Real interfaces |
+| Pods | 10.244.0.0/16 | A part for each node, for example a /24 |
+| Services | 10.96.0.0/12 | **Nowhere**, only in rules |
+
+Every pod gets its own address, and any two pods see each other **without NAT**. This is the main requirement of Kubernetes. The network plugin (**CNI**) decides how to meet it: VXLAN, BGP routes or the cloud’s own tools.
+
+### A service address does not answer ping
+A ClusterIP is not assigned to any interface. It exists as a rule: “redirect TCP 80 on 10.96.14.2 to one of the pods”. There is no rule for ICMP, and `ping` is silent for a healthy service. The exception: in IPVS mode kube-proxy hangs service addresses on the service interface `kube-ipvs0`, and ping may answer there. But that says nothing about the pods either. Check with the right port: `curl` or `nc`.
+
+### A pod address is temporary
+A pod was recreated, and its address changed. So pod addresses are not written into settings and external firewall rules. For permanence there is a Service, and for the firewall a separate exit (egress gateway).
+
+@q A ClusterIP answers curl but not ping. For which protocol does the service have no rule? => icmp ## Rules are created only for the service’s ports.
+@q A pod on node A talks to a pod on node B. Whose source address will B see? => pod | the pod | pod address | the pod’s | the pod’s address | pod on node a ## There is no NAT between pods.
+@pair Pod address == Changes when the pod is recreated
+@pair ClusterIP == Exists only as a redirect rule
+@pair CNI plugin == Connects pods of different nodes
+@pair ping to a service == Proves nothing
+=== step 2 Service: from a name to a pod
+```sequence
+Pod -> CoreDNS: Address of payments.shop?
+CoreDNS --> Pod: 10.96.14.2
+Pod -> Node: SYN to 10.96.14.2:80
+note: The node changes the destination to 10.244.3.8:8080
+Node -> payments pod: SYN to 10.244.3.8:8080
+```
+
+The rule is created by kube-proxy (iptables, IPVS, nftables) or by the plugin itself on eBPF.
+
+### Three objects that must match
+```
+$ kubectl get svc payments -o wide
+NAME      TYPE       CLUSTER-IP   PORT(S)  SELECTOR
+payments  ClusterIP  10.96.14.2   80/TCP   app=payments
+$ kubectl get endpointslices -l kubernetes.io/service-name=payments
+NAME            PORTS  ENDPOINTS
+payments-x7k2p  8080   <unset>
+$ kubectl get pods --show-labels
+payments-7f9b   1/1  Running  app=payment
+```
+The list of endpoints is empty because the label `app=payment` is not equal to `app=payments`. Empty endpoints are cause number one. The second: the pod did not pass **readiness** and was excluded from the list.
+
+### port and targetPort
+`port` is the service’s port, `targetPort` is the application’s port in the pod. A mistake in the second gives “Connection refused” from a live pod.
+
+@q A service has no endpoints, the pods are Running, but READY is 0/1. Which check fails? => readiness | readinessprobe | readiness probe ## Pods that are not ready do not get into the list of endpoints.
+@q port: 80, targetPort: 8080, the application listens on 9090. What must be changed in the service? => targetport | target port ## It must point to the application’s real port.
+@pair Empty endpoints == The labels do not match or the pods are not ready
+@pair Connection refused but endpoints are not empty == Most likely a wrong targetPort
+@pair Timeout to a service == A policy, a route or a dead pod
+@order A pod cannot open a service. Put the checks in order. :: The name resolves to an address ;; The service has endpoints ;; The pod answers at its own address and port ;; Policies allow this traffic ;; The rules on the node redirect the ClusterIP
+=== step 2 DNS in the cluster: five queries instead of one
+A pod’s `/etc/resolv.conf` contains:
+```
+search shop.svc.cluster.local svc.cluster.local cluster.local
+options ndots:5
+```
+`ndots:5` means: if the name has fewer than five dots, first go through all the suffixes. So `api.example.com` turns into four tries, each with an A and an AAAA query. In total **eight** queries instead of two.
+
+Under load this overloads CoreDNS and the conntrack table. The sign: “DNS sometimes answers in 5 seconds”. Five seconds is the retry timeout: the first packet was lost.
+
+### What to do
+- write external names with a dot at the end: `api.example.com.`;
+- lower `ndots` to 2 for pods that go outside;
+- turn on NodeLocal DNSCache: queries do not leave the node.
+
+### Service names
+The full name: `service.namespace.svc.cluster.local`. From another namespace the short `payments` will not be found, you need `payments.shop`.
+
+@q A pod in the web namespace talks to the payments service in the shop namespace. Which shortest name will work? => payments.shop ## The suffix svc.cluster.local will be added from search.
+@q A query for an external name sometimes takes exactly 5 seconds. What pause lasts exactly 5 seconds? => timeout | retry timeout | retry | the timeout | resolver timeout ## The client waits 5 seconds and sends the query again.
+@pair ndots:5 == Internal suffixes are tried first
+@pair A dot at the end of a name == There will be no trying of suffixes
+@pair NodeLocal DNSCache == Answers on the node without loading CoreDNS
+=== step 2 NetworkPolicy: everything was denied, including DNS
+By default everything is allowed to everyone. As soon as a pod is selected by **at least one** policy for a direction, the rule “denied except what is listed” applies to that direction.
+
+```
+kind: NetworkPolicy
+metadata: { name: api, namespace: shop }
+spec:
+  podSelector: { matchLabels: { app: api } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from:
+    - podSelector: { matchLabels: { app: web } }
+    ports: [{ port: 8080 }]
+  egress:
+  - to:
+    - podSelector: { matchLabels: { app: db } }
+    ports: [{ port: 5432 }]
+```
+There are two traps here.
+
+**DNS.** Egress is allowed only to db, so the name `db` will not resolve. You need to open UDP and TCP 53 to kube-system.
+
+**Namespaces.** `podSelector` without `namespaceSelector` looks only in its own namespace. A web pod from another namespace will not pass.
+
+### A dash decides
+Two list items (`- namespaceSelector` and `- podSelector`) are an **or**. One item with two fields is an **and**. One extra dash opens access to a whole namespace.
+
+Policies add up: they only allow, you cannot cancel someone else’s permission. And they work only if the plugin supports them.
+
+@q An Egress policy only to the database was turned on, and the application stopped finding it by name. Which port was not opened? => 53 | udp/53 | udp 53 ## Queries to CoreDNS are outbound traffic too.
+@q The from section of a policy has two separate items: namespaceSelector and podSelector. How many independent conditions for passing did you get? => 2 | two ## Separate list items are combined with “or”.
+@pair There are no policies == Everything is allowed
+@pair A pod is selected by an Ingress policy == Inbound is denied except what is listed
+@pair podSelector without namespaceSelector == Only its own namespace
+=== step 3 eBPF, the client’s external address and asymmetry
+### Why people leave iptables
+iptables rules are read in order, and an update rewrites the whole table. With 10 thousand services this takes seconds. **Cilium** keeps services in an eBPF hash table: the lookup does not depend on their number. But the familiar `iptables -L` will show nothing now, look at `cilium-dbg service list` and `hubble observe`.
+
+### Who came from outside
+A client goes to the NodePort of node 1, and the pod lives on node 2.
+
+| Mode | Client address | The reply goes |
+|---|---|---|
+| externalTrafficPolicy: Cluster | Lost (SNAT) | Through node 1 |
+| externalTrafficPolicy: Local | Kept | Only from a node that has a pod |
+| DSR | Kept | Directly from node 2 |
+
+`Local` requires the load balancer to check the nodes: on a node without a pod the traffic is dropped.
+
+`DSR` is faster, but the reply comes from **another** node, though with the service’s address. Strict uRPF or a stateful firewall on the path will drop such a reply. Cloud networks often will too: they check the source address.
+
+### Policy by identity, not by address
+Cilium assigns a number (**identity**) to a set of labels and compares numbers. Look for exactly them in the log:
+```
+$ hubble observe --verdict DROPPED -n shop
+web-5d9 (ID:4120) -> api-7f9 (ID:8891) tcp 8080
+  Policy denied DROPPED (TCP Flags: SYN)
+```
+
+@q You need to see the client’s real address without turning on DSR. Which value of externalTrafficPolicy do you choose? => local ## The node that has a pod handles the traffic, SNAT is not needed.
+@q After DSR was turned on external clients get a timeout, inside everything works. There is a stateful firewall on the path. Which half of the conversation did it not see? => request | the request | syn | the start | the beginning ## The reply comes from another node by another path.
+@pair externalTrafficPolicy Cluster == Works from any node, the client address is lost
+@pair externalTrafficPolicy Local == The client address is kept, node checks are needed
+@pair DSR == The reply leaves directly from the pod’s node
+@pair Identity in Cilium == A number for a set of labels, the policy decides by it
+@order An external client cannot open a service through a load balancer. Put the checks in order. :: The load balancer considers the nodes alive ;; The node gets packets on the NodePort ;; This node has a pod or forwarding is allowed ;; The policy lets the client’s address through ;; The reply returns by the same path
+=== points
+- A ClusterIP is a rule, not an interface, ping to it proves nothing.
+- Empty endpoints: check labels and readiness.
+- An Egress policy without port 53 breaks names.
+- Separate items in from are combined with “or”.
+- ndots:5 multiplies external DNS queries.
+- externalTrafficPolicy Local keeps the client address but requires node checks.
+=== cli
+kubectl get svc,endpointslices -n shop -o wide
+kubectl get pods -o wide --show-labels
+kubectl debug -it pod/api-7f9 --image=nicolaka/netshoot
+kubectl get networkpolicy -A
+# Cilium
+cilium-dbg status
+cilium-dbg service list
+hubble observe --verdict DROPPED -n shop
+# kube-proxy
+iptables-save | grep payments
+conntrack -L -d 10.96.14.2
+=== sources
+Kubernetes — Services, Networking, DNS for Services and Pods
+Kubernetes — Network Policies
+Cilium — project documentation (cilium.io)
+RFC 7348 — VXLAN
+=== guide man_k8s_net
+A pod does not see a service: five steps.
+@fault The name does not resolve => kubectl exec POD -- nslookup payments.shop => No answer: CoreDNS or a policy without port 53.
+@fault There is a name but no answer => kubectl get endpointslices -l kubernetes.io/service-name=payments => Empty: labels or readiness.
+@fault The pod answers itself, the service does not => kubectl get svc payments -o yaml => A wrong targetPort.
+@fault Timeout between pods => hubble observe --verdict DROPPED => Policy denied: read who and to which port.
+@fault Big replies do not pass between nodes => kubectl exec POD -- ip link show eth0 => The pod MTU is not reduced by the tunnel size.
+@num A ClusterIP does not answer ping
+@num VXLAN: pod MTU 1450 with 1500 on the node
+@num ndots:5 gives four tries for an external name
+=== task k8s_ping_service 1 1
+title: The service does not answer ping
+text: A colleague opened an incident: the orders service does not answer ping. Before closing the incident as false, explain it: enter the protocol for which the service simply has no rule.
+cli:
+$ kubectl exec web-5d9 -- ping -c2 10.96.40.7
+2 packets transmitted, 0 received
+$ kubectl exec web-5d9 -- curl -s -o /dev/null -w '%{http_code}\n' http://10.96.40.7/health
+200
+$ kubectl get endpointslices -l kubernetes.io/service-name=orders
+orders-9kq  8080  10.244.1.14,10.244.2.31
+hint: Abbreviation
+answer: icmp
+why: The service answers with code 200, there are endpoints. A ClusterIP does not belong to an interface, rules are created only for the service’s port, so ICMP gets no answer.
+ref: Kubernetes Services
+=== task k8s_label_mismatch 1 2
+title: A service without endpoints
+text: The cart service answers with a refusal. Enter the value of the app label that must be set in the service’s selector so that it finds the pods.
+cli:
+$ kubectl get svc cart -o jsonpath='{.spec.selector}'
+{"app":"cart-api"}
+$ kubectl get endpointslices -l kubernetes.io/service-name=cart
+cart-2m4  8080  <unset>
+$ kubectl get pods --show-labels
+cart-68c-1   1/1 Running   app=cart,tier=backend
+cart-68c-2   1/1 Running   app=cart,tier=backend
+hint: Label value
+answer: cart | app=cart
+why: The pods are ready, but the service looks for `app=cart-api`, and they have `app=cart`. The list of endpoints is empty. You could fix the pod labels too, but then they would have to be recreated, while a selector is changed on the fly.
+ref: Kubernetes Services
+=== task k8s_dns_namespace 1 3
+title: The name works for the neighbors
+text: A pod from the web namespace does not find the auth service, which lives in the platform namespace. Enter the shortest working name.
+cli:
+web$ nslookup auth
+** server can't find auth: NXDOMAIN
+web$ cat /etc/resolv.conf
+search web.svc.cluster.local svc.cluster.local cluster.local
+options ndots:5
+hint: Two words with a dot between
+answer: auth.platform
+why: Its own namespace web is added to a short name, and there is no such service there. The second suffix `svc.cluster.local` will be added to `auth.platform`, and the name becomes full: auth.platform.svc.cluster.local.
+ref: Kubernetes DNS
+=== task ovl_k8s_cilium_ebpf 2 4
+title: A policy cut off the database
+text: After a policy was turned on the api pod does not connect to the database. Enter the number of the port that must be allowed in egress.
+cli:
+api$ psql -h db -U app
+could not translate host name "db" to address
+api$ nc -zv 10.244.5.8 5432
+10.244.5.8 5432 open
+$ hubble observe --verdict DROPPED -n shop --last 3
+api-7f9 (ID:8891) -> kube-system/coredns-5d (ID:1204) udp 53  Policy denied
+api-7f9 (ID:8891) -> 203.0.113.10 (ID:world) tcp 443  Policy denied
+hint: A number
+answer: 53 | udp/53 | udp 53
+why: There is a connection to the database by address, port 5432 is open. The name does not work: queries to CoreDNS on UDP 53 are dropped. The deny of 443 to the outside is about telemetry and has nothing to do with this complaint. TCP 53 is usually opened too, for big answers.
+ref: Kubernetes Network Policies
+=== task k8s_policy_dash 2 4
+title: Opened more than was wanted
+text: Only the prometheus pods from the monitoring namespace had to be let in. A check showed that any pod from monitoring can reach api. How many items must the from list of a correct policy have?
+cli:
+ingress:
+- from:
+  - namespaceSelector:
+      matchLabels: { name: monitoring }
+  - podSelector:
+      matchLabels: { app: prometheus }
+  ports: [{ port: 9100 }]
+hint: A number
+answer: 1 | one
+why: Now there are two items, and they are combined with “or”: any pod from monitoring, or a prometheus pod from its own namespace. If you remove the dash before podSelector, you get one item with two conditions, that is an “and”.
+ref: Kubernetes Network Policies
+=== task k8s_overlay_mtu 2 1
+title: Big replies do not arrive
+text: The nodes use MTU 1500, the plugin works through VXLAN over IPv4. Small replies pass, big ones between nodes hang. Enter the right MTU for the pod interfaces.
+cli:
+node1$ ip link show eth0 | grep mtu        # 1500
+pod$ ip link show eth0 | grep mtu          # 1500
+pod$ ping -M do -s 1422 10.244.5.8         # ok   (another node)
+pod$ ping -M do -s 1423 10.244.5.8         # 100% loss
+pod$ ping -M do -s 1472 10.244.1.9         # ok   (the same node)
+hint: A number
+answer: 1450
+why: 1422 + 28 = 1450: nothing larger passes between nodes because VXLAN adds 50 bytes to 1500. Inside a node there is no tunnel, so the full size passes there. The pod MTU is set in the plugin’s settings, and the pods are recreated.
+ref: RFC 7348
+=== task hc_cilium_dsr_pairs 3 5
+title: Four ways to let a client in
+text: Match the requirement or consequence with the mode.
+pairs:
+In the application log all clients have the node’s address == externalTrafficPolicy: Cluster
+The load balancer considers four nodes of ten dead, and this is normal == externalTrafficPolicy: Local
+An external firewall drops the replies though the requests arrived == DSR
+There are no service rules in iptables, but the service works == Replacing kube-proxy with eBPF
+why: Cluster replaces the source so that the reply returns through the same node. With Local only nodes with pods are considered alive. With DSR the reply leaves from another node, and the firewall does not see the start of the session. With eBPF services are in maps, not in iptables rules.
+ref: Kubernetes • Cilium
+=== task k8s_conntrack_dns_order 3 3
+title: DNS takes five seconds at peak time
+text: On loaded nodes some external queries take a little over 5 seconds. Applications must not be restarted during working hours. Put the actions in order from proof to a permanent solution.
+order:
+Measure the name resolution time separately from the server’s response time
+Check insert_failed in conntrack and UDP 53 losses on the nodes
+Count how many queries one external name makes
+Turn on NodeLocal DNSCache on some of the nodes and compare
+Roll the cache out to all nodes
+In the maintenance window lower ndots and put a dot at the end of external names
+why: First prove that DNS is to blame and not the server. Five seconds is the retry timeout, and insert_failed explains where the first packet went: parallel A and AAAA queries get in each other’s way in conntrack. A cache on the node helps without restarting applications, while ndots requires recreating the pods.
+ref: Kubernetes DNS

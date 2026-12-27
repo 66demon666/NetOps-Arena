@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="visualization_nodes_on_the_path">Узлов в пути: %1$s</string>
+    <string name="visualization_map_of_the_packets_path">Карта прохождения пакета</string>
+    <string name="visualization_packet_trace_tap_the_point_of_failure">Трассировка пакета: тапните на точку сбоя</string>
+    <string name="visualization_packet_structure">Структура пакета</string>
+    <string name="visualization_node_architecture">Архитектура узла</string>
+    <string name="visualization_path_trace">Трассировка пути</string>
+    <string name="visualization_2d_topology">2D Топология</string>
+    <string name="visualization_rotate_the_screen">Повернуть экран</string>
+    <string name="visualization_close_full_screen">Закрыть полноэкранный режим</string>
+    <string name="visualization_zoom_in">Увеличить масштаб</string>
+    <string name="visualization_zoom_out">Уменьшить масштаб</string>
+    <string name="visualization_open_full_screen">Открыть во весь экран</string>
+</resources>

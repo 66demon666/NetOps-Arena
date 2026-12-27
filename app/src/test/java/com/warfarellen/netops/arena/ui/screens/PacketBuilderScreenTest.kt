@@ -40,7 +40,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w392dp-h850dp-hdpi")
+@Config(sdk = [34], qualifiers = "ru-w392dp-h850dp-hdpi")
 class PacketBuilderScreenTest {
 
     @get:Rule
@@ -238,7 +238,7 @@ class PacketBuilderScreenTest {
     }
 
     @Test
-    @Config(sdk = [34], qualifiers = "w800dp-h360dp-land")
+    @Config(sdk = [34], qualifiers = "ru-w800dp-h360dp-land")
     fun theTrayStandsBesideThePacketInLandscape() {
         rule.setContent(content)
         openPing()

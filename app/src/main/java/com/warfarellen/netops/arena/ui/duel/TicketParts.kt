@@ -151,7 +151,7 @@ internal fun TicketResult(run: DialogRun, ticket: Ticket, s: TicketState) = Plai
     if (lost.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.support_lost), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         lost.forEach { (note, words) ->
-            Text("«$words»", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.quoted, words), style = MaterialTheme.typography.bodyMedium)
             Text(note.shown(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
     }

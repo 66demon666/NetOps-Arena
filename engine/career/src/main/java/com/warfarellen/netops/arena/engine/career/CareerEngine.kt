@@ -2,6 +2,7 @@ package com.warfarellen.netops.arena.engine.career
 
 import com.warfarellen.netops.arena.engine.career.CareerState.Companion.DAY
 import com.warfarellen.netops.arena.engine.career.CareerState.Companion.HOUR
+import com.warfarellen.netops.arena.model.AppText
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.random.Random
@@ -411,11 +412,11 @@ class CareerEngine(bank: EventBank? = null) {
     fun text(s: CareerState, raw: String, who: String?, uid: Int? = null): String {
         // An event saved before its words began to change has none of its own and takes the first row.
         val open = if ('{' in raw && uid != null) s.open.firstOrNull { it.uid == uid } else null
-        val words = open?.let { o -> mapOf(CLIENT to "Бывший клиент") + event(s, o)?.cast.orEmpty().fold(emptyMap()) { all, rows -> all + rows.first() } + o.cast }
+        val words = open?.let { o -> mapOf(CLIENT to AppText.get(R.string.code_former_client)) + event(s, o)?.cast.orEmpty().fold(emptyMap()) { all, rows -> all + rows.first() } + o.cast }
         val raw = words.orEmpty().entries.fold(raw) { t, (key, word) -> t.replace("{$key}", word) }
         val fault = if ('{' in raw) s.faults.firstOrNull { it.ticket != null && it.ticket == uid } else null
         val symptom = fault?.kind?.symptom
-        val said = if (fault == null) raw else raw.replace("{complaint}", symptom!!.title).replace("{symptom}", symptom.text + if (fault.returns > 0) " Мы об этом уже писали, лучше не стало." else "").replace("{place}", NetView.of(s, s.net).name(fault.who))
+        val said = if (fault == null) raw else raw.replace("{complaint}", symptom!!.title).replace("{symptom}", symptom.text + if (fault.returns > 0) AppText.get(R.string.code_we_have_already_written_about_this_and_it) else "").replace("{place}", NetView.of(s, s.net).name(fault.who))
         val named = if (who == null) said else said.replace("{who}", s[who]?.name ?: "…")
         return if ("{cut}" !in named) named else named.replace("{cut}", outage(s, who.orEmpty()))
     }
@@ -426,11 +427,11 @@ class CareerEngine(bank: EventBank? = null) {
         val before = NetView.of(s.copy(entities = s.entities.map { if (it.id == id) it.copy(isUp = true) else it }), s.net).cutOff(withGuests = true)
         val cut = view.cutOff(withGuests = true) - before.toSet()
         return when {
-            s[id]?.isUp != false -> "Сейчас всё снова работает."
-            view.nodes.any { it.id == id && it.kind == NodeKind.SERVER } -> "Всё, что на нём лежит, недоступно."
-            s[id]?.ends?.contains("dc") == true -> "Площадка в дата-центре недоступна."
-            cut.isNotEmpty() -> "Без сети остались: ${cut.joinToString(", ") { view.name(it) }}."
-            else -> "Люди ничего не заметили: связь пошла другим путём."
+            s[id]?.isUp != false -> AppText.get(R.string.code_everything_is_working_again_now)
+            view.nodes.any { it.id == id && it.kind == NodeKind.SERVER } -> AppText.get(R.string.code_everything_that_runs_on_it_is_unavailable)
+            s[id]?.ends?.contains("dc") == true -> AppText.get(R.string.code_the_data_center_site_is_unavailable)
+            cut.isNotEmpty() -> AppText.get(R.string.code_left_without_a_network, cut.joinToString(", ") { view.name(it) })
+            else -> AppText.get(R.string.code_people_noticed_nothing_traffic_took)
         }
     }
 
@@ -1170,7 +1171,7 @@ class CareerEngine(bank: EventBank? = null) {
         const val MAX_OPEN = 5
         /** So many last events are not told again: about ten days. */
         const val REMEMBERED = 40
-        private const val CLIENT = "client"
+        internal const val CLIENT = "client"
         /** So many days in a row without the owner win the game. */
         const val FREE_DAYS = 5
         /** Of the pay for a job done by a fitter: the rest goes on the way, materials and the second visit. */

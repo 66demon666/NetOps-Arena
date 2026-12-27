@@ -1,10 +1,13 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class AiModelsTest {
     private fun model(id: String, key: String = "key-$id") = AiModel(id, AiProvider.GEMINI, key, "model-$id")
     private val both = AiModels().save(model("a")).save(model("b")).assign(AiActivity.LESSON, "b")

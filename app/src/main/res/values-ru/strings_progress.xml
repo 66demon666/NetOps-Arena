@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="progress_quiz">ИИ готовит задачи…</string>
+    <string name="progress_topology">ИИ готовит задачу на топологию…</string>
+    <string name="progress_step_check">ИИ готовит проверку…</string>
+</resources>

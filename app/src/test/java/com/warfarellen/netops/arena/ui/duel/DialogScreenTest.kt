@@ -33,6 +33,7 @@ import com.warfarellen.netops.arena.data.content.DialogBank
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.Shown
 import com.warfarellen.netops.arena.engine.career.Stat
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.DialogCodec
 import com.warfarellen.netops.arena.model.DialogGuard
 import com.warfarellen.netops.arena.model.DialogMark
@@ -55,7 +56,6 @@ import com.warfarellen.netops.arena.model.TicketCheck
 import com.warfarellen.netops.arena.model.TicketOption
 import com.warfarellen.netops.arena.model.TicketStep
 import com.warfarellen.netops.arena.model.TicketTrap
-import com.warfarellen.netops.arena.ui.text.AppText
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
 import com.warfarellen.netops.arena.work.AiWork
 import java.io.File
@@ -77,7 +77,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w392dp-h850dp-hdpi")
+@Config(sdk = [34], qualifiers = "ru-w392dp-h850dp-hdpi")
 class DialogScreenTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()

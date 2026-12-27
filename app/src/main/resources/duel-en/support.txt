@@ -1,0 +1,392 @@
+# Tickets of the technical support. Format: DialogBank.kt
+=== cable | 1 | “The TV no longer shows movies” | Nina Petrovna | GRANNY | The provider’s cable | -
+Hello, dears! My TV has stopped showing movies, it says “no network”. I have even wiped the remote. It must have got old and broken, my grandson warned me.
+c During cleaning the cable that comes from the provider slipped out of the router.
+k The internet light on the box is off | Nina Petrovna, please find the little box with lights, it usually stands by the door or on a cupboard. Which lights are on? >> Found it! One green light is on, two are blinking. And the one under the globe, a round sign, is quite dark.
+k They cleaned around the box yesterday | Try to remember: did you do anything near this box yesterday or today? Maybe you moved it or wiped it? >> Oh, I did dust there yesterday, and I moved it, of course. Was it really me?..
+u The phone sees Wi-Fi, but there are no sites | Did your grandson show you the internet on your phone? Does it work now? >> The phone has that fan sign, but the pictures do not load.
+u The TV is four years old | Tell me, did you buy the TV a long time ago? >> Four years ago, it was a present for my anniversary. A good one, a big one.
+s Put the cable from the wall into the socket under the globe | Look at the back of the box: is there a wire hanging loose? Take it by the clear tip and push it into the socket that has a different color. It should click. >> It clicked! Wait… oh, the light under the globe is on! And the movie is playing, my dear!
+~ Check whether the patch cord is connected to the router’s WAN port. >> Patch… what? I am not patching anything, I am sitting at home. Say it simply, dear.
+x Reset the router with the Reset button | Take a needle and hold the little Reset button on the back for about ten seconds. >> I held it. Everything went dark and started blinking again, and now the phone does not see my home network at all, it asks for some password.
+r Enter the password from the sticker | Turn the box over: there is a sticker on the bottom with the word “password” and letters with numbers. Type them on the phone. >> I typed it letter by letter, with my glasses on. The phone connected, the fan is back.
+? So it is not that the TV is old? Then why did it stop showing movies if it is fine?
++ Movies come to you along a wire from the street: first into the box, and from it through the air to the TV. The wire fell out, and the movie simply did not arrive, the TV has nothing to do with it. >> Like water pipes! The tap is good, but the pipe was disconnected.
+~ You lost the uplink, so Wi-Fi had no way out to the external network. >> I understood nothing, but I believe you. What went out where?
+- A TV needs a rest sometimes, old models overheat and lose the network. >> Then I will turn it off more often, let it rest. >> 2
+q A week later movies disappeared again, both on the TV and on the phone at once. The light under the globe is off. What will Nina Petrovna think of?
+a The internet does not reach the box | The TV overheated, let it rest | The remote is broken | The phone and the TV disturb each other
+i The internet comes into the router along a wire, and if it did not get there, no device will have it.
+w When it is gone everywhere at once, the problem is not the TV but what they share: the box and the wire to it.
+t They told me: first the wire, then the box, then the TV. It is gone everywhere, so it did not reach the box.
+f They told me that the TV overheats. I will turn it off, let it rest.
+? And if it goes dark again, should I call you at once, or can I do something myself? I am afraid to touch anything there.
++ You can do it yourself, it is safe. Look at the light under the globe: if it is dark, check that the wire is pushed in until it clicks. If the wire is in and the light is still dark, then call us. >> The light, then the click, then call. I will write it on a piece of paper.
+~ Check the link at the physical layer, and only then open a request. >> At which layer? I live on the third floor.
+- Do not touch anything, there is electricity there, it can give you a bad shock. >> Oh, good that you told me, I will not go near it! >> 3
+q The movie is gone, the light under the globe is dark. What do you start with?
+a Push the wire at the back of the box until it clicks | Buy a new box | Stay away, the electricity there is dangerous | Press the little button with a needle
+i A dark internet light means: check that the wire is pushed in until it clicks, and only then call.
+w A low-voltage cable is safe, and a loose plug is the most common reason for a dark light.
+t The light is dark, so I check whether the wire has clicked.
+f They told me there is electricity there, I will not go near it.
+
+=== airplane | 1 | “The tablet forgot where the internet is” | Valentina Sergeevna | GRANNY | Airplane mode | -
+Good afternoon. My granddaughter gave me a tablet, I talk to her on it. And today it says there is no internet. She must have forgotten to pay for it. Can I pay you?
+c Airplane mode was turned on by accident on the tablet, and it turned Wi-Fi off.
+k A little airplane is drawn at the top of the screen | Look at the very top of the screen, where the clock is. What little pictures are there? >> The clock, the battery… and a little airplane for some reason. There used to be a kind of fan there.
+k The phone at home has internet | Does anyone’s phone at home get on the internet now? >> Grandpa is reading the news on his, he says everything works.
+u The tablet is charged | Is the tablet’s battery full? >> Full, I always charge it at night.
+u Yesterday the call to the granddaughter worked | When did it last work? >> I talked to my granddaughter last night. Then I wiped the screen with a cloth and went to bed.
+s Turn airplane mode off | Slide your finger down from the top edge of the screen, as if you were lowering a blind. There will be little circles, one with an airplane. Tap it once. >> I lowered it! I tapped… the airplane went out, and the fan is back! Oh, my granddaughter is calling!
+~ Turn off airplane mode in the quick settings panel. >> Which panel? I have panels in the kitchen, and this is just glass.
+x Reset the tablet to factory settings | Find “Reset” in the settings and tap “Erase everything”. >> I tapped it. Now it says hello in some foreign language, and my granddaughter’s photos are nowhere!
+r Sign in to the account and restore the copy | Do not be scared: choose your language, and when it asks, type the email and password from your granddaughter’s note. The photos will come back by themselves. >> Here is the note, in my glasses case. I typed it… my photos are back, thank goodness!
+? And what is this airplane? I am not flying anywhere.
++ It is a switch for planes: there you are asked not to use the connection. You tap it, and the tablet stops talking over the air: no calls, no internet, until you tap it again. >> So that is it! I was wiping it with a cloth and tapped it myself.
+~ It deactivates all of the device’s radio modules. >> My radio is a separate one, on the windowsill. What does it have to do with this?
+- It turns on by itself when the internet has not been paid for. >> I thought so, it was about the payment. >> 2
+q A friend complains: a little airplane is drawn on her phone, and nobody can call her. What will Valentina Sergeevna advise?
+a Tap the airplane so that it goes out | Pay for the phone | Buy a new battery | Wait until the plane lands
+i The airplane turns off all of a device’s connections at once, and the same tap brings them back.
+w Airplane mode turns off both calls and the internet, it has nothing to do with payment.
+t The airplane turns the connection off, and a second tap brings it back.
+f They told me it lights up when it is not paid for. Let her pay.
+? And how do I know whether it is my airplane or whether the internet really has not been paid for?
++ Ask Grandpa: if his phone has internet at home, it is paid for and everything works, and you should look at your own tablet. >> Right, we have one internet for the two of us. Grandpa came in handy!
+~ Check whether the problem is local or on the provider’s side. >> Local, which is that? In our district?
+- You cannot know, you must call and pay at once. >> Then I will pay more often, just in case. >> 2
+q The tablet says “no internet”, and Grandpa in the next room is watching football on his phone over the home Wi-Fi. Where do you look for the cause?
+a In the tablet itself | In the payment for the internet | In the wire outside | In the TV
+i If the internet works for others at home, the cause is in the device itself, not at the provider.
+w Everyone at home has one line. It works for Grandpa, so the line and the payment are fine.
+t It works for Grandpa, and we share the internet. So the problem is in my tablet.
+f They told me I must pay.
+
+=== clock | 2 | “The computer complains that the bank is dangerous” | Zinaida Markovna | GRANNY | Certificates and time | top_quic_tls
+Hello! I go to the bank’s site to pay for the apartment, and the computer writes that the connection is not secure and I may be robbed. Swindlers have hacked me, haven’t they? My hands are shaking.
+c The computer’s clock battery died, the date went back to 2015, and the sites’ certificates look as if they are not valid yet.
+k The computer’s clock shows 2015 | You did well to stop. Look at the bottom right corner of the screen: what date and what year is there? >> The date… January the first. And the year is two thousand fifteen. What, does it live in the past?
+k It complains about every site | And if you open not the bank but, say, recipes or the weather, does it complain too? >> It complains about recipes, and about the weather. Everything is dangerous to it!
+k The computer was off for a long time | Tell me, was it long since you last turned the computer on? >> I was at my country house all summer, I pulled it out of the socket. Today I turned it on for the first time.
+u There were no letters from the bank | Did anyone call or write to you as if from the bank? >> No, nobody called. I would not even pick up, my grandson taught me.
+s Set the right date | Click the clock at the bottom right with the right mouse button and choose “Adjust date and time”. Set today’s date and year, then press “Change”. >> I did. I open the bank… the little lock appeared, and it does not complain any more! I will pay now.
+~ Synchronize the system time over NTP, your certificates are not being validated. >> My certificates are in the sideboard, for the health resort. What should I do with them?
+x Press “Proceed to the site anyway” | There is a button “Advanced”, and in it “Proceed anyway”. Press it and go into the bank. >> I pressed it. The bank opened, only at the top it says “not secure” in red. Should I press on all such signs now?
+r Close the page and never sign in through a warning | No, I was wrong. Close this page with the cross, do not type your password there. You must not go into the bank through such a sign. >> I closed it. Good that I did not have time to type the password.
+? So I was not hacked? Then why did it complain about all of them at once?
++ You were not hacked. Every site has an ID with a term, like a passport. The computer thought it was 2015, and all the IDs looked wrong to it: they were not valid yet. >> Like showing a ticket for tomorrow’s train today! They do not let you in.
+~ The chain’s notBefore field turned out to be in the future relative to local time. >> In the future? You have confused me completely.
+- The bank closed for an inspection for a while, and the other sites together with it. >> So I just had to wait. >> 3
+q A week later a neighbor complains: after a repair her computer complains about every site. What will Zinaida Markovna advise her to look at first?
+a What date the computer’s clock shows | How much money is on the card | Nothing, wait until the sites open | Whether the computer was stolen
+i Sites’ IDs are valid for a certain term, so with a wrong date a computer does not trust all sites at once.
+w When it complains about everything at once, check what all the checks share: the time on the computer.
+t IDs have a term. If the date is wrong, they will all look bad. Let her look at the clock.
+f They told me that sites close for an inspection. Let her wait.
+? And if the date is right, but it complains only about the bank? May I press “proceed anyway” then?
++ No, that is exactly when you must not. The date is right, other sites open, and this one shows a bad ID: it may be a fake. Close it and call the bank at the number on your card. >> I see: if it complains about all, it is the clock. If about one, that one is to blame.
+~ In this case a MITM is possible, you should refrain from entering credentials. >> Who is possible? Just tell me whether to press or not.
+- You may, the computer is often wrong, and the bank is real. >> That is nice, I will press it. >> 2
+q The clock is right, recipes open, but a shop with cheap medicine asks for the card number, and the computer writes “not secure”. What do you do?
+a Close the page and enter nothing | Press “proceed anyway” | Set last year on the computer | Enter the card number quickly
+i A warning on only one site with the right date may mean a fake, you must not go through it.
+w Since the other sites pass the check, it is this site’s ID that is bad.
+t It complains about one, so that one is to blame. I will close it.
+f They told me that the computer is often wrong. I will press it.
+
+=== microwave | 2 | “The internet has lunch together with me” | Tamara Ilyinichna | GRANNY | Wi-Fi interference | -
+Hello, dear. Every day at lunch, as soon as I sit down to watch my series, it freezes! It stands still for a couple of minutes, then goes on. I think it is the neighbors all getting on the internet at lunch. Tell them.
+c The router stands right next to the microwave, and while the microwave works, it drowns out Wi-Fi at 2.4 GHz.
+k It freezes while soup is heating | What do you do right before the movie freezes? >> Nothing really… I put soup on to heat. It hums for a while, I take the plate out, and just then the series goes on.
+k The router stands on the microwave | Where does your box with the lights stand, the one the internet comes from? >> In the kitchen, on the microwave. It is nice there, high up, and I put a napkin under it.
+u In the evening the movie does not freeze | Does the series stop in the evening too? >> In the evening it goes well, in the evening I drink kefir.
+u The TV is in the room behind the wall | Is the TV far from the kitchen? >> Just behind the wall, in the big room.
+s Move the router away from the microwave | Let’s move the box: put it on a cupboard in the room, at least a couple of meters from the microwave. Do not pull the wires out, they should be long enough. >> I moved it, the wire reached. I put the soup on… it hums, and the series goes on! What a miracle.
+~ You have interference at 2.4, take the access point out of the near zone. >> Which zone should I go to? I am in the kitchen.
+x Buy a faster plan | Let’s switch you to a faster plan, then it will not freeze. >> Did you switch it? The soup is heating, and it froze all the same. And now I have to pay more too!
+r Return the old plan | I am sorry, that was unnecessary. I am returning your old plan, you will pay as before. >> Thank you, my pension does not stretch.
+? So the neighbors are not to blame? And what does this oven do to my series?
++ Movies come to the TV through the air, like radio. And a microwave makes loud noise on the same wave while it hums. Next to the box it shouts it down, and the TV hears nothing. >> Like a neighbor with a drill when I am on the phone! I see.
+~ The magnetron radiates in the same ISM band. >> A magnet? I have magnets on my fridge. Should I take them off?
+- The microwave takes all the electricity, and there is not enough for the box. >> Then I will turn off the light when I heat soup. >> 2
+q A friend’s movies freeze when her microwave hums. It stands next to the box. What will Tamara Ilyinichna advise?
+a Put the box farther from the microwave | Turn off the light while food is heating | Quarrel with the neighbors | Buy a bigger TV
+i A microwave makes noise on the same wave as Wi-Fi, so next to a router it disturbs the connection.
+w Interference weakens with distance, so a couple of meters solves the problem.
+t The microwave shouts the box down. So they must be moved apart.
+f They told me there is not enough electricity. Let her turn off the light.
+? And may I put the box into the cupboard, behind the crystal? It is not pretty.
++ Better not: it is harder for the wave to go through walls, mirrors and dishes, and hardly anything will reach the TV. Let it stand in the open and higher up. >> All right, I will just cover it with a napkin… No? Fine, I will put it beside it.
+~ The signal attenuation will grow, the RSSI level will fall. >> Who will fall? Will it fall off the cupboard?
+- You may, waves do not care, even in an iron box. >> Then I will hide it in the safe, it is safer there. >> 2
+q Where will the box be best?
+a On an open shelf in the middle of the apartment | In an iron box so that it is not stolen | Behind the mirror in the hallway | In the oven while nobody is baking
+i Walls, metal and mirrors weaken Wi-Fi, so a router needs an open place.
+w Metal and a mirror hardly let the wave through, and an open shelf does not disturb it.
+t It is harder for the wave to go through walls and mirrors, so in the open.
+f They told me waves do not care. I will hide it in an iron box.
+
+=== dns | 1 | “Sites are dead, but the messenger is alive” | Mark | ORDINARY | DNS | top_dns
+Hi. No site opens on my laptop, but the messenger works. It looks like you are slowing sites down. I have to hand in a report in an hour, do something.
+c The address of a DNS server that no longer works was entered by hand in the laptop’s settings.
+k It says the server’s address could not be found | What exactly is written on the page when a site does not open? >> “The server’s DNS address could not be found”. The same on every site.
+k Sites open on a phone in the same network | Check from your phone over the same Wi-Fi: do sites open? >> Everything is fine on the phone. Strange.
+k The DNS on the laptop was entered by hand | Open the properties of your network in the Wi-Fi settings. What does the line “DNS server assignment” say: automatic or manual? >> “Manual”, and some address. Ah, I entered it a year ago from an article called “speeding up the internet”.
+u The measured speed is normal | Do you have a speed test app? What does it show? >> Ninety megabits, as in the contract.
+s Return the automatic DNS setting | In the same line “DNS server assignment” press “Edit”, choose “Automatic” and save. Then refresh the page. >> Saved. Oh, everything opened! I will make it with the report.
+~ Change the resolver to the one that comes over DHCP. >> In plain words, please? Change what, and where do I press?
+x Reinstall the browser | Delete the browser and install it again. >> Deleted. And I cannot download a new one, sites do not open! Great advice.
+r Open the built-in browser | I am sorry. The system has a second, built-in browser: find it through search in the Start menu and use it for now. >> Found it, it starts. At least I have something to check with.
+? And why did the messenger work? If there is internet, there is internet, isn’t there?
++ To open a site, the laptop first asks a DNS server which address this name has, it is like a phone book. The book disappeared, and sites cannot be found. But the messenger remembered its servers’ addresses and called them directly. >> So the line was alive, there was just nobody to ask for the numbers.
+~ The application keeps a cache and goes by IP, bypassing resolution. >> I do not know half of these words. What about the address book?
+- We give the messenger a separate fast channel. >> I knew you were slowing sites down. >> 2
+q On a work computer sites do not open, but a program that has the address 10.0.0.5 instead of a name works. What broke?
+a Finding an address by a name | The provider slowed sites down | The network cable | The computer’s screen
+i DNS turns a site’s name into an address; without it there is a connection, but sites are not found by name.
+w The connection works by address, so the line is intact, and only the answer which address a name has is missing.
+t The line is alive, but there is nobody to ask for the numbers. The phone book broke.
+f They told me sites get a different channel. So they were slowed down.
+? OK, and why did it work for a whole year and break today? I did not touch anything.
++ Back then you entered someone else’s server, and the laptop asked only it. Today that server was turned off. With the automatic setting the router tells the address, and if the server changes, the laptop learns about it by itself. >> I see, I planted a mine for myself. I will not enter it again.
+~ A static setting is not updated, unlike DHCP options. >> Options, static… So should I enter it or not?
+- Such settings go bad with time, you must enter them again once a year. >> I will set a reminder for next year. >> 4
+q A friend read an article and wants to enter “the fastest DNS” by hand on his parents’ computer, where he comes once a year. What will Mark say?
+a Leave it automatic, otherwise everything will stop without you when the server is turned off | Enter it, sites will be twice as fast | Enter it if they have a messenger | Enter it and update it once a year
+i An address entered by hand does not change by itself, and with the automatic setting the router tells it.
+w Someone else’s server may be turned off any day, and there will be nobody to fix it.
+t An entered address will not change by itself, that is how mine broke. Let it stay automatic.
+f They told me it must be entered again once a year.
+
+=== rogue | 2 | “Half of the department has no network since morning” | Lena | ORDINARY | A rogue DHCP server | top_dhcp
+Hello! In the morning half of the department has neither internet nor the shared folder, and the others are fine. The server must be down. The director is already asking when it will be fixed.
+c An employee brought a home router and plugged it into an office wall socket with its LAN port, and the router hands out the wrong addresses to computers.
+k The broken computers have addresses 192.168.0.x | Open the network “Properties” on a computer that does not work. What is the IP address there? And on the one next to it, where everything works? >> 192.168.0.14 on the broken one, and 10.20.5.31 on the working one. Should they differ like that?
+k A new Wi-Fi box was brought in the morning | Did anything new appear in the department today: equipment, wires? >> Oleg from purchasing brought a router from home so that his phone gets a signal. He plugged it into the socket under his desk.
+u The working computers were not turned off | And those who are fine, did they turn their computers on this morning? >> No, they do not turn them off at night. It broke for those who came and turned them on.
+u The lights on the sockets are on | Is the light at the network port on in the broken computers? >> It is on, and even blinking.
+s Disconnect the router that was brought | Disconnect Oleg’s router: pull its network cable out of the wall socket. >> Pulled it out. Oleg is upset. But nothing has changed on the computers yet.
+~ Remove the foreign DHCP server from the segment. >> We have no foreign servers, the server room is locked. What should I remove?
+s Reconnect the affected computers | Now on each broken computer pull the network cable out, wait ten seconds and plug it back in. >> Done. The address became 10.20.5.40, the folder opened! I am going to tell the others.
+~ Do a release and renew on the clients. >> On which clients? Our clients are on the sales floor.
+x Enter everyone’s addresses by hand | Enter the addresses on the broken computers yourselves: 10.20.5.31, 10.20.5.32 and so on. >> Entered. Now a neighbor whose computer worked has lost the network too: it says “address conflict”!
+r Return the automatic address | Set “Obtain an IP address automatically” everywhere again and erase the addresses entered by hand. >> Done. The neighbor’s works again.
+? And what does Oleg’s router have to do with it? It stood there by itself, nobody connected to it.
++ When a computer turns on, it shouts to the whole network: “Who will give me an address?” Usually our server answers, but today Oleg’s router was first every time and gave addresses from its own home network. With them you cannot reach the folder. >> As if a stranger sat down at the entrance and handed out passes to another building!
+~ It answered the Discover before the legitimate server. >> Who answered whom? I understood only “before”.
+- The router ate all the internet, and there was not enough for half of the department. >> So we just need to buy more internet. >> 2
+q In the office next door someone turned on a box brought from home, and those who turned their computers on after that lost the shared folder. Why?
+a The box handed them addresses of another network | There was no longer enough internet for everyone | The folder overflowed | The computers got tired
+i A computer’s address is given by whoever answers first, so a foreign router can hand out unsuitable addresses.
+w Everyone in the network hears an address request, and a foreign router answers it as gladly as the real server.
+t Whoever answered first gave the pass. The box gave the wrong ones.
+f They told me it eats the internet. So there was not enough.
+? And why did everything work for those who did not turn their computers off? Were they lucky?
++ Not lucky but early: they got their address yesterday, from the real server. An address is given for a time, and a new one is asked for when a computer turns on or when the term runs out. By evening theirs would have broken too. >> Aha, they had yesterday’s pass. Good that I wrote at once.
+~ Their lease time has not expired yet. >> Leasing? We bought our computers.
+- Their computers are newer, they are protected from this. >> I will ask the director to buy new ones for everyone. >> 3
+q A foreign box was turned on at 9 a.m. Marina turned her computer on at 8:30, Pyotr at 9:30. Whose problem will come sooner?
+a Pyotr’s: his computer asked for an address when the foreign box was already there | Marina’s: hers turned on first | That of the one whose computer is older | Nobody’s
+i An address is given for a time: whoever got it earlier works with the old one until it is time to ask again.
+w Marina got her address before the box appeared and uses it for now.
+t Marina already has a pass, and Pyotr asks for a new one when the stranger is there.
+f They told me new computers are protected. So the one with the older computer.
+
+=== printer | 2 | “The printer is online but does not print” | Galina | ORDINARY | A changing address | top_dhcp
+Good afternoon. After yesterday’s power cut the printer does not print, documents pile up in the queue. It turns on and feeds paper. The printer technician will come only on Friday, maybe you can send someone sooner?
+c After the power cut the printer got a new address from the router, and the computer sends documents to the old one.
+k The printer now has the address 192.168.1.47 | Open the “Network” menu on the printer’s screen. What is the address there? >> 192.168.1.47.
+k The computer prints to 192.168.1.23 | On the computer open the printer’s properties, the “Ports” tab. Which address has a check mark? >> 192.168.1.23. Wait, the printer had a different one…
+u A copy from the glass works | Make a copy on the printer itself, without the computer. Does it work? >> It does, the copy is clear.
+u There is toner | What is the toner level on the screen? >> More than half.
+s Reserve the address for the printer in the router | Open the router’s page, the list of connected devices. Find the printer and turn on “Reserve address” next to it. >> Found it, reserved 192.168.1.47. But it does not print yet.
+~ Make a reservation by MAC on the DHCP. >> By which Mac? We have Windows.
+s Give the computer the printer’s new address | Now in the printer’s properties, on the “Ports” tab, press “Add Port”, choose TCP/IP and enter 192.168.1.47. >> Entered. It is going! Eight documents at once, the whole queue.
+~ Rebind the queue to the current socket. >> The electric socket? But it is plugged in.
+x Delete the printer driver | Delete the printer together with its driver, we will install it again. >> Deleted. Now the printer is not in the list at all, and its disc is lost.
+r Return the driver by searching for printers | Press “Add a printer”: the system will find it in the network and download the driver itself. >> Found it, it downloaded. The printer is in the list again.
+? I do not understand: the printer is the same, it stands in the same place. Why would it change its address?
++ The place has nothing to do with it, the router gives it the address, like a number in a cloakroom. The light blinked, the printer turned on again and got another number, and the computer remembers the old one. >> And carries documents to someone else’s hook. I see.
+~ The address is dynamic, the lease was not kept. >> We do not lease the printer, it is ours.
+- When the power is cut, addresses in printers go bad, it is a factory defect. >> I will write to the factory, let them replace it. >> 3
+q A month later the power in the office was cut again, and the computer does not see a network camera for which nobody reserved anything. What do you check?
+a Whether the camera got another address | Whether it is time to change its toner | Return it to the factory as defective | Whether it was moved to another shelf
+i The router gives a device its address, and after a restart it may turn out to be different.
+w Without a reservation the address may change after a restart, and the others remember the old one.
+t The light blinked, so the camera may have been given another number.
+f They told me it is a factory defect. I will return it.
+? And why did we reserve something in the router? Was it not enough to enter the new address?
++ For today it would be enough. But the light will blink again, the number will change again, and you will write to me again. Now the router recognizes this printer and always gives it the same address. >> A personal hook! Now that I like.
+~ It is a static mapping, it is persistent. >> Persis… All right, it works, and that is good?
+- So that the printer prints faster. >> Oh, then I will reserve everything we have, let it all speed up. >> 3
+q Which device in the office is worth reserving an address for?
+a A shared scanner that everyone reaches by address | The phone of a guest who dropped in for an hour | The one that works slowly | None, it is unnecessary
+i A reserved address does not change after a restart, devices that others turn to need this.
+w The scanner is reached by address, and a change of address will break everyone’s work. Nobody looks for the guest.
+t The one everyone looks for by number needs a hook.
+f They told me it makes things faster. I will reserve it for the slow one.
+
+=== loop | 2 | “We tidied up the wires, and everything went down” | Grisha | ORDINARY | A loop in the network | top_stp
+Help, the whole office has lost the network, absolutely everyone! Last night I tidied up the wires, coiled everything nicely, and today this. It must be the provider. Are you not doing some work there?
+c The free end of a cable was plugged into the same switch, a loop appeared, and the network is clogged with endlessly repeating frames.
+k All the switch’s lights blink like mad | Go up to the box where all the wires meet. How do the lights blink? >> All at once and very fast, like a garland. Usually it is calmer.
+k A free cable was plugged into the same box | When you were tidying up, did you connect anything? >> There was one cable hanging around with nothing to do. So that it would not hang, I plugged it into a free socket. That is right, isn’t it?
+u The provider’s connection is there | Is the internet light on the router on? >> It is green. But it looks like nobody can reach the router.
+u The computers turn on normally | Do the computers themselves work, do programs start? >> They do, it is just that everything over the network hangs.
+s Pull out the extra cable | Find that very cable: both of its ends must be in this box. Pull one end out. >> Pulled it out… the garland calmed down! And people are shouting that it works!
+~ You have a broadcast storm, break the ring. >> What ring? A storm? I am in the office, it is quiet here.
+x Add a second cable for reliability | Try joining the boxes with one more cable, maybe the old one is bad. >> Joined them. Now the desk phones have gone silent too, and before they at least wheezed!
+r Remove the added cable | Cancel that: pull out the cable you have just added. >> Pulled it out. The phones wheeze again, as before.
+? One little cable, and the whole office is down? It did not even lead to anyone.
++ That is the point, it led back to the same box. Computers sometimes ask everyone something at once, and the box sends the question into all the wires. Along your cable it returned to the same box, and it sent it again, without end. >> Like a microphone next to a speaker! It screeches, and you cannot hear anyone.
+~ L2 frames have no TTL and circulate infinitely. >> Circulate… I understood only “infinitely”.
+- The cable was long, and all the internet went into it. >> Got it, I will buy a shorter one. >> 2
+q A cleaner found a cable under a desk and plugged both of its ends into neighboring wall sockets, both lead to one box. What is the danger?
+a The network may go down for everyone | None, if the cable is short | Only this desk will stop working | The cable will burn out
+i A cable whose two ends lead to one switch sends the same messages round in a circle and clogs the network for everyone.
+w Two sockets of one box joined to each other are the same loop.
+t Again the microphone at the speaker: it left and came back. It will go down for everyone.
+f They told me it is about the length. A short one is not scary.
+? And in our other office two boxes are joined with two cables, the admin did it himself. And it works fine. Why is it allowed there?
++ The boxes there are smarter: they agree with each other and keep the second cable turned off as a spare. If the first one breaks, they turn the second on. Your box is a simple one, it cannot do that. >> A spare wheel, not a fifth one. I see, we must not do that here.
+~ STP is on there, one port is in blocking. >> Three letters and one more word. So may I or not?
+- They were just lucky there, it will go down soon too. >> I am running there to pull the second cable out! >> 2
+q In the other office Grisha sees two smart boxes joined with two cables. The network works, the light at one port is orange. What should he do?
+a Nothing: the second cable is a spare and waits for its time | Pull the second cable out at once | Plug in a third one like it | Paint the light
+i Managed switches turn off an extra link themselves and keep it as a spare, simple ones cannot.
+w One port is silent on purpose, so there is no loop, and if there is a break it will start working.
+t They told me the smart ones keep the second as a spare. Let it be.
+f They told me they are just lucky there. I will pull it out before it goes down.
+
+=== cgnat | 2 | “The port is open, but nobody gets in” | Timur | ADVANCED | The provider’s shared address | top_ipv6_nat
+Hi. First things first: I rebooted the router, forwarding of port 25565 is set up, I turned the server’s firewall off to check. Friends cannot connect from outside, from home everything works. You are clearly blocking the port. Unblock it.
+c The router gets from the provider not a public address but a shared one from 100.64.0.0/10, and inbound connections stop at the provider’s NAT.
+k The address on the WAN is 100.71.12.9 | Which address does the router show on its WAN interface? >> 100.71.12.9. So what?
+k A site shows a different address | And which address does a “what is my IP” site show if you open it from home? >> A different one, 198.51.100.40. Wait. They do not match.
+u The router was rebooted | Did you reboot the router? >> That is what I started with. Read the first message.
+u The server is reachable in the local network | Does the server answer by its local address from the home network? >> It does, I wrote about that too.
+s Turn on a public address | Turn on the “Public IPv4” service in your account: now you are behind our NAT, and you cannot forward a port on it. >> Turned it on, 150 rubles a month, fine. The WAN still has the old address.
+~ You have a tiny problem with the address. Press a little button in your account, and everything will be fine! >> What little button? I can tell a network protocol from a teapot, be specific.
+s Get a new address on the WAN | Reconnect the WAN session so that the router requests an address again. >> Reconnected, now the WAN has 203.0.113.77, it matches “my IP”. A friend got on the server!
+~ Now restart the computer. >> What does the computer have to do with it? The router gets the address.
+x Put the server into the DMZ | Put the server into the DMZ on the router, then everything will get through. >> Done. Still silence from outside, but now my whole server will stick out as soon as an address appears. Brilliant.
+r Take the server out of the DMZ | Put it back as it was: turn the DMZ off, leave only the 25565 forwarding. >> Turned it off. The forwarding is in place.
+? So you put me behind your NAT. But outbound connections work, why don’t inbound ones?
++ When you start a connection, our NAT remembers which subscriber to return the reply to. When someone starts it from outside, there is no entry: one address serves hundreds of subscribers, and the device does not know whom to give the packet to. Your forwarding is on the next NAT, and nothing reaches it. >> Logical: the table is filled from inside. My forwarding simply has not seen a single packet.
+~ NAT protects from inbound connections, it is safer that way. >> That is an advertising leaflet, not an answer. What happens to the packet?
+- Inbound connections go over UDP, and we let only TCP through. >> Then I will move the server to TCP. >> 2
+q A friend of Timur’s has the WAN address 100.80.3.3. He forwarded port 443 to a camera, it does not open from outside, but the camera itself gets out to the cloud. Why?
+a The inbound packet stops at the provider’s NAT | The camera must be switched from UDP to TCP | Port 443 is taken by the browser | The camera has a weak CPU
+i NAT lets in only replies to connections started from inside; there is nobody to give a foreign inbound packet without an entry to.
+w 100.64.0.0/10 is a shared address behind the provider’s NAT, forwarding on your own router does not affect it.
+t The camera goes out itself, there is an entry. Inbound ones have no entry, and your own router cannot fix that.
+f They told me only TCP gets through. I will switch the camera.
+? And how could I have understood this myself, without you?
++ Compare the address on the WAN with the one that sites see. If they do not match, there is one more NAT on the way. And if the WAN has 100.64–100.127, 10.x or 192.168.x, you do not even need to compare. >> One check instead of an evening with the firewall. Accepted.
+~ You should read the contract carefully. >> Thanks, very helpful.
+- Run a traceroute: if there are more than ten hops, you are behind NAT. >> A strange criterion, but I will remember it. >> 3
+q Timur came to his country house: the router shows the WAN 10.44.0.12, the “my IP” site shows 198.51.100.9. Is it worth setting up forwarding?
+a No, first a public address is needed: there is one more NAT on the way | Yes, the addresses should differ | First count the hops in a traceroute | Yes, if you turn the firewall off
+i If the address on the WAN does not match the one sites see, there is one more NAT between the router and the internet.
+w The address 10.44.0.12 is private, it is unreachable from outside, whatever you forward.
+t The addresses differ, so there is a NAT on the way. Forwarding will not help.
+f They told me to count hops. I will count.
+
+=== bufferbloat | 2 | “Ping jumps every evening” | Sonya | ADVANCED | QoS: queues and delay | top_ip_forwarding
+Good evening. From 21:00 my ping in games jumps from 20 ms to 400, while a speed test shows my honest 100 megabits down. I am sure your backbone link is overloaded in the evening. Check the uplink.
+c At 21:00 the computer starts a backup to the cloud, it fills the 10 Mbit/s upload link, and game packets wait in the router’s long queue.
+k Ping to the router is 1 ms, to the provider’s first hop 380 | Run a traceroute during a jump. At which hop does the delay grow? >> 1 ms to the router, the next hop is already 380, the same after that. So it is on the line between me and you, not on the backbone.
+k The upload link is completely full | Look at the upload load on the router at 21:00. >> Upload 10 of 10 megabits, a flat shelf. Download is almost empty. Interesting.
+k A backup starts at 21:00 | What do you have scheduled for nine in the evening? >> A backup of photos to the cloud… Yes, exactly at 21:00. But it is upload, not download!
+u The same over a cable | Do you play over Wi-Fi? Try a cable. >> I am on a cable. You offend me.
+s Limit the speed of the backup | Limit the upload in the backup program, for example to 7 megabits of ten. >> Set 7. Ping is 22 ms, solid as a rock. The backup is running.
+~ Maybe just do not play while it is copying? >> Maybe I should just not call support? I need both the backup and the game.
+x Increase the buffer on the router | Increase the queue size on the router so that packets are not lost. >> Doubled it. Now ping is 800. No losses, congratulations.
+r Return the old queue size | Return the old queue size, it was a mistake. >> Returned it, 400 again.
+? The download speed was free, a game needs a hundred kilobits at most. Why did ping suffer?
++ Game packets leave over the same upload link as the backup. It sends faster than the link can carry, the router puts the extra into a queue, and your small packet waits at its end. Ping is the way there and back, and the way there became long. >> A small car behind a column of trucks. It is not about the width of the road back.
+~ The link was just busy, it happens. >> The download was free, that is what I am asking about.
+- The backup raises the router’s temperature, and it slows down. >> I will put a fan on it. >> 3
+q A colleague’s calls break while a big video is being uploaded, though the download test is excellent. Where do you look?
+a In the queue on the upload link | In a lack of download speed | In the router overheating | In the microphone’s volume
+i When the upload link is full, small packets wait in the router’s queue, and the delay grows though the download is free.
+w Uploading the video takes the whole upload, and voice stands in the same queue.
+t The upload is full, voice waits behind the trucks.
+f They told me the router overheats from uploading.
+? Why was seven of ten enough? I thought I had to give the game half.
++ Half is not needed, what is needed is that the queue does not grow. While less is sent than the link carries, packets leave at once and there is nothing to wait for. A margin of a few megabits does that. Smart queues in a router do the same by themselves. >> So it is about the queue, not the share. I will look for SQM in my firmware.
+~ Seven is just a proven number. >> Proven by whom? I need the principle.
+- The game automatically takes the other three megabits for itself. >> Then for two games I must leave six. >> 2
+q Upload is 20 Mbit/s. Sonya sets a sync for the night and wants to play. Which limit is reasonable?
+a About 15: a little less than the link, so that the queue does not grow | 14: three megabits for each game | Exactly 20, so that nothing is wasted | 1, otherwise the game will not have enough
+i There is no delay while less is sent than the link has time to pass: then the queue is empty.
+w What matters is a margin below full load, not a share for the game, for which a hundred kilobits is enough.
+t The queue must not grow, so a little less than full speed.
+f They told me a game takes three megabits. I will count by games.
+
+=== overlap | 3 | “The VPN is up, the server is silent” | Arkady | ADVANCED | Overlapping subnets | top_ip_forwarding
+Colleagues, the VPN connects, the tunnel is green, but the work server 192.168.1.50 does not answer from home. Last week it worked from a hotel. Yesterday I changed the router at home. I am sure you broke the access rules. Pull up the logs.
+c The new home router uses the network 192.168.1.0/24, the same as the office, and packets to the server stay at home instead of going into the tunnel.
+k The home network is 192.168.1.0/24 too | Which address and mask did the laptop get at home from the new router? >> 192.168.1.34, mask 255.255.255.0. An ordinary home network.
+k There are two routes to the server, the local one wins | Show the routing table: through which interface does 192.168.1.0/24 go? >> Two entries: through Wi-Fi with metric 35 and through the tunnel with metric 50. Hm, Wi-Fi wins.
+u The other office networks are reachable | Do other work addresses answer ping, for example 10.8.0.1? >> 10.8.0.1 answers. The tunnel is alive, I told you.
+u The password is right | Are you sure you entered the VPN password correctly? >> The tunnel came up. What do you think?
+s Change the home router’s subnet | Change the local network address on the home router, for example to 192.168.77.1/24: now it is the same as the office one. >> Changed it, the router restarted. The laptop still holds on to the old address.
+~ Try changing something in the home network settings. >> “Something”? I am waiting for an address and a mask.
+s Get a new address and bring up the VPN | Reconnect to Wi-Fi so that the laptop gets an address from the new network, then bring the VPN up again. >> Got 192.168.77.12, brought the VPN up. The server answers, 31 ms. You win.
+~ Wait about twenty minutes, it will update itself. >> The lease is for a day. Twenty minutes will give nothing.
+x Delete the home network’s route | Delete the route 192.168.1.0/24 through Wi-Fi from the table. >> Deleted. Now I cannot even reach my own gateway, the whole internet dropped together with the VPN. I am writing from my phone.
+r Return the route by reconnecting Wi-Fi | Turn Wi-Fi off and on: the system will bring back the route to its own network by itself. >> It is back. There is internet, there is still no server.
+? The tunnel was up. Why did the laptop not even try to send the packet there?
++ It decides by the routing table, not by whether the tunnel is up. Two entries of the same length matched 192.168.1.50, and the one with the lower metric won, that is the home one. The laptop looked for the server among its neighbors in your apartment. >> And did not find it, because it is not there. The tunnel never even learned that someone was looking.
+~ Because the VPN and Wi-Fi conflict. >> That is the name of the problem, not the cause. By which rule did it choose?
+- The tunnel encrypts slowly, and the laptop chooses the faster path. >> I will measure the encryption speed. >> 2
+q The table has two entries: 10.0.0.0/8 through the tunnel and 10.1.1.0/24 through Wi-Fi. Where will a packet for 10.1.1.7 go?
+a Through Wi-Fi: this entry is more specific | Where the encryption is faster | Through the tunnel: it came up last | Through both at once
+i The routing table chooses a packet’s path: first the most specific entry, with equal length the lower metric.
+w The mask /24 is more specific than /8, it does not come to comparing metrics.
+t The table decides, not the tunnel. The /24 one is more specific.
+f They told me the fast path is chosen. It depends on the encryption.
+? And why did it work from the hotel? I set nothing up there.
++ The hotel had another subnet, and the office 192.168.1.0/24 was in the table only once, through the tunnel. So ranges like 192.168.0 and 192.168.1 are a bad choice for an office: every second home router has them. >> I will tell our admins. Let them move to something less popular.
+~ The hotel simply has good internet. >> I have a gigabit at home. Next?
+- At the hotel a support employee added you to a whitelist. >> I should ask for a whitelist at home too. >> 3
+q A company is opening a new office, employees will often work from home over a VPN. Which network do you take for the office?
+a 10.83.40.0/24 | 192.168.1.0/24, everyone is used to it | Any, if you add everyone to the whitelist | 192.168.0.0/24
+i The office network must not be the same as the network people connect from, so the most common home ranges are not used for an office.
+w A rare range is unlikely to be at an employee’s home, and the route into the tunnel will be the only one.
+t I need a network that home routers do not have. A rare one suits.
+f They told me it is about the whitelist. Then any.
+
+=== mtu | 3 | “Ping goes through the tunnel, but pages hang” | Vera | ADVANCED | MTU in a tunnel | top_lacp_mtu
+Hello. I brought up a tunnel to a branch. Ping works, SSH connects, but the web interface hangs while loading, and copying a file stands at zero. I think the web server in the branch cannot cope. But yesterday, without the tunnel, it flew.
+c The tunnel adds headers, full 1500-byte packets do not fit into it, and the ICMP “fragmentation needed” messages are filtered, so the sender does not learn about the problem.
+k Ping passes up to 1372 bytes, then silence | Try a ping with fragmentation forbidden and a growing size. At which value does it stop passing? >> 1372 passes, 1373 does not. And it is not an error, just silence.
+k The firewall denies all ICMP except ping | What does your firewall do with ICMP? >> Only echo is allowed, we cut the rest. It is safer that way, standard practice.
+u The web server in the branch is idle | Look at the web server’s load. >> CPU 3%, memory is free. Yes, it does not seem to be the server.
+u DNS answers | Does the branch server’s name resolve to the right address? >> SSH connects by the same name, so yes.
+s Reduce the tunnel MTU to 1400 and the MSS to 1360 | Set MTU 1400 on the tunnel interface on both sides and limit the TCP MSS to 1360. >> Set it on both sides. The page opened instantly, the file is copying at 80 megabits. Beautiful.
+~ Play with the packet size, it should help. >> “Play” is how much? And on which interface?
+x Open the web interface to the internet without the tunnel | So as not to depend on the tunnel, open the branch’s web interface straight to the internet with port forwarding. >> Opened it. It works, but ten minutes later there are forty strangers’ sign-in attempts in the log. Is this really the solution?
+r Close the forwarding | No, that was a bad idea. Remove the forwarding, access only through the tunnel. >> Removed it, the attempts stopped. Through the tunnel the web hangs as before.
+? Why did SSH and ping work, but not the web? It is one tunnel.
++ Ping and typing in SSH are small packets, they get through. A page and a file go in full ones, 1500 bytes each, and the tunnel adds its own headers, so such a packet no longer fits into the link. The connection was set up, but the data was lost. >> So it is the size, not the protocol. That is why it is deceptive: “but there is a connection”.
+~ The web is heavier for a tunnel than SSH. >> Heavier in what sense? The server was idle.
+- The tunnel lets through only port 22 and ICMP, the web needs a rule. >> I will add a rule for 443. >> 2
+q Through a new tunnel short emails go out, and those with attachments hang. What do you check first?
+a Whether full-size packets pass through the tunnel | Whether the port for attachments is open | Whether the recipient’s mailbox is full | Whether the mail server is tired
+i A tunnel adds headers, so small packets pass and full ones no longer fit.
+w A short email fits into small packets, an attachment goes in full ones.
+t Small passes, big does not. I check the size.
+f They told me rules are needed for ports. I will check the port.
+? Fine, but shouldn’t the sender have learned that the packet was too big? That is what Path MTU Discovery is for.
++ It should have. The node where a packet did not fit answers with an ICMP “fragmentation needed” message and states the right size. But your firewall cuts all ICMP except ping, and the sender keeps repeating big packets into emptiness. >> So my “standard practice” broke the mechanism. I will allow this type.
+~ PMTUD does not work in real life. >> A bold statement. And why exactly with me?
+- Path MTU Discovery works only inside one network, not over the internet. >> A pity, I will always have to set the MTU by hand. >> 4
+q An administrator wants to deny all ICMP on the firewall for security. What will Vera say?
+a Leave at least “fragmentation needed”, otherwise big packets will be lost silently | Right, ICMP is needed only for ping | Deny it if there is no web server | Deny it: over the internet finding the size does not work anyway
+i ICMP tells the sender that a packet did not fit; if you deny it, big packets are lost silently.
+w Finding the path size rests on this message, without it the sender does not know that the packet must be made smaller.
+t Without this message the sender sends big packets into emptiness. That is what happened to me.
+f They told me it does not work over the internet. It can be denied.

@@ -1,8 +1,8 @@
 package com.warfarellen.netops.arena.ui
 
 import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.PacketHint
-import com.warfarellen.netops.arena.ui.text.AppText
 
 /** Words for the hints of the packet builder. */
 object PacketHintText {

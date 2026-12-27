@@ -43,6 +43,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.warfarellen.netops.arena.model.AppLanguage
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.local.AiCallEntity
@@ -51,7 +52,6 @@ import com.warfarellen.netops.arena.ui.components.FilterDropdown
 import com.warfarellen.netops.arena.ui.components.Note
 import com.warfarellen.netops.arena.ui.components.PlainCard
 import com.warfarellen.netops.arena.ui.components.titleRes
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /** More dots than this only cover each other. */
@@ -62,7 +62,7 @@ private val DOTS_DARK = listOf(Color(0xFF338CED), Color(0xFFE76624), Color(0xFF0
 private val DOTS_LIGHT = listOf(Color(0xFF257DE0), Color(0xFFF47230), Color(0xFF00B894))
 
 private fun decimal(value: Double): String =
-    if (value >= 10) count(value.roundToInt().toLong()) else "%.1f".format(Locale("ru"), value)
+    if (value >= 10) count(value.roundToInt().toLong()) else "%.1f".format(AppLanguage.current.locale, value)
 
 /** "14,3 с" or "2 мин 5 с". */
 @Composable
@@ -229,10 +229,10 @@ private fun ScorePerTokens(modes: List<Pair<AiActivity, List<QualityStat>>>, rep
     Note(stringResource(R.string.ai_quality_about))
 }
 
-private fun score(value: Double): String = "%.1f".format(Locale("ru"), value)
+private fun score(value: Double): String = "%.1f".format(AppLanguage.current.locale, value)
 
 /** A long course gives hundredths of a point per thousand tokens. */
-private fun small(value: Double): String = (if (value >= 1) "%.1f" else if (value >= 0.01) "%.2f" else "%.4f").format(Locale("ru"), value)
+private fun small(value: Double): String = (if (value >= 1) "%.1f" else if (value >= 0.01) "%.2f" else "%.4f").format(AppLanguage.current.locale, value)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

@@ -179,7 +179,7 @@ class NetOpsViewModelAiTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        com.warfarellen.netops.arena.ui.text.AppText.init(ctx)
+        com.warfarellen.netops.arena.model.AppText.init(ctx)
         db = Room.inMemoryDatabaseBuilder(ctx, NetOpsDatabase::class.java).allowMainThreadQueries().build()
         val engines = NetOpsEngines(ai = ai)
         store = AiConfigStore(ctx, SecretBox(PlainCipher))

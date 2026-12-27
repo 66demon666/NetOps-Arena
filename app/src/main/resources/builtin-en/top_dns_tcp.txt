@@ -1,0 +1,308 @@
+=== topic
+domain: MODERN_PROTOCOLS
+tier: 1
+title: TCP in practice
+short: TCP
+about: The handshake, states, windows and losses: how to tell from a capture and the ss command who slows things down
+needs: top_ip_forwarding
+protocol: proto_tcp
+=== intro
+“The network is slow.” The link is 10 Gbit/s, but a file copies at 40 Mbit/s. The network team shows an empty link, the developers show a fast server, and everyone is right.
+
+TCP itself decides how fast to send, and it writes down the reason for its decision. You only need to know where it is written.
+=== step 1 The beginning and end of a conversation
+```sequence
+Client -> Server: SYN, my number 1000
+Server --> Client: SYN-ACK, my number 5000, waiting for 1001
+Client -> Server: ACK, waiting for 5001
+note: The connection is established
+Client -> Server: Data
+```
+One round trip (**RTT**) is spent before the first byte. With an RTT of 100 ms you notice it.
+
+### What a capture shows
+| Capture | Meaning |
+|---|---|
+| SYN, SYN, SYN | No answer: a loss or a drop |
+| SYN → RST | The port is closed |
+| SYN → SYN-ACK, SYN-ACK again | The client did not get the answer or is silent |
+| Data → RST | The application or a firewall cut it |
+
+The first SYN repeat goes after a second. Then the pauses double (1, 3, 7, 15 seconds from the start), while in Linux kernels since 6.5 the first few repeats go every second. If a user says “it opens after exactly one second”, the first SYN was lost.
+
+### FIN and RST
+**FIN** is “I have said everything”, a polite close from each side. **RST** is “the conversation is over immediately”, unread data is lost.
+
+@q The RTT to a server is 80 ms. How many milliseconds pass from sending the SYN to receiving the SYN-ACK? => 80 ## One round trip.
+@q A site sometimes opens exactly 1 second later. Which packet was lost first? => syn ## The first SYN repeat goes out after a second.
+@pair SYN → RST == Nobody listens on the port
+@pair SYN without an answer == A loss or a silent deny
+@pair FIN == A polite close
+@pair RST == An immediate break
+@order A connection opens and closes. :: SYN from the client ;; SYN-ACK from the server ;; ACK from the client ;; Data transfer ;; FIN from one side ;; FIN from the other side
+=== step 1 States: reading ss
+```
+$ ss -tan | awk 'NR>1{print $1}' | sort | uniq -c
+  812 ESTAB
+ 4100 TIME-WAIT
+  260 CLOSE-WAIT
+    3 SYN-SENT
+```
+- **ESTAB**: working.
+- **SYN-SENT**: we knocked, nobody answered.
+- **SYN-RECV**: someone knocked to us, the client did not confirm. Many of these from different addresses is a SYN flood.
+- **TIME-WAIT**: we closed first and wait 60 seconds for late packets. **This is normal.**
+- **CLOSE-WAIT**: the neighbor closed, but our application **did not call close()**. If it grows, the program has a leak.
+
+### TIME-WAIT is not a disease
+It takes almost no memory. A problem appears only when a client opens thousands of connections per second to one address and port: the ports run out. There are 28,232 ports by default, the wait is 60 seconds: the limit is about **470 new connections per second** to one target.
+
+The cure: do not close connections (keep-alive, a pool). The `tcp_tw_reuse` parameter helps a client. `tcp_tw_recycle` broke clients behind NAT and was removed from kernel 4.12.
+
+@q The number of CLOSE-WAIT has been growing for a week and does not fall. What must be fixed? => application | the application | app | the app | program | the program | service | the service ## It does not close its sockets.
+@q 30000 ports, TIME-WAIT of 60 seconds. How many new connections per second to one address and port can be opened constantly? => 500 ## 30000 / 60.
+@pair TIME-WAIT == We closed first and wait for late packets
+@pair CLOSE-WAIT == The application did not close the socket
+@pair SYN-SENT == No answer yet
+@pair SYN-RECV == The client did not send the last ACK
+=== step 2 The window: why a fast link is slow
+TCP does not send endlessly. No more than a **window** of unacknowledged data can be on the way.
+
+**Speed ≤ window / RTT**
+
+A 64 KB window, RTT 100 ms: 65536 × 8 / 0.1 = **5.2 Mbit/s**. And it does not matter that the link is 10 Gbit/s.
+
+How much do you need? Link × RTT (**BDP**). 1 Gbit/s and 40 ms: 1,000,000,000 × 0.04 / 8 = **5 MB**.
+
+### Two windows
+- **rwnd** is announced by the receiver: how much room it has in its buffer;
+- **cwnd** is counted by the sender: how much, in its opinion, the network can take.
+
+The smaller one applies. The window field in the header is 16 bits, more than 64 KB is possible only with the **Window Scale** option. It is agreed **only in the SYN**. An old firewall that cuts out options will limit the connection to 64 KB forever.
+
+### Zero window
+`win 0` in a capture means that the receiver cannot read fast enough. The network has nothing to do with it.
+
+@q The window is 1 MB (8,000,000 bits), RTT 200 ms. What is the speed limit in Mbit/s? => 40 ## 8,000,000 / 0.2 = 40,000,000 bit/s.
+@q The link is 200 Mbit/s, RTT 80 ms. How many megabytes must the window be to fill the link? => 2 ## 200,000,000 × 0.08 / 8 = 2,000,000 bytes.
+@pair rwnd == Room in the receiver’s buffer
+@pair cwnd == The sender’s estimate of the network
+@pair win 0 == The receiver cannot read fast enough
+@pair Window Scale == Allows a window above 64 KB
+=== step 2 Losses and how TCP reacts to them
+For TCP a loss is a signal: “the network is overloaded, slow down”. Classic algorithms (**CUBIC**) lower cwnd by about 30% on a loss and then grow slowly.
+
+A loss is noticed in two ways:
+1. **Fast**: three duplicate ACKs came. The repeat goes out after one RTT.
+2. **Slow**: the timer ran out (**RTO**, at least 200 ms in Linux). The window falls to the minimum.
+
+Losing the **last** packet of a reply always threatens the slow way: there will be no duplicate ACKs. Modern Linux sends a probe before the timer (TLP).
+
+### The price of losses
+With an RTT of 1 ms 0.1% loss is hardly noticeable. With an RTT of 100 ms the same 0.1% brings one flow down to a few Mbit/s. That is why “it flies in the local network but crawls in the branch” with the same fault on a link.
+
+### BBR
+Google’s algorithm estimates the real speed and RTT instead of waiting for a loss. On lines with random losses it is much faster. But next to CUBIC it may take more than its share.
+
+```
+$ sysctl net.ipv4.tcp_congestion_control
+net.ipv4.tcp_congestion_control = cubic
+```
+
+@q How many duplicate ACKs start a fast retransmit? => 3 | three ## This is the threshold of classic fast retransmit.
+@q Random loss of 0.1%. There are paths with an RTT of 1, 20 and 100 ms. On which one will a single flow lose the most speed? => 100 | 100 ms ## After every loss the window grows more slowly: a step takes a whole RTT.
+@pair Three duplicate ACKs == Fast retransmit
+@pair RTO expired == Slow retransmit from the minimum window
+@pair CUBIC == Treats a loss as a sign of congestion
+@pair BBR == Measures speed and RTT
+=== step 3 ss -ti: asking TCP itself
+```
+$ ss -ti dst 203.0.113.50
+cubic wscale:7,7 rto:312 rtt:104.2/3.1 mss:1448
+ cwnd:18 ssthresh:16 bytes_retrans:412880
+ delivery_rate 1.9Mbps busy:9200ms
+ rwnd_limited:0ms sndbuf_limited:0ms
+ retrans:0/285 reordering:3 minrtt:101.8
+```
+The answer is already here:
+- `cwnd:18` is small, `retrans` is 285: **losses** hold it back;
+- `rwnd_limited` is 0: the receiver is not to blame;
+- `sndbuf_limited` is 0: the sender’s buffer is enough.
+
+| What is large | To blame |
+|---|---|
+| rwnd_limited | The receiver |
+| sndbuf_limited | The sender’s buffer |
+| retrans, small cwnd | The network |
+| app_limited, little busy | The application gives no data |
+
+### Bufferbloat: delay without losses
+`minrtt:12`, but `rtt:480`. The path can do 12 ms, but packets take 480. The difference of 468 ms is a **queue** in some device with a huge buffer. There are no losses, the speed is normal, but calls and games are impossible.
+
+It is cured with a smart queue (**fq_codel**, CAKE) at the bottleneck and by limiting the speed slightly below the link, so that the queue gathers on your side, not the provider’s.
+
+@q minrtt is 20 ms, rtt is 320 ms, there are no losses. How many milliseconds does a packet stand in queues? => 300 ## The difference between the current and the minimum delay.
+@q In ss -ti the rwnd_limited parameter takes 95% of the time. Who holds the transfer back? => receiver | the receiver | receiving side | the receiving application ## It does not free its buffer.
+@pair rtt much larger than minrtt == Packets stand in a queue
+@pair sndbuf_limited == The sender’s buffer is small
+@pair app_limited == The application gives no data
+@pair fq_codel == Keeps the queue from growing
+@order Copying is slow. Put the checks in order. :: Measure the RTT and calculate the needed window ;; Look at ss -ti during the transfer ;; Decide who is the limit ;; If there are losses, find the link with errors ;; Repeat the measurement
+=== points
+- The speed of one flow is no higher than window / RTT.
+- TIME-WAIT is normal, a growing CLOSE-WAIT is a bug in the program.
+- Window Scale is agreed only in the SYN.
+- The same losses do much more harm with a large RTT.
+- ss -ti says directly who is the limit: the network, the receiver or the application.
+- rtt much larger than minrtt means an overfull queue.
+=== cli
+ss -tan state close-wait
+ss -ti dst 203.0.113.50
+ss -s
+nstat -az | grep -iE "retrans|timeouts|overflow"
+tcpdump -ni eth0 'tcp[tcpflags] & (tcp-syn|tcp-rst) != 0'
+sysctl net.ipv4.tcp_congestion_control
+iperf3 -c 203.0.113.50 -P 1 -t 20
+tc -s qdisc show dev eth0
+=== sources
+RFC 9293 — Transmission Control Protocol
+RFC 7323 — TCP Extensions for High Performance
+RFC 9438 — CUBIC
+RFC 6298 — Computing TCP's Retransmission Timer
+man-pages — tcp(7), ss(8)
+=== guide man_linux_netops
+Who slows things down: the network, the server or the application.
+@fault Slow transfer => ss -ti dst 203.0.113.50 => rwnd_limited: the receiver. retrans: the network. app_limited: the application.
+@fault Delay grows under load => ss -ti | grep -o 'rtt:[^ ]*\|minrtt:[^ ]*' => rtt is much larger than minrtt: a queue at the bottleneck.
+@fault CLOSE-WAIT grows => ss -tanp state close-wait => The application does not close sockets. The process name is on the right.
+@fault Cannot assign requested address => ss -tan state time-wait | wc -l => The ports ran out. Keep connections open.
+@fault Opens after exactly a second => nstat -az TcpExtTCPSynRetrans => The first SYN is lost.
+@num Speed ≤ window ÷ RTT
+@num TIME-WAIT is 60 seconds in Linux
+@num The first SYN repeat after 1 second
+@num MSS 1460 for IPv4 and MTU 1500
+=== task tcp_dump_verdict 1 1
+title: What the server said
+text: An application does not connect. From the capture enter the name of the TCP flag with which the server answers every attempt.
+cli:
+client$ tcpdump -ni eth0 host 10.5.0.9 and port 6379
+09:00:01.000 10.1.0.4.40122 > 10.5.0.9.6379: Flags [S]
+09:00:01.001 10.5.0.9.6379 > 10.1.0.4.40122: Flags [R.]
+09:00:02.010 10.1.0.4.40124 > 10.5.0.9.6379: Flags [S]
+09:00:02.011 10.5.0.9.6379 > 10.1.0.4.40124: Flags [R.]
+hint: Three letters
+answer: rst | rst-ack | rst ack
+why: `R.` in tcpdump is an RST together with an ACK: a refusal comes to every SYN after a millisecond. The path exists both ways, but nobody listens on 6379, or a rule answers with a refusal. With losses there would be only SYN repeats without an answer.
+ref: RFC 9293
+=== task tcp_close_wait_leak 1 2
+title: Sockets run out by Friday
+text: A service crashes every week with “too many open files”. Enter the TCP state that points to the cause.
+cli:
+$ ss -tan | awk 'NR>1{print $1}' | sort | uniq -c      # Monday
+   210 ESTAB
+  1800 TIME-WAIT
+    15 CLOSE-WAIT
+$ ss -tan | awk 'NR>1{print $1}' | sort | uniq -c      # Friday
+   220 ESTAB
+  1750 TIME-WAIT
+ 63900 CLOSE-WAIT
+hint: State name
+answer: close-wait | close_wait
+why: CLOSE-WAIT grew from 15 to 63,900: the other sides closed their connections long ago, but the service does not call close(). Every such socket takes a file descriptor. TIME-WAIT stays at one level and takes no descriptors.
+ref: RFC 9293
+=== task tcp_window_limit 1 3
+title: The limit of one flow
+text: A file is copied in one flow. The window is 4,000,000 bits (about 500 KB), RTT 50 ms, the link 10 Gbit/s. Enter the speed limit in Mbit/s.
+hint: A whole number
+answer: 80
+why: 4,000,000 bits / 0.05 s = 80,000,000 bit/s, that is 80 Mbit/s. The link width plays no part while the window is smaller than the link multiplied by the RTT. A bigger window or several flows will help.
+ref: RFC 7323
+=== task mod_tcp_timewait_vs_syn 2 2
+title: The proxy cannot open a connection
+text: Under load a proxy writes “Cannot assign requested address”. Enter the largest number of new connections per second to one server that it can sustain with these settings. Round down to a whole number.
+cli:
+proxy$ sysctl net.ipv4.ip_local_port_range net.ipv4.tcp_tw_reuse
+net.ipv4.ip_local_port_range = 40000  63999
+net.ipv4.tcp_tw_reuse = 0
+proxy$ ss -tan dst 10.8.0.9 | awk '{print $1}' | sort | uniq -c
+ 23990 TIME-WAIT
+     8 ESTAB
+proxy$ nstat -az TcpExtListenOverflows
+TcpExtListenOverflows  0
+# TIME-WAIT in Linux lasts 60 seconds
+hint: A whole number
+answer: 400
+why: Ports: 63999 − 40000 + 1 = 24,000, each is taken for 60 seconds: 24,000 / 60 = 400. All ports sit in TIME-WAIT, there are only 8 live connections. The right cure is persistent connections to the server, the backup one is to widen the range or turn on tcp_tw_reuse.
+ref: tcp(7)
+=== task tcp_wscale_stripped 2 3
+title: Fast inside, slow outside
+text: A download through the new firewall does not rise above 5 Mbit/s, RTT 100 ms. Enter the name of the TCP option that the firewall removes.
+cli:
+client$ tcpdump: Flags [S], win 64240,
+  options [mss 1460,sackOK,TS val 11 ecr 0,nop,wscale 7]
+server$ tcpdump: Flags [S], win 64240,
+  options [mss 1460,sackOK,TS val 11 ecr 0,nop,nop,nop,nop]
+server$ ss -ti
+  rtt:101/2 mss:1448 rwnd_limited:8900ms(97%) retrans:0/0
+hint: As in tcpdump or in full
+answer: wscale | window scale | window scaling
+why: The SYN came to the server without wscale: the firewall replaced the option with nop. The window stayed 16-bit, no more than 65,535 bytes, and 65,535 × 8 / 0.1 s is 5.2 Mbit/s. There are no losses, and rwnd_limited 97% confirms that it is the receiver’s window that holds it back.
+ref: RFC 7323
+=== task tcp_zero_window 2 3
+title: Whose server cannot keep up
+text: Uploading a report to storage stops for several seconds. Enter the address of the machine to look into.
+cli:
+10.1.0.4.40122 > 10.5.0.9.9000: Flags [.], seq 1:1449, length 1448
+10.5.0.9.9000 > 10.1.0.4.40122: Flags [.], ack 1449, win 0
+10.1.0.4.40122 > 10.5.0.9.9000: Flags [.], ack 1, length 0      # probe
+10.5.0.9.9000 > 10.1.0.4.40122: Flags [.], ack 1449, win 0
+...  (3.8 c)
+10.5.0.9.9000 > 10.1.0.4.40122: Flags [.], ack 1449, win 501
+hint: IPv4 address
+answer: 10.5.0.9
+why: win 0 is announced by 10.5.0.9: its buffer is full, the application does not read the data. The sender 10.1.0.4 is ready to go on and sends probes. The network delivers everything without repeats. Look at the disk and CPU of the storage.
+ref: RFC 9293
+=== task hc_tcp_ss_ti_bufferbloat 3 5
+title: Calls break up, there are no losses
+text: While a backup is running, video calls become impossible. Enter how many milliseconds a packet spends in queues on average.
+cli:
+$ ss -ti dst 203.0.113.50          # backup flow
+ cubic wscale:7,7 rto:812 rtt:612.4/20.1 mss:1448 cwnd:1050
+ delivery_rate 19.8Mbps rwnd_limited:0ms sndbuf_limited:0ms
+ retrans:0/0 minrtt:12.4
+$ ping 203.0.113.50                # at night, without copying
+rtt min/avg/max = 12.3/12.6/13.1 ms
+$ tc -s qdisc show dev wan0
+qdisc pfifo_fast  dropped 0  backlog 0b 0p
+# provider link 20 Mbit/s, wan0 is connected at 1 Gbit/s
+answer: 600
+why: 612.4 − 12.4 = 600 ms. Your own queue is empty (backlog 0): the 1 Gbit/s port sends everything at once, and it piles up in the provider’s device before the 20 Mbit/s link. There are no losses, so CUBIC does not slow down. The solution: limit wan0 to about 19 Mbit/s and turn on fq_codel or CAKE, then the queue will be on your side and under control.
+ref: RFC 8290
+=== task tcp_slow_branch 3 4
+title: The link is fine, the branch is unhappy
+text: Files copy from headquarters at 940 Mbit/s to the next hall and at 6 Mbit/s to the branch. The branch link is 1 Gbit/s, 3% used. Enter the name of the interface where you will start the repair.
+cli:
+$ ss -ti dst 10.1.0.20        # next hall
+ rtt:0.4/0.1 cwnd:420 rwnd_limited:0ms retrans:0/310 delivery_rate 941Mbps
+$ ss -ti dst 10.60.0.20       # branch
+ rtt:62/2 minrtt:61 cwnd:33 ssthresh:30 rwnd_limited:0ms
+ retrans:0/298 delivery_rate 6.1Mbps
+$ sysctl net.ipv4.tcp_rmem    # on both receivers
+4096 131072 33554432
+R1# show interface | include Te|error|rate
+ Te0/1 (to the server) rate 941 Mbps   88012 input errors, 88012 CRC
+ Te0/2 (next hall)     rate 935 Mbps   0 input errors
+ Te0/3 (branch)        rate 31 Mbps    0 input errors
+answer: te0/1
+why: Both paths have repeats, and the CRC errors come from their common link Te0/1. With an RTT of 0.4 ms the window recovers instantly and losses are not noticed, but with 62 ms it is stuck at 33 segments: 33 × 1448 × 8 / 0.062 ≈ 6.2 Mbit/s. The receiver is not the limit (rwnd_limited 0). The false trail: “it is fast in the next hall, so the link is fine”.
+ref: RFC 9438
+=== task tcp_ss_verdicts 2 5
+title: Who slows things down, from ss
+text: Four slow transfers, each with its own ss -ti line. Match the output with where to go next.
+pairs:
+rwnd_limited:91% retrans:0/0 == To the application on the receiving side
+cwnd:6 retrans:0/2210 rwnd_limited:0ms == To the links: look for errors and losses
+rtt:540 minrtt:14 retrans:0/0 == To the queue at the bottleneck
+sndbuf_limited:88% retrans:0/0 == To the buffer settings on the sending side
+why: A full receive window says that the receiver cannot read fast enough. Many repeats and a small cwnd are losses. A difference of 526 ms between rtt and minrtt without losses is a queue. sndbuf_limited means that the application lacks room in the send buffer.
+ref: ss(8)

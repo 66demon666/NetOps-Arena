@@ -1,0 +1,322 @@
+=== topic
+domain: OVERLAY_CLOUD
+tier: 1
+title: Networking inside Linux
+short: Linux
+about: Interfaces, bridges, namespaces and policy routing: everything containers and clouds are built on
+needs: top_ip_forwarding
+protocol: proto_ipv4
+=== intro
+A container, a virtual machine and a Kubernetes pod seem like magic until you look at the host. There are ordinary things there: a virtual cable, a software switch and a separate routing table.
+
+If you can follow a packet’s path inside one Linux server, half of cloud networking becomes clear. Let’s start with what the `ip` command shows.
+=== step 1 Three commands instead of ten
+`ifconfig`, `route` and `netstat` are outdated and do not show much. Three are enough:
+
+| Question | Command |
+|---|---|
+| Which interfaces and addresses? | `ip -br addr` |
+| Where will a packet go? | `ip route get 10.9.0.30` |
+| Who listens on a port? | `ss -ltnp` |
+
+### Is an interface up or not
+```
+$ ip -br link
+eth0   UP      52:54:00:11:aa:02 <BROADCAST,MULTICAST,UP,LOWER_UP>
+eth1   DOWN    52:54:00:11:aa:03 <NO-CARRIER,BROADCAST,MULTICAST,UP>
+eth2   DOWN    52:54:00:11:aa:04 <BROADCAST,MULTICAST>
+```
+`UP` in the brackets means “the administrator turned it on”, `LOWER_UP` means “there is a signal”. eth1 is turned on but has no signal: the cable or the switch port. eth2 was simply not turned on.
+
+### Who listens and for whom
+```
+$ ss -ltnp
+LISTEN 0 511 127.0.0.1:8080  users:(("app",pid=811))
+LISTEN 0 511 0.0.0.0:443     users:(("nginx",pid=702))
+```
+The application on 8080 is reachable **only from the same host**. No firewall rule will change that: you need to change the address in its settings.
+
+@q An interface has the flags NO-CARRIER and UP. What do you check first? One word. => cable | the cable | link | module | sfp | physical | port ## UP is already there, there is no physical signal.
+@q A service listens on 127.0.0.1:5432, the firewall is off, neighbors cannot connect. On which address must it listen to accept from all IPv4 interfaces? => 0.0.0.0 ## The loopback address is reachable only inside the host.
+@pair LOWER_UP == There is a physical signal
+@pair 0.0.0.0:443 == Listens on all addresses
+@pair 127.0.0.1:8080 == Reachable only from the host itself
+@pair ip route get == Shows the chosen route and the source address
+=== step 1 Bridge and veth: a switch in memory
+A **bridge** is a software switch: it has ports and a MAC table. **veth** is a cable with two ends: what enters one comes out of the other.
+
+A Docker container is connected like this:
+```flow
+eth0 inside the container
+The other end of the cable: vethXXXX on the host
+The docker0 bridge
+The host’s route and NAT
+The physical eth0
+```
+
+### Finding whose veth it is
+```
+$ docker exec web cat /sys/class/net/eth0/iflink
+27
+$ ip link show | grep ^27
+27: veth8a1f@if26: <BROADCAST,MULTICAST,UP,LOWER_UP> master docker0
+```
+The number **27** is the number of the other end. Now `tcpdump -ni veth8a1f` will show the traffic of exactly this container.
+
+### Where it breaks most often
+- `net.ipv4.ip_forward = 0`: the host does not forward other packets, containers see only each other;
+- a `FORWARD DROP` rule in the firewall;
+- there is no NAT, and the external network does not know the way to 172.17.0.0/16.
+
+@q Inside a container iflink is 41. Which interface number do you look for on the host? => 41 ## iflink points to the other end of the veth pair.
+@q Containers ping each other but not the outside world, there are no firewall rules. Which sysctl do you check first? => net.ipv4.ip_forward | ip_forward ## Without forwarding the kernel does not pass packets between the bridge and the external interface.
+@pair bridge == A switch inside the host
+@pair veth == A cable with two ends
+@pair ip_forward == Allows the host to be a router
+@pair MASQUERADE == Hides container addresses behind the host’s address
+=== step 2 Namespaces: your own network in a box
+A **network namespace** is a separate set of interfaces, routes, rules and sockets. A container sees only its own. So `ip route` on the host says nothing about the container’s routes.
+
+Let’s build a network by hand, without Docker:
+```
+ip netns add red
+ip link add veth-r type veth peer name eth0 netns red
+ip addr add 10.77.0.1/24 dev veth-r
+ip link set veth-r up
+ip -n red addr add 10.77.0.2/24 dev eth0
+ip -n red link set eth0 up
+ip -n red route add default via 10.77.0.1
+```
+
+### Looking into someone else’s container
+An image often has neither `ip` nor `tcpdump`. Install nothing: enter its network with your own tools.
+```
+$ PID=$(docker inspect -f '{{.State.Pid}}' web)
+$ nsenter -t $PID -n ss -ltnp
+$ nsenter -t $PID -n tcpdump -ni eth0
+```
+The `-n` flag takes only the network namespace, files and programs stay the host’s.
+
+> [!TIP] You do not see the container’s process in the host’s `ss`? That is how it should be: it has its own list of sockets.
+
+@q The image has no tcpdump. Which utility runs the host’s tcpdump in the container’s network? => nsenter ## nsenter -t PID -n enters only the network namespace.
+@q On the host ss -ltn does not show a port that a container listens on. Which nsenter flag moves ss into its network? => -n | n | --net ## A container has its own socket namespace.
+@pair ip netns exec red == Run a command in a named namespace
+@pair nsenter -t PID -n == Enter a process’s network by its number
+@pair The host’s routes == Do not show the container’s routes
+@order You are building an isolated network by hand. Put the steps in order. :: Create a namespace ;; Create a veth pair, one end inside ;; Assign addresses to both ends ;; Turn the interfaces on ;; Add a default route inside ;; Turn on forwarding and NAT on the host
+=== step 2 Two interfaces and a reply the wrong way
+A server is connected to two networks. A request comes through eth1, but the reply leaves through eth0, because there is one default. The neighboring firewall sees a reply without a request and drops it.
+
+It is solved with **policy routing**: choosing a table by the source address.
+```
+ip route add default via 10.2.0.1 dev eth1 table 100
+ip rule add from 10.2.0.15 table 100
+```
+Now everything sent from eth1’s address will leave through its gateway.
+
+```
+$ ip rule
+0:      from all lookup local
+32765:  from 10.2.0.15 lookup 100
+32766:  from all lookup main
+32767:  from all lookup default
+```
+Rules are checked in ascending number order, the first matching one with a route wins.
+
+### rp_filter: a packet came and disappeared
+The kernel can check whether the reply would return through the same interface. The value `1` is a strict check: if not, drop the packet. `2` is loose: any route is enough. `0` means do not check.
+
+The sign: `tcpdump` **sees** the packet, the application does not, the firewall is empty. The capture is taken before the check. The larger of the values of `all` and the particular interface applies.
+
+@q tcpdump on eth1 sees a SYN, the application does not get it, there are no firewall rules, the route to the client leads to eth0. Which sysctl do you check? => rp_filter | net.ipv4.conf.all.rp_filter | net.ipv4.conf.eth1.rp_filter ## A strict reverse path check drops such a packet.
+@q net.ipv4.conf.all.rp_filter=1, net.ipv4.conf.eth1.rp_filter=2. Which value applies on eth1? => 2 ## The larger of the two is taken.
+@pair ip rule == Chooses a routing table
+@pair rp_filter=1 == The reply must leave through the same interface
+@pair rp_filter=2 == Any route to the source is enough
+@pair table 100 == A separate set of routes
+=== step 3 Where the kernel loses packets
+The application gets no data, but the network is clean. Let’s follow a packet’s path inside the host.
+
+```flow
+The card put the frame into a ring (ring buffer)
+The interrupt and softirq processing
+Firewall, route, NAT
+The socket queue
+The application read it
+```
+
+| Where it is lost | How to see it | What to do |
+|---|---|---|
+| The card’s ring | `ethtool -S eth0`, rx_missed, no_buffer | Enlarge the ring, more queues |
+| softirq processing | `/proc/net/softnet_stat`, 2nd column | Spread interrupts over cores |
+| Firewall | nft rule counters | Fix the rule |
+| The socket queue | `ss -lnt`, Recv-Q reached Send-Q | Speed up the application, raise backlog |
+| The UDP buffer | `nstat -az UdpRcvbufErrors` | Increase rmem |
+
+For a listening socket `Recv-Q` is how many connections wait for the application, `Send-Q` is the queue limit. When they are equal, new clients get a timeout although the CPU is free.
+
+### One core at 100%
+The total load is 12%, but packets are lost. On an 8-core machine 12% is **one whole core**. Look at `mpstat -P ALL 1`, the `%soft` column. The cause is often one flow or tunnel: all its load comes into one queue of the card.
+
+A modern way to ask the kernel where it dropped a packet: `dropwatch` or `perf trace -e skb:kfree_skb`. In new kernels the event contains the reason in words.
+
+@q A listening socket has Recv-Q 129, Send-Q 128. Who does not pick up the connections in time? => application | the application | app | the app | program | service | server ## The queue of ready connections is full, the application does not call accept fast enough.
+@q On a 16-core server the total load is 6%, packets are lost. How many cores may be fully busy? => 1 | one ## 1/16 = 6.25%.
+@pair rx_missed grows == The card’s ring overflows
+@pair UdpRcvbufErrors grows == The application cannot read UDP in time
+@pair %soft 100% on one core == The whole flow got into one queue
+@order A server loses packets. Put the checks in order along the packet’s path. :: The card’s counters ;; The softirq load per core ;; The firewall rule counters ;; The socket queue ;; The speed of the application itself
+=== points
+- LOWER_UP is a signal on the link, UP is the administrator’s decision.
+- A service on 127.0.0.1 is unreachable from outside with any rules.
+- A container has its own routes and sockets, look at them with nsenter.
+- tcpdump sees a packet before rp_filter and the firewall drop it.
+- Two interfaces need policy routing by source.
+- 12% of total load may hide one completely busy core.
+=== cli
+ip -br addr; ip -br link
+ip route get 10.9.0.30 from 10.2.0.15
+ip rule; ip route show table 100
+ss -ltnp
+nsenter -t PID -n tcpdump -ni any
+bridge fdb show br docker0
+ethtool -S eth0 | grep -iE "drop|miss|err"
+nstat -az | grep -iE "drop|overflow|rcvbuf"
+sysctl net.ipv4.ip_forward net.ipv4.conf.all.rp_filter
+=== sources
+Linux kernel documentation — networking/ip-sysctl
+man-pages — ip-netns(8), ip-rule(8), veth(4), network_namespaces(7)
+RFC 3704 — Ingress Filtering for Multihomed Networks
+=== guide man_linux_net
+Server, container and kernel.
+@fault A service is reachable only from the host itself => ss -ltnp => It listens on 127.0.0.1. Change the address in the application’s settings.
+@fault A container without external network => sysctl net.ipv4.ip_forward => 0: forwarding is off. 1: look at FORWARD and NAT.
+@fault The packet is in the capture, the application does not see it => nstat -az TcpExtIPReversePathFilter => It grows: rp_filter dropped the packet.
+@fault Timeouts with a free CPU => ss -lnt => Recv-Q equals Send-Q: the application does not accept connections.
+@fault Losses with a low load => mpstat -P ALL 1 => One core is busy with softirq.
+@num nsenter -t PID -n: enter a container’s network
+@num ip rule is read in ascending number order
+@num rp_filter: 0 off, 1 strict, 2 loose
+=== task lnx_listen_loopback 1 1
+title: The port is open, but not for everyone
+text: An application answers on the server itself but not from a neighbor. The firewall is off. Enter the address that must be set in the application’s settings so that it listens on all IPv4 interfaces.
+cli:
+srv$ curl -s localhost:8080/health
+ok
+srv$ ss -ltnp | grep 8080
+LISTEN 0 511 127.0.0.1:8080 0.0.0.0:* users:(("api",pid=811))
+other$ curl 10.5.0.20:8080/health
+curl: (7) Failed to connect: Connection refused
+hint: IPv4 address without a port
+answer: 0.0.0.0
+why: The socket is bound to 127.0.0.1, so nobody waits for a request to 10.5.0.20, and the kernel answers with a refusal. The column `0.0.0.0:*` on the right is confusing: it is the allowed client address, not the place where the service listens.
+ref: ss(8)
+=== task lnx_no_carrier 1 1
+title: Which cable to check
+text: A server has four interfaces. One should work but sees no signal from the switch. Enter its name.
+cli:
+$ ip link show | grep mtu
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 state UNKNOWN
+2: eno1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP
+3: eno2: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 state DOWN
+4: eno3: <BROADCAST,MULTICAST> mtu 1500 state DOWN
+hint: Interface name
+answer: eno2
+why: eno2 has UP (it was turned on) and NO-CARRIER (no signal): check the cable, module and switch port. eno3 is state DOWN too, but nobody turned it on. lo always shows UNKNOWN, that is normal.
+ref: ip-link(8)
+=== task lnx_forwarding_off 1 2
+title: Containers without internet
+text: After a server update containers see each other but cannot get outside. Enter the name of the parameter that must be turned on.
+cli:
+$ docker exec web ping -c1 172.17.0.3    -> ok
+$ docker exec web ping -c1 1.1.1.1       -> 100% loss
+$ ping -c1 1.1.1.1                       -> ok
+$ sysctl net.ipv4.ip_forward net.ipv4.tcp_syncookies net.ipv4.conf.all.rp_filter
+net.ipv4.ip_forward = 0
+net.ipv4.tcp_syncookies = 1
+net.ipv4.conf.all.rp_filter = 2
+hint: sysctl name
+answer: net.ipv4.ip_forward | ip_forward
+why: The host itself reaches the internet, so there is external connectivity. For containers the host works as a router, and forwarding is off. The update brought the default value back. To keep it from resetting again, the parameter is written in /etc/sysctl.d.
+ref: networking/ip-sysctl
+=== task lnx_find_veth 2 2
+title: Take a capture of one container
+text: A host has 40 containers. You need the traffic of only the api container. Enter the name of the interface on the host for tcpdump.
+cli:
+$ docker exec api cat /sys/class/net/eth0/ifindex /sys/class/net/eth0/iflink
+18
+19
+$ ip link show | grep -E "^(17|18|19|20):"
+17: veth03aa@if16: <BROADCAST,MULTICAST,UP,LOWER_UP> master docker0
+19: veth77c1@if18: <BROADCAST,MULTICAST,UP,LOWER_UP> master docker0
+hint: veth name
+answer: veth77c1
+why: iflink = 19 is the number of the other end of the pair on the host, that is veth77c1. The check agrees: `@if18` points back to ifindex 18 inside the container. You could also take the docker0 bridge, but there the traffic of all containers is mixed.
+ref: veth(4)
+=== task lnx_rp_filter_drop 2 4
+title: The packet came, the application does not see it
+text: A second network was connected to a server. Requests through it are seen in the capture, but there is no reply. Enter the rp_filter value for eth1 with which packets will be accepted, while forged addresses without a route are still dropped.
+cli:
+$ tcpdump -ni eth1 port 443
+192.0.2.77.51000 > 10.2.0.15.443: Flags [S]
+$ nft list ruleset | grep -c drop
+0
+$ ip route get 192.0.2.77
+192.0.2.77 via 10.1.0.1 dev eth0 src 10.1.0.15
+$ sysctl net.ipv4.conf.eth1.rp_filter net.ipv4.conf.all.rp_filter
+net.ipv4.conf.eth1.rp_filter = 1
+net.ipv4.conf.all.rp_filter = 0
+hint: A number
+answer: 2
+why: The route to the client leads to eth0, but the packet came to eth1, and the strict check (1) dropped it. The value 2 requires only that some route exists. For the reply to leave correctly you will also need `ip rule from 10.2.0.15` with a separate table.
+ref: RFC 3704
+=== task lnx_accept_queue 2 5
+title: Timeouts with a free CPU
+text: Clients complain about timeouts when connecting. The CPU is at 20%, the link is free. On which port is the queue full?
+cli:
+$ ss -lnt
+State   Recv-Q Send-Q  Local Address:Port
+LISTEN  0      4096    0.0.0.0:443
+LISTEN  129    128     0.0.0.0:8443
+LISTEN  12     511     0.0.0.0:9000
+$ nstat -az | grep -i listen
+TcpExtListenOverflows   40112
+TcpExtListenDrops       40112
+hint: Port number
+answer: 8443
+why: For a listening socket Recv-Q shows ready connections that the application has not taken yet, and Send-Q the limit. On 8443 the queue is 129 with a limit of 128, it is full, and ListenOverflows confirms this. On 9000 12 of 511 are waiting, that is normal. The slow application is what must be cured, a bigger backlog only gives a margin.
+ref: listen(2) • ss(8)
+=== task lnx_softirq_core 3 5
+title: Losing packets at 13% load
+text: A gateway with 8 cores receives one IPsec tunnel at 9 Gbit/s. Packets are lost, the total load is 13%. Which core is overloaded? Enter its number.
+cli:
+$ mpstat -P ALL 1 1
+CPU   %usr  %sys  %soft  %idle
+all    0.4   0.3   12.4   86.9
+0      1.0   0.0    0.0   99.0
+3      0.0   0.0   98.9    1.1
+5      2.1   2.2    0.1   95.6
+$ awk '{print NR-1, $2}' /proc/net/softnet_stat     # hex
+0 00000000
+3 0001f4a2
+5 00000000
+$ ethtool -S eth0 | grep -E "rx_queue_[0-7]_packets"
+rx_queue_2_packets: 91200311204
+(the other queues are almost empty)
+answer: 3
+why: Core 3 is almost completely busy with softirq, and its counter of dropped packets grows too. One tunnel is one set of outer addresses, so the card puts everything into one queue (2), and one core serves it. What helps: several tunnels, a hash by SPI if the card can do it, or offloading encryption to the card.
+ref: networking/scaling
+=== task lnx_policy_routing_order 3 4
+title: A second network without losing SSH
+text: A server is reachable over SSH through eth0 (10.1.0.15). eth1 is being connected (10.2.0.15, gateway 10.2.0.1): replies to requests through eth1 must leave through it. There is no console. Put the steps in order.
+order:
+Schedule an automatic rollback of the network settings in 10 minutes
+Bring eth1 up with an address without adding a second default to the main table
+Add a default through 10.2.0.1 to table 100
+Add the rule from 10.2.0.15 lookup 100
+Check ip route get with both source addresses
+Check access through both networks
+Save the settings and cancel the rollback
+why: A second default in the main table could pull SSH replies into eth1 and cut off access. First table 100 is filled, then traffic is directed into it: a rule that points to an empty table is simply skipped, but it is better to check a finished setup. The rollback insures against a mistake without a console.
+ref: ip-rule(8)

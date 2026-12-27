@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.data.content.PacketBuilderBank
 import com.warfarellen.netops.arena.model.BuilderField
 import com.warfarellen.netops.arena.model.BuilderLayer
@@ -13,7 +14,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class PacketBuilderTest {
 
     @Test

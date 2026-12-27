@@ -1,0 +1,288 @@
+=== topic
+domain: MODERN_PROTOCOLS
+tier: 2
+title: TLS and QUIC
+short: TLS/QUIC
+about: Certificates, the TLS 1.3 handshake, HTTP/3 over UDP and what a network engineer can see of it
+needs: top_dns_tcp, top_dns
+protocol: proto_quic
+=== intro
+A site opens in a browser, but a program that exchanges data with a partner writes “certificate verify failed”. Or a site is fast at home and slow in the office, though the link there is wider.
+
+Almost all traffic is encrypted today. You will not see the contents, but the handshake tells enough to find the cause.
+=== step 1 A certificate: four questions
+The server shows a certificate. The client checks:
+
+1. **Name.** Is the needed name in the SAN list?
+2. **Term.** Is today between “from” and “to”?
+3. **Chain.** Does it lead to a root I trust?
+4. **Revocation.** Was it revoked?
+
+```
+$ openssl s_client -connect api.example.com:443 -servername api.example.com
+depth=0 CN = api.example.com
+verify error:num=20:unable to get local issuer certificate
+Certificate chain
+ 0 s:CN = api.example.com
+   i:CN = Example Intermediate R3
+```
+There is one certificate in the chain. The server **forgot the intermediate one**. A browser often helps out: it finds it itself or remembers it from another site. Programs do not do that, hence “it works in the browser but not in the script”.
+
+### A wildcard name
+`*.example.com` suits `api.example.com`, but not `v2.api.example.com` and not `example.com` itself. The star replaces exactly **one** level.
+
+@q A certificate is issued for *.example.com, and the site is called shop.eu.example.com. Which wildcard name will suit it? => *.eu.example.com ## The star replaces one level of the name.
+@q A browser opens a site, curl writes “unable to get local issuer certificate”. Which certificate did the server forget to send? => intermediate | the intermediate | intermediate certificate ## The client has the root, the server sent its own.
+@pair SAN == A list of names the certificate is issued for
+@pair Intermediate certificate == Links the site to the root, the server sends it
+@pair Root certificate == The client already has it
+@pair notAfter == The last day it is valid
+=== step 2 TLS 1.3: one trip
+```sequence
+Client -> Server: ClientHello: site name, key, ALPN
+Server --> Client: ServerHello: key
+note: Everything after this is encrypted
+Server --> Client: Certificate, signature, Finished
+Client -> Server: Finished and the request right away
+```
+TLS 1.2 needs two trips, 1.3 one. Together with TCP that is 3 RTT against 2 RTT before the first request is sent.
+
+### What is visible from outside
+- **SNI**: the site name in the ClientHello, in clear text. A balancer chooses a server by it, a firewall filters by it. ECH hides it.
+- **ALPN**: which protocol is next: `h2`, `http/1.1`, `h3`.
+- The certificate in 1.3 is already **encrypted**.
+
+A client without SNI gets the default certificate, often someone else’s. Hence the name errors on old devices.
+
+### 0-RTT: fast, but with a reservation
+On a repeat visit the client sends the request **right after the ClientHello**, without waiting for an answer. An attacker can record this data and send it once more. The server will carry out the request twice. So 0-RTT is good for reading but not for “transfer money”. The server can answer with code 425 Too Early and ask to repeat it the ordinary way.
+
+@q RTT 100 ms, a new TCP + TLS 1.3 connection. How many milliseconds after the SYN can the client send an HTTP request? => 200 ## One RTT for TCP, one for TLS.
+@q A client sent a payment in early data. With which HTTP code will the server ask to repeat it after a full handshake? => 425 ## Early data can be recorded and replayed.
+@pair SNI == The site name, visible on the path
+@pair ALPN == The choice between h2, h3 and http/1.1
+@pair 0-RTT == A request together with the ClientHello, a replay is possible
+@pair 425 Too Early == Repeat the request after a full handshake
+=== step 2 QUIC: a transport over UDP
+HTTP/2 carries many responses in one TCP. One packet was lost, and **everyone** waits: TCP delivers data strictly in order. **QUIC** lives over UDP and runs streams independently: a loss delays only one.
+
+| | TCP + TLS 1.3 | QUIC |
+|---|---|---|
+| Before the request | 2 RTT | 1 RTT |
+| Repeat visit | 1–2 RTT | 0 RTT |
+| A loss | All streams wait | One waits |
+| Changing the network | A break | It goes on |
+
+The last one works thanks to the **Connection ID**: a connection is recognized by a number, not by addresses. The sides give each other spare numbers in advance, and when the network changes the client takes a new one, so that it cannot be tracked by the old one. A phone moved from Wi-Fi to LTE, and the download was not interrupted.
+
+### How a browser learns about HTTP/3
+The first visit goes over TCP. The server answers with a header:
+```
+alt-svc: h3=":443"; ma=86400
+```
+Next time the browser will try UDP 443. The second way is a DNS record of type HTTPS.
+
+If there is no answer over UDP, the browser **silently** goes back to HTTP/2. So nobody notices that “HTTP/3 does not work”, except the speed graph.
+
+@q A firewall permits TCP 443 and closes UDP 443. With which HTTP version will a site that can do 3 and 2 open? => 2 | http/2 | h2 ## The browser silently goes back to TCP.
+@q What in QUIC allows changing the IP address without a break? => connection id | cid | connection-id ## The connection is identified by this number.
+@pair Alt-Svc == Says that there is HTTP/3
+@pair Connection ID == The connection survives an address change
+@pair Independent streams == A loss delays only one
+@pair UDP 443 == The HTTP/3 port
+=== step 3 QUIC through a network engineer’s eyes
+**Firewall.** A stateful entry for UDP lives briefly: 30 seconds against an hour for TCP. A silent QUIC connection loses its entry, and the client has to restore the path.
+
+**Load balancer.** It splits flows by addresses and ports. A phone changed its address, the hash changed, the packet got to **another** server that does not know this connection. The balancer must understand the Connection ID, into which the server writes its own number.
+
+**Size.** The client’s first packet must be at least **1200 bytes**, and fragmentation is forbidden. If the path does not let datagrams of this size through, QUIC will not work at all.
+
+**Amplification.** Until the client’s address is confirmed, the server sends no more than **three** times what it received. A long certificate chain does not fit into 3600 bytes and adds an extra RTT. So short ECDSA certificates speed up a site.
+
+**Diagnosis.** `tcpdump` shows only “UDP, length”. Packet numbers and acknowledgments are encrypted, and `ss -ti` knows nothing. You need **qlog** logs on the client or server, and for Wireshark the key file `SSLKEYLOGFILE`.
+
+@q A client sent 1200 bytes, the address is not confirmed yet. How many bytes at most will the server send? => 3600 ## The limit is threefold.
+@q QUIC connections break when users behind a load balancer change networks, TCP is not involved. What should the balancer look at instead of the address? => connection id | cid | connection-id ## The address changes, the connection number stays.
+@pair 1200 bytes == The smallest size of the client’s first packet
+@pair The threefold limit == Protection from amplification attacks
+@pair qlog == A log of QUIC events on the program’s side
+@pair A short UDP entry on a firewall == Breaks of silent connections
+@order A site is slower in the office than at home. We check HTTP/3. :: Learn the protocol in the browser’s tools ;; Check the Alt-Svc header ;; Check UDP 443 through the office firewall ;; Compare the speed of h2 and h3 by force ;; Fix the rule and repeat the measurement
+=== step 3 Interception, mutual verification and terms
+### Decryption in a company
+A company proxy opens TLS: it shows the employee **its own** certificate from an internal root. The root is installed on laptops, but not inside containers, Java and mobile apps. Hence “certificate verify failed” only in some programs. Applications with a pinned certificate (**pinning**) will never accept the replacement, they are added to the exceptions.
+
+It is easy to recognize: look at **who issued** the certificate.
+```
+$ openssl s_client -connect pypi.example:443 </dev/null 2>/dev/null \
+  | openssl x509 -noout -issuer
+issuer=CN = Corp Inspection CA
+```
+
+### mTLS
+The client shows a certificate too. The error `certificate required` or `bad certificate` comes **from the server**: it did not get yours or did not accept it. Check which root the server expects (in the s_client output, the section Acceptable client certificate CA names).
+
+### Certificates live less and less
+The maximum term of public certificates is getting shorter: 200 days from March 2026, 100 from March 2027, 47 from March 2029. You cannot renew that by hand. You need ACME and monitoring of the certificate **the server gives out**, not of the file on disk: the file was updated, but the service was not restarted.
+
+@q The certificate file on disk is new, clients see an expired one. What was not done to the service? => restart | restarted | reload | reloaded | restart it | reload it ## It keeps the old certificate in memory.
+@q A site opens on a work laptop, but the certificate’s issuer is “Corp Inspection CA”. Which company device substituted the certificate? One word. => proxy | a proxy | the proxy ## It decrypts the traffic and signs with its own authority.
+@pair Pinning == The application will not accept a replaced certificate
+@pair mTLS == The client presents a certificate too
+@pair ACME == Automatic certificate renewal
+@pair A foreign issuer == A sign of decryption on the path
+=== points
+- “It works in the browser but not in the script”: the intermediate certificate is often forgotten.
+- A star replaces exactly one level of a name.
+- TLS 1.3 saves one RTT, QUIC one more.
+- 0-RTT can be replayed, it is not for payments.
+- HTTP/3 needs UDP 443, without it the browser silently goes back to TCP.
+- Check the certificate the server gives out, not the file on disk.
+=== cli
+openssl s_client -connect host:443 -servername host -showcerts </dev/null
+openssl x509 -noout -subject -issuer -dates -ext subjectAltName -in cert.pem
+curl -v --http3-only https://www.example.com/
+curl -sI https://www.example.com/ | grep -i alt-svc
+curl -w '%{time_connect} %{time_appconnect} %{time_starttransfer}\n' -so /dev/null https://host/
+tcpdump -ni eth0 udp port 443
+dig www.example.com HTTPS
+=== sources
+RFC 8446 — TLS 1.3
+RFC 9000 and RFC 9001 — QUIC, Using TLS to Secure QUIC
+RFC 9114 — HTTP/3
+RFC 8470 — Using Early Data in HTTP
+RFC 8555 — ACME
+=== guide man_quic_tls
+Certificate, handshake, HTTP/3.
+@fault unable to get local issuer => openssl s_client -connect host:443 -servername host => One certificate in the chain: the intermediate is missing.
+@fault Someone else’s certificate => openssl s_client -connect host:443 -servername host | openssl x509 -noout -issuer => An internal authority: the company proxy. Another site: no SNI.
+@fault Expired though it was renewed => echo | openssl s_client -connect host:443 | openssl x509 -noout -dates => The service did not reread the file.
+@fault A slow start => curl -so /dev/null -w '%{time_connect} %{time_appconnect} %{time_starttransfer}' https://host/ => The difference between the numbers shows the share of TCP, TLS and the server.
+@fault No HTTP/3 => curl --http3-only -I https://host/ => Timeout: UDP 443 is closed.
+@num Before the request: TLS 1.2 3 RTT with TCP, TLS 1.3 2 RTT, QUIC 1 RTT
+@num A star replaces one level of a name
+@num The first QUIC packet is at least 1200 bytes
+=== task tls_missing_intermediate 1 1
+title: The browser trusts it, the script does not
+text: Data exchange with a partner failed after a certificate was replaced. Enter the CN of the certificate that the partner must add on the server.
+cli:
+$ curl https://api.partner.example/
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+$ openssl s_client -connect api.partner.example:443 -servername api.partner.example
+Certificate chain
+ 0 s:CN = api.partner.example
+   i:CN = Example Intermediate R3
+Verify return code: 21 (unable to verify the first certificate)
+hint: A CN from the output
+answer: example intermediate r3 | cn = example intermediate r3
+why: The server gives only its own certificate, issued by Example Intermediate R3, and R3 itself is not in the chain. The client already keeps the root, there is no need to send it. A browser could find R3 itself, so the partner does not see the error.
+ref: RFC 8446
+=== task tls_wildcard_scope 1 1
+title: Where the star fits
+text: A certificate contains the names *.corp.example and corp.example. Enter the name of the site from the list that will show an error.
+cli:
+$ openssl x509 -noout -ext subjectAltName -in cert.pem
+X509v3 Subject Alternative Name:
+    DNS:*.corp.example, DNS:corp.example
+# sites
+corp.example
+wiki.corp.example
+api.dev.corp.example
+mail.corp.example
+hint: The whole name
+answer: api.dev.corp.example
+why: The star replaces one level: wiki and mail fit, api.dev is already two levels. corp.example itself is written separately. api.dev needs a separate certificate or *.dev.corp.example.
+ref: RFC 9525
+=== task mod_http3_quic_udp443 1 3
+title: HTTP/3 does not turn on in the office
+text: At home the browser uses h3, in the office only h2. Enter the protocol and port that must be opened on the firewall.
+cli:
+home$   curl --http3-only -sI https://www.example.com | head -1
+HTTP/3 200
+office$ curl --http3-only -sI https://www.example.com | head -1
+curl: (28) Connection timed out
+office$ curl -sI https://www.example.com | grep -iE "HTTP|alt-svc"
+HTTP/2 200
+alt-svc: h3=":443"; ma=86400
+hint: For example tcp 25
+answer: udp 443 | udp/443 | 443/udp | 443 udp
+why: The server offers HTTP/3 with Alt-Svc, at home it works, so the office network is in the way. HTTP/3 runs over QUIC, and QUIC over UDP 443. The site opens over TCP 443, so users notice only the difference in speed.
+ref: RFC 9114
+=== task mod_tls13_0rtt_handshake 2 2
+title: The payment went through twice
+text: The network moved a site to TLS 1.3, and rare double charges appeared. Enter the value of the ssl_early_data directive that must be set for this service.
+cli:
+nginx.conf (pay.example.com)
+  ssl_protocols TLSv1.3;
+  ssl_early_data on;
+  proxy_pass http://pay-backend;
+access.log
+198.51.100.7 [12:00:01.114] "POST /charge" 200 ssl_early_data=1
+198.51.100.7 [12:00:01.391] "POST /charge" 200 ssl_early_data=1
+app.log
+charge id=88121 card=*4410 amount=90   (12:00:01.120)
+charge id=88122 card=*4410 amount=90   (12:00:01.396)
+hint: As in nginx.conf
+answer: off
+why: Both requests came in 0-RTT early data. Such data can be replayed: a copy can be sent both by an attacker and by the client itself on a bad connection. For payments early data is turned off or answered with 425 Too Early. The application still needs an idempotency key.
+ref: RFC 8446 • RFC 8470
+=== task tls_time_budget 2 2
+title: Where the time went
+text: A user overseas complains about a slow sign-in. From the measurement enter how many milliseconds the TLS handshake took.
+cli:
+$ curl -so /dev/null -w 'dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer}\n' https://app.example.com/
+dns=0.004 tcp=0.154 tls=0.454 ttfb=0.640
+$ openssl s_client -connect app.example.com:443 | grep Protocol
+    Protocol  : TLSv1.2
+$ ping -c1 app.example.com | grep time
+time=150 ms
+hint: A number
+answer: 300
+why: curl’s values accumulate from the start: 454 − 154 = 300 ms. With an RTT of 150 this is exactly two trips, as TLS 1.2 should have. Moving to 1.3 will return 150 ms on every new connection. DNS (4 ms) and the server (186 − 150 = 36 ms) hardly matter.
+ref: RFC 8446
+=== task tls_inspection_container 2 5
+title: It works on the laptop but not in the container
+text: A Docker build does not download packages. Enter the name (CN) of the root authority whose certificate must be added to the image.
+cli:
+host$ curl -sI https://pypi.example/ | head -1
+HTTP/2 200
+ctr$ pip install requests
+SSLError: certificate verify failed: unable to get local issuer certificate
+ctr$ openssl s_client -connect pypi.example:443 -servername pypi.example
+ 0 s:CN = pypi.example
+   i:CN = Corp Inspection Issuing 2
+ 1 s:CN = Corp Inspection Issuing 2
+   i:CN = Corp Root CA
+ctr$ date      -> the right time
+hint: A CN from the output
+answer: corp root ca
+why: The site’s certificate is issued by an internal authority: the company proxy decrypts the traffic. The Corp Root CA root is installed on the laptop but not in the container image. The server has already sent the intermediate Issuing 2. You must not turn off verification in pip: that removes protection altogether.
+ref: RFC 8446
+=== task quic_lb_migration 3 4
+title: A break when leaving the office
+text: HTTP/3 users lose a download when their phone moves from Wi-Fi to LTE. There are 4 servers behind the load balancer. Enter what it must use to direct QUIC packets instead of addresses and ports.
+cli:
+srv2 qlog: connection cid=02a81f77  path 192.0.2.10:51000  active
+           ... 14:02:07 last packet
+lb  log:   14:02:08 udp 203.0.113.99:40211 -> vip:443  hash -> srv4
+srv4 qlog: 14:02:08 short header packet, unknown cid=02c7e410
+           -> stateless reset sent
+client:    path change 192.0.2.10 -> 203.0.113.99
+           cid 02a81f77 -> 02c7e410 (spare, given by srv2 in advance)
+lb  config: algorithm = hash(src-ip, src-port, dst-ip, dst-port)
+# servers write their number into the first byte of the cid: 02 = srv2
+answer: connection id | cid | connection-id
+why: The phone changed its address, the hash brought the packet to srv4, but the connection lives on srv2. Srv4 does not know the number and drops it. During the move the phone took a spare number, but the same srv2 gave it, so the first byte is still 02. TCP never raised this question: there an address change always breaks the connection.
+ref: RFC 9000
+=== task tls_cert_rotation_order 3 5
+title: Moving to short certificates
+text: The certificates of 60 services are renewed by hand once a year. The maximum term is getting shorter, automation without outages is needed. Put the steps in order.
+order:
+Make a list of all names and places where certificates are kept
+Turn on a check of the term of what the servers really give out
+Set up ACME on a test service, including reloading the service
+Renew the certificate by force and make sure clients see the new one
+Move the services in groups, starting with the least important
+Set an alert if a renewal has not happened with a third of the term left
+why: Without a list the automation will miss a forgotten server. Monitoring is turned on before the automation: it catches both old and new mistakes. The most common of them: the file was updated, but the service keeps the old one in memory, so check exactly what the client sees.
+ref: RFC 8555

@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.warfarellen.netops.arena.model.AppLanguage
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.career.CareerGame
 import com.warfarellen.netops.arena.engine.career.CareerEngine
@@ -340,7 +341,7 @@ internal fun JournalPage(state: CareerState, onOpenEntry: (Int) -> Unit) =
         items(state.log.asReversed(), key = { it.id }) { e -> EntryCard(e) { onOpenEntry(e.id) } }
     }
 
-internal fun dateTime(wall: Long): String = java.text.SimpleDateFormat("d MMMM, HH:mm", java.util.Locale.getDefault()).format(wall)
+internal fun dateTime(wall: Long): String = java.text.SimpleDateFormat("d MMMM, HH:mm", AppLanguage.current.locale).format(wall)
 
 @Composable
 internal fun authorText(i: Incident): String = when (i.source) {

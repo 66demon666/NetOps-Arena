@@ -1,1 +1,1 @@
-Network engineer trainer: courses, incidents, topologies. Russian interface
+Network engineer trainer: courses, incidents, topologies and packet building

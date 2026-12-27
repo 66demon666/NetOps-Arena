@@ -1,15 +1,17 @@
 package com.warfarellen.netops.arena.data.local
 
+import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.model.AppText
 import org.json.JSONObject
 
 /** Kinds of editable content tracked in [ContentRevisionEntity]. */
 enum class ContentKind(val titleRu: String) {
-    QUESTION("Задача"),
-    ARTICLE("Урок / статья"),
-    TOPIC("Тема"),
-    CATEGORY("Категория"),
-    LAB_ITEM("Протокол / сценарий"),
-    TOPOLOGY("Топология")
+    QUESTION(AppText.get(R.string.code_task)),
+    ARTICLE(AppText.get(R.string.code_lesson_article)),
+    TOPIC(AppText.get(R.string.code_topic)),
+    CATEGORY(AppText.get(R.string.code_category)),
+    LAB_ITEM(AppText.get(R.string.code_protocol_scenario)),
+    TOPOLOGY(AppText.get(R.string.code_topology))
 }
 
 /**

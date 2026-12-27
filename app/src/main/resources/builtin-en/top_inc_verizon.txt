@@ -1,0 +1,210 @@
+=== topic
+domain: INCIDENTS
+tier: 2
+title: Verizon, 2019: an optimizer and a route leak
+short: The 2019 leak
+about: How a link selection program at a small provider pulled away the traffic of Cloudflare, Amazon and Linode
+needs: top_inc_youtube, top_bgp_policy
+protocol: proto_bgp4
+=== intro
+June 24, 2019, 10:30 UTC. Sites behind Cloudflare, Amazon and Linode open every other time. Traffic to them goes through a metals company in Pennsylvania.
+
+Nobody attacked. One program was improving routes for itself, and its hints got out to the big internet. At the worst moment Cloudflare lost about 15% of its worldwide traffic.
+=== step 2 A chain of three networks
+| Network | Who it is | What it did |
+|---|---|---|
+| AS 33154 | DQE, a provider | Created specific routes with a program and gave them to a customer |
+| AS 396531 | Allegheny, a plant with two providers | Passed them to its second provider |
+| AS 701 | Verizon, a global operator | Accepted them and gave them to everyone |
+
+### Where the specific routes came from
+DQE ran a **BGP optimizer**. It splits someone else’s network into parts to send half of the traffic into one link and half into another. Cloudflare announced `104.20.0.0/20`, and inside DQE `104.20.0.0/21` and `104.20.8.0/21` appeared.
+
+Inside your own network this works. Outside it is an announcement of other people’s networks with a longer mask, and it beats the real one.
+
+```sequence
+AS33154 -> AS396531: 104.20.0.0/21 and many more networks of others
+AS396531 -> AS701: The same
+AS701 -> Internet: A specific route to Cloudflare through the plant
+note: Traffic of global services goes into the plant’s link
+```
+
+@q The optimizer splits 104.20.0.0/20 into two equal parts. The first is 104.20.0.0/21. Enter the second. => 104.20.8.0/21 ## A /21 holds 2048 addresses, that is 8 in the third octet.
+@q Which network in the chain was the last that could have stopped the leak for the whole world: the first, the second or the third? => third | the third | 3 | 3rd ## AS 701 gave the routes to everyone.
+@pair AS 33154 == A program created the routes
+@pair AS 396531 == A customer passed foreign routes to its second provider
+@pair AS 701 == A large operator accepted them without a check
+=== step 2 A leak and a hijack: what is the difference
+In 2008 someone else’s network was **announced as their own**. Here the beginning of the path still looked like the truth, and something else was broken: the route passed where it must not go.
+
+### The valley-free rule
+A route received from a provider or a peer is given **only to your own customers**. A customer that gives one provider’s routes to another becomes free transit between them.
+
+| Received from | To a customer | To a peer | To a provider |
+|---|---|---|---|
+| Customer | Yes | Yes | Yes |
+| Peer | Yes | No | No |
+| Provider | Yes | No | No |
+
+The plant received routes from one provider and gave them to another. This is the last cell of the table. It happens when there is no outbound policy: by the old rules BGP gives its neighbors everything it knows.
+
+> [!TIP] RFC 8212 requires: without an explicit policy eBGP accepts and sends nothing. Check whether this is on in your network. In FRR it is `bgp ebgp-requires-policy`.
+
+@q A route was received from provider A. Who can it be given to: provider B, a peer or a customer? => customer | a customer | the customer | customers ## Otherwise you become transit between A and B.
+@q You have one /24 of your own and two providers. How many networks must you announce to each? => 1 | one ## Only your own.
+@pair Hijack == Someone else’s network is announced as one’s own
+@pair Leak == A route is passed to someone it must not go to
+@pair No outbound policy == A customer gives its provider everything it knows
+=== step 2 Four locks, and none was closed
+Any of these locks at the border between Verizon and the plant would have stopped the outage.
+
+1. **A limit on the number of routes.** The plant announces a few of its own networks. If thousands came from it, the session must be closed.
+2. **A filter by an IRR list.** Accept only networks registered to the customer.
+3. **RPKI.** Cloudflare signed its networks with a maximum length of `/20`. A `/21` route would have been Invalid.
+4. **A path filter.** A customer cannot be the road to the largest operators: a path from it with their AS inside is dropped.
+
+```bars
+Usual number from the customer: 2 networks
+Limit: 10 networks
+```
+
+### How to choose the limit
+Take the usual number and a margin: the customer has 2 networks, the limit is 10. Not 100,000 “so that it does not get in the way”. A limit that never fires does not protect.
+
+@q Cloudflare signed 104.20.0.0/20 with a maximum length of 20. What validation state will 104.20.8.0/21 get? => invalid ## Length 21 is more than allowed.
+@q A customer announces 3 networks. Which limit is more reasonable: 10, 5000 or 900000? => 10 ## The limit must fire in a leak.
+@pair Route limit == Closes the session on a flood of foreign networks
+@pair IRR filter == Lets only the customer’s networks through
+@pair RPKI == Drops a mask that is too long
+@pair Path filter == Does not let a customer lead to large operators
+=== step 3 What to do if it is not your fault
+Cloudflare could not fix someone else’s network. It looked for people: it called and wrote to DQE and Verizon. DQE stopped giving the routes to the plant, and everything recovered. When the report was published, more than eight hours later, Verizon had not answered.
+
+### Lessons
+- You need contacts of other networks’ engineers **before** an outage. PeeringDB and personal contacts matter more than a general mailbox.
+- Specific routes in response do not always help. Against a `/21` you can announce a `/22`, but for hundreds of networks this takes long, and the table grows for everyone.
+- If you use an optimizer, mark its routes with the `no-export` community and check that none of them gets out.
+
+> [!WARN] `no-export` rests on the neighbor’s honesty. A network that removed communities will let the route go further. So you need both a mark and a filter.
+
+@q Which standard community forbids a neighbor to pass a route beyond its AS? => no-export | no export | noexport ## 65535:65281.
+@q Someone else’s leak contains 104.20.8.0/21. What mask length will you announce to win without splitting the network more than needed? => /22 | 22 ## One bit longer is enough.
+@pair no-export == A request not to pass the route further
+@pair PeeringDB == Where to look for contacts of engineers on duty
+@pair An outbound filter == Does not depend on the neighbor’s honesty
+@order Another network pulled your traffic away. Put the actions in order. :: See from outside the path through the other network ;; Find out which AS created the route and who spread it ;; Contact both ;; Announce more specific networks for the most important addresses ;; After the withdrawal remove the temporary announcements
+=== points
+- A leak is dangerous even without bad intent: an ordinary customer breaks the path rules.
+- Provider routes are given only to your own customers.
+- The route limit on a customer is set close to the usual number.
+- RPKI with an exact length cuts off split networks.
+- Contacts of engineers of large networks are found before an outage.
+- Optimizer routes must not get out.
+=== cli
+# FRR: a customer gives its provider only its own
+ip prefix-list MY-NETS permit 203.0.113.0/24
+route-map TO-ISP permit 10
+ match ip address prefix-list MY-NETS
+# Provider: a limit and a filter for the customer
+neighbor 192.0.2.2 maximum-prefix 10
+neighbor 192.0.2.2 prefix-list CUSTOMER-7 in
+# What is really sent to the neighbor
+show ip bgp neighbors 192.0.2.1 advertised-routes
+# Build a list from IRR
+bgpq4 -4 -l CUSTOMER-7 AS64500
+=== sources
+Cloudflare — How Verizon and a BGP Optimizer Knocked Large Parts of the Internet Offline Today
+https://blog.cloudflare.com/how-verizon-and-a-bgp-optimizer-knocked-large-parts-of-the-internet-offline-today/
+RFC 7908 — Problem Definition and Classification of BGP Route Leaks
+RFC 8212 — Default External BGP Route Propagation Behavior without Policies
+MANRS — Mutually Agreed Norms for Routing Security
+=== guide man_inc_verizon
+Foreign routes passed through a customer.
+@fault Traffic to global services goes through your customer => show ip bgp neighbors 192.0.2.2 routes => Foreign networks came from the customer: a leak.
+@fault The customer’s link is full of foreign transit => show ip bgp neighbors 192.0.2.1 advertised-routes => The customer gives the provider everything.
+@fault The session with a customer closed by itself => show ip bgp summary => State Idle (PfxCt): the limit fired, look for a leak.
+@num Limit on a customer: the usual number and a small margin
+@num Cloudflare lost about 15% of traffic at the worst moment
+@num Without a policy eBGP must not pass anything (RFC 8212)
+=== task inc_vz_half 1 1
+title: Two halves
+text: An optimizer split 104.20.0.0/20 into two equal networks to send them into different links. Enter the second one with its mask.
+cli:
+optimizer> show improvements 104.20.0.0/20
+ 104.20.0.0/21    via ISP-A
+ ?                via ISP-B
+hint: Network and mask
+answer: 104.20.8.0/21
+why: A /20 holds 4096 addresses, each half has 2048, that is eight /24 networks. The first half takes 104.20.0–7, the second starts at 104.20.8.0. Inside a network such a split is handy, but outside both halves beat the real /20.
+ref: Cloudflare, 24.06.2019
+=== task inc_vz_rules 1 2
+title: Who can it be given to
+text: You have two providers, a peer and customers. Match the source of a route and who it is given to.
+pairs:
+Your own network == All neighbors
+Your customer’s network == Everyone: the customer pays for reachability
+A route from provider A == Only your own customers
+A route of the internal optimizer == Nobody outside
+why: Your own and customer networks are shown to everyone. One provider’s route given to another turns you into free transit: this is what happened to the plant in 2019. The optimizer’s hints are needed only inside.
+ref: RFC 7908
+=== task inc_vz_where 2 3
+title: The last lock
+text: A reconstruction of session settings. Tap the network at whose input the leak could have been stopped before going out to the world, but there were no checks.
+cli:
+AS33154 -> AS396531    export: full table + optimizer routes
+AS396531 -> AS701      export: no policy
+AS701 import from customer AS396531:
+  maximum-prefix: not set
+  prefix-list:    not set
+  rpki:           not checked
+AS701 -> peers         export: customer routes
+hops:
+AS 33154 / DQE
+AS 396531 / plant
+!AS 701 / Verizon
+Peers / the whole world
+why: All three made mistakes, but AS 701 had three ways to notice that something was wrong: the number of routes, the list of the customer’s networks and RPKI. After this point the route looks like an ordinary route of a large operator’s customer, and it is hard for peers to tell it apart.
+ref: Cloudflare, 24.06.2019
+=== task inc_vz_limit 2 3
+title: Why the session closed
+text: A reconstruction: a limit is set on a customer. Enter how many networks the customer must announce by contract, if the limit was chosen by the rule “multiply the usual number by five”.
+cli:
+R1# show ip bgp summary
+Neighbor     AS       MsgRcvd  Up/Down   State/PfxRcd
+192.0.2.2    396531   88120    00:02:11  Idle (PfxCt)
+R1# show running-config | include maximum-prefix
+ neighbor 192.0.2.2 maximum-prefix 15
+R1# show logging | include MAXPFX
+%BGP-3-MAXPFXEXCEED: Number of prefixes received from 192.0.2.2: 16 exceeds limit 15
+hint: A number
+answer: 3
+why: 15 / 5 = 3. The limit fired on the sixteenth network, and a leak of thousands of routes stopped in the first seconds. Before bringing the session up by hand, find out what the customer announced: simply raising the limit will bring the outage back.
+ref: RFC 7454
+=== task inc_vz_export 3 2
+title: Transit against your will
+text: The plant’s link to AS 701 is full of inbound traffic, though employees download almost nothing. From the output enter how many extra networks the plant gives its neighbor.
+cli:
+FW-EDGE# show ip bgp neighbors 192.0.2.17 advertised-routes
+   Network            Next Hop      Path
+*> 203.0.113.0/24     0.0.0.0       i
+*> 198.51.100.0/24    0.0.0.0       i
+*> 104.20.0.0/21      192.0.2.9     33154 13335 i
+*> 104.20.8.0/21      192.0.2.9     33154 13335 i
+*> 192.0.2.128/25     0.0.0.0       i
+*> 172.105.0.0/20     192.0.2.9     33154 63949 i
+Total number of prefixes 6
+answer: 3
+why: Its own are the lines where the path is empty: only `i` and a zero next hop. There are three. The other three were received from AS 33154, that is from another provider, and must not be given away. The /25 network is its own, though neighbors will most likely drop it. A list of its own networks at the output fixes this.
+ref: RFC 7908 • Cloudflare, 24.06.2019
+=== task inc_vz_fix 3 4
+title: So that it does not repeat
+text: You are responsible for a network with two providers and want to install an optimizer. Order the work so that at no step can foreign routes get out.
+order:
+Make a list of your own networks
+Put a filter by this list on the output to both providers
+Check that only your own networks go to the neighbors
+Set the no-export mark on the optimizer’s routes
+Turn the optimizer on for one test network
+Check again what goes to the neighbors, and widen the scope
+why: The filter is put in place before the source of dangerous routes. The mark is the second layer: it will save you if the filter is broken, but it is not enough alone, because a neighbor may remove it. The check is needed twice: before turning on and after, when dangerous routes already exist.
+ref: RFC 7454 • RFC 8212

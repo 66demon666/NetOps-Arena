@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ai_sampling_title">Температура и другие параметры</string>
-    <string name="ai_sampling_subtitle">Действуют только в этом режиме. Проверка фактов и ответов всегда идёт с низкой температурой, на неё ползунки не влияют</string>
-    <string name="ai_sampling_none">%1$s не даёт менять температуру и другие параметры: они заданы самим сервисом. Разнообразие можно менять через промпты.</string>
-    <string name="ai_sampling_needs_no_thinking">Пока %1$s размышляет, эти параметры не действуют: %2$s. Чтобы их настроить, выключите размышления.</string>
-    <string name="ai_sampling_unknown">Приложение не знает возможностей %1$s. Если сервер не примет параметр, запрос уйдёт без него. Это покажет кнопка проверки ниже.</string>
-    <string name="ai_sampling_reset">Вернуть все на «Авто»</string>
-    <string name="ai_sampling_temperature">Температура</string>
-    <string name="ai_sampling_temperature_auto">приложение само подбирает температуру для каждого шага</string>
-    <string name="ai_sampling_temperature_low">точнее и предсказуемее, но материалы больше похожи друг на друга</string>
-    <string name="ai_sampling_temperature_middle">баланс точности и разнообразия</string>
-    <string name="ai_sampling_temperature_high">разнообразнее, но больше ошибок и испорченных ответов</string>
+    <string name="ai_sampling_title">Temperature and other parameters</string>
+    <string name="ai_sampling_subtitle">They work only in this mode. Facts and answers are always checked at a low temperature, and the sliders do not affect that</string>
+    <string name="ai_sampling_none">%1$s does not let you change temperature and other parameters: the service sets them itself. You can change variety through the prompts.</string>
+    <string name="ai_sampling_needs_no_thinking">While %1$s is thinking, these parameters do nothing: %2$s. To adjust them, turn thinking off.</string>
+    <string name="ai_sampling_unknown">The app does not know what %1$s can do. If the server rejects a parameter, the request goes without it. The test button below will show this.</string>
+    <string name="ai_sampling_reset">Set all back to “Auto”</string>
+    <string name="ai_sampling_temperature">Temperature</string>
+    <string name="ai_sampling_temperature_auto">the app picks the temperature for each step itself</string>
+    <string name="ai_sampling_temperature_low">more accurate and predictable, but materials look more alike</string>
+    <string name="ai_sampling_temperature_middle">balance of accuracy and variety</string>
+    <string name="ai_sampling_temperature_high">more varied, but with more mistakes and broken answers</string>
     <string name="ai_sampling_top_p">Top P</string>
-    <string name="ai_sampling_top_p_hint">чем меньше, тем реже модель берёт маловероятные слова. Обычно меняют либо его, либо температуру</string>
-    <string name="ai_sampling_presence">Штраф за повтор тем</string>
-    <string name="ai_sampling_presence_hint">чем больше, тем охотнее модель переходит к новому</string>
-    <string name="ai_sampling_frequency">Штраф за повтор слов</string>
-    <string name="ai_sampling_frequency_hint">чем больше, тем реже повторяются одни и те же слова. Высокие значения портят термины и команды</string>
-    <string name="ai_sampling_refused">Сервер не принял параметры: %1$s. Запросы идут без них</string>
+    <string name="ai_sampling_top_p_hint">the lower it is, the more rarely the model picks unlikely words. Usually you change either this or temperature</string>
+    <string name="ai_sampling_presence">Presence penalty</string>
+    <string name="ai_sampling_presence_hint">the higher it is, the more readily the model moves on to something new</string>
+    <string name="ai_sampling_frequency">Frequency penalty</string>
+    <string name="ai_sampling_frequency_hint">the higher it is, the more rarely the same words repeat. High values spoil terms and commands</string>
+    <string name="ai_sampling_refused">The server rejected these parameters: %1$s. Requests go without them</string>
 </resources>

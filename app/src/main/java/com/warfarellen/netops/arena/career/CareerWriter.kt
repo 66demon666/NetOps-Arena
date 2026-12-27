@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.career
 
+import com.warfarellen.netops.arena.AppLocale
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
@@ -13,8 +14,8 @@ import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
 import com.warfarellen.netops.arena.data.ai.CareerAi
 import com.warfarellen.netops.arena.engine.NetOpsEngines
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.ui.text.AiErrorText
-import com.warfarellen.netops.arena.ui.text.AppText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -61,6 +62,8 @@ class CareerWriter(
  * closed; if it comes too late, the alarm of the game takes an incident from the base.
  */
 class CareerJobService : JobService() {
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
+
     private var work: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {

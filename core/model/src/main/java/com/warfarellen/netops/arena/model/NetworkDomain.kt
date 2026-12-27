@@ -1,6 +1,7 @@
 package com.warfarellen.netops.arena.model
 
 import androidx.compose.runtime.Immutable
+import com.warfarellen.netops.arena.core.model.R
 
 enum class NetworkDomain(
     val titleRu: String,
@@ -8,17 +9,17 @@ enum class NetworkDomain(
     val subtitleRu: String
 ) {
     SWITCHING_L2(
-        titleRu = "L2 Коммутация",
+        titleRu = AppText.get(R.string.domain_l2_switching),
         shortCode = "L2/STP",
         subtitleRu = "VLAN, 802.1Q, RSTP, LACP, ARP, Storm Control"
     ),
     ROUTING_L3(
-        titleRu = "Маршрутизация",
+        titleRu = AppText.get(R.string.domain_routing),
         shortCode = "BGP/OSPF",
         subtitleRu = "eBGP/iBGP, LocalPref, OSPF LSA, BFD, ECMP"
     ),
     SUBNETTING_IP(
-        titleRu = "IP & Адресация",
+        titleRu = AppText.get(R.string.domain_ip_addressing),
         shortCode = "CIDR/v6",
         subtitleRu = "CIDR, VLSM, Wildcard, IPv6 SLAAC/NDP, NAT"
     ),
@@ -28,19 +29,19 @@ enum class NetworkDomain(
         subtitleRu = "VXLAN, BGP EVPN, Kubernetes CNI, Cilium, MTU"
     ),
     SECURITY_VPN(
-        titleRu = "Безопасность",
+        titleRu = AppText.get(R.string.domain_security),
         shortCode = "Sec/VPN",
         subtitleRu = "WireGuard, IPsec IKEv2, RPKI/ROA, ACL, 802.1X"
     ),
     MODERN_PROTOCOLS(
-        titleRu = "Стек и Сервисы",
+        titleRu = AppText.get(R.string.domain_stack_and_services),
         shortCode = "QUIC/DNS",
         subtitleRu = "HTTP/3 QUIC, TLS 1.3, DNSSEC/DoH, gNMI, SNMPv3"
     ),
     /** Lessons about real outages, told from public reports. */
     INCIDENTS(
-        titleRu = "Крупные аварии",
-        shortCode = "Аварии",
+        titleRu = AppText.get(R.string.domain_major_outages),
+        shortCode = AppText.get(R.string.domain_outages),
         subtitleRu = "YouTube 2008, Verizon 2019, Cloudflare 2020, Facebook 2021"
     )
 }
@@ -65,24 +66,24 @@ enum class QuizDifficulty(
     val descriptionRu: String
 ) {
     ADAPTIVE(
-        titleRu = "Адаптивный",
+        titleRu = AppText.get(R.string.domain_adaptive),
         badge = "AUTO",
-        descriptionRu = "Задачи и ИИ-контент под ваш измеренный уровень по каждой теме; правила подсказок — как у этого уровня"
+        descriptionRu = AppText.get(R.string.domain_tasks_and_ai_content_at_your_measured)
     ),
     L1_NOC(
         titleRu = "Junior",
         badge = "Junior",
-        descriptionRu = "Задачи 1 уровня, подсказки формата видны, в инцидентах одна явная неисправность и готовые команды"
+        descriptionRu = AppText.get(R.string.domain_level_1_tasks_format_hints_are_visible)
     ),
     L2_MIDDLE(
         titleRu = "Middle",
         badge = "Middle",
-        descriptionRu = "Задачи 1–3 с упором на 2, подсказка по кнопке, причина + отвлекающий симптом, XP ×1.15"
+        descriptionRu = AppText.get(R.string.domain_level_1_3_tasks_mostly_2_a_hint_on_request)
     ),
     L3_SENIOR(
         titleRu = "Senior+",
         badge = "Senior",
-        descriptionRu = "Только задачи 2–3, без подсказок и готовых команд, каскадные сбои и ложные следы, XP ×1.35"
+        descriptionRu = AppText.get(R.string.domain_only_level_2_3_tasks_no_hints_or_ready)
     )
 }
 
@@ -92,48 +93,48 @@ enum class GameMode(
     val xpMultiplier: Float
 ) {
     DAILY_INCIDENT(
-        titleRu = "Дежурный инцидент дня",
-        subtitleRu = "5 кейсов: слабые места, повтор и новое • +50 XP за серию",
+        titleRu = AppText.get(R.string.domain_incident_shift_of_the_day),
+        subtitleRu = AppText.get(R.string.domain_5_cases_weak_spots_review_and_something),
         xpMultiplier = 1.0f
     ),
     AI_QUIZ(
-        titleRu = "Квиз с нейросетью",
-        subtitleRu = "ИИ генерирует уникальные CLI/пары/семы",
+        titleRu = AppText.get(R.string.domain_ai_quiz),
+        subtitleRu = AppText.get(R.string.domain_ai_generates_unique_cli_tasks_pairs_and),
         xpMultiplier = 1.0f
     ),
     HARDCORE_LAB(
         titleRu = "Senior Hardcore Lab",
-        subtitleRu = "Без угадывания: CLI-ввод, пары RFC, порядок, графы",
+        subtitleRu = AppText.get(R.string.domain_no_guessing_cli_input_rfc_pairs_ordering),
         xpMultiplier = 1.0f
     ),
     INCIDENT_LAB(
-        titleRu = "Инциденты NOC",
-        subtitleRu = "Разбор CLI-логов, CLI-ввод и поиск первопричины",
+        titleRu = AppText.get(R.string.domain_noc_incidents),
+        subtitleRu = AppText.get(R.string.domain_cli_log_analysis_cli_input_and_root_cause),
         xpMultiplier = 1.0f
     ),
     PACKET_PATH(
-        titleRu = "Трассировка пакета",
-        subtitleRu = "Укажи сбойный узел прямо на схеме",
+        titleRu = AppText.get(R.string.domain_packet_trace),
+        subtitleRu = AppText.get(R.string.domain_point_to_the_faulty_node_right_on_the),
         xpMultiplier = 1.0f
     ),
     TOPOLOGY_LAB(
-        titleRu = "Топологические задачи",
-        subtitleRu = "Сборка, резервирование N+1 и настройка устройств",
+        titleRu = AppText.get(R.string.domain_topology_tasks),
+        subtitleRu = AppText.get(R.string.domain_building_n_1_redundancy_and_device),
         xpMultiplier = 1.0f
     ),
     SUBNET_BLITZ(
-        titleRu = "Калькулятор-блиц",
-        subtitleRu = "LPM, Route Summarization, VLSM и ручной расчёт",
+        titleRu = AppText.get(R.string.domain_calculator_blitz),
+        subtitleRu = AppText.get(R.string.domain_lpm_route_summarization_vlsm_and),
         xpMultiplier = 1.0f
     ),
     PROTOCOL_BLITZ(
-        titleRu = "Квиз: Стандарты и RFC",
-        subtitleRu = "Сопоставление протоколов, портов, флагов и ввод",
+        titleRu = AppText.get(R.string.domain_quiz_standards_and_rfcs),
+        subtitleRu = AppText.get(R.string.domain_matching_protocols_ports_and_flags_and),
         xpMultiplier = 1.0f
     ),
     TRACK_DRILL(
-        titleRu = "Квиз по слабым темам",
-        subtitleRu = "Прицельное повторение и закрытие пробелов",
+        titleRu = AppText.get(R.string.domain_weak_topics_quiz),
+        subtitleRu = AppText.get(R.string.domain_targeted_review_that_closes_gaps),
         xpMultiplier = 1.0f
     )
 }
@@ -147,10 +148,10 @@ enum class ChallengeType {
 }
 
 enum class TopicHealth(val labelRu: String) {
-    STRONG("Сильная"),
-    WEAK("Слабая"),
-    REVIEW_DUE("Повторить"),
-    UNEXPLORED("Изучить")
+    STRONG(AppText.get(R.string.domain_strong)),
+    WEAK(AppText.get(R.string.domain_weak)),
+    REVIEW_DUE(AppText.get(R.string.domain_review)),
+    UNEXPLORED(AppText.get(R.string.domain_study))
 }
 
 @Immutable
@@ -260,12 +261,12 @@ data class EngineerRank(
 ) {
     companion object {
         private val tiers = listOf(
-            EngineerRank(1, "L1 NOC Стажёр", 0, 250),
-            EngineerRank(2, "L1 Дежурный инженер", 250, 650),
-            EngineerRank(3, "L2 NetOps Инженер", 650, 1250),
-            EngineerRank(4, "L3 Core Специалист", 1250, 2100),
-            EngineerRank(5, "Senior Routing Архитектор", 2100, 3400),
-            EngineerRank(6, "Principal NetOps Лид", 3400, 5000)
+            EngineerRank(1, AppText.get(R.string.domain_l1_noc_trainee), 0, 250),
+            EngineerRank(2, AppText.get(R.string.domain_l1_on_call_engineer), 250, 650),
+            EngineerRank(3, AppText.get(R.string.domain_l2_netops_engineer), 650, 1250),
+            EngineerRank(4, AppText.get(R.string.domain_l3_core_specialist), 1250, 2100),
+            EngineerRank(5, AppText.get(R.string.domain_senior_routing_architect), 2100, 3400),
+            EngineerRank(6, AppText.get(R.string.domain_principal_netops_lead), 3400, 5000)
         )
 
         fun fromXp(xp: Int): EngineerRank {
@@ -278,9 +279,9 @@ enum class ManualSection(
     val titleRu: String,
     val shortBadge: String
 ) {
-    THEORY_NETWORK("Теория сетей", "Сети L1–L7"),
-    THEORY_DEVICE("Устройства и ASIC", "Устройства"),
-    GUIDE("Полевые гайды", "Гайд")
+    THEORY_NETWORK(AppText.get(R.string.domain_network_theory), AppText.get(R.string.domain_networks_l1_l7)),
+    THEORY_DEVICE(AppText.get(R.string.domain_devices_and_asics), AppText.get(R.string.domain_devices)),
+    GUIDE(AppText.get(R.string.domain_field_guides), AppText.get(R.string.domain_guide))
 }
 
 @Immutable

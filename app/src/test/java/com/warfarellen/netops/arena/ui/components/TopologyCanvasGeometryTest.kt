@@ -2,6 +2,7 @@ package com.warfarellen.netops.arena.ui.components
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.model.TopologyGraph
 import com.warfarellen.netops.arena.model.TopologyLinkSpec
 import com.warfarellen.netops.arena.model.TopologyNodeSpec
@@ -12,7 +13,9 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class TopologyCanvasGeometryTest {
 
     private fun node(id: String, x: Float, y: Float) =

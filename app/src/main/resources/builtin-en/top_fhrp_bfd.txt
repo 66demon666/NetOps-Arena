@@ -1,0 +1,272 @@
+=== topic
+domain: ROUTING_L3
+tier: 2
+title: VRRP and BFD: fast backup
+short: VRRP/BFD
+about: A shared gateway on two routers, detecting a failure in fractions of a second and reasons why the backup does not work
+needs: top_ospf_core
+protocol: proto_ipv4
+=== intro
+You have two routers, two providers, double power. The first router dies, and the network is down. Why? The computers have one gateway entered, and it is the address of the dead one.
+
+Redundancy has two parts: **who will replace it** and **how fast they will learn about it**. VRRP solves the first, BFD the second. Between them hides a third that people forget: checking that the replacement is really able to work.
+=== step 1 One address for two
+**VRRP** creates a virtual gateway. The address 10.1.0.1 does not belong to either router permanently, the current **master** owns it.
+
+```sequence
+R1 (priority 110) -> Group 224.0.0.18: I am the master, once a second
+note: R1 went down, no announcements for a little over 3 seconds
+R2 (priority 100) -> All in VLAN: GARP: 10.1.0.1 is mine now
+```
+
+The trick is in the MAC. The virtual address has a virtual MAC `00:00:5e:00:01:XX`, where XX is the group number. In a switchover the MAC **does not change**, so ARP on the computers stays correct. The GARP is needed by the switches: they rewrite the port.
+
+| | VRRP | HSRP (Cisco) |
+|---|---|---|
+| Standard | RFC 9568 | Vendor’s own |
+| Default priority | 100 | 100 |
+| Giving the role back to the stronger one | On | Off |
+
+### A real backup or an idle one
+In one VLAN the second router usually stands idle. To load both, make R1 the master for VLAN 10 and R2 for VLAN 20.
+
+@q The virtual MAC is 00:00:5e:00:01:14. What is the VRRP group number (decimal)? => 20 ## 0x14 = 20.
+@q The master changed, but the ARP entry on the computers stayed correct. What did not change about the gateway? => mac | mac address | mac-address | virtual mac | the mac ## Only the port on the switch changed.
+@pair Virtual MAC == Moves together with the master role
+@pair Priority == Higher means more important
+@pair GARP at switchover == Shows the switches the new port
+@pair Preempt == The stronger one takes the role back
+@order The master went down. What happens? :: Announcements stop coming ;; The wait timer runs out ;; The backup becomes master ;; It sends a gratuitous ARP ;; The switches rewrite the port
+=== step 2 The master is alive, but there is no internet
+R1 is healthy and honestly says “I am the master”. Only its provider link has died. Computers send it packets, and it does not know what to do with them.
+
+The solution is **tracking**. If the uplink or a control address is lost, the priority goes down.
+
+```
+track 10 ip sla 1 reachability
+interface Vlan10
+ vrrp 10 ip 10.1.0.1
+ vrrp 10 priority 110
+ vrrp 10 track 10 decrement 20
+```
+110 − 20 = 90, that is less than the neighbor’s 100, and the role moves. If you write `decrement 5`, you get 105, and nothing happens. This is the most common mistake.
+
+### What else to fear
+**Two masters at once.** The routers do not hear each other’s announcements: the VLAN is not allowed on the trunk between them, an ACL cuts protocol 112 or the VRRP version does not match. Each thinks it is the main one, and the gateway’s MAC jumps between ports.
+
+**Returning too early.** R1 rebooted and took the role at once, but BGP is not up yet. Users are without a network again. A delay helps: `preempt delay minimum 180`.
+
+> [!KEY] Track not your own port but what the link is for: a host behind the provider.
+
+@q The master’s priority is 120, the neighbor’s is 100. What is the smallest decrement that moves the role? => 21 ## 120 − 21 = 99 < 100. With equal priorities the working master keeps the role.
+@q Both routers show state Master in one group. To which IPv4 multicast address do they send the announcements that do not arrive? => 224.0.0.18 ## If they heard each other, one would give in.
+@pair decrement is too small == The priority fell, but the role stayed
+@pair Two masters == Announcements do not pass between the routers
+@pair preempt delay == Waits until the routes come up
+@pair IP protocol 112 == The filter must let it through
+=== step 2 BFD: learning about a failure in 150 ms
+The routers are connected through a switch. The far one’s cable broke, but the near one’s port is up: the link to the switch is whole. OSPF will notice after 40 seconds, BGP after 180.
+
+**BFD** sends small packets over **UDP 3784** many times a second. Three in a row are lost, and it tells the protocol: the neighbor is gone.
+
+Detection time = agreed interval × multiplier. With 50 ms and a multiplier of 3 it is **150 ms**.
+
+```
+R1# show bfd neighbors details
+NeighAddr     State  Holddown(mult)  Int
+10.0.12.2     Up     132 (3)         50
+Registered protocols: BGP OSPF
+MinTxInt: 50000, MinRxInt: 50000, Multiplier: 3
+```
+The line **Registered protocols** matters most. If BGP is not there, BFD works on its own, and BGP will not learn about its conclusions.
+
+### Do not overdo it
+An interval of 50 ms is reasonable if **hardware** handles BFD. If it is the CPU, during a route recalculation it will be late with a packet, BFD will declare a failure, a new recalculation starts, and so on in a circle. On virtual routers and links over the internet take 300 ms × 3 and more.
+
+@q Interval 300 ms, multiplier 3. After how many milliseconds is a failure detected? => 900 ## 300 × 3 = 900.
+@q R1 is ready to send every 50 ms, R2 is ready to receive no more often than every 200 ms. At what interval (ms) will R1 send packets? => 200 ## The larger of the two values is taken.
+@pair No BGP in Registered protocols == The failure is noticed, but the session is not closed
+@pair 50 ms on a CPU == False failures under load
+@pair UDP 3784 == BFD packets for a neighbor on the same link
+@order A break behind a switch with BFD on. Put the events in order. :: BFD packets stop coming ;; Three intervals pass ;; BFD declares the neighbor down ;; The routing protocol closes the adjacency ;; Traffic moves to the backup path
+=== step 3 Counting the full recovery time
+“We have BFD, the switchover is 150 ms” is only the first term of the sum.
+
+```bars
+Detection (BFD 50×3): 150 ms
+Sending the LSA and waiting for SPF: 250 ms
+Calculation: 20 ms
+Writing thousands of routes to the chip: 600 ms
+```
+
+The longest is often the last one. Three methods help:
+
+- **A backup path in advance.** LFA and TI-LFA for the IGP, PIC for BGP: the backup next hop is already in the chip, and switching does not depend on the number of routes.
+- **Fast SPF timers.** The first calculation at once, the next ones with a growing pause, so that a “blinking” link does not load the network.
+- **Several equal paths.** With ECMP the other paths are already working.
+
+### Do not repair too fast
+A link that blinks once a minute is worse than a break if you react instantly. So people switch away quickly and come back with a delay: `carrier-delay up 30`, dampening, preempt delay.
+
+### Test on the live network
+Treat a backup that was not tested as missing. The test: a stream of packets every 10 ms is running, the link is turned off, lost packets × 10 ms give the real time.
+
+@q A stream of 100 packets per second, 85 were lost in the switchover. How many milliseconds did the break last? => 850 ## One packet is 10 ms.
+@q BFD noticed the failure in 150 ms, but the break is 2 seconds. The table has 900 thousand BGP routes. Which mechanism keeps a backup next hop in hardware? A three-letter abbreviation. => pic | bgp pic ## Prefix Independent Convergence: the time does not depend on the number of routes.
+@pair TI-LFA == A backup path for the IGP is calculated in advance
+@pair BGP PIC == Switching does not depend on the number of routes
+@pair Link-up delay == Protection from a blinking link
+@pair Growing SPF pause == A blinking link will not load the CPUs
+=== points
+- The virtual MAC does not change with the master, ARP on hosts stays correct.
+- The decrement must bring the priority below the neighbor’s.
+- Track a host behind the provider, not your own port.
+- BFD detection time equals the interval multiplied by the multiplier.
+- Check that the protocol is registered in BFD.
+- Away fast, back with a delay.
+=== cli
+# Cisco IOS-XE
+show vrrp brief
+show standby brief
+show track
+show bfd neighbors details
+# FRR
+vtysh -c "show bfd peers"
+vtysh -c "show vrrp"
+# Linux (keepalived)
+journalctl -u keepalived -f
+tcpdump -ni eth0 vrrp
+=== sources
+RFC 9568 — VRRP Version 3 for IPv4 and IPv6
+RFC 5880 — Bidirectional Forwarding Detection
+RFC 5881 — BFD for IPv4 and IPv6 (Single Hop)
+RFC 7490 — Remote Loop-Free Alternate Fast Reroute
+=== guide man_fhrp_bfd
+The gateway did not switch, or switched for nothing.
+@fault Two gateways think they are the main one => show vrrp brief => Both are Master: announcements do not pass between them. Look for the VLAN or a multicast filter.
+@fault The uplink fell, the gateway stayed => show track => The uplink is not tracked, or the decrement is too small.
+@fault BFD breaks without a failure => show bfd neighbors details => The interval is too short, or the CPU is loaded.
+@fault Losses after the return => show vrrp | include preempt => It came back before routing was up. A preempt delay is needed.
+@num VRRP: protocol 112, 224.0.0.18, priority 100
+@num VRRP MAC: 00:00:5e:00:01:group number
+@num BFD time = interval × multiplier, 300 × 3 = 900 ms
+=== task fhrp_who_master 1 1
+title: Who is the gateway now
+text: All sides are healthy and hear each other, preempt is on. Enter the name of the router that becomes the master of group 10.
+cli:
+R1  vrrp 10 priority 100   address 10.1.0.2
+R2  vrrp 10 priority 120   address 10.1.0.3
+R3  vrrp 10 priority 110   address 10.1.0.4
+hint: Name
+answer: r2
+why: The highest priority wins, R2 has 120. Addresses are compared only with equal priorities, and there the higher one wins too.
+ref: RFC 9568
+=== task fhrp_host_gateway 1 1
+title: The gateway was entered wrong
+text: After R1 failed some computers were left without a network, though R2 became master. Enter the gateway address that must be set on all computers.
+cli:
+R2# show vrrp brief
+Interface  Grp Pri  State   Master addr  Group addr
+Vlan10     10  100  Master  10.1.0.3     10.1.0.1
+pc-working$ ip route show default
+default via 10.1.0.1 dev eth0
+pc-broken$ ip route show default
+default via 10.1.0.2 dev eth0
+hint: IPv4 address
+answer: 10.1.0.1
+why: The group address 10.1.0.1 moved to R2, and computers that use it work. The affected ones had R1’s own address (10.1.0.2) entered, and it died together with the router. The routers’ real addresses are never set as a gateway.
+ref: RFC 9568
+=== task l3_bfd_fast_failover 1 3
+title: Why the break was noticed after three minutes
+text: The routers are connected through the provider’s switch. A break on the far side was noticed by the BGP timer. How many milliseconds would detection take with the proposed BFD settings?
+cli:
+14:02:10 break on the far side, Gi0/1 on R1 stayed up/up
+14:05:08 %BGP-5-ADJCHANGE: neighbor 10.0.12.2 Down Hold Timer Expired
+Proposed configuration of R1 and R2:
+ bfd interval 200 min_rx 200 multiplier 3
+ neighbor 10.0.12.2 fall-over bfd
+hint: Number of milliseconds
+answer: 600
+why: R1’s port did not go down because the link to the switch is whole. BGP waited for the hold time, 180 seconds. With BFD the failure is found in 200 × 3 = 600 ms, and `fall-over bfd` closes the session at once.
+ref: RFC 5880
+=== task fhrp_track_decrement 2 2
+title: Tracking fired, the role stayed
+text: R1’s provider link died, track noticed it, but traffic still goes to R1. Enter the smallest decrement with which R2 becomes master.
+cli:
+R1# show vrrp interface Vlan10
+ State is Master
+ Priority is 125 (cfgd 130)
+   Track object 10 state Down decrement 5
+R2# show vrrp interface Vlan10
+ State is Backup
+ Priority is 110
+ Preemption enabled
+hint: A number
+answer: 21
+why: R1’s configured priority is 130, R2 has 110. It must go below 110: 130 − 21 = 109. With decrement 20 the priorities become equal, and a backup router takes the role only if its priority is strictly higher. In practice take a margin, for example 30.
+ref: RFC 9568
+=== task fhrp_dual_master 2 2
+title: The gateway split in two
+text: Half of the packets are lost, the gateway’s MAC jumps. Tap the place that needs fixing.
+cli:
+R1# show vrrp brief : Vlan10 grp 10 pri 110 Master
+R2# show vrrp brief : Vlan10 grp 10 pri 100 Master
+SW1# show interfaces trunk
+Port   Vlans allowed on trunk
+Gi1/0/1 (R1)   10,20
+Gi1/0/24 (SW2) 20
+SW2# show interfaces trunk
+Port   Vlans allowed on trunk
+Gi1/0/1 (R2)   10,20
+Gi1/0/24 (SW1) 10,20
+hops:
+R1 / Vlan10
+!SW1 / Gi1/0/24
+SW2 / Gi1/0/24
+R2 / Vlan10
+why: Both routers think they are master because they do not hear each other. On SW1 the trunk to SW2 allows only VLAN 20, and VLAN 10 announcements do not pass. On SW2 the list is right. VLAN 10 must be added on Gi1/0/24 of switch SW1.
+ref: RFC 9568
+=== task bfd_not_registered 2 3
+title: BFD is there but does not help
+text: BFD was turned on, but in a break BGP still waited 180 seconds. Enter the end of the command “neighbor 10.0.12.2 …” for IOS-XE that is missing.
+cli:
+R1# show bfd neighbors details
+NeighAddr     State  Holddown(mult)  Int
+10.0.12.2     Up     512 (3)         200
+Registered protocols: OSPF
+R1# show running-config | section router bgp
+router bgp 65010
+ neighbor 10.0.12.2 remote-as 65020
+ neighbor 10.0.12.2 timers 60 180
+hint: Two or three words
+answer: fall-over bfd | neighbor 10.0.12.2 fall-over bfd
+why: The BFD session works, but only OSPF is registered in it. BGP will not learn about the failure until the hold time expires. `neighbor 10.0.12.2 fall-over bfd` subscribes BGP to BFD events.
+ref: RFC 5882
+=== task fhrp_early_preempt 3 2
+title: The second outage of the morning
+text: R1 rebooted after a failure, and a minute later the network was lost again for two and a half minutes. Enter the minimum preempt delay in seconds, a multiple of 30, that would remove the second break.
+cli:
+09:00:00 R1 reload complete
+09:00:04 %VRRP-6-STATECHANGE: Vlan10 Grp 10 state Backup -> Master
+09:00:41 %OSPF-5-ADJCHG: Nbr 10.255.0.9 from LOADING to FULL
+09:01:15 %BGP-5-ADJCHANGE: neighbor 203.0.113.2 Up
+09:02:34 BGP: initial table received, 912044 prefixes installed
+R1# show running-config interface Vlan10 | include vrrp
+ vrrp 10 priority 120
+ vrrp 10 preempt
+answer: 180
+why: R1 took the role after 4 seconds but got the full table only at 09:02:34, that is 154 seconds after boot. OSPF FULL and “neighbor Up” are false finishes: the session is there, the routes are not yet. The nearest multiple of 30 not below 154 is 180.
+ref: RFC 9568
+=== task fhrp_failover_test_order 3 4
+title: Testing the backup before an audit
+text: You need to prove that a failure of R1’s link is survived in under a second, and not cause an outage. The window is 30 minutes. Put the steps in order.
+order:
+Write down VRRP roles, routes and the load of both links
+Check that R2 can carry all traffic and sees the same routes
+Prepare a rollback and console access
+Start a stream of test packets every 10 ms
+Turn off the provider link on R1, not R1 itself
+Count the lost packets and check R2’s role
+Bring the link back and check that the return went without losses
+why: Without the initial state there is nothing to compare with. R2’s readiness is checked before the shutdown. It is the link that is turned off: this tests the tracking and not only the death of a router. The return is part of the test too, networks fail on it just as often.
+ref: RFC 9568 • RFC 5880

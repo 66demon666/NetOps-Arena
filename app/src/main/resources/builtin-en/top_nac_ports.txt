@@ -1,0 +1,301 @@
+=== topic
+domain: SECURITY_VPN
+tier: 2
+title: Access port security
+short: 802.1X
+about: Who plugged into the wall socket: 802.1X, MAB, DHCP snooping, DAI and how not to lock out the office together with the intruder
+needs: top_vlan_stp, top_dhcp
+=== intro
+A visitor pulled the cable out of a printer and plugged it into a laptop. Without port protection the laptop is already in the internal network: it has an address, a gateway and neighbors.
+
+Port protection answers the question “who are you?” before it gives access. A configuration mistake answers it with “nobody” to all employees on Monday morning, so rolling it out matters no less than the protocols themselves.
+=== step 1 Three levels of protection
+| Level | What it checks | What it saves you from |
+|---|---|---|
+| Port security | How many MACs are on the port | A home switch, table overflow |
+| MAB | Whether the MAC is in a list | A random device |
+| 802.1X | A certificate or password | A swapped device |
+
+**A MAC is not a password.** It is printed on the printer’s sticker and is changed with one command. MAB suits devices that cannot do 802.1X, and only with limited access.
+
+### Port security
+```
+interface Gi1/0/12
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security violation restrict
+```
+What to do on a violation:
+- `protect`: silently drop the extra;
+- `restrict`: drop and log;
+- `shutdown` (the default): turn the port off.
+
+There is a computer behind an IP phone, so the minimum is two MACs. Some phones show their MAC in both the voice and the ordinary VLAN, then three are needed.
+
+@q A port went into err-disabled with the reason psecure-violation. Which violation mode is configured? => shutdown ## This is the default mode.
+@q Someone else’s laptop got the printer’s access because the port let devices in by a list of addresses. What is such a check called? => mab | mac authentication bypass ## A MAC is easy to forge.
+@pair Port security == Limits the number of MACs
+@pair MAB == Lets in by an address from a list
+@pair 802.1X == Requires a certificate or password
+@pair restrict == Drops the extra and writes to the log
+=== step 2 802.1X: a conversation of three
+Three take part: the device (**supplicant**), the switch (**authenticator**) and the **RADIUS** server. The switch decides nothing itself, it passes messages on.
+
+```sequence
+Laptop -> Switch: EAPOL-Start
+Switch -> Laptop: Who are you?
+Laptop -> Switch: A user or computer name
+Switch -> RADIUS: Access-Request, UDP 1812
+note: Inside EAP the certificate is being checked
+RADIUS --> Switch: Access-Accept, VLAN 30
+Switch -> Laptop: EAP-Success, the port is open
+```
+
+Before success the port lets through only EAPOL frames.
+
+### What comes together with “yes”
+RADIUS can return a VLAN, an access list (dACL), a reauthentication time. A VLAN needs **three** attributes: `Tunnel-Type=VLAN`, `Tunnel-Medium-Type=802`, `Tunnel-Private-Group-ID=30`. If one is missing, the switch may leave the port’s VLAN.
+
+### EAP-TLS or a password
+**EAP-TLS**: certificates on both sides, there is nothing to steal. **PEAP-MSCHAPv2**: a password inside TLS. If the client does not check the server’s certificate, a fake RADIUS will collect password hashes.
+
+@q A device passed the check but stayed in the port’s VLAN instead of the assigned one. How many Tunnel attributes must RADIUS return? => 3 | three ## Type, Medium-Type and Private-Group-ID.
+@q Which of the participants decides about access? => radius | radius server | the radius server ## The switch only carries out the answer.
+@pair Supplicant == The 802.1X program on the device
+@pair Authenticator == A switch or access point
+@pair EAP-TLS == Certificates on both sides
+@pair PEAP without checking the certificate == Password hashes can be stolen
+@order A laptop connects to an 802.1X port. :: The link came up, the port is closed ;; EAPOL exchange with the switch ;; The switch asks RADIUS ;; RADIUS checks the certificate ;; An Access-Accept with a VLAN comes ;; The port opens, the client asks for an address
+=== step 2 Printer, phone and timers
+A printer does not answer EAPOL. The switch waits, repeats, and only then tries MAB.
+
+How long to wait? By default on Cisco `tx-period 30` and `max-reauth-req 2`:
+**(2 + 1) × 30 = 90 seconds**. By that time the printer’s DHCP client has given up and taken 169.254.x.x.
+
+Options:
+- reduce it: `tx-period 10` gives 30 seconds;
+- try MAB first, with 802.1X at a higher priority;
+- run both at the same time (concurrent), if the platform can.
+
+### If RADIUS died
+Without preparation the office will not get into the network. You need two servers, a liveness check and a **critical VLAN**: temporary access when no server answers.
+
+Tell the cases apart:
+
+| Answer | Meaning |
+|---|---|
+| Access-Reject | The server is alive and refused |
+| Silence | The network, port, key or RADIUS client address |
+
+A **wrong shared key** looks like silence: the server silently drops the request, there is an entry only in its own log.
+
+@q tx-period 10, max-reauth-req 2. After how many seconds will the switch move to MAB? => 30 ## (2 + 1) × 10.
+@q All checks end with a timeout, the server answers ping, its log says “invalid Message-Authenticator”. What does not match? => key | the key | shared key | shared secret | secret | the shared secret ## The server drops the request without an answer.
+@pair Access-Reject == The server is alive and refused
+@pair Critical VLAN == Access when RADIUS is unavailable
+@pair 169.254.x.x on a printer == DHCP did not wait until the port opened
+@pair Guest VLAN == For devices without 802.1X
+=== step 2 Rogue DHCP and rogue ARP
+Even a verified device can do harm: turn on its own DHCP or pretend to be the gateway.
+
+**DHCP snooping** divides ports into trusted (toward the server) and the rest. DHCP replies from an untrusted port are dropped. It also builds a table of “MAC, IP, port, VLAN”.
+
+**Dynamic ARP Inspection** checks ARP against this table. A host says “10.1.0.1 is me”, but by the table it has 10.1.0.77: the frame is dropped.
+
+**IP Source Guard** does the same for ordinary IP packets.
+
+```flow
+DHCP snooping builds a table
+DAI checks ARP against it
+IP Source Guard checks packets against it
+```
+
+### The order of turning on decides everything
+Turning on DAI before the table is filled means dropping **everyone’s** ARP. Two more traps:
+- servers and printers with a static address will not appear in the table, they need manual entries;
+- after a reboot the table is empty if it is not saved to flash or a server.
+
+@q trust was not set on the uplink to the DHCP server. What will users stop getting? => addresses | address | ip | ip addresses | ip address ## The server’s replies are dropped on an untrusted port.
+@q DAI was turned on, and a printer with a static address disappeared. What data about it does the switch not have? => binding | bindings | snooping entry | snooping binding | snooping record | entry in the snooping table | table entry ## It did not get its address over DHCP.
+@pair DHCP snooping == Keeps out a rogue DHCP server
+@pair DAI == Keeps out forged ARP
+@pair IP Source Guard == Keeps out a foreign source IP address
+@order You are turning on protection in a working network. :: Mark the trusted ports ;; Turn on DHCP snooping ;; Wait until all leases are renewed ;; Add entries for static addresses ;; Turn on DAI ;; Turn on IP Source Guard
+=== step 3 Roll out and not be the one to blame
+Closing all ports at once means learning about forgotten devices from angry people. Go step by step:
+
+1. **Monitor mode**: the check runs, but access is open. You collect a log of failures.
+2. **Low impact**: before the check DHCP, DNS and the boot server are open, the rest is closed.
+3. **Closed mode**: only EAPOL before the check.
+
+### A bypass: a device in the middle
+An intruder puts a small switch between an employee’s laptop and the wall socket. The laptop passes 802.1X, the port is open, and the foreign device uses the same MAC and IP. 802.1X checks the **start** but not every frame. **MACsec** (802.1AE) protects from this: it encrypts and signs every frame with keys obtained during EAP.
+
+### Port mode
+- `single-host`: one MAC;
+- `multi-domain`: a phone and a computer;
+- `multi-auth`: every MAC is checked separately;
+- `multi-host`: the first one is checked, **everyone** is let in. Dangerous on a wall socket, needed for an access point.
+
+@q On a wall socket the first client passed the check, and three more got in after it without a check. Which port mode is configured? => multi-host | multihost ## The first one is checked, all are let in.
+@q Which standard protects every frame after the 802.1X check? The abbreviation. => macsec | 802.1ae ## It encrypts and signs frames on the link.
+@pair Monitor mode == Checks but blocks nobody
+@pair Closed mode == Only EAPOL passes before the check
+@pair multi-domain == A phone and a computer behind it
+@pair MACsec == Protects from a device in the middle
+=== points
+- A MAC address is not proof, MAB gets only limited access.
+- RADIUS decides, the switch carries it out.
+- The wait before MAB equals (max-reauth-req + 1) × tx-period.
+- RADIUS silence and RADIUS refusal are different failures.
+- DAI is turned on only after the snooping table is filled.
+- Roll out through monitor mode, not with a closed port at once.
+=== cli
+show authentication sessions interface Gi1/0/12 details
+show dot1x interface Gi1/0/12 details
+show aaa servers
+test aaa group radius user pass new-code
+show ip dhcp snooping binding
+show ip arp inspection statistics vlan 30
+show port-security interface Gi1/0/12
+=== sources
+IEEE 802.1X — Port-Based Network Access Control
+IEEE 802.1AE — MAC Security (MACsec)
+RFC 2865 — RADIUS
+RFC 3580 — IEEE 802.1X RADIUS Usage Guidelines
+RFC 5216 — EAP-TLS
+=== guide man_nac_ddos
+A port does not let a device in.
+@fault It is unknown what RADIUS decided => show authentication sessions interface Gi1/0/12 details => Method, status, VLAN and access list.
+@fault All checks end with a timeout => show aaa servers => Neither accept nor reject: the network, port or shared key.
+@fault A printer with 169.254 => show dot1x interface Gi1/0/20 details => MAB starts too late. Reduce tx-period.
+@fault A server disappeared after DAI => show ip arp inspection statistics => DHCP Drops: a static address without an entry.
+@num RADIUS: UDP 1812 and 1813
+@num Wait before MAB = (max-reauth-req + 1) × tx-period
+@num The order: snooping, waiting for leases, DAI, Source Guard
+=== task nac_port_security_phone 1 1
+title: The phone works, the computer does not
+text: A computer was connected to a phone, and the port shut down. Enter the smallest maximum value that must be set.
+cli:
+SW# show port-security interface Gi1/0/12
+Port Status            : Secure-shutdown
+Violation Mode         : Shutdown
+Maximum MAC Addresses  : 1
+SW# show logging | include Gi1/0/12
+%PORT_SECURITY-2-PSECURE_VIOLATION: caused by MAC 0050.56aa.0007 on Gi1/0/12
+# behind the port: a phone (voice VLAN) and a computer (data VLAN),
+# the phone shows its MAC only in the voice VLAN
+hint: A number
+answer: 2 | two
+why: There are two devices behind the port, but one address is allowed. You need 2, and after the fix bring the port up by hand or with errdisable recovery. Phones that show their MAC in both VLANs will need 3.
+ref: Cisco Port Security
+=== task nac_snooping_trust 1 4
+title: Addresses disappeared for the whole floor
+text: DHCP snooping was turned on, and new clients stopped getting addresses. The DHCP server is behind Gi1/0/48. Enter the command that is missing on this port.
+cli:
+SW# show ip dhcp snooping
+Switch DHCP snooping is enabled
+configured on following VLANs: 30
+Interface      Trusted   Rate limit (pps)
+Gi1/0/1        no        15
+Gi1/0/48       no        unlimited
+SW# show ip dhcp snooping statistics
+Packets Dropped From untrusted ports = 412
+hint: An interface command
+answer: ip dhcp snooping trust
+why: The server’s replies come from Gi1/0/48, the port is untrusted, and the switch considers the server a rogue one. Only uplinks should be trusted: trust on a user port would bring the original problem back.
+ref: Cisco DHCP Snooping
+=== task nac_reject_or_silence 1 3
+title: A refusal or silence
+text: In the morning nobody passed 802.1X. Enter what does not match on the switch and the server.
+cli:
+SW# show aaa servers
+RADIUS: id 1, host 10.50.0.12, auth-port 1812
+ Authen: request 312, timeouts 312
+         Response: accept 0, reject 0
+radius$ tail radius.log
+Dropping packet from client sw-floor3: invalid Message-Authenticator!
+hint: A RADIUS setting
+answer: shared key | key | shared secret | secret | the shared secret | the key
+why: There are neither accepts nor rejects, only timeouts. The server gets the requests but drops them because of a wrong shared key. If the accounts were the problem, the reject counter would grow.
+ref: RFC 2865
+=== task sec_8021x_mab_fallback 2 3
+title: A printer gets 169.254
+text: Printers turn on but take the address 169.254.x.x. A printer’s DHCP client waits 60 seconds. Enter the largest tx-period of 10, 15, 20, 30 with which MAB starts before 60 seconds.
+cli:
+interface Gi1/0/20
+ authentication order dot1x mab
+ dot1x timeout tx-period 30
+ dot1x max-reauth-req 2
+SW# show authentication sessions interface Gi1/0/20
+ Method  State
+ dot1x   Stopped
+ mab     Authc Success
+Link up 09:00:00, MAB success 09:01:31
+hint: A number
+answer: 15
+why: The wait equals (2 + 1) × tx-period. With 30 it is 90 seconds, as the log shows. With 20 exactly 60, the client is already giving up. With 15 it is 45, there is a margin. Too small a value does harm too: a computer that boots slowly will not manage to answer 802.1X.
+ref: IEEE 802.1X
+=== task nac_dai_static 2 4
+title: They broke what they were protecting
+text: After DAI was turned on the alarm system server disappeared. Enter the IP address that needs a manual ARP ACL entry.
+cli:
+SW# show ip arp inspection statistics vlan 40
+Vlan  Forwarded  Dropped  DHCP Drops  ACL Drops
+ 40     81200      640       640          0
+SW# show logging | include DAI
+%SW_DAI-4-DHCP_SNOOPING_DENY: 1 Invalid ARPs (Req) on Gi1/0/7, vlan 40
+ ([0010.aabb.0007/10.40.0.20/0000.0000.0000/10.40.0.1])
+SW# show ip dhcp snooping binding | include Vlan|40
+0010.aabb.0003  10.40.0.31  71200  dhcp-snooping  40  Gi1/0/3
+0010.aabb.0005  10.40.0.35  70110  dhcp-snooping  40  Gi1/0/5
+hint: IPv4 address
+answer: 10.40.0.20
+why: In the log the sender comes first: MAC 0010.aabb.0007 and IP 10.40.0.20. The address is static, it is not in the snooping table, so its ARP is dropped. 10.40.0.1 is the gateway the server is looking for. An arp access-list is written for static addresses.
+ref: Cisco DAI
+=== task nac_radius_vlan 2 2
+title: The check passed, the VLAN is wrong
+text: An employee passed 802.1X but stayed in VLAN 1. Enter the name of the attribute missing in the RADIUS answer.
+cli:
+radius$ radiusd -X
+Sending Access-Accept Id 41 to 10.9.0.7
+  Tunnel-Type = VLAN
+  Tunnel-Private-Group-Id = "30"
+  Session-Timeout = 28800
+SW# show authentication sessions interface Gi1/0/9 details
+  User-Name: ivanova    Status: Authorized
+  Vlan Policy: N/A      Vlan: 1
+SW# show vlan brief | include 30
+30   STAFF   active
+hint: Attribute name
+answer: tunnel-medium-type
+why: Assigning a VLAN needs three attributes: Tunnel-Type, Tunnel-Medium-Type (value IEEE-802) and Tunnel-Private-Group-Id. The second is missing, and the switch ignores the others. VLAN 30 exists on the switch, Session-Timeout has nothing to do with the VLAN.
+ref: RFC 3580
+=== task nac_rollout_order 3 5
+title: Turn on 802.1X on 3000 ports
+text: You need to close ports across the whole company without stopping work. The inventory is incomplete. Put the steps in order.
+order:
+Set up two RADIUS servers and a critical VLAN, test a failure of both
+Turn on monitor mode on one floor
+Go through the failure log and find devices without 802.1X
+Add these devices to MAB with limited access
+Spread monitor mode to all floors
+Move floors to closed mode one at a time
+Review the MAB list regularly
+why: First prepare the behavior when RADIUS fails, otherwise a server outage will stop the company. Monitor mode gives the missing inventory for free. The MAB list is a weak spot, without review foreign and written-off devices pile up in it.
+ref: IEEE 802.1X
+=== task nac_mitm_bridge 3 5
+title: One MAC, two devices
+text: Scanning comes from port Gi1/0/33, though an employee’s laptop passed the check there, and the laptop itself has no suspicious processes. Enter the technology that would not let a foreign device use this session.
+cli:
+SW# show authentication sessions interface Gi1/0/33 details
+ MAC Address: 0050.56aa.1133   IP: 10.30.1.33
+ Oper host mode: single-host   Method: dot1x (EAP-TLS)  Status: Authorized
+$ tcpdump (SPAN Gi1/0/33) -v
+0050.56aa.1133 10.30.1.33 > 10.50.0.9:  ttl 128, id 41200, window 64240
+0050.56aa.1133 10.30.1.33 > 10.50.0.10: ttl 64,  id 0,     window 29200
+0050.56aa.1133 10.30.1.33 > 10.50.0.11: ttl 64,  id 0,     window 29200
+notebook$ no network connections to 10.50.0.10
+answer: macsec | 802.1ae
+why: Different TTLs (128 and 64) and window sizes give away two operating systems behind one MAC. Someone put a device between the laptop and the wall socket. The single-host mode does not help: there is one address. MACsec signs every frame with a key from EAP, and foreign frames will be dropped.
+ref: IEEE 802.1AE

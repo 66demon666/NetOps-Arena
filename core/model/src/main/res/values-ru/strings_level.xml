@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="level_tcp_tls_quic_http3_dns_dnssec_load">TCP, TLS, QUIC/HTTP3, DNS/DNSSEC, балансировка и прикладные сервисы</string>
+    <string name="level_l5_l7_protocols">Протоколы L5–L7</string>
+    <string name="level_vpn_nac_802_1x_firewalls_rpki_protection">VPN, NAC/802.1X, межсетевые экраны, RPKI, защита от DDoS и подмены</string>
+    <string name="level_network_security">Сетевая безопасность</string>
+    <string name="level_clos_fabrics_vxlan_evpn_kubernetes">Фабрики Clos, VXLAN/EVPN, Kubernetes-сети, overlay и underlay</string>
+    <string name="level_data_center_and_clouds">ЦОД и облака</string>
+    <string name="level_ospf_bgp_ip_addressing_ecmp_service">OSPF/BGP, IP-адресация, ECMP, операторские и магистральные сети</string>
+    <string name="level_routing_and_transport">Маршрутизация и транспорт</string>
+    <string name="level_switching_vlan_stp_lacp_addressing">Коммутация, VLAN/STP/LACP, адресация, физика, ASIC и производительность устройств</string>
+    <string name="level_l1_l2_and_hardware">L1–L2 и железо</string>
+    <string name="level_evenly_across_all_areas_from_l1_to">Ровно по всем областям: от L1 до приложений</string>
+    <string name="level_generalist">Универсал</string>
+    <string name="level_designing_networks_from_scratch_justifying">Проектирование сетей с нуля, обоснование компромиссов и ревью чужих схем</string>
+    <string name="level_multi_step_incidents_fault_tolerance_evpn">Многошаговые инциденты, отказоустойчивость, EVPN/VXLAN, производительность железа</string>
+    <string name="level_diagnosis_from_logs_and_dumps_building">Диагностика по логам и дампам, настройка топологий по ТЗ, BGP/OSPF, VPN</string>
+    <string name="level_basic_protocols_addressing_typical_access">Базовые протоколы, адресация, типовые сбои доступа и уверенный CLI</string>
+</resources>

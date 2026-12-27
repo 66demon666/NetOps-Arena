@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.engine.topology
 
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.HopStatus
 import com.warfarellen.netops.arena.model.NodeConfigRequirement
 import com.warfarellen.netops.arena.model.TopologyDeviceConfig
@@ -129,19 +130,19 @@ class TopologyJsonCodec(
         }
     }
 
-    fun fromJson(rawText: String, fallbackTitle: String = "Топология"): Result<TopologyGraph> {
+    fun fromJson(rawText: String, fallbackTitle: String = AppText.get(R.string.topology_file_topology)): Result<TopologyGraph> {
         return try {
             val cleaned = extractJsonObject(rawText)
             val root = JSONObject(cleaned)
             val graphObj = root.optJSONObject("topologyGraph") ?: root
             val parsed = parseGraphObject(graphObj, fallbackTitle)
             if (parsed.nodes.isEmpty()) {
-                Result.failure(IllegalArgumentException("В JSON не найдены узлы (массив nodes пуст)"))
+                Result.failure(IllegalArgumentException(AppText.get(R.string.topology_file_no_nodes_found_in_the_json_the_nodes_array)))
             } else {
                 Result.success(mutator.autoLayout(parsed))
             }
         } catch (e: Exception) {
-            Result.failure(IllegalArgumentException("Ошибка разбора JSON топологии: ${e.message}"))
+            Result.failure(IllegalArgumentException(AppText.get(R.string.topology_file_could_not_parse_the_topology_json, e.message)))
         }
     }
 
@@ -149,7 +150,7 @@ class TopologyJsonCodec(
         runCatching { parseGraphObject(JSONObject(rawText)) }.getOrNull()
             ?.takeIf { g -> g.nodes.isNotEmpty() && g.nodes.all { it.x in 0f..1f && it.y in 0f..1f } }
 
-    fun parseGraphObject(obj: JSONObject, fallbackTitle: String = "Топология"): TopologyGraph {
+    fun parseGraphObject(obj: JSONObject, fallbackTitle: String = AppText.get(R.string.topology_file_topology)): TopologyGraph {
         val nodesArr = obj.optJSONArray("nodes") ?: JSONArray()
         val parsedNodes = buildList {
             for (i in 0 until nodesArr.length()) {

@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.ui.text
 
+import com.warfarellen.netops.arena.model.AppLanguage
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.data.ai.AiConfig
@@ -9,9 +10,9 @@ import com.warfarellen.netops.arena.data.ai.AiSettingsPlan
 import com.warfarellen.netops.arena.data.ai.AiSettingsPlan.Reason
 import com.warfarellen.netops.arena.data.ai.SamplingParam
 import com.warfarellen.netops.arena.data.ai.setupOf
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.ui.components.reasoningTitleRes
 import com.warfarellen.netops.arena.ui.components.titleRes
-import java.util.Locale
 
 /** What a change of the AI settings really does, in the app's own words: the assistant's text may say something else. */
 object AiSettingsText {
@@ -44,7 +45,7 @@ object AiSettingsText {
         if (r.byDepth) R.string.ai_reasoning_by_depth else if (!r.enabled) R.string.ai_reasoning_no_thinking else reasoningTitleRes(r.effort)
     ).lowercase()
 
-    private fun value(v: Double?): String = v?.let { "%.2f".format(Locale("ru"), it).trimEnd('0').trimEnd(',') } ?: AppText.get(R.string.ai_reasoning_auto)
+    private fun value(v: Double?): String = v?.let { "%.2f".format(AppLanguage.current.locale, it).trimEnd('0').trimEnd(',', '.') } ?: AppText.get(R.string.ai_reasoning_auto)
 
     private fun problems(plan: AiSettingsPlan): List<String> = plan.skipped.groupBy({ it.reason to it.subject }, { it.activity }).map { (what, modes) ->
         val (reason, subject) = what

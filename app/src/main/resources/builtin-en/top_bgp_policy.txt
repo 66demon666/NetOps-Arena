@@ -1,0 +1,287 @@
+=== topic
+domain: ROUTING_L3
+tier: 3
+title: BGP policies: steering traffic
+short: BGP policies
+about: Best path selection on real outputs, steering outbound and inbound traffic, communities and route leaks
+needs: top_bgp_ops
+protocol: proto_bgp4
+=== intro
+A company has two providers. The expensive link is full, the cheap one is empty. An engineer added a prepend, and nothing changed.
+
+BGP knows nothing about speed, price and load. It compares attributes in a strict order and stops at the first difference. Steering traffic means putting the right difference **at the right step** and on **the right side**.
+=== step 2 The selection ladder
+The comparison goes from top to bottom and ends at the first difference.
+
+| Step | What is better |
+|---|---|
+| 1. Weight (Cisco, FRR) | Higher |
+| 2. LOCAL_PREF | Higher |
+| 3. Own route | Yes |
+| 4. AS_PATH | Shorter |
+| 5. Origin | i, then e, then ? |
+| 6. MED | Lower, **if the neighbor AS is the same** |
+| 7. Type | eBGP is better than iBGP |
+| 8. IGP metric to the next hop | Lower |
+| 9. Oldest eBGP, then Router ID | Lower |
+
+Paths with an unreachable next hop are removed even before the ladder.
+
+### An example
+```
+198.51.100.0/24
+  A: 65200 64512          localpref 100, MED 10,  external
+  B: 65300 64512          localpref 100, MED 500, external
+  C: 65300 65300 64512    localpref 200, MED 0,   internal
+```
+The eye is drawn to the short path A. But LOCAL_PREF is compared before length, and **C** wins. If C had 100, it would drop out at step 4. Next A and B: MED 10 and 500 are **not compared**, because the neighbor AS differ (65200 and 65300). The following steps will decide.
+
+> [!KEY] Do not look for the “best in general”. Look for the first step where the paths differ.
+
+@q Path A has LOCAL_PREF 150 and five AS in the path, path B has LOCAL_PREF 100 and one AS. Which wins? => a ## LOCAL_PREF is checked before AS_PATH.
+@q Paths: from AS 65200 with MED 50, from AS 65200 with MED 20, from AS 65300 with MED 5. Everything else is equal. Which MED wins in the pair that will be compared by MED? => 20 ## By default MED is compared only between paths from one neighbor AS.
+@pair LOCAL_PREF == Works across your whole AS
+@pair Weight == Works only on this router
+@pair MED == Compared for paths from one neighbor AS
+@pair Origin ? == The route got into BGP by redistribution
+@order Put the attributes in the order they are checked. :: Weight ;; LOCAL_PREF ;; AS_PATH length ;; Origin ;; MED ;; eBGP versus iBGP
+=== step 2 Outbound traffic is in your hands, inbound is not
+You choose the **outbound**: which path your router considers best. The tool is **LOCAL_PREF** in the inbound policy.
+
+```
+route-map ISP-CHEAP-IN permit 10
+ set local-preference 200
+```
+All routers of the AS get 200 and go through the cheap provider.
+
+The sender chooses the **inbound**. You can only hint, and hints differ in strength.
+
+| Method | How it works | How reliable |
+|---|---|---|
+| More specific prefix | Always wins, before BGP | Very |
+| Provider community | The provider changes LOCAL_PREF itself | Good |
+| Prepend | Lengthens AS_PATH | If they have no LOCAL_PREF |
+| MED | Between links to one provider | If the provider honors it |
+
+### Why the prepend did not help
+A provider gives routes of its **customers** a higher LOCAL_PREF than routes from peers: customers pay. However long you make the path, its length is never reached. You need a community that lowers LOCAL_PREF inside its network. The list is usually published in the AS description.
+
+### Specific prefixes and their price
+Announce the /23 to both providers and one /24 half to each. Traffic splits, and in a failure the common /23 works. Anything longer than /24 is usually not accepted on the internet.
+
+@q The whole AS must send traffic through ISP-B. Which attribute do you raise on routes from ISP-B? => local_pref | local preference | localpref | local-preference | local pref ## It is carried over iBGP and checked before path length.
+@q ISP-A gets 203.0.112.0/23 and 203.0.112.0/24 from you, ISP-B only the /23. Through whom will traffic to 203.0.112.10 come? => isp-a | a ## The longest prefix wins before any attributes.
+@pair Prepend == A hint no stronger than the provider’s LOCAL_PREF
+@pair Provider community == A request to change LOCAL_PREF in its network
+@pair Announcing a /24 inside a /23 == Pulls inbound traffic almost always
+@pair MED == A choice between two links to one provider
+=== step 2 Communities: labels instead of lists
+A community is a mark on a route, for example `65010:200`. It does nothing by itself: policy gives it meaning.
+
+### Why
+Without marks there is a list of networks at every exit, and it is edited in ten places. With marks a route is labeled **once at the entrance**, and the exits check the label.
+
+| Mark | Meaning (your own) |
+|---|---|
+| 65010:100 | Received from a customer |
+| 65010:200 | Received from a peer |
+| 65010:300 | Received from a provider |
+
+The rule for the exit to a provider: send only `65010:100` and your own networks.
+
+### Standard marks
+- **no-export**: do not pass beyond the neighbor AS;
+- **no-advertise**: do not pass to anyone;
+- **65535:666** (BLACKHOLE): drop traffic to this address.
+
+AS numbers above 65535 do not fit into the old mark. For them there are **large communities** of three numbers: `4200000001:1:200`.
+
+> [!WARN] Cisco IOS by default **does not send** communities. You need the command `neighbor X send-community both`. Half of all “the provider ignores our mark” cases are solved here.
+
+@q The mark is configured, but the neighbor does not see it from Cisco IOS. Which neighbor command was forgotten? => send-community | send-community both | send-community standard ## Without it IOS removes the marks when sending.
+@q You give a provider a /24 for balancing and do not want it to be passed further. Which standard mark? => no-export | no_export | 65535:65281 ## The route stays inside the provider’s AS.
+@pair no-export == Does not go beyond the neighbor AS
+@pair no-advertise == Is not passed to any neighbor
+@pair 65535:666 == A request to drop traffic to the address
+@pair Large community == Fits 32-bit AS numbers
+=== step 3 A leak: how to become transit for the internet
+You are connected to ISP-A and ISP-B. There is no outbound policy. You passed the routes from A to B. For B you are a customer, and it prefers customer routes. Half of its traffic to A will go **through your 1G link**.
+
+```sequence
+ISP-A -> You: Full table
+You -> ISP-B: Full table (a mistake)
+note: ISP-B prefers customer routes
+ISP-B -> You: Traffic to ISP-A’s customers
+```
+
+### The rule without leaks
+| Received from | To customers | To peers | To providers |
+|---|---|---|---|
+| Customer | yes | yes | yes |
+| Peer | yes | no | no |
+| Provider | yes | no | no |
+
+### How to lock it in
+- the exit to a provider: an **explicit list of your own networks**, deny everything else;
+- `maximum-prefix` on the neighbor’s side;
+- **BGP roles** (RFC 9234): neighbors declare who is whose provider, and a route with the OTC attribute (Only to Customer) will not go up even with a mistake in the policy.
+
+### The order of rules matters
+At the end of a route-map there is an invisible “deny all”. You added a line `permit 5` without conditions before the list, and let everything through. Check the result, not the text: `advertised-routes` before and after.
+
+@q You passed one provider’s route to another. What have you become for them? One word. => transit | a transit ## Other people’s traffic will go through your link.
+@q Which attribute from RFC 9234 forbids passing a route up? The abbreviation. => otc | only to customer ## Only to Customer is set automatically by neighbor roles.
+@pair Customer routes == Sent to everyone
+@pair Provider routes == Sent only to customers
+@pair A route-map with no matches == The route is denied
+@order You found out that you have become transit. Put the actions in order. :: See the extra routes in advertised-routes ;; Turn on a list of only your own networks at the exit ;; Apply the policy with soft out ;; Check that the extra routes are withdrawn ;; Make sure traffic has fallen ;; Add an automatic policy check
+=== points
+- The best path is decided by the first step where there is a difference.
+- MED is compared only between paths from one neighbor AS.
+- Outbound traffic is steered by LOCAL_PREF, inbound by a more specific prefix or a provider community.
+- A prepend is no stronger than someone else’s LOCAL_PREF.
+- IOS needs the send-community command.
+- Provider and peer routes are sent only to customers.
+=== cli
+# Cisco IOS-XE
+show bgp ipv4 unicast 198.51.100.0/24 bestpath
+show bgp ipv4 unicast community 65010:300
+show route-map ISP-OUT
+show bgp ipv4 unicast neighbors 203.0.113.2 advertised-routes
+clear ip bgp 203.0.113.2 soft out
+# FRR: why the path became best
+vtysh -c "show bgp ipv4 unicast 198.51.100.0/24"
+=== sources
+RFC 4271 — A Border Gateway Protocol 4
+RFC 1997 — BGP Communities Attribute
+RFC 8092 — BGP Large Communities Attribute
+RFC 7999 — BLACKHOLE Community
+RFC 9234 — Route Leak Prevention Using Roles
+=== guide man_bgp_policy
+Traffic goes through the wrong provider.
+@fault Outbound goes the wrong way => show ip bgp 203.0.113.0/24 | include localpref|best => Steer with Local Preference, higher is better.
+@fault Inbound goes the wrong way => telnet route-views.routeviews.org => Look at the path to your network through someone else’s eyes. A prepend, a provider community or a more specific prefix helps.
+@fault The policy was not applied => clear ip bgp 192.0.2.1 soft in => Old routes must be checked again.
+@fault You became transit => show ip bgp neighbors 192.0.2.1 advertised-routes => You see other people’s networks: there is no outbound filter. Withdraw the announcement at once.
+@num Only your own prefixes go out, this is the first rule
+@num NO_EXPORT 65535:65281, BLACKHOLE 65535:666
+@num IPv4 longer than /24 is not accepted on the internet
+=== task bgp_simple_choice 1 1
+title: Which path the router will choose
+text: Two paths to one network. Weight is the same. Enter the letter of the best path.
+cli:
+A: next hop 203.0.113.2  localpref 100  AS_PATH 65200 64512
+B: next hop 203.0.113.6  localpref 100  AS_PATH 65300 64700 64512
+hint: One letter
+answer: a
+why: Weight and LOCAL_PREF are equal, so the AS_PATH length is compared. A has two AS, B has three, A wins. BGP does not know the speed of links.
+ref: RFC 4271
+=== task bgp_localpref_basic 1 2
+title: Everything over the backup link
+text: Traffic from the company should leave through ISP-A but goes through ISP-B. Weight is not used. What is the lowest LOCAL_PREF on routes from ISP-A that makes them best with any path length?
+cli:
+R1# show bgp ipv4 unicast 198.51.100.0/24
+  65200 64512           (ISP-A)
+    localpref 100, valid, external
+  65300 64900 64512     (ISP-B)
+    localpref 150, valid, external, best
+hint: A number
+answer: 151
+why: ISP-B has 150, and this step is checked before path length, so the shorter path through A loses. The value 151 already wins. In practice people take a round number with a margin, for example 200.
+ref: RFC 4271
+=== task bgp_who_controls 1 2
+title: Who controls this traffic
+text: Match the task with the right tool.
+pairs:
+Our requests should leave through ISP-A == LOCAL_PREF on routes from ISP-A
+Inbound traffic to servers should come through ISP-A == A more specific prefix through ISP-A
+Two links to one ISP, inbound should use the first == A lower MED on the first link
+Only one router should choose another exit == Weight on that router
+why: Outbound traffic is decided by our choice of path, inbound by the choice of other networks. A specific prefix wins before attributes are compared. MED makes sense between links to one AS. Weight does not leave the router, so it suits a single exception.
+ref: RFC 4271
+=== task l3_bgp_best_path_local_pref 2 1
+title: At which step it was decided
+text: Four pairs of paths differ in several attributes. Order the pairs by how early in the BGP ladder the decision is made: from the earliest step to the latest.
+order:
+Pair 1: Weight 100 and 0, LOCAL_PREF 100 and 300
+Pair 2: LOCAL_PREF 200 and 100, AS_PATH of length 5 and 1
+Pair 3: AS_PATH of length 2 and 3, Origin ? and i
+Pair 4: Origin i and ?, MED 500 and 10
+why: The first attribute that differs makes the decision. In pair 1 it is Weight, though the second path has a higher LOCAL_PREF. In pair 2 it is LOCAL_PREF, in pair 3 AS_PATH length, in pair 4 Origin. The later attributes in these pairs push you to the wrong answer.
+ref: RFC 4271
+=== task bgp_prepend_useless 2 2
+title: Five prepends and not a megabit
+text: A customer wants to move inbound traffic from the expensive ISP-A to ISP-B. It added five prepends toward ISP-A, but the traffic did not move. Enter the community to put on the announcements toward ISP-A.
+cli:
+isp-a-lg> show bgp 192.0.2.0/24
+  65010 65010 65010 65010 65010 65010
+    localpref 300, external, best        ! direct customer
+  65300 65010
+    localpref 100, external              ! through ISP-B
+ISP-A documentation (AS 65200):
+  65200:80   localpref 80  (below peers)
+  65200:120  localpref 120
+  65200:666  drop traffic
+  65200:3001 do not announce to peers in Europe
+hint: Format AS:number
+answer: 65200:80
+why: ISP-A gives customers LOCAL_PREF 300, so it does not compare path length. With 65200:80 the direct path gets 80, the path through ISP-B stays at 100 and wins. 65200:120 leaves the direct path best. 65200:666 destroys the traffic.
+ref: RFC 1997
+=== task bgp_community_missing 2 3
+title: The provider does not see the mark
+text: The provider says the announcement comes without a community. Enter the command for neighbor 203.0.113.2 that is missing (without the first words “neighbor 203.0.113.2”).
+cli:
+R1# show route-map ISP-OUT
+route-map ISP-OUT, permit, sequence 10
+  Match clauses: ip address prefix-lists: OUR-NETS
+  Set clauses:   community 65200:80
+  Policy routing matches: 0
+R1# show running-config | include 203.0.113.2
+ neighbor 203.0.113.2 remote-as 65200
+ neighbor 203.0.113.2 route-map ISP-OUT out
+hint: An IOS command
+answer: send-community | send-community both | send-community standard | neighbor 203.0.113.2 send-community | neighbor 203.0.113.2 send-community both
+why: The route-map sets the mark, but IOS by default does not send communities to neighbors. The zero in “Policy routing matches” is confusing: this counter is about policy routing, not BGP.
+ref: RFC 1997
+=== task hc_bgp_bestpath_tiebreaker 3 1
+title: Four paths, one winner
+text: FRR, always-compare-med is off, `bestpath compare-routerid` is on. Weight is 0 for all. The IGP metric to the external next hops is the same. Enter the next hop of the best path.
+cli:
+185.12.40.0/24, 4 paths
+  65200 64512
+    10.10.1.1 (RID 10.255.0.44)
+      Origin IGP, metric 150, localpref 100, valid, external
+  65300 64512
+    10.10.2.2 (RID 10.255.0.11)
+      Origin incomplete, metric 0, localpref 100, valid, external
+  65100 64512
+    10.10.3.3 (RID 10.255.0.5)
+      Origin IGP, metric 20, localpref 100, valid, internal
+  65400 64512
+    10.10.4.4 (RID 10.255.0.22)
+      Origin IGP, metric 200, localpref 100, valid, external
+answer: 10.10.4.4
+why: LOCAL_PREF and path length are equal for all. Origin removes 10.10.2.2 (incomplete). MED is not compared: the neighbor AS differ, so 150 versus 200 means nothing. eBGP is better than iBGP, and 10.10.3.3 drops out. 10.10.1.1 and 10.10.4.4 are left, and the second has the lower Router ID (.22 versus .44).
+ref: RFC 4271
+=== task bgp_route_leak 3 4
+title: The link is full of someone else’s traffic
+text: At 11:20 the inbound link from ISP-B filled to 100%, though there were no more users of your own. Enter the number (sequence) of the route-map line that must be removed.
+cli:
+11:18 R1: config change by ivan: "add IPv6 pilot"
+R1# show bgp ipv4 unicast neighbors 203.0.113.6 advertised-routes | i Total
+Total number of prefixes 931204
+R1# show running-config | section route-map ISP-B-OUT
+route-map ISP-B-OUT permit 5
+ description v6-pilot
+route-map ISP-B-OUT permit 10
+ match ip address prefix-list OUR-NETS
+ set community 65300:120
+route-map ISP-B-OUT deny 100
+R1# show ip prefix-list OUR-NETS
+ seq 5 permit 192.0.2.0/24
+ seq 10 permit 198.51.100.0/24 
+R1# show interfaces Gi0/2 | include rate
+ 5 minute input rate 998000000 bits/sec
+answer: 5
+why: Line 5 permits everything without conditions and fires before the list of your own networks. ISP-B got the full table from a customer, preferred it and sent other people’s traffic through you. Remove `route-map ISP-B-OUT permit 5`, then `clear ip bgp 203.0.113.6 soft out`. Line 100 here only repeats the hidden deny at the end.
+ref: RFC 7908 • RFC 9234

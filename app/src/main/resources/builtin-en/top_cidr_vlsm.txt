@@ -1,0 +1,272 @@
+=== topic
+domain: SUBNETTING_IP
+tier: 1
+title: Subnets: CIDR and VLSM
+short: CIDR/VLSM
+about: Calculate subnets in your head, hand out addresses without gaps and find overlaps before users do
+needs: top_ip_forwarding
+protocol: proto_ipv4
+=== intro
+A new branch needs a network for 100 workstations, 25 phones and three links between routers. A calculator will work out the borders, but it will not tell you that the block you chose is already used in another city.
+
+We will learn to calculate in seconds without binary notation, and then to plan so that nothing has to be redone in a year.
+=== step 1 Block size instead of binary
+A mask answers the question of how many first bits of the address are shared. The bigger the number after the slash, the smaller the network. Every next bit cuts the network in half.
+
+| Prefix | Addresses | Hosts | Mask |
+|---|---|---|---|
+| /24 | 256 | 254 | 255.255.255.0 |
+| /25 | 128 | 126 | 255.255.255.128 |
+| /26 | 64 | 62 | 255.255.255.192 |
+| /27 | 32 | 30 | 255.255.255.224 |
+| /28 | 16 | 14 | 255.255.255.240 |
+| /29 | 8 | 6 | 255.255.255.248 |
+| /30 | 4 | 2 | 255.255.255.252 |
+
+Two addresses are lost: the first is the network, the last is the broadcast.
+
+### The “block step” method
+Where does 10.0.5.77/27 end? The block size is 32. Blocks go in steps of 32: 0, 32, **64**, 96. The number 77 falls between 64 and 96. So:
+- the network is 10.0.5.64;
+- the broadcast is 10.0.5.95 (the next block minus 1);
+- the hosts are .65 to .94.
+
+For prefixes shorter than /24 the step is counted in the **third** octet. A /20 block takes 16 third octets: 0, 16, 32, 48. The address 172.16.45.9/20 falls into block 32: network 172.16.32.0, broadcast 172.16.47.255.
+
+> [!KEY] Block size = 256 minus the mask value in the right octet. For 255.255.255.224 it is 32.
+
+@q What is the broadcast of the network that contains 192.168.10.77/28? => 192.168.10.79 ## Step 16: the block starts at 64, the next at 80, the last address is .79.
+@q What is the network of the address 10.10.77.5/21? => 10.10.72.0 | 10.10.72.0/21 ## In the third octet the step is 8: 72 ≤ 77 < 80.
+@pair /26 == 62 hosts, step 64
+@pair /28 == 14 hosts, step 16
+@pair /20 == Step 16 in the third octet
+@pair /23 == 510 hosts, step 2 in the third octet
+=== step 1 Choosing a mask for the job
+You need 100 workstations. /25 gives 126 hosts, enough. /26 gives 62, too few. But in a year there will be 130, and /25 will run out too. So the rule is simple: count with room for growth and **do not forget service addresses**: the gateway, the backup gateway, the virtual address, switch management.
+
+### Private and special ranges
+| Range | Purpose |
+|---|---|
+| 10.0.0.0/8 | Private networks |
+| 172.16.0.0/12 | Private networks: 172.16–172.31 |
+| 192.168.0.0/16 | Private networks |
+| 100.64.0.0/10 | Between provider and subscriber with CGNAT |
+| 169.254.0.0/16 | The host did not get an address from DHCP |
+
+A common mistake with the second block: 172.32.0.1 is already a **public** address.
+
+Do you see an address from 100.64.0.0/10 on the router’s WAN interface? The provider keeps you behind its NAT, and port forwarding from outside will not work however you configure it.
+
+### Links between routers
+A point-to-point link has two members. /30 spends 4 addresses, while **/31** spends only 2: by RFC 3021 such a link needs neither a network address nor a broadcast.
+
+@q You need 60 hosts and 4 more service addresses. What is the smallest prefix that fits? Format /N. => /25 | 25 ## You need 64 host addresses, and /26 gives only 62.
+@q The last address of the private block 172.16.0.0/12? => 172.31.255.255 ## So 172.32.10.5 is already public.
+@pair 169.254.x.x on a PC == DHCP did not answer
+@pair 100.64.x.x on WAN == You are behind the provider’s NAT
+@pair 172.16.0.0/12 == Private addresses from 172.16 to 172.31
+@pair /31 == Two addresses on a point-to-point link
+=== step 2 VLSM: laying out from large to small
+Given 10.60.8.0/23 (512 addresses). You need networks for 200, 100 and 50 hosts and three links.
+
+Start from the **largest** need:
+
+| Network | Need | Block |
+|---|---|---|
+| Office | 200 | 10.60.8.0/24 |
+| Wi-Fi | 100 | 10.60.9.0/25 |
+| Phones | 50 | 10.60.9.128/26 |
+| Link 1 | 2 | 10.60.9.192/31 |
+| Link 2 | 2 | 10.60.9.194/31 |
+| Link 3 | 2 | 10.60.9.196/31 |
+
+Everything from 10.60.9.198 to the end is free, and the largest whole piece left is 10.60.9.224/27.
+
+### Why not the other way round
+A block must start on a border that is a multiple of its size. If you give out 10.60.8.0/31 first, the next /24 will start only at 10.60.9.0, and the 254 addresses between them will be left as fragments.
+
+### Checking for overlap
+Two prefixes overlap if one lies **inside** the other. They cannot overlap partly. The check: take the start of the smaller network and apply the mask of the larger one to it. Did you get the start of the larger one? Then they overlap.
+
+10.60.9.128/26 and 10.60.8.0/23: 10.60.9.128 with the /23 mask gives 10.60.8.0. They overlap.
+
+@q The address 10.0.0.32 with a /26 mask. What is the real network address? => 10.0.0.0 | 10.0.0.0/26 ## A /26 block starts at multiples of 64: 0, 64, 128, 192.
+@q In 10.60.8.0/24 the first /25 and the next /26 are taken. At which address does the next /26 start? => 10.60.8.192 ## .0–.127 is taken by the /25, .128–.191 by the /26.
+@pair 10.0.4.0/22 and 10.0.6.0/24 == They overlap, the second is inside the first
+@pair 10.0.4.0/22 and 10.0.8.0/24 == They do not overlap
+@pair 10.0.0.32/26 == An invalid block border
+@order You are laying out addresses with VLSM. Put the steps in order. :: Collect the needs with room for growth ;; Sort them from largest to smallest ;; Choose a prefix for each ;; Place the blocks one after another from the start of the range ;; Check for overlaps with existing networks
+=== step 2 Aggregation: many networks in one line
+A branch uses 10.20.16.0/24 … 10.20.23.0/24. Instead of eight routes one is enough for the core.
+
+Eight networks is 2³, so the prefix is 3 bits shorter: /21. The start 16 is a multiple of 8, so the border is correct: **10.20.16.0/21**.
+
+### Two traps
+**The border.** The networks from 10.20.20.0/24 to 10.20.27.0/24 are eight too, but 20 is not a multiple of 8. One /21 cannot describe them, you need two /22s: 10.20.20.0/22 and 10.20.24.0/22.
+
+**The extra.** An aggregate may take in networks you do not have. You announce 10.20.16.0/21, but 10.20.22.0/24 was given to another branch. Its traffic may come to you and disappear. So an aggregate is compared with the list of assigned networks, and a route to Null0 is added on the router.
+
+### Wildcard
+In ACLs and OSPF Cisco uses a **wildcard mask**: 255.255.255.255 minus the mask. For /21 it is 255.255.255.255 − 255.255.248.0 = `0.0.7.255`.
+
+@q Which single network describes 192.168.8.0/24 – 192.168.11.0/24? => 192.168.8.0/22 ## Four networks are 2 bits, 8 is a multiple of 4.
+@q Which wildcard mask matches /26? => 0.0.0.63 ## 255.255.255.255 − 255.255.255.192 = 0.0.0.63.
+@pair Four /24s from 10.1.4.0 == 10.1.4.0/22
+@pair Four /24s from 10.1.6.0 == Two /23s are needed
+@pair 0.0.15.255 == The wildcard for /20
+@pair An aggregate with someone else’s subnet inside == The neighbor’s traffic goes the wrong way
+=== step 3 An address plan that survives a merger
+One company bought another. Both have 10.0.0.0/16. Renumbering 300 servers by Monday is impossible.
+
+### The temporary solution: NAT toward each other
+At the junction each side is shown the other network under a different address. Network B is seen from A as 10.200.0.0/16, and host 10.0.5.7 becomes 10.200.5.7. The last two octets are kept, and the address is easy to recognize. The price: protocols with an address inside the data (FTP, SIP) and access lists have to be checked separately, and DNS must return the translated addresses.
+
+### The permanent one: a plan with room
+- **By site.** Its own /16 or /18 for each, so that it can be aggregated in one line.
+- **By role inside.** The third octet: 0–63 servers, 64–127 users, 128–159 voice. Then the rule “users may not reach servers” is written in one line.
+- **Not 10.0.0.0/16 and not 192.168.0.0/24.** Everyone chooses them, and these are what a partner, the home router of an employee with a VPN and the cloud will overlap with.
+- **Room between blocks.** Give out a /24 but keep its neighbor free, so that you can grow it to a /23 later.
+
+> [!WARN] Docker takes 172.17.0.0/16 and up by default. If the office network is there too, a server with Docker will lose part of the office.
+
+@q A partner’s network 10.0.0.0/16 is shown as 10.200.0.0/16 with the other octets kept. At which address is host 10.0.31.8 seen? => 10.200.31.8 ## Only the first 16 bits change.
+@q A server with Docker does not see the office 172.17.4.0/24, the other servers do. Which interface took over this route by default? => docker0 ## The docker0 bridge usually gets 172.17.0.0/16, and this route is more specific than the default.
+@pair A separate block per site == One route line per branch
+@pair The role is coded in the octet == Short access rules
+@pair 192.168.0.0/24 in the office == Overlaps with a home network over VPN
+@order Two companies with the same network 10.0.0.0/16 must be connected. Put the steps in order. :: List the hosts that need to communicate ;; Pick a unique block for each side’s translation ;; Configure NAT at the junction both ways ;; Return the translated addresses in DNS ;; Check applications with addresses inside the data ;; Plan the renumbering
+=== points
+- Block size = 256 minus the mask octet. Borders go with this step.
+- A block always starts at a number that is a multiple of its size.
+- Lay out from the largest need to the smallest, with room for growth.
+- An aggregate is checked for its border and for other people’s subnets inside.
+- /31 is used on links between routers.
+- 172.32.x.x is already public, 100.64.0.0/10 is the provider’s NAT.
+=== cli
+# Linux
+ipcalc 10.60.9.128/26
+ip route get 172.17.4.10
+python3 -c "import ipaddress as i; print(list(i.ip_network('10.20.16.0/21').subnets(new_prefix=24)))"
+# Cisco IOS-XE
+show ip route 10.20.16.0 255.255.248.0 longer-prefixes
+=== sources
+RFC 4632 — Classless Inter-domain Routing (CIDR)
+RFC 1918 — Address Allocation for Private Internets
+RFC 3021 — Using 31-Bit Prefixes on IPv4 Point-to-Point Links
+RFC 6598 — Shared Address Space
+=== guide man_cidr_vlsm
+The masks you need every day.
+@fault A neighbor in the same network is unreachable => ip -br addr => Compare the masks on both ends: different masks give connectivity only one way.
+@fault A route does not catch an address => ip route show match 10.44.19.7 => Shows all matching routes. Empty: you made a mistake in the network border.
+@fault Addresses overlap => ip route show root 10.0.0.0/8 => Look for networks that are inside one another.
+@num /24 254 hosts, /25 126, /26 62, /27 30, /28 14, /29 6, /30 2
+@num /31 for a point-to-point link: 2 addresses without loss
+@num Masks: /20 240.0, /21 248.0, /22 252.0, /23 254.0
+@num Wildcard mask = 255.255.255.255 − mask
+@num Private networks: 10/8, 172.16/12, 192.168/16
+=== task ip_cgnat_range 1 2
+title: Port forwarding does not work
+text: A customer configured port forwarding on the router, but the camera is unreachable from outside. Look at the WAN address. What is the provider technology that makes forwarding useless called? Enter the abbreviation or the full name.
+cli:
+Router status
+ WAN IP    : 100.72.14.203
+ Gateway   : 100.72.0.1
+ Internet  : connected
+whatismyip : 203.0.113.61
+hint: A kind of NAT on the provider’s side
+answer: cgnat | cg-nat | carrier-grade nat | carrier grade nat | cgn | nat444 | lsn
+why: 100.72.14.203 is in 100.64.0.0/10, the addresses between a provider and a subscriber. The outside address is different, so there is one more NAT that the customer does not control. You need a public address from the provider, a tunnel to the outside, or IPv6.
+ref: RFC 6598
+=== task ip_subnet_gateway_check 1 1
+title: A gateway from another subnet
+text: An engineer gave a server the address 192.168.40.130, the mask 255.255.255.192 and the gateway 192.168.40.1. The server cannot get out. Enter the first host address in the server’s subnet: by the company standard the gateway is there.
+cli:
+$ ip route add default via 192.168.40.1
+Error: Nexthop has invalid gateway.
+hint: IPv4 address
+answer: 192.168.40.129
+why: The mask is /26, step 64. The address .130 lies in the block 192.168.40.128–191. The gateway .1 is in another block, so the system does not accept it. The first host address is .129.
+ref: RFC 4632
+=== task ip_hosts_fit 1 2
+title: Is the network enough for a new floor
+text: The floor has 118 workstations, 4 access points and 2 printers. Three more addresses are needed: two gateways and a virtual one. What is the smallest prefix that fits?
+hint: Format /N
+answer: /24 | 24
+why: In total 118 + 4 + 2 + 3 = 127 addresses. /25 gives 126 hosts, one is missing. So /24. If you count only the workstations, the mistake will be found on moving day.
+ref: RFC 4632
+=== task ip_rfc3021_p2p 2 2
+title: A hundred links from one /24
+text: A fabric needs 100 point-to-point links numbered from the block 10.255.0.0/24, and all devices are modern. Which prefix should each link use?
+hint: Format /N
+answer: /31 | 31
+why: A hundred /30 networks take 400 addresses and do not fit into a /24. /31 spends 2 addresses each: 200 of 256. RFC 3021 allows /31 on point-to-point links because broadcast is not needed there. One more option, unnumbered, does not need a prefix on the link at all.
+ref: RFC 3021
+=== task ip_overlap_find 2 3
+title: The VPN is up, but the server is unreachable
+text: A remote employee connected the VPN. Mail works, but 10.8.33.20 does not. Enter the home router’s network because of which packets do not get into the tunnel.
+cli:
+$ ip route
+default via 10.8.32.1 dev wlan0
+10.8.0.0/16 dev tun0 scope link
+10.8.32.0/22 dev wlan0 scope link src 10.8.32.57
+10.20.0.0/16 dev tun0 scope link
+hint: Format network/prefix
+answer: 10.8.32.0/22
+why: 10.8.33.20 is both in 10.8.0.0/16 (VPN) and in 10.8.32.0/22 (home: 10.8.32.0–10.8.35.255). The more specific /22 wins, and the computer looks for the server in the home network. The quick solution: a route to 10.8.33.20/32 through tun0. The right one: change the home network.
+ref: RFC 4632
+=== task ip_aggregate_boundary 2 4
+title: The fewest lines for the core
+text: A branch uses the networks from 10.44.12.0/24 to 10.44.19.0/24, all eight. What is the minimum number of routes that describes them exactly, without extra addresses?
+hint: A number
+answer: 2 | two
+why: Eight networks ask for one /21, but 12 is not a multiple of 8. But 12–15 is 10.44.12.0/22, and 16–19 is 10.44.16.0/22. That makes two routes. One line is possible only as a /19 (10.44.0.0–10.44.31.255), and it would take in 24 other networks.
+ref: RFC 4632
+=== task ip_acl_wildcard 2 4
+title: The rule closed too much
+text: You need to deny access from 10.12.64.0/19. An engineer wrote a rule, and users of 10.12.100.0/24 suffered. Enter the right wildcard mask.
+cli:
+access-list 110 deny ip 10.12.64.0 0.0.63.255 any
+access-list 110 permit ip any any
+hint: Four octets
+answer: 0.0.31.255
+why: 0.0.63.255 matches /18, that is 10.12.64.0–10.12.127.255, and takes in 10.12.100.0. For /19 the mask is 255.255.224.0, its wildcard is 0.0.31.255: the range 10.12.64.0–10.12.95.255.
+ref: RFC 4632
+=== task ip_vlsm_plan 3 3
+title: The last free network
+text: In 172.20.16.0/22 the networks below are already assigned. You need a block for 230 hosts that does not touch what is assigned and the stated reserve. Enter the network with its prefix.
+cli:
+172.20.16.0/24    servers
+172.20.17.0/26    printers
+172.20.17.128/25  guest Wi-Fi
+172.20.18.64/27   cameras
+Stated: grow “cameras” to a /26 inside 172.20.18.0/24
+        give a /25 to “warehouse” next to the cameras
+        give 172.20.19.248/29 to management if there is room left
+answer: 172.20.19.0/24
+why: 230 hosts need a whole /24. Block .16 is taken, .17 and .18 already have assigned parts. 172.20.19.0/24 is left. Management asked for a /29 only “if there is room left”, so for example the free 172.20.17.64/29 suits it. “Warehouse” fits into 172.20.18.128/25, the cameras into 172.20.18.64/26.
+ref: RFC 4632
+=== task ip_merge_plan 3 5
+title: Two companies, one network
+text: Servers A and B live in 10.0.0.0/16 at both companies. At the junction there is mutual translation that keeps the last two octets. From server A (10.0.3.15) you need to open database B, whose real address is 10.0.40.9. Which destination address will a capture on server A show?
+cli:
+Junction, static NAT:
+  network A 10.0.0.0/16  is seen in B as  10.201.0.0/16
+  network B 10.0.0.0/16  is seen in A as  10.202.0.0/16
+db-b$ tcpdump -ni eth0 port 5432
+10.201.3.15.40112 > 10.0.40.9.5432: Flags [S]
+answer: 10.202.40.9
+why: For A, network B is represented by the block 10.202.0.0/16, so you must go to 10.202.40.9. At the junction the destination becomes 10.0.40.9 and the source 10.0.3.15 becomes 10.201.3.15: that is what a capture on the database shows. Going directly to 10.0.40.9 would stay inside A.
+ref: RFC 2663
+=== task ip_renumber_order 2
+title: Grow a network without losing connectivity
+text: The network 10.30.8.0/24 is full, its neighbor 10.30.9.0/24 is free. You need to make them 10.30.8.0/23 without interrupting work. DHCP gives out addresses, the gateway is 10.30.8.1. Put the steps in order.
+order:
+Check in the routing table that nobody uses 10.30.9.0/24
+Change the mask on the gateway from /24 to /23
+Update routes and ACLs where the old /24 is written
+Change the mask in the DHCP settings without adding new addresses
+Wait until all clients renew their leases and get the new mask
+Fix the mask on devices with a static address
+Add the addresses from 10.30.9.0/24 to the pool
+why: The gateway is changed first: with a /23 mask it sees both old and new clients. New addresses are given out last. A host with the old /24 mask thinks 10.30.9.x is another network and will send traffic through the gateway, while the reply comes directly, so connectivity between old and new would be uneven.
+ref: RFC 4632

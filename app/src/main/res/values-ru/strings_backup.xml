@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_title">Копия данных</string>
+    <string name="backup_subtitle">Сохранить всё в файл или загрузить из файла</string>
+    <string name="backup_hint">В файл попадают прогресс, материалы и задачи (ваши и от ИИ), топологии и настройки. API-ключи не сохраняются, после загрузки их нужно ввести заново.</string>
+    <string name="backup_save">Сохранить в файл</string>
+    <string name="backup_load">Загрузить из файла</string>
+    <string name="backup_saving">Сохраняю копию…</string>
+    <string name="backup_loading">Загружаю копию…</string>
+    <string name="backup_saved">Копия сохранена.</string>
+    <string name="backup_save_failed">Не удалось сохранить копию. Проверьте свободное место и попробуйте другую папку.</string>
+    <string name="backup_load_failed">Не удалось загрузить копию. Попробуйте ещё раз.</string>
+    <string name="backup_invalid">Это не копия данных NetOps Arena, или файл повреждён. Данные в приложении не изменились.</string>
+    <string name="backup_newer">Копия сделана в более новой версии приложения. Обновите приложение и попробуйте снова.</string>
+    <string name="backup_confirm_title">Заменить все данные?</string>
+    <string name="backup_confirm_text">Прогресс, материалы и настройки в этом приложении заменятся данными из файла. Отменить это нельзя.</string>
+    <string name="backup_confirm">Заменить</string>
+    <string name="backup_cancel">Отмена</string>
+    <string name="backup_done_title">Данные загружены</string>
+    <string name="backup_done_text">Чтобы увидеть их, перезапустите приложение.</string>
+    <string name="backup_restart">Перезапустить</string>
+</resources>

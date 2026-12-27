@@ -1,0 +1,111 @@
+# Works done by hand on the player's own map. Format: docs/career-events.md
+=== break_loop
+title: Find the loop
+brief: Frames run in a circle and fill the network. Remove the cable that closes the loop, but do not cut anyone off.
+hint: The loop is made of the switches and the Wi-Fi access point. Any cable inside it is extra, but the cables to the departments are needed.
+goal: noloop | There are no loops in the network
+goal: reach meeting internet | The meeting room has internet
+goal: reach guests internet | Guests have internet
+goal: reach accounting internet | Accounting has internet
+goal: reach sales server1 | Sales can reach the file server
+solution: unwire:mini1-wifi1
+
+=== split_guests
+title: Separate the guests
+brief: Guests need only the internet. They must not reach the server or accounting.
+hint: A separate VLAN is not enough: the router connects all VLANs with each other. Move the guests to their own VLAN and close the way between it and the work one on the router.
+solves: flat_network
+goal: reach guests internet | Guests have internet
+goal: apart guests server1 | Guests cannot reach the file server
+goal: apart guests accounting | Guests cannot reach accounting
+goal: reach accounting server1 | Accounting can reach the file server
+goal: reach sales server1 | Sales can reach the file server
+solution: vlan:guests@30, close:1-30
+
+=== split_office
+title: Divide the office into networks
+brief: An infection must not pass from department to department. Both departments need the server, they do not need each other.
+hint: The server needs its own VLAN, and so does each department. Close the way between the departments and leave each of them a way to the server.
+solves: flat_network
+goal: apart accounting sales | Accounting and sales cannot reach each other
+goal: reach accounting server1 | Accounting can reach the file server
+goal: reach sales server1 | Sales can reach the file server
+goal: apart guests server1 | Guests cannot reach the file server
+goal: reach accounting internet | Accounting has internet
+goal: reach sales internet | Sales has internet
+goal: reach guests internet | Guests have internet
+solution: vlan:sales@20, vlan:server1@40, vlan:guests@30, close:1-20, close:1-30, close:20-30, close:30-40
+
+=== branch_access
+title: Let the branch reach the server
+brief: The branch is in VLAN 50, and the way to the work network is closed. It needs the folders on the server and the internet, and it has no reason to meet your guests.
+hint: Open the way between the branch VLAN and the server VLAN. If the guests are in the same VLAN as the server, the branch will see them too: separate the guests first.
+goal: reach branch_office server1 | The branch can reach the file server
+goal: reach branch_office internet | The branch has internet
+goal: apart branch_office guests | The branch and the guests cannot reach each other
+goal: reach accounting server1 | Accounting can reach the file server
+solution: vlan:guests@30, close:1-30, close:30-50, open:1-50
+
+=== connect_floor
+title: Connect the second floor
+brief: The switch on the second floor is in place but is not connected to anything. People need the internet and the shared folders.
+hint: One cable up is enough. A second cable without STP will make a loop.
+goal: reach floor2 internet | The second floor has internet
+goal: reach floor2 server1 | The second floor can reach the file server
+goal: noloop | There are no loops in the network
+solution: wire:switch2-switch1
+
+=== client_apart
+title: Separate the pharmacies’ cash desks
+brief: The cash desks were plugged into your shared switch. The client needs the internet but not your files, and you do not need their cash desks.
+hint: Give the cash desks their own VLAN and close the way between it and each of your VLANs on the router. The internet will stay.
+solves: open_client
+goal: reach pharmacy internet | The cash desks have internet
+goal: apart pharmacy server1 | The cash desks cannot reach the file server
+goal: apart pharmacy accounting | The cash desks cannot reach accounting
+goal: apart pharmacy guests | The cash desks cannot reach the guests
+goal: apart pharmacy branch_office | The cash desks cannot reach the branch
+goal: reach accounting server1 | Accounting can reach the file server
+solution: vlan:pharmacy@60, close:1-60, close:20-60, close:30-60, close:40-60, close:50-60
+
+=== core_pair
+title: Turn on the second core
+brief: The second node is already in the rack. Connect it so that the network survives the death of the first node and does not stop because of a loop.
+hint: Every switch must reach the router by two ways: through the first node and through the second. Extra ways are safe if STP is on at the core nodes.
+solves: single_core
+goal: node sales internet core1 | Sales stays connected without the first core node
+goal: node floor2 internet core1 | The second floor stays connected without the first core node
+goal: noloop | There are no loops without STP in the network
+goal: reach accounting server1 | Accounting can reach the file server
+solution: wire:gw-core2, wire:core2-switch1, wire:core2-switch2, wire:core1-core2, stp:core1, stp:core2
+
+=== bypass_core
+title: Go around the dead core
+brief: The first core node does not turn on. Build a way around it from what works.
+hint: The floor switches can be connected straight to the router and to each other. The core takes no part in the map now.
+goal: reach accounting internet | Accounting has internet
+goal: reach sales server1 | Sales can reach the file server
+goal: reach floor2 internet | The second floor has internet
+goal: reach pharmacy internet | The cash desks have internet
+goal: noloop | There are no loops in the network
+solution: wire:gw-switch1, wire:switch1-switch2
+
+=== audit_zones
+title: Show the borders of the network
+brief: The auditor will check who can reach what. If you have divided the network before, there is almost nothing to fix.
+hint: Go through every requirement: outsiders must have their own VLAN and a closed way to your servers.
+solves: flat_network, open_client
+goal: apart guests server1 | Guests cannot reach the file server
+goal: apart guests backup_srv | Guests cannot reach the backup server
+goal: apart pharmacy server1 | The client’s cash desks cannot reach the file server
+goal: apart pharmacy backup_srv | The client’s cash desks cannot reach the backup server
+goal: apart guests branch_office | Guests cannot reach the branch
+goal: reach guests internet | Guests have internet
+goal: reach accounting server1 | Accounting can reach the file server
+goal: noloop | There are no loops without STP in the network
+solution: vlan:guests@30, vlan:pharmacy@60, close:1-30, close:1-60, close:30-60, close:30-40, close:40-60, close:30-50, close:50-60, close:20-30, close:20-60
+
+=== find_fault
+title: Find the cause
+brief: Check the network with tools, find the place and the cause, then fix it.
+hint: Compare the affected place with the one next to it. If both complain, the cause is closer to the middle of the network.

@@ -1,5 +1,7 @@
 package com.warfarellen.netops.arena.engine.career
 
+import com.warfarellen.netops.arena.model.AppLanguage
+
 /** What the people of the company do. [room] is where they sit on the map of the own network, [tool] is what they cannot work without. */
 enum class Dept(val room: String, val tool: String) {
     INSTALL("my_install", "my_lab"), SUPPORT("my_support", "my_monitor"), SALES("my_sales", "my_phone");
@@ -59,7 +61,7 @@ class Firm(private val s: CareerState) {
 
     companion object {
         const val MAX_SITES = 5
-        private fun read(name: String) = checkNotNull(Firm::class.java.getResourceAsStream("/career/$name")).bufferedReader(Charsets.UTF_8).use { it.readLines() }.filter { '|' in it && !it.startsWith("#") }
+        private fun read(name: String) = checkNotNull(Firm::class.java.getResourceAsStream("/${AppLanguage.current.dir("career")}/$name")).bufferedReader(Charsets.UTF_8).use { it.readLines() }.filter { '|' in it && !it.startsWith("#") }
 
         val catalog: List<FirmNode> by lazy {
             val (needs, nodes) = read("firm.txt").map { l -> l.split('|').map { it.trim() } }.partition { it[0].startsWith("need ") }

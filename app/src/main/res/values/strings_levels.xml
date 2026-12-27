@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="challenge_session_hint_request">Показать подсказку формата</string>
-    <string name="challenge_session_hint_shown">Подсказка: %1$s</string>
-    <string name="challenge_session_hint_none">Уровень Senior: без подсказок формата</string>
+    <string name="challenge_session_hint_request">Show format hint</string>
+    <string name="challenge_session_hint_shown">Hint: %1$s</string>
+    <string name="challenge_session_hint_none">Senior level: no format hints</string>
 </resources>

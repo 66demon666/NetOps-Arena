@@ -1,12 +1,15 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
 /** Screens call the generators from the main thread; building requests and reading answers must not stay on it. */
+@RunWith(AndroidJUnit4::class)
 class AiThreadTest {
     private val caller = Thread.currentThread()
 

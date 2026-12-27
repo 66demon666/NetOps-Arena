@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.ui.screens
 
+import com.warfarellen.netops.arena.model.AppLanguage
 import com.warfarellen.netops.arena.R
 
 import androidx.compose.ui.res.stringResource
@@ -66,7 +67,6 @@ import com.warfarellen.netops.arena.ui.components.TabRootHeader
 import com.warfarellen.netops.arena.ui.components.gutter
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 /** "Лаборатория": every interactive instrument in one place, plus AI settings and the content bank. */
 @Composable
@@ -327,7 +327,7 @@ fun RevisionsSheet(
     onRestore: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val fmt = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault())
+    val fmt = SimpleDateFormat("dd.MM HH:mm", AppLanguage.current.locale)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

@@ -16,6 +16,7 @@ import com.warfarellen.netops.arena.data.ai.activity
 import com.warfarellen.netops.arena.data.content.DialogBank
 import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.engine.career.Talk
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.ClientKind
 import com.warfarellen.netops.arena.model.DialogCodec
 import com.warfarellen.netops.arena.model.DialogPlan
@@ -30,7 +31,6 @@ import com.warfarellen.netops.arena.model.InterviewTrack
 import com.warfarellen.netops.arena.model.Skill
 import com.warfarellen.netops.arena.model.TicketOption
 import com.warfarellen.netops.arena.ui.text.AiErrorText
-import com.warfarellen.netops.arena.ui.text.AppText
 import com.warfarellen.netops.arena.work.AiTask
 import com.warfarellen.netops.arena.work.AiWork
 import kotlinx.coroutines.CoroutineScope

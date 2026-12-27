@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.NetOpsRepository
 import com.warfarellen.netops.arena.data.ai.AiCacheMode
 import com.warfarellen.netops.arena.data.ai.AiCachePrefs
@@ -26,6 +27,7 @@ import com.warfarellen.netops.arena.engine.anatomy.AnatomyJsonCodec
 import com.warfarellen.netops.arena.engine.anatomy.DeviceArchitectureSpec
 import com.warfarellen.netops.arena.engine.anatomy.DeviceArchitectureType
 import com.warfarellen.netops.arena.engine.anatomy.PacketTraversalScenario
+import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.CategoryInfo
 import com.warfarellen.netops.arena.model.ChallengeQuestion
 import com.warfarellen.netops.arena.model.ChallengeType
@@ -121,7 +123,7 @@ data class SimLogEntry(
 data class LiveSimSessionState(
     val difficulty: QuizDifficulty,
     val focusLabel: String,
-    val incidentTitle: String = "Инициализация стенда...",
+    val incidentTitle: String = AppText.get(R.string.code_starting_the_lab),
     val alertSummary: String = "",
     val topologyHops: List<TopologyHop> = emptyList(),
     val topologyGraph: TopologyGraph? = null,
@@ -216,8 +218,8 @@ data class NetOpsUiState(
 
 internal fun defaultStudioTopology(): TopologyGraph = TopologyGraph(
     id = "studio_default",
-    title = "Схема ЦОД (Песочница)",
-    description = "Интерактивная 2D-топология с настройкой узлов для экспериментов и AI-генерации",
+    title = AppText.get(R.string.code_data_center_diagram_sandbox),
+    description = AppText.get(R.string.code_an_interactive_2d_topology_with),
     nodes = listOf(
         TopologyNodeSpec(
             "wan", "ISP-Edge", "AS65500", TopologyNodeType.CLOUD, 0.14f, 0.50f, HopStatus.OK,

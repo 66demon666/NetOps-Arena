@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.data.ai.ReasoningEffort.HIGH
 import com.warfarellen.netops.arena.data.ai.ReasoningEffort.LOW
 import com.warfarellen.netops.arena.data.ai.ReasoningEffort.MAX
@@ -25,8 +26,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.net.SocketTimeoutException
+import org.junit.runner.RunWith
 
 /** The thinking switch and effort level: what a model offers and what is sent to each provider. */
+@RunWith(AndroidJUnit4::class)
 class AiReasoningTest {
 
     private val off = AiReasoning(enabled = false)

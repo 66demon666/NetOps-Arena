@@ -1,5 +1,8 @@
 package com.warfarellen.netops.arena.engine.anatomy
 
+import com.warfarellen.netops.arena.model.AppText
+
+
 interface DeviceAnatomyContract {
     fun getAllArchitectures(): List<DeviceArchitectureSpec>
     fun getArchitecture(type: DeviceArchitectureType): DeviceArchitectureSpec
@@ -65,9 +68,9 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
     override fun formatLatency(totalNs: Int): String {
         return if (totalNs >= 1_000) {
             val us = totalNs / 1_000.0
-            String.format(java.util.Locale.US, "%.1f мкс", us)
+            String.format(java.util.Locale.US, AppText.get(R.string.device_1f_s), us)
         } else {
-            "$totalNs нс"
+            AppText.get(R.string.device_ns, totalNs)
         }
     }
 
@@ -81,9 +84,9 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.CONTROL_PLANE,
                 x = 0.27f,
                 y = 0.22f,
-                roleRu = "Защищает процессор от перегрузки (ARP/BPDU storm), ограничивая скорость пакетов из ASIC в CPU по классам.",
+                roleRu = AppText.get(R.string.device_protects_the_processor_from_overload_arp),
                 telemetryMetricRu = "Punt Drop: 0 pps • Limit: 2000 pps",
-                latencyNsLabel = "~1.2 мкс"
+                latencyNsLabel = AppText.get(R.string.device_1_2_s)
             ),
             HardwareComponentSpec(
                 id = "sw_cpu",
@@ -93,9 +96,9 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.CONTROL_PLANE,
                 x = 0.55f,
                 y = 0.22f,
-                roleRu = "Исполняет протоколы управления топологией. НЕ видит обычный user-трафик; записывает состояния портов вниз в CAM/STP-регистры.",
+                roleRu = AppText.get(R.string.device_runs_the_topology_control_protocols_does),
                 telemetryMetricRu = "CPU Load: 4% • RSTP Sync: OK",
-                latencyNsLabel = "~380 мкс"
+                latencyNsLabel = AppText.get(R.string.device_380_s)
             ),
             HardwareComponentSpec(
                 id = "sw_mgmt",
@@ -105,21 +108,21 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.CONTROL_PLANE,
                 x = 0.82f,
                 y = 0.22f,
-                roleRu = "Управляет конфигурацией VLAN, собирает счётчики ошибок FCS/Giants из ASIC и отправляет события в SIEM/мониторинг.",
+                roleRu = AppText.get(R.string.device_manages_the_vlan_configuration_collects),
                 telemetryMetricRu = "Telemetry Push: 1s • Active",
                 latencyNsLabel = "OOB"
             ),
             HardwareComponentSpec(
                 id = "sw_phy_in",
                 shortTitle = "Ingress PHY",
-                fullTitle = "Входной трансивер SFP+ и MAC SerDes (Gi1/0/1)",
+                fullTitle = AppText.get(R.string.device_ingress_sfp_transceiver_and_mac_serdes_gi1),
                 memoryChipLabel = "10G SerDes",
                 plane = HardwarePlane.IO_FABRIC,
                 x = 0.11f,
                 y = 0.67f,
-                roleRu = "Восстанавливает тактовую частоту из оптического сигнала, проверяет преамбулу и контрольную сумму Ethernet FCS.",
+                roleRu = AppText.get(R.string.device_recovers_the_clock_from_the_optical_signal),
                 telemetryMetricRu = "Rx Power: -2.4 dBm • FCS Err: 0",
-                latencyNsLabel = "~40 нс"
+                latencyNsLabel = AppText.get(R.string.device_40_ns)
             ),
             HardwareComponentSpec(
                 id = "sw_parser",
@@ -129,45 +132,45 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.DATA_PLANE,
                 x = 0.30f,
                 y = 0.67f,
-                roleRu = "Разбирает 802.1Q тег, Src/Dst MAC и EtherType. Проверяет allowed VLANs/Port ACL и перехватывает BPDU (01:80:C2:00:00:00) на CPU.",
+                roleRu = AppText.get(R.string.device_parses_the_802_1q_tag_src_dst_mac_and),
                 telemetryMetricRu = "PACL TCAM: 14% • Cut-Through",
-                latencyNsLabel = "~90 нс"
+                latencyNsLabel = AppText.get(R.string.device_90_ns)
             ),
             HardwareComponentSpec(
                 id = "sw_cam",
                 shortTitle = "CAM / STP Table",
-                fullTitle = "Аппаратная таблица MAC-адресов (CAM) и STP Port State",
+                fullTitle = AppText.get(R.string.device_hardware_mac_address_table_cam_and_stp),
                 memoryChipLabel = "128K CAM",
                 plane = HardwarePlane.DATA_PLANE,
                 x = 0.51f,
                 y = 0.67f,
-                roleRu = "За 1 такт сопоставляет (VLAN, Dst MAC) → выходной порт. Одновременно обучает Src MAC и проверяет состояние STP Forwarding/Blocking.",
+                roleRu = AppText.get(R.string.device_maps_vlan_dst_mac_egress_port_in_1_clock),
                 telemetryMetricRu = "MAC Used: 4,120 / 128K • Aging: 300s",
-                latencyNsLabel = "~120 нс"
+                latencyNsLabel = AppText.get(R.string.device_120_ns)
             ),
             HardwareComponentSpec(
                 id = "sw_crossbar",
                 shortTitle = "Crossbar + MMU",
-                fullTitle = "Неблокирующая матрица Crossbar & Shared Memory MMU",
+                fullTitle = AppText.get(R.string.device_non_blocking_crossbar_and_shared_memory),
                 memoryChipLabel = "Shared SRAM",
                 plane = HardwarePlane.DATA_PLANE,
                 x = 0.72f,
                 y = 0.67f,
-                roleRu = "Маршрутизирует кадр к целевому выходному конвейеру или выполняет аппаратную репликацию (Flood/Multicast) по вектору портов VLAN.",
+                roleRu = AppText.get(R.string.device_moves_the_frame_to_the_target_egress),
                 telemetryMetricRu = "Fabric BW: 1.6 Tbps • Buffer Free: 96%",
-                latencyNsLabel = "~180 нс"
+                latencyNsLabel = AppText.get(R.string.device_180_ns)
             ),
             HardwareComponentSpec(
                 id = "sw_egress",
                 shortTitle = "CoS / Tx PHY",
-                fullTitle = "Выходные очереди 802.1p CoS, Tagging & Tx PHY Gi1/0/24",
+                fullTitle = AppText.get(R.string.device_egress_802_1p_cos_queues_tagging_and_tx),
                 memoryChipLabel = "8x CoS VOQ",
                 plane = HardwarePlane.IO_FABRIC,
                 x = 0.90f,
                 y = 0.67f,
-                roleRu = "Приоритизирует трафик по WRR/Strict Priority (VoIP/Control в Q7), снимает/добавляет 802.1Q VLAN тег и выдаёт кадр в линию.",
+                roleRu = AppText.get(R.string.device_prioritizes_traffic_by_wrr_strict_priority),
                 telemetryMetricRu = "Q0..Q7 Tail Drops: 0 • Wire-Speed",
-                latencyNsLabel = "~110 нс"
+                latencyNsLabel = AppText.get(R.string.device_110_ns)
             )
         )
 
@@ -186,24 +189,24 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
             PacketTraversalScenario(
                 id = "sw_unicast_fast",
                 titleRu = "Known Unicast (Fast Path)",
-                subtitleRu = "MAC назначения есть в CAM — мгновенный Cut-Through за ~540 нс без участия CPU",
+                subtitleRu = AppText.get(R.string.device_the_destination_mac_is_in_the_cam_instant),
                 outcome = PacketFlowOutcome.FAST_PATH,
                 steps = listOf(
                     PacketStepState(
                         0, "sw_phy_in",
-                        "Приём кадра на Gi1/0/1 (Cut-Through)",
-                        "Трансивер SFP+ декодирует кадр 1518 байт и передаёт первые 64 байта заголовка в парсер ещё до окончания приёма всего кадра.",
+                        AppText.get(R.string.device_receiving_a_frame_on_gi1_0_1_cut_through),
+                        AppText.get(R.string.device_the_sfp_transceiver_decodes_a_1518_byte),
                         "RX • 0x0800",
                         "Src aa:11:.. → Dst bb:22:.. (VLAN 10)",
-                        "IP 10.10.1.5 → 10.10.1.20 (не разбирается в L2)",
+                        AppText.get(R.string.device_ip_10_10_1_5_10_10_1_20_not_parsed_at_l2),
                         PacketFlowOutcome.FAST_PATH,
                         40,
                         listOf("Gi1/0/1")
                     ),
                     PacketStepState(
                         1, "sw_parser",
-                        "Разбор 802.1Q и проверка PACL",
-                        "Парсер проверяет, разрешён ли VLAN 10 на Gi1/0/1, применяет Ingress Port ACL и передаёт Src MAC aa:11 на обучение.",
+                        AppText.get(R.string.device_802_1q_parsing_and_pacl_check),
+                        AppText.get(R.string.device_the_parser_checks_whether_vlan_10_is),
                         "PARSE OK",
                         "VLAN 10 • Port Gi1/0/1 → MAC Learn",
                         "PACL: PERMIT ANY",
@@ -213,33 +216,33 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         2, "sw_cam",
-                        "Поиск в аппаратной CAM-таблице (HIT!)",
-                        "Ассоциативная память CAM за один такт возвращает: (VLAN 10, bb:22:..) → порт Gi1/0/24 (STP: Forwarding).",
+                        AppText.get(R.string.device_lookup_in_the_hardware_cam_table_hit),
+                        AppText.get(R.string.device_the_associative_cam_memory_returns_in_one),
                         "CAM HIT",
                         "Match: bb:22:.. → Egress Gi1/0/24",
-                        "TTL и IP-адреса не меняются",
+                        AppText.get(R.string.device_ttl_and_ip_addresses_do_not_change),
                         PacketFlowOutcome.FAST_PATH,
                         120,
                         listOf("bb:22")
                     ),
                     PacketStepState(
                         3, "sw_crossbar",
-                        "Передача через матрицу Crossbar",
-                        "Неблокирующая матрица открывает канал от Gi1/0/1 к выходному буферу Gi1/0/24 без буферизации в CPU.",
+                        AppText.get(R.string.device_transfer_through_the_crossbar),
+                        AppText.get(R.string.device_the_non_blocking_fabric_opens_a_channel),
                         "CROSSBAR",
                         "Fabric Path: Port 1 → Port 24",
-                        "Детерминированная задержка 180 нс",
+                        AppText.get(R.string.device_a_deterministic_delay_of_180_ns),
                         PacketFlowOutcome.FAST_PATH,
                         180,
                         listOf("bb:22")
                     ),
                     PacketStepState(
                         4, "sw_egress",
-                        "CoS-планировщик и выдача в Gi1/0/24",
-                        "Кадр проходит выходную очередь и уходит в линию с сохранением исходных MAC и IP.",
+                        AppText.get(R.string.device_cos_scheduler_and_output_to_gi1_0_24),
+                        AppText.get(R.string.device_the_frame_passes_the_egress_queue_and_goes),
                         "TX 540ns",
                         "Src aa:11:.. → Dst bb:22:.. (Forwarded)",
-                        "CPU Load: 0% на транзит",
+                        AppText.get(R.string.device_cpu_load_0_for_transit),
                         PacketFlowOutcome.FAST_PATH,
                         110,
                         listOf("Gi1/0/24")
@@ -247,7 +250,7 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 ),
                 hardwareTables = listOf(
                     HardwareTableSnapshot(
-                        tableTitleRu = "Аппаратная CAM-таблица (MAC Address Table)",
+                        tableTitleRu = AppText.get(R.string.device_hardware_cam_table_mac_address_table),
                         columns = listOf("VLAN", "MAC Address", "Port", "Type/Age"),
                         rows = listOf(
                             HardwareTableRow(listOf("10", "aa:11:22:33:44:01", "Gi1/0/1", "Dynamic / 298s")),
@@ -265,23 +268,23 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                         )
                     )
                 ),
-                checkQuestionRu = "Нажмите на блок аппаратной памяти на схеме, который за один такт по паре (VLAN, Dst MAC) определяет целевой выходной порт:",
+                checkQuestionRu = AppText.get(R.string.device_tap_the_hardware_memory_block_in_the),
                 checkTargetComponentId = "sw_cam",
-                checkExplanationRu = "Именно блок CAM / STP Table (Hardware CAM) хранит привязку MAC-адресов к портам в пределах каждого VLAN и работает на скорости линии без CPU."
+                checkExplanationRu = AppText.get(R.string.device_it_is_the_cam_stp_table_block_hardware_cam)
             ),
             PacketTraversalScenario(
                 id = "sw_unknown_flood",
                 titleRu = "Unknown Unicast Flood",
-                subtitleRu = "Dst MAC отсутствует в CAM — репликация кадра во все Forwarding-порты VLAN",
+                subtitleRu = AppText.get(R.string.device_the_dst_mac_is_not_in_the_cam_the_frame_is),
                 outcome = PacketFlowOutcome.FLOOD,
                 steps = listOf(
                     PacketStepState(
                         0, "sw_phy_in",
-                        "Приём кадра к новому хосту dd:99:..",
-                        "Хост отправляет первый кадр серверу dd:99:.., запись о котором уже истекла из CAM (aging 300s).",
+                        AppText.get(R.string.device_receiving_a_frame_for_the_new_host_dd_99),
+                        AppText.get(R.string.device_a_host_sends_its_first_frame_to_the_server),
                         "RX NEW DST",
                         "Src aa:11:.. → Dst dd:99:.. (VLAN 10)",
-                        "Триггер: Unknown Unicast",
+                        AppText.get(R.string.device_trigger_unknown_unicast),
                         PacketFlowOutcome.FLOOD,
                         40,
                         listOf("Gi1/0/1")
@@ -289,50 +292,50 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     PacketStepState(
                         1, "sw_parser",
                         "MAC Learning + Storm Control Check",
-                        "Парсер обновляет таймер Src MAC aa:11 в VLAN 10 и проверяет лимит Unknown Unicast Storm Control.",
+                        AppText.get(R.string.device_the_parser_refreshes_the_timer_of_src_mac),
                         "LEARN SRC",
                         "CAM Refresh: aa:11 → Gi1/0/1",
-                        "Storm Control: ниже порога",
+                        AppText.get(R.string.device_storm_control_below_the_threshold),
                         PacketFlowOutcome.FLOOD,
                         95,
                         listOf("aa:11")
                     ),
                     PacketStepState(
                         2, "sw_cam",
-                        "CAM MISS — генерация вектора Flood",
-                        "Запись dd:99 не найдена! CAM собирает битовую маску всех портов VLAN 10 в STP Forwarding, исключая входной Gi1/0/1 и заблокированные порты.",
+                        AppText.get(R.string.device_cam_miss_generating_a_flood_vector),
+                        AppText.get(R.string.device_there_is_no_entry_for_dd_99_the_cam_builds),
                         "CAM MISS!",
                         "Flood Vector = VLAN 10 \\ {Gi1/0/1, BLK}",
-                        "STP Discarding-порты защищают от шторма",
+                        AppText.get(R.string.device_stp_discarding_ports_protect_from_a_storm),
                         PacketFlowOutcome.FLOOD,
                         130,
                         listOf("MISS")
                     ),
                     PacketStepState(
                         3, "sw_crossbar",
-                        "Репликация в матрице MMU",
-                        "Матрица дублирует дескриптор кадра в буферы сразу всех активных портов VLAN 10 (Port 2..Port 24).",
+                        AppText.get(R.string.device_replication_in_the_mmu_fabric),
+                        AppText.get(R.string.device_the_fabric_copies_the_frame_descriptor_to),
                         "REPLICATE",
                         "MMU Multicast/Flood Copy Engine",
-                        "При отсутствии STP здесь начинается петля!",
+                        AppText.get(R.string.device_without_stp_a_loop_starts_here),
                         PacketFlowOutcome.FLOOD,
                         220,
                         listOf("Flood")
                     ),
                     PacketStepState(
                         4, "sw_egress",
-                        "Выход в целевые порты VLAN 10",
-                        "Когда dd:99 ответит, коммутатор запишет его MAC в CAM и перейдёт в точечный Unicast.",
+                        AppText.get(R.string.device_output_to_the_target_ports_of_vlan_10),
+                        AppText.get(R.string.device_when_dd_99_answers_the_switch_writes_its),
                         "FLOOD TX",
-                        "Отправлено во все Forwarding-порты VLAN 10",
-                        "Дальше работает обычный Fast Path",
+                        AppText.get(R.string.device_sent_to_all_forwarding_ports_of_vlan_10),
+                        AppText.get(R.string.device_from_here_on_the_ordinary_fast_path_works),
                         PacketFlowOutcome.FLOOD,
                         115
                     )
                 ),
                 hardwareTables = listOf(
                     HardwareTableSnapshot(
-                        tableTitleRu = "Состояние поиска CAM (VLAN 10)",
+                        tableTitleRu = AppText.get(R.string.device_cam_lookup_state_vlan_10),
                         columns = listOf("Target Key", "Lookup Result", "Action Vector"),
                         rows = listOf(
                             HardwareTableRow(listOf("(10, aa:11:22:33:44:01)", "SRC LEARN / REFRESH", "Port Gi1/0/1")),
@@ -340,70 +343,70 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                         )
                     )
                 ),
-                checkQuestionRu = "Нажмите на узел внутренней коммутации, который физически тиражирует (реплицирует) неизвестный кадр в выходные буферы сразу многих портов:",
+                checkQuestionRu = AppText.get(R.string.device_tap_the_internal_switching_node_that),
                 checkTargetComponentId = "sw_crossbar",
-                checkExplanationRu = "Матрица Crossbar + MMU (Shared Memory) выполняет аппаратную репликацию флуда/мультикаста сразу в несколько выходных портов."
+                checkExplanationRu = AppText.get(R.string.device_the_crossbar_mmu_shared_memory_replicates)
             ),
             PacketTraversalScenario(
                 id = "sw_stp_bpdu",
                 titleRu = "STP BPDU → CPU Punt",
-                subtitleRu = "Служебный кадр Spanning Tree перехватывается ASIC и идёт через CoPP в CPU",
+                subtitleRu = AppText.get(R.string.device_a_spanning_tree_service_frame_is),
                 outcome = PacketFlowOutcome.CPU_PUNT,
                 steps = listOf(
                     PacketStepState(
                         0, "sw_phy_in",
-                        "Приём BPDU на Gi1/0/1",
-                        "Поступает кадр L2-multicast 01:80:C2:00:00:00 (STP Bridge Protocol Data Unit).",
+                        AppText.get(R.string.device_receiving_a_bpdu_on_gi1_0_1),
+                        AppText.get(R.string.device_a_frame_to_l2_multicast_01_80_c2_00_00_00),
                         "RX BPDU",
                         "Dst 01:80:C2:00:00:00 (IEEE 802.1w)",
-                        "Служебный кадр Control Plane",
+                        AppText.get(R.string.device_a_control_plane_service_frame),
                         PacketFlowOutcome.CPU_PUNT,
                         40
                     ),
                     PacketStepState(
                         1, "sw_parser",
-                        "TCAM перехват BPDU → Punt",
-                        "Правило Ingress TCAM распознаёт зарезервированный MAC STP: флудить его запрещено — кадр перенаправляется к интерфейсу CPU.",
+                        AppText.get(R.string.device_tcam_intercepts_the_bpdu_punt),
+                        AppText.get(R.string.device_an_ingress_tcam_rule_recognizes_the),
                         "TRAP CPU",
                         "TCAM Hit: Bridge-Group MAC → PUNT",
-                        "Обычный транзит не затрагивается",
+                        AppText.get(R.string.device_ordinary_transit_is_not_affected),
                         PacketFlowOutcome.CPU_PUNT,
                         110
                     ),
                     PacketStepState(
                         2, "sw_copp",
-                        "Фильтрация через CoPP Limiter",
-                        "CoPP (Control Plane Policing) проверяет квоту pps для BPDU, защищая процессор от случайного/злонамеренного BPDU flood.",
+                        AppText.get(R.string.device_filtering_by_the_copp_limiter),
+                        AppText.get(R.string.device_copp_control_plane_policing_checks_the_pps),
                         "COPP OK",
                         "Class: L2-Control • Rate 12/2000 pps",
-                        "CPU защищён от DoS",
+                        AppText.get(R.string.device_the_cpu_is_protected_from_dos),
                         PacketFlowOutcome.CPU_PUNT,
                         1200
                     ),
                     PacketStepState(
                         3, "sw_cpu",
-                        "Пересчёт RSTP на процессоре",
-                        "Демон RSTP сравнивает Root Bridge ID и Path Cost. Обнаружен резервный линк к Root!",
+                        AppText.get(R.string.device_rstp_recalculation_on_the_processor),
+                        AppText.get(R.string.device_the_rstp_daemon_compares_the_root_bridge),
                         "CPU RSTP",
                         "Root Pri: 4096 • New Alternate Port",
-                        "Slow-Path обработка ~380 мкс",
+                        AppText.get(R.string.device_slow_path_processing_380_s),
                         PacketFlowOutcome.CPU_PUNT,
                         380_000
                     ),
                     PacketStepState(
                         4, "sw_cam",
-                        "Программирование STP Blocking в ASIC",
-                        "CPU переводит порт Gi1/0/23 в состояние DISCARDING прямо в аппаратных регистрах ASIC.",
+                        AppText.get(R.string.device_programming_stp_blocking_into_the_asic),
+                        AppText.get(R.string.device_the_cpu_puts_port_gi1_0_23_into_the),
                         "PORT BLK",
                         "Gi1/0/23 → STP DISCARDING (Loop-Free)",
-                        "Петля нейтрализована",
+                        AppText.get(R.string.device_the_loop_is_neutralized),
                         PacketFlowOutcome.CPU_PUNT,
                         140
                     )
                 ),
                 hardwareTables = listOf(
                     HardwareTableSnapshot(
-                        tableTitleRu = "CoPP (Control Plane Policing) Классы",
+                        tableTitleRu = AppText.get(R.string.device_copp_control_plane_policing_classes),
                         columns = listOf("Class", "Match Criteria", "Rate Limit", "Status"),
                         rows = listOf(
                             HardwareTableRow(listOf("copp-stp-lacp", "01:80:c2:00:00:00..02", "2000 pps", "Conforming (OK)"), isHighlighted = true),
@@ -411,40 +414,40 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                         )
                     )
                 ),
-                checkQuestionRu = "Нажмите на блок схемы, который защищает процессор коммутатора от перегрузки при лавине управляющих кадров (BPDU/ARP):",
+                checkQuestionRu = AppText.get(R.string.device_tap_the_block_in_the_diagram_that_protects),
                 checkTargetComponentId = "sw_copp",
-                checkExplanationRu = "CoPP Limiter (Control Plane Policing) стоит между ASIC и CPU и ограничивает частоту служебных пакетов."
+                checkExplanationRu = AppText.get(R.string.device_the_copp_limiter_control_plane_policing)
             ),
             PacketTraversalScenario(
                 id = "sw_acl_drop",
                 titleRu = "VLAN / PACL Drop",
-                subtitleRu = "Неразрешённый VLAN или Port ACL сбрасывает кадр ещё на входе в ASIC",
+                subtitleRu = AppText.get(R.string.device_a_forbidden_vlan_or_a_port_acl_drops_the),
                 outcome = PacketFlowOutcome.DROP,
                 steps = listOf(
                     PacketStepState(
                         0, "sw_phy_in",
-                        "Приём кадра с тегом VLAN 99",
-                        "На access-порт Gi1/0/1 (разрешён только VLAN 10) приходит кадр с чужим тегом 802.1Q VLAN 99.",
+                        AppText.get(R.string.device_receiving_a_frame_with_the_vlan_99_tag),
+                        AppText.get(R.string.device_a_frame_with_a_foreign_802_1q_tag_vlan_99),
                         "RX VID=99",
                         "802.1Q Tag VID=99 (Unauthorized)",
-                        "Аномалия: попытка VLAN Hopping",
+                        AppText.get(R.string.device_anomaly_a_vlan_hopping_attempt),
                         PacketFlowOutcome.DROP,
                         40
                     ),
                     PacketStepState(
                         1, "sw_parser",
-                        "Мгновенный DROP в Ingress Parser / PACL",
-                        "Фильтр входного порта проверяет Allowed VLAN Membership. VLAN 99 не разрешён — кадр сбрасывается ДО CAM и Crossbar!",
+                        AppText.get(R.string.device_instant_drop_in_the_ingress_parser_pacl),
+                        AppText.get(R.string.device_the_ingress_port_filter_checks_allowed),
                         "INGRESS DROP",
                         "Drop Reason: Port VLAN Membership",
-                        "Счётчик rx_vlan_drops++ • Матрица чиста",
+                        AppText.get(R.string.device_counter_rx_vlan_drops_the_fabric_is_clean),
                         PacketFlowOutcome.DROP,
                         90
                     )
                 ),
                 hardwareTables = listOf(
                     HardwareTableSnapshot(
-                        tableTitleRu = "Счётчики сбросов Ingress ASIC",
+                        tableTitleRu = AppText.get(R.string.device_ingress_asic_drop_counters),
                         columns = listOf("Interface", "Drop Counter", "Value", "Reason"),
                         rows = listOf(
                             HardwareTableRow(listOf("Gi1/0/1", "rx_vlan_drop", "142 pkts", "VID 99 not in port VLANs"), isAlert = true),
@@ -452,31 +455,31 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                         )
                     )
                 ),
-                checkQuestionRu = "Нажмите на блок конвейера, который отбрасывает кадр с запрещённым тегом VLAN ещё до обращения к таблице MAC-адресов и матрице коммутации:",
+                checkQuestionRu = AppText.get(R.string.device_tap_the_pipeline_block_that_drops_a_frame),
                 checkTargetComponentId = "sw_parser",
-                checkExplanationRu = "Ingress Parser / PACL проверяет принадлежность VLAN и порт-ACL в начале конвейера ASIC, мгновенно сбрасывая нелегитимный кадр."
+                checkExplanationRu = AppText.get(R.string.device_the_ingress_parser_pacl_checks_vlan)
             ),
             PacketTraversalScenario(
                 id = "sw_lacp_hash",
                 titleRu = "LACP Port-Channel & Trunk Hash",
-                subtitleRu = "Согласование 802.1AX LACPDU в CPU и аппаратное хэширование потоков по 2x10G в ASIC",
+                subtitleRu = AppText.get(R.string.device_802_1ax_lacpdu_negotiation_in_the_cpu_and),
                 outcome = PacketFlowOutcome.FAST_PATH,
                 steps = listOf(
                     PacketStepState(
                         0, "sw_cpu",
-                        "LACPDU 802.1AX согласовал Po1 (Active+Passive)",
-                        "Демон LACP на Control Plane CPU обменялся LACPDU на 01:80:C2:00:00:02 и объединил Gi1/0/23 + Gi1/0/24 в логический транк Po1.",
+                        AppText.get(R.string.device_802_1ax_lacpdu_has_negotiated_po1_active),
+                        AppText.get(R.string.device_the_lacp_daemon_on_the_control_plane_cpu),
                         "LACP UP",
                         "Port-Channel 1: Active Members = 2",
-                        "Control Plane задаёт таблицу хэш-бакетов",
+                        AppText.get(R.string.device_the_control_plane_sets_the_table_of_hash),
                         PacketFlowOutcome.CPU_PUNT,
                         380_000,
                         listOf("Po1")
                     ),
                     PacketStepState(
                         1, "sw_phy_in",
-                        "Приём клиентского потока на Gi1/0/1",
-                        "Входной интерфейс принимает TCP-кадр и передаёт первые 64B в парсер.",
+                        AppText.get(R.string.device_receiving_a_client_flow_on_gi1_0_1),
+                        AppText.get(R.string.device_the_ingress_interface_accepts_a_tcp_frame),
                         "RX FLOW",
                         "Src aa:11 → Dst Po1-Server (VLAN 20)",
                         "10.20.1.5:50112 → 10.20.1.99:443",
@@ -485,39 +488,39 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         2, "sw_parser",
-                        "Извлечение L2/L3/L4 ключей для LACP Hash",
-                        "Парсер читает Src/Dst MAC и Src/Dst IP (согласно `port-channel load-balance src-dst-ip`), формируя 3-битный индекс бакета.",
+                        AppText.get(R.string.device_extracting_l2_l3_l4_keys_for_the_lacp_hash),
+                        AppText.get(R.string.device_the_parser_reads_src_dst_mac_and_src_dst),
                         "HASH KEY",
                         "Hash(10.20.1.5, 10.20.1.99) = Bucket #5",
-                        "Один TCP-поток всегда идёт через 1 физический порт",
+                        AppText.get(R.string.device_one_tcp_flow_always_goes_through_1),
                         PacketFlowOutcome.FAST_PATH,
                         95
                     ),
                     PacketStepState(
                         3, "sw_cam",
-                        "CAM разрешает Po1 → выбор Gi1/0/24",
-                        "CAM указывает логический интерфейс Po1, а маска агрегатора по индексу #5 стабильно выбирает живой порт Gi1/0/24.",
+                        AppText.get(R.string.device_the_cam_resolves_po1_gi1_0_24_is_chosen),
+                        AppText.get(R.string.device_the_cam_points_to_the_logical_interface),
                         "PO1 → G24",
                         "Logical Po1 → Member Gi1/0/24",
-                        "При обрыве G23 ASIC исключит его за <10мс",
+                        AppText.get(R.string.device_if_g23_is_cut_the_asic_excludes_it_in_10),
                         PacketFlowOutcome.FAST_PATH,
                         120,
                         listOf("Po1")
                     ),
                     PacketStepState(
                         4, "sw_egress",
-                        "Передача без переупорядочивания (Out-of-Order)",
-                        "Все кадры данной сессии покидают коммутатор через Gi1/0/24, сохраняя строгий порядок сегментов TCP.",
+                        AppText.get(R.string.device_sending_without_reordering_out_of_order),
+                        AppText.get(R.string.device_all_frames_of_this_session_leave_the),
                         "TX LACP",
                         "Balanced on Gi1/0/24 (10G Member)",
-                        "Пропускная способность одного потока ≤ 10G",
+                        AppText.get(R.string.device_bandwidth_of_one_flow_10g),
                         PacketFlowOutcome.FAST_PATH,
                         110
                     )
                 ),
                 hardwareTables = listOf(
                     HardwareTableSnapshot(
-                        tableTitleRu = "Аппаратная таблица Port-Channel (Po1 Trunk Mask)",
+                        tableTitleRu = AppText.get(R.string.device_hardware_port_channel_table_po1_trunk_mask),
                         columns = listOf("Po ID", "Active Members", "Hash Method", "Bucket #5 Target"),
                         rows = listOf(
                             HardwareTableRow(listOf("Po1", "Gi1/0/23, Gi1/0/24", "src-dst-ip", "Gi1/0/24 (Selected)"), isHighlighted = true),
@@ -525,17 +528,17 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                         )
                     )
                 ),
-                checkQuestionRu = "Нажмите на блок таблицы коммутации, который сопоставляет MAC назначения с логическим агрегатом Port-Channel и маской его физических портов:",
+                checkQuestionRu = AppText.get(R.string.device_tap_the_switching_table_block_that_maps_a),
                 checkTargetComponentId = "sw_cam",
-                checkExplanationRu = "CAM хранит привязку к логическому Port-Channel (Po1) и индексной маске живых участников, распределяя кадры по хэшу без участия CPU."
+                checkExplanationRu = AppText.get(R.string.device_the_cam_keeps_the_mapping_to_the_logical)
             )
         )
 
         return DeviceArchitectureSpec(
             type = DeviceArchitectureType.SWITCH_L2,
-            titleRu = "Архитектура L2 Коммутатора",
+            titleRu = AppText.get(R.string.device_l2_switch_architecture),
             chipsetNote = DeviceArchitectureType.SWITCH_L2.chipsetSummaryRu,
-            throughputSpecRu = "1.6 Tbps Non-Blocking • ~540 нс Cut-Through",
+            throughputSpecRu = AppText.get(R.string.device_1_6_tbps_non_blocking_540_ns_cut_through),
             components = components,
             buses = buses,
             scenarios = scenarios
@@ -552,9 +555,9 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.CONTROL_PLANE,
                 x = 0.27f,
                 y = 0.22f,
-                roleRu = "Фильтрует и ограничивает трафик в сторону CPU (BGP/OSPF, ARP, ICMP TTL-Exceeded), не пропуская DDoS на процессор.",
+                roleRu = AppText.get(R.string.device_filters_and_limits_traffic_towards_the_cpu),
                 telemetryMetricRu = "CoPP ICMP Limit: 500 pps • BGP Prio: High",
-                latencyNsLabel = "~2 мкс"
+                latencyNsLabel = AppText.get(R.string.device_2_s)
             ),
             HardwareComponentSpec(
                 id = "rtr_cpu",
@@ -564,9 +567,9 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.CONTROL_PLANE,
                 x = 0.56f,
                 y = 0.22f,
-                roleRu = "Поддерживает BGP/OSPF соседства, просчитывает Best Path в программной таблице RIB и отвечает на ARP/ICMP.",
+                roleRu = AppText.get(R.string.device_keeps_bgp_ospf_neighbors_calculates_the),
                 telemetryMetricRu = "RIB Prefixes: 940K (Full View) • BGP Estab",
-                latencyNsLabel = "~450 мкс"
+                latencyNsLabel = AppText.get(R.string.device_450_s)
             ),
             HardwareComponentSpec(
                 id = "rtr_rib_sync",
@@ -576,21 +579,21 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.CONTROL_PLANE,
                 x = 0.83f,
                 y = 0.22f,
-                roleRu = "Компилирует победившие маршруты из программного RIB и ARP-записи в быстрые аппаратные таблицы TCAM FIB + Adjacency.",
+                roleRu = AppText.get(R.string.device_compiles_the_winning_routes_from_the),
                 telemetryMetricRu = "FIB Sync: 0 pending • Hardware Programmed",
-                latencyNsLabel = "~150 мкс"
+                latencyNsLabel = AppText.get(R.string.device_150_s)
             ),
             HardwareComponentSpec(
                 id = "rtr_phy_in",
                 shortTitle = "Rx PHY / DMA",
-                fullTitle = "Входной WAN/LAN интерфейс и Strip L2 Engine",
+                fullTitle = AppText.get(R.string.device_ingress_wan_lan_interface_and_strip_l2),
                 memoryChipLabel = "NIC Rx Ring",
                 plane = HardwarePlane.IO_FABRIC,
                 x = 0.11f,
                 y = 0.67f,
-                roleRu = "Проверяет Dst MAC (наш ли это роутер), проверяет FCS и снимает старый Ethernet-заголовок, оставляя чистый IP-пакет.",
+                roleRu = AppText.get(R.string.device_checks_the_dst_mac_is_it_this_router),
                 telemetryMetricRu = "Rx 40G • FCS Err: 0 • MTU: 1500",
-                latencyNsLabel = "~120 нс"
+                latencyNsLabel = AppText.get(R.string.device_120_ns)
             ),
             HardwareComponentSpec(
                 id = "rtr_acl",
@@ -600,9 +603,9 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.DATA_PLANE,
                 x = 0.31f,
                 y = 0.67f,
-                roleRu = "Проверяет входной ACL, anti-spoofing (uRPF), определяет пакеты 'For-Us' (TCP:179 BGP, OSPF) и выполняет NAT-трансляцию.",
+                roleRu = AppText.get(R.string.device_checks_the_ingress_acl_and_anti_spoofing),
                 telemetryMetricRu = "uRPF: Loose • Conntrack: 42K flows",
-                latencyNsLabel = "~220 нс"
+                latencyNsLabel = AppText.get(R.string.device_220_ns)
             ),
             HardwareComponentSpec(
                 id = "rtr_fib",
@@ -612,9 +615,9 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.DATA_PLANE,
                 x = 0.52f,
                 y = 0.67f,
-                roleRu = "За один цикл ищет самую длинную маску (LPM), проверяет TTL > 1 и берёт готовый Next-Hop MAC из Adjacency Table.",
+                roleRu = AppText.get(R.string.device_in_one_cycle_finds_the_longest_mask_lpm),
                 telemetryMetricRu = "LPM Lookup • Adjacency Cache Hit: 99.9%",
-                latencyNsLabel = "~280 нс"
+                latencyNsLabel = AppText.get(R.string.device_280_ns)
             ),
             HardwareComponentSpec(
                 id = "rtr_rewrite",
@@ -624,21 +627,21 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.DATA_PLANE,
                 x = 0.73f,
                 y = 0.67f,
-                roleRu = "Уменьшает IP TTL на 1, пересчитывает IPv4 Checksum и оборачивает IP-пакет в новый Ethernet-кадр к Next-Hop.",
+                roleRu = AppText.get(R.string.device_decreases_the_ip_ttl_by_1_recalculates_the),
                 telemetryMetricRu = "IPv4 Checksum Recalc • Encap Ready",
-                latencyNsLabel = "~140 нс"
+                latencyNsLabel = AppText.get(R.string.device_140_ns)
             ),
             HardwareComponentSpec(
                 id = "rtr_qos",
                 shortTitle = "HQoS / Tx Ring",
-                fullTitle = "Hierarchical QoS (Shaper/WRED) & Выходной интерфейс",
+                fullTitle = AppText.get(R.string.device_hierarchical_qos_shaper_wred_egress),
                 memoryChipLabel = "Deep Buffer",
                 plane = HardwarePlane.IO_FABRIC,
                 x = 0.91f,
                 y = 0.67f,
-                roleRu = "Управляет DSCP-очередями и глубокими буферами при переходе со 100G ядра на более узкий 10G WAN-линк.",
+                roleRu = AppText.get(R.string.device_manages_dscp_queues_and_deep_buffers_on),
                 telemetryMetricRu = "WRED Drop: 0 • Shaper 10Gbps",
-                latencyNsLabel = "~190 нс"
+                latencyNsLabel = AppText.get(R.string.device_190_ns)
             )
         )
 
@@ -658,13 +661,13 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
             PacketTraversalScenario(
                 id = "rtr_cef_fast",
                 titleRu = "CEF / FIB Fast Path",
-                subtitleRu = "Аппаратная маршрутизация по Longest Prefix Match + Adjacency за ~0.95 мкс",
+                subtitleRu = AppText.get(R.string.device_hardware_routing_by_longest_prefix_match),
                 outcome = PacketFlowOutcome.FAST_PATH,
                 steps = listOf(
                     PacketStepState(
                         0, "rtr_phy_in",
-                        "Приём кадра и снятие старого L2",
-                        "Dst MAC = Router Gi0/0. Старый Ethernet-заголовок сбрасывается — в конвейер передаётся IP-пакет.",
+                        AppText.get(R.string.device_receiving_a_frame_and_stripping_the_old_l2),
+                        AppText.get(R.string.device_dst_mac_router_gi0_0_the_old_ethernet),
                         "RX L3",
                         "Src Host-MAC → Dst Router-Gi0/0 (Stripped)",
                         "Src 10.1.0.10 → Dst 172.16.40.73 | TTL=64",
@@ -673,18 +676,18 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         1, "rtr_acl",
-                        "Проверка Ingress ACL и uRPF",
-                        "ACL разрешает TCP/443, проверка обратного пути uRPF пройдена. Это транзитный пакет.",
+                        AppText.get(R.string.device_ingress_acl_and_urpf_check),
+                        AppText.get(R.string.device_the_acl_allows_tcp_443_the_urpf_reverse),
                         "ACL PERMIT",
-                        "Ожидает новый L2 кадр",
+                        AppText.get(R.string.device_waiting_for_a_new_l2_frame),
                         "172.16.40.73 (TCP:443) • uRPF OK",
                         PacketFlowOutcome.FAST_PATH,
                         220
                     ),
                     PacketStepState(
                         2, "rtr_fib",
-                        "Longest Prefix Match в TCAM FIB",
-                        "Среди /24, /26 и /28 для 172.16.40.73 аппаратный TCAM выбирает самую длинную маску /28 → Next-Hop 10.0.0.3 (MAC de:ad:be:ef).",
+                        AppText.get(R.string.device_longest_prefix_match_in_the_tcam_fib),
+                        AppText.get(R.string.device_among_24_26_and_28_for_172_16_40_73_the),
                         "LPM /28",
                         "Adjacency Hit: MAC de:ad:be:ef:00:03",
                         "Match: 172.16.40.64/28 via 10.0.0.3",
@@ -694,8 +697,8 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         3, "rtr_rewrite",
-                        "TTL − 1, Checksum и новый L2-заголовок",
-                        "ASIC уменьшает TTL 64 → 63, обновляет IPv4 Header Checksum и ставит Src MAC Gi0/1 → Dst MAC de:ad:be:ef:00:03.",
+                        AppText.get(R.string.device_ttl_1_checksum_and_a_new_l2_header),
+                        AppText.get(R.string.device_the_asic_decreases_the_ttl_64_63_updates),
                         "TTL 64→63",
                         "New Src Gi0/1 → Dst de:ad:be:ef:00:03",
                         "10.1.0.10 → 172.16.40.73 | TTL=63",
@@ -704,11 +707,11 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         4, "rtr_qos",
-                        "HQoS очередь и выдача в линию",
-                        "Пакет уходит по DSCP AF41 без нагрузки на Control Plane CPU.",
+                        AppText.get(R.string.device_hqos_queue_and_output_to_the_line),
+                        AppText.get(R.string.device_the_packet_leaves_with_dscp_af41_without),
                         "TX 950ns",
                         "Encapsulated Frame Sent",
-                        "Fast Path Complete (~0.95 мкс)",
+                        AppText.get(R.string.device_fast_path_complete_0_95_s),
                         PacketFlowOutcome.FAST_PATH,
                         190
                     )
@@ -725,20 +728,20 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                         )
                     )
                 ),
-                checkQuestionRu = "Нажмите на блок схемы маршрутизатора, который декрементирует время жизни пакета, пересчитывает чексумму IPv4 и формирует новый канальный заголовок для следующего хопа:",
+                checkQuestionRu = AppText.get(R.string.device_tap_the_block_in_the_router_diagram_that),
                 checkTargetComponentId = "rtr_rewrite",
-                checkExplanationRu = "Блок TTL−1 & Rewrite выполняет декремент TTL, пересчёт контрольной суммы IPv4 и перепись канальных MAC-адресов перед очередью Tx."
+                checkExplanationRu = AppText.get(R.string.device_the_ttl_1_rewrite_block_decrements_the_ttl)
             ),
             PacketTraversalScenario(
                 id = "rtr_arp_punt",
                 titleRu = "ARP Incomplete → CPU Punt",
-                subtitleRu = "Первый пакет к новому серверу вызывает ARP-запрос на CPU для заполнения Adjacency",
+                subtitleRu = AppText.get(R.string.device_the_first_packet_to_a_new_server_triggers),
                 outcome = PacketFlowOutcome.CPU_PUNT,
                 steps = listOf(
                     PacketStepState(
                         0, "rtr_phy_in",
-                        "Приём пакета в локальный сегмент",
-                        "Поступает первый пакет к 192.168.50.88, записи о MAC которого ещё нет.",
+                        AppText.get(R.string.device_receiving_a_packet_for_a_local_segment),
+                        AppText.get(R.string.device_the_first_packet_to_192_168_50_88_arrives),
                         "RX NEW",
                         "Dst Router-Gi0/0 (Stripped)",
                         "Dst 192.168.50.88 | TTL=64",
@@ -747,28 +750,28 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         1, "rtr_acl",
-                        "Прохождение ACL",
-                        "Входная политика разрешает трафик в серверную подсеть.",
+                        AppText.get(R.string.device_passing_the_acl),
+                        AppText.get(R.string.device_the_ingress_policy_allows_traffic_to_the),
                         "ACL OK",
-                        "Транзитный поток",
+                        AppText.get(R.string.device_a_transit_flow),
                         "Dst 192.168.50.88",
                         PacketFlowOutcome.CPU_PUNT,
                         220
                     ),
                     PacketStepState(
                         2, "rtr_fib",
-                        "FIB Hit, но Adjacency = Incomplete (Glean)!",
-                        "Маршрут Connected 192.168.50.0/24 есть, но в Adjacency Table вместо MAC стоит статус Glean — ASIC не может собрать L2-кадр!",
+                        AppText.get(R.string.device_fib_hit_but_adjacency_incomplete_glean),
+                        AppText.get(R.string.device_the_connected_route_192_168_50_0_24_is),
                         "ADJ MISS",
                         "Next-Hop MAC = INCOMPLETE",
-                        "Исключение → Punt на CPU",
+                        AppText.get(R.string.device_exception_punt_to_the_cpu),
                         PacketFlowOutcome.CPU_PUNT,
                         280
                     ),
                     PacketStepState(
                         3, "rtr_copp",
-                        "Пропуск исключения через CoPP Punt",
-                        "CoPP пропускает запрос Glean-ARP к процессору (в пределах ARP rate-limit).",
+                        AppText.get(R.string.device_passing_the_exception_through_copp_punt),
+                        AppText.get(R.string.device_copp_lets_the_glean_arp_request_through_to),
                         "PUNT ARP",
                         "Queue: arp-glean",
                         "Rate: 14 / 1500 pps",
@@ -778,30 +781,30 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     PacketStepState(
                         4, "rtr_cpu",
                         "CPU: ARP Request → Reply",
-                        "Процессор отправляет Broadcast ARP Who-has 192.168.50.88 и получает MAC 44:55:66:77:88:99.",
+                        AppText.get(R.string.device_the_processor_sends_a_broadcast_arp_who),
                         "ARP CPU",
                         "Resolved: .88 = 44:55:66:77:88:99",
-                        "Slow Path ~460 мкс",
+                        AppText.get(R.string.device_slow_path_460_s),
                         PacketFlowOutcome.CPU_PUNT,
                         460_000
                     ),
                     PacketStepState(
                         5, "rtr_rib_sync",
-                        "Компиляция Adjacency в ASIC FIB",
-                        "RIB→FIB менеджер записывает готовый L2-заголовок 44:55:66:77:88:99 в аппаратную память.",
+                        AppText.get(R.string.device_compiling_the_adjacency_into_the_asic_fib),
+                        AppText.get(R.string.device_the_rib_fib_manager_writes_the_ready_l2),
                         "ADJ SYNC",
                         "Adjacency Updated in Hardware",
-                        "Дальнейшие пакеты пойдут без CPU!",
+                        AppText.get(R.string.device_the_next_packets_will_go_without_the_cpu),
                         PacketFlowOutcome.FAST_PATH,
                         150_000
                     ),
                     PacketStepState(
                         6, "rtr_rewrite",
-                        "Сборка кадра (TTL−1) и выдача",
-                        "Теперь Rewrite подставляет 44:55:66:77:88:99 и отправляет пакет через HQoS.",
+                        AppText.get(R.string.device_building_the_frame_ttl_1_and_output),
+                        AppText.get(R.string.device_now_rewrite_puts_in_44_55_66_77_88_99_and),
                         "TX OK",
                         "Src Gi0/2 → Dst 44:55:66:77:88:99",
-                        "TTL=63 • Fast Path разблокирован",
+                        AppText.get(R.string.device_ttl_63_the_fast_path_is_unlocked),
                         PacketFlowOutcome.FAST_PATH,
                         140
                     )
@@ -816,20 +819,20 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                         )
                     )
                 ),
-                checkQuestionRu = "Нажмите на аппаратный блок L3-поиска, в котором хранится таблица смежности (Adjacency) с целевыми MAC и фиксируется исключение Glean:",
+                checkQuestionRu = AppText.get(R.string.device_tap_the_hardware_l3_lookup_block_that),
                 checkTargetComponentId = "rtr_fib",
-                checkExplanationRu = "Блок TCAM FIB / Adj хранит как LPM-префиксы, так и таблицу смежности (Adjacency) с целевыми MAC-адресами."
+                checkExplanationRu = AppText.get(R.string.device_the_tcam_fib_adj_block_holds_both_the_lpm)
             ),
             PacketTraversalScenario(
                 id = "rtr_ttl_expired",
                 titleRu = "TTL = 1 → ICMP Time Exceeded",
-                subtitleRu = "Механика traceroute: исключение TTL=1 на Data Plane и генерация ответа CPU",
+                subtitleRu = AppText.get(R.string.device_how_traceroute_works_the_ttl_1_exception),
                 outcome = PacketFlowOutcome.CPU_PUNT,
                 steps = listOf(
                     PacketStepState(
                         0, "rtr_phy_in",
-                        "Приём зонда traceroute с TTL = 1",
-                        "Входящий UDP/ICMP пакет имеет критическое значение Time-To-Live = 1.",
+                        AppText.get(R.string.device_receiving_a_traceroute_probe_with_ttl_1),
+                        AppText.get(R.string.device_the_incoming_udp_icmp_packet_has_the),
                         "RX TTL=1",
                         "Src Probe → Dst Router-Gi0/0",
                         "TTL = 1",
@@ -838,38 +841,38 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         1, "rtr_acl",
-                        "Проверка ACL пройдена",
-                        "Синтаксис IPv4 корректен, входной ACL пропускает пакет.",
+                        AppText.get(R.string.device_the_acl_check_has_passed),
+                        AppText.get(R.string.device_the_ipv4_syntax_is_correct_the_ingress_acl),
                         "ACL OK",
                         "IPv4 Header Valid",
-                        "TTL = 1 (перед декрементом)",
+                        AppText.get(R.string.device_ttl_1_before_the_decrement),
                         PacketFlowOutcome.CPU_PUNT,
                         220
                     ),
                     PacketStepState(
                         2, "rtr_fib",
-                        "Исключение TTL Expired in Transit!",
-                        "При поиске маршрута ASIC видит TTL ≤ 1: отправлять с TTL=0 нельзя! Пакет снимается с Fast Path и идёт в Punt.",
+                        AppText.get(R.string.device_ttl_expired_in_transit_exception),
+                        AppText.get(R.string.device_during_the_route_lookup_the_asic_sees_ttl),
                         "TTL EXC!",
                         "Exception: TTL Expired",
-                        "В Rewrite транзитный пакет НЕ попадает",
+                        AppText.get(R.string.device_the_transit_packet_does_not_reach_rewrite),
                         PacketFlowOutcome.CPU_PUNT,
                         250
                     ),
                     PacketStepState(
                         3, "rtr_copp",
-                        "CoPP Limiter на ответы ICMP",
-                        "CoPP строго ограничивает скорость генерации ICMP Time Exceeded, поэтому traceroute на загруженном роутере может показывать `* * *` или высокий RTT, хотя транзит здоров!",
+                        AppText.get(R.string.device_copp_limiter_for_icmp_replies),
+                        AppText.get(R.string.device_copp_strictly_limits_the_rate_of_icmp_time),
                         "COPP ICMP",
                         "Policer: ICMP-TTL 500 pps",
-                        "При превышении CoPP ответ отбрасывается",
+                        AppText.get(R.string.device_above_the_copp_limit_the_reply_is_dropped),
                         PacketFlowOutcome.CPU_PUNT,
                         2000
                     ),
                     PacketStepState(
                         4, "rtr_cpu",
-                        "CPU формирует ICMP Type 11 Code 0",
-                        "Процессор отправляет пакет Time Exceeded обратно источнику traceroute.",
+                        AppText.get(R.string.device_the_cpu_builds_icmp_type_11_code_0),
+                        AppText.get(R.string.device_the_processor_sends_a_time_exceeded_packet),
                         "ICMP T11",
                         "Src Router-Gi0/0 → Dst Probe",
                         "ICMP Type 11 Code 0",
@@ -887,20 +890,20 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                         )
                     )
                 ),
-                checkQuestionRu = "Нажмите на блок схемы, из-за ограничения которого traceroute может показывать высокий пинг на хопе, не замедляя реальный транзитный трафик:",
+                checkQuestionRu = AppText.get(R.string.device_tap_the_block_in_the_diagram_whose_limit),
                 checkTargetComponentId = "rtr_copp",
-                checkExplanationRu = "CoPP / Punt ограничивает именно поток исключений к CPU (включая ICMP Time Exceeded), никак не влияя на аппаратный Fast Path."
+                checkExplanationRu = AppText.get(R.string.device_copp_punt_limits_exactly_the_flow_of)
             ),
             PacketTraversalScenario(
                 id = "rtr_bgp_update",
                 titleRu = "BGP UPDATE → RIB → FIB",
-                subtitleRu = "Маршрутное обновление от провайдера меняет аппаратные таблицы без перезагрузки",
+                subtitleRu = AppText.get(R.string.device_a_route_update_from_a_provider_changes_the),
                 outcome = PacketFlowOutcome.CPU_PUNT,
                 steps = listOf(
                     PacketStepState(
                         0, "rtr_phy_in",
-                        "Приём BGP UPDATE (TCP/179)",
-                        "Соседний провайдер AS3356 присылает TCP-сегмент на локальный IP роутера.",
+                        AppText.get(R.string.device_receiving_a_bgp_update_tcp_179),
+                        AppText.get(R.string.device_the_neighboring_provider_as3356_sends_a),
                         "RX TCP:179",
                         "Src AS3356-Edge → Dst Router-WAN",
                         "Dst IP = Our Router | TCP Port 179",
@@ -909,8 +912,8 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         1, "rtr_acl",
-                        "Receive-ACL классифицирует пакет как For-Us",
-                        "Пакет адресован самому маршрутизатору (TCP:179), проверяется TTL-Security (GTSM) и отправляется в Punt.",
+                        AppText.get(R.string.device_the_receive_acl_classifies_the_packet_as),
+                        AppText.get(R.string.device_the_packet_is_addressed_to_the_router),
                         "FOR-US",
                         "Matched Receive-ACL: BGP",
                         "GTSM TTL=255 Verified",
@@ -919,8 +922,8 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         2, "rtr_copp",
-                        "Приоритетная очередь CoPP для BGP",
-                        "Сеансовый трафик BGP/OSPF идёт с высоким приоритетом CoPP, чтобы не рвать пиринги под нагрузкой.",
+                        AppText.get(R.string.device_the_copp_priority_queue_for_bgp),
+                        AppText.get(R.string.device_bgp_ospf_session_traffic_goes_with_a_high),
                         "COPP HI",
                         "Queue: Control-Routing (Priority)",
                         "0 drops",
@@ -929,8 +932,8 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         3, "rtr_cpu",
-                        "Обработка BGP Best Path и RPKI в RIB",
-                        "Демон BGP на CPU проверяет RPKI ROA, сравнивает LocalPref/AS_PATH и обновляет программный RIB.",
+                        AppText.get(R.string.device_processing_bgp_best_path_and_rpki_in_the),
+                        AppText.get(R.string.device_the_bgp_daemon_on_the_cpu_checks_the_rpki),
                         "BGP RIB",
                         "RIB Table Updated",
                         "Best Path: 198.51.100.0/24 via AS50952",
@@ -939,8 +942,8 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         4, "rtr_rib_sync",
-                        "Скачивание маршрута из RIB в ASIC",
-                        "Диспетчер FIB Download формирует новую запись LPM для Data Plane.",
+                        AppText.get(R.string.device_downloading_the_route_from_the_rib_to_the),
+                        AppText.get(R.string.device_the_fib_download_manager_builds_a_new_lpm),
                         "RIB→FIB",
                         "Hardware Update Prepared",
                         "Delta Push: +198.51.100.0/24",
@@ -949,35 +952,35 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         5, "rtr_fib",
-                        "Прошивка префикса в TCAM FIB",
-                        "Новый маршрут активирован в кремнии! Дальнейший трафик на 198.51.100.0/24 летит через AS50952.",
+                        AppText.get(R.string.device_writing_the_prefix_into_the_tcam_fib),
+                        AppText.get(R.string.device_the_new_route_is_active_in_silicon_from),
                         "FIB LIVE",
                         "TCAM Updated in Real-Time",
-                        "Data Plane не прерывался ни на миллисекунду",
+                        AppText.get(R.string.device_the_data_plane_was_not_interrupted_for),
                         PacketFlowOutcome.FAST_PATH,
                         280
                     )
                 ),
                 hardwareTables = listOf(
                     HardwareTableSnapshot(
-                        tableTitleRu = "Синхронизация Control Plane (RIB) → Data Plane (FIB)",
+                        tableTitleRu = AppText.get(R.string.device_synchronization_of_the_control_plane_rib),
                         columns = listOf("Prefix", "RIB Candidate Paths", "Winner (Best)", "FIB State"),
                         rows = listOf(
                             HardwareTableRow(listOf("198.51.100.0/24", "AS3356 (LP 100) vs AS50952 (LP 200)", "via AS50952", "Programmed in TCAM"), isHighlighted = true)
                         )
                     )
                 ),
-                checkQuestionRu = "Нажмите на блок схемы, который отвечает за трансляцию и загрузку победивших маршрутов из плоскости управления (CPU) вниз в таблицы ASIC:",
+                checkQuestionRu = AppText.get(R.string.device_tap_the_block_in_the_diagram_that),
                 checkTargetComponentId = "rtr_rib_sync",
-                checkExplanationRu = "Модуль RIB → FIB Sync транслирует изменения таблиц маршрутизации и ARP из памяти CPU вниз в аппаратные таблицы TCAM/Adjacency."
+                checkExplanationRu = AppText.get(R.string.device_the_rib_fib_sync_module_translates_changes)
             )
         )
 
         return DeviceArchitectureSpec(
             type = DeviceArchitectureType.ROUTER_L3,
-            titleRu = "Архитектура L3 Маршрутизатора",
+            titleRu = AppText.get(R.string.device_l3_router_architecture),
             chipsetNote = DeviceArchitectureType.ROUTER_L3.chipsetSummaryRu,
-            throughputSpecRu = "Full BGP View TCAM • ~0.95 мкс Hardware CEF",
+            throughputSpecRu = AppText.get(R.string.device_full_bgp_view_tcam_0_95_s_hardware_cef),
             components = components,
             buses = buses,
             scenarios = scenarios
@@ -994,9 +997,9 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.CONTROL_PLANE,
                 x = 0.28f,
                 y = 0.22f,
-                roleRu = "Защищает Control Plane от перегрузок и экспортирует микро-события буферов (ECN/Drops) через gNMI.",
+                roleRu = AppText.get(R.string.device_protects_the_control_plane_from_overload),
                 telemetryMetricRu = "ECN Marks: 12/s • gNMI Active",
-                latencyNsLabel = "~1.5 мкс"
+                latencyNsLabel = AppText.get(R.string.device_1_5_s)
             ),
             HardwareComponentSpec(
                 id = "mls_cpu",
@@ -1006,9 +1009,9 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.CONTROL_PLANE,
                 x = 0.56f,
                 y = 0.22f,
-                roleRu = "Обменивается маршрутами EVPN Type-2/5 и OSPF между Leaf и Spine; никогда не участвует в Inter-VLAN пересылке.",
+                roleRu = AppText.get(R.string.device_exchanges_evpn_type_2_5_and_ospf_routes),
                 telemetryMetricRu = "EVPN Peers: 4/4 UP • Anycast GW OK",
-                latencyNsLabel = "~320 мкс"
+                latencyNsLabel = AppText.get(R.string.device_320_s)
             ),
             HardwareComponentSpec(
                 id = "mls_svi_mgr",
@@ -1018,21 +1021,21 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.CONTROL_PLANE,
                 x = 0.83f,
                 y = 0.22f,
-                roleRu = "Программирует Router-MAC для всех SVI и обновляет группы ECMP-бакетов при отказе аплинков Spine.",
+                roleRu = AppText.get(R.string.device_programs_the_router_mac_for_all_svis_and),
                 telemetryMetricRu = "ECMP Groups: 64 • BFD Failover <50ms",
-                latencyNsLabel = "~120 мкс"
+                latencyNsLabel = AppText.get(R.string.device_120_s)
             ),
             HardwareComponentSpec(
                 id = "mls_phy",
                 shortTitle = "QSFP28 100G",
-                fullTitle = "Входной порт 100G QSFP28 (Trunk / VXLAN / Routed)",
+                fullTitle = AppText.get(R.string.device_ingress_port_100g_qsfp28_trunk_vxlan),
                 memoryChipLabel = "100G SerDes",
                 plane = HardwarePlane.IO_FABRIC,
                 x = 0.11f,
                 y = 0.67f,
-                roleRu = "Принимает кадры 802.1Q или VXLAN на скорости 100G без буферизации всего кадра (Cut-Through).",
+                roleRu = AppText.get(R.string.device_accepts_802_1q_or_vxlan_frames_at_100g),
                 telemetryMetricRu = "100GbE FEC: RS-FEC • CRC Err: 0",
-                latencyNsLabel = "~35 нс"
+                latencyNsLabel = AppText.get(R.string.device_35_ns)
             ),
             HardwareComponentSpec(
                 id = "mls_pipeline",
@@ -1042,21 +1045,21 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.DATA_PLANE,
                 x = 0.31f,
                 y = 0.67f,
-                roleRu = "Сравнивает Dst MAC с Router-MAC шлюза SVI: если совпало — переключает пакет в L3-маршрутизацию и вычисляет 5-tuple ECMP хеш.",
+                roleRu = AppText.get(R.string.device_compares_the_dst_mac_with_the_router_mac),
                 telemetryMetricRu = "Mode: L3 SVI Route • Hash Seed: 0x7A21",
-                latencyNsLabel = "~85 нс"
+                latencyNsLabel = AppText.get(R.string.device_85_ns)
             ),
             HardwareComponentSpec(
                 id = "mls_tcam",
                 shortTitle = "Unified TCAM",
-                fullTitle = "Объединённый TCAM: L2 CAM + L3 LPM FIB + ECMP Buckets",
+                fullTitle = AppText.get(R.string.device_unified_tcam_l2_cam_l3_lpm_fib_ecmp),
                 memoryChipLabel = "Unified TCAM",
                 plane = HardwarePlane.DATA_PLANE,
                 x = 0.52f,
                 y = 0.67f,
-                roleRu = "Выполняет единый аппаратный поиск по L2/L3 и по модулю хеша выбирает конкретный Next-Hop из группы ECMP Spine.",
+                roleRu = AppText.get(R.string.device_does_a_single_hardware_lookup_at_l2_l3_and),
                 telemetryMetricRu = "L3 Hit • ECMP Width: 4x100G",
-                latencyNsLabel = "~140 нс"
+                latencyNsLabel = AppText.get(R.string.device_140_ns)
             ),
             HardwareComponentSpec(
                 id = "mls_fabric",
@@ -1066,9 +1069,9 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.DATA_PLANE,
                 x = 0.73f,
                 y = 0.67f,
-                roleRu = "Декрементирует TTL, меняет тег VLAN (напр. 10 → 20) и переписывает MAC-адреса за один такт в кремнии.",
+                roleRu = AppText.get(R.string.device_decrements_the_ttl_changes_the_vlan_tag_e),
                 telemetryMetricRu = "Tag Swap 10→20 • TTL−1",
-                latencyNsLabel = "~160 нс"
+                latencyNsLabel = AppText.get(R.string.device_160_ns)
             ),
             HardwareComponentSpec(
                 id = "mls_tx",
@@ -1078,9 +1081,9 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                 plane = HardwarePlane.IO_FABRIC,
                 x = 0.91f,
                 y = 0.67f,
-                roleRu = "Поглощает microbursts в общем буфере; при росте очереди проставляет ECN-бит вместо сброса пакетов.",
+                roleRu = AppText.get(R.string.device_absorbs_microbursts_in_the_shared_buffer),
                 telemetryMetricRu = "Shared Pool: 32MB • ECN Ready",
-                latencyNsLabel = "~90 нс"
+                latencyNsLabel = AppText.get(R.string.device_90_ns)
             )
         )
 
@@ -1099,13 +1102,13 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
             PacketTraversalScenario(
                 id = "mls_intervlan",
                 titleRu = "Inter-VLAN Routing (SVI 10→20)",
-                subtitleRu = "Маршрутизация между VLAN в кремнии за 510 нс без внешнего роутера",
+                subtitleRu = AppText.get(R.string.device_routing_between_vlans_in_silicon_in_510_ns),
                 outcome = PacketFlowOutcome.FAST_PATH,
                 steps = listOf(
                     PacketStepState(
                         0, "mls_phy",
-                        "Приём кадра из VLAN 10 на 100G порт",
-                        "Хост 10.10.10.5 отправляет пакет своему шлюзу SVI Vlan10.",
+                        AppText.get(R.string.device_receiving_a_frame_from_vlan_10_on_a_100g),
+                        AppText.get(R.string.device_the_host_10_10_10_5_sends_a_packet_to_its),
                         "RX V10",
                         "Dst MAC = SVI Vlan10 | Tag 10",
                         "10.10.10.5 → 10.10.20.50 | TTL=64",
@@ -1114,18 +1117,18 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         1, "mls_pipeline",
-                        "Совпадение Router-MAC (SVI 10 Match)",
-                        "Парсер фиксирует: Dst MAC = локальный адрес шлюза SVI! Конвейер переключается с L2-бриджинга на L3-маршрутизацию.",
+                        AppText.get(R.string.device_router_mac_match_svi_10_match),
+                        AppText.get(R.string.device_the_parser_sees_dst_mac_the_local_address),
                         "MY-MAC!",
                         "Trigger: SVI Router-MAC Hit",
-                        "Переход к L3 TCAM Lookup",
+                        AppText.get(R.string.device_moving_to_l3_tcam_lookup),
                         PacketFlowOutcome.FAST_PATH,
                         85
                     ),
                     PacketStepState(
                         2, "mls_tcam",
-                        "Поиск 10.10.20.0/24 в Unified TCAM",
-                        "TCAM находит SVI Vlan20 (Connected) и готовый Adjacency для 10.10.20.50 за один цикл.",
+                        AppText.get(R.string.device_looking_up_10_10_20_0_24_in_the_unified),
+                        AppText.get(R.string.device_the_tcam_finds_svi_vlan20_connected_and),
                         "L3 HIT",
                         "Target VLAN 20 • MAC srv20",
                         "Match: 10.10.20.0/24 (Direct SVI)",
@@ -1135,8 +1138,8 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         3, "mls_fabric",
-                        "Swap VLAN 10→20, TTL−1 и MAC Rewrite",
-                        "В кремнии меняется VLAN тег 10 → 20, Src MAC меняется на MAC SVI-20, а IP TTL снижается до 63.",
+                        AppText.get(R.string.device_vlan_swap_10_20_ttl_1_and_mac_rewrite),
+                        AppText.get(R.string.device_in_silicon_the_vlan_tag_changes_10_20_the),
                         "REWRITE",
                         "Src SVI-20 → Dst srv20 (VLAN 20)",
                         "10.10.10.5 → 10.10.20.50 | TTL=63",
@@ -1145,10 +1148,10 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         4, "mls_tx",
-                        "Выдача на Line-Rate 100G",
-                        "Межсетевой переход завершён за ~510 нс. Control Plane CPU вообще не участвовал!",
+                        AppText.get(R.string.device_output_at_line_rate_100g),
+                        AppText.get(R.string.device_the_inter_network_move_took_510_ns_the),
                         "TX 510ns",
-                        "Доставлен в VLAN 20",
+                        AppText.get(R.string.device_delivered_to_vlan_20),
                         "Wire-Speed Hardware Routing",
                         PacketFlowOutcome.FAST_PATH,
                         90
@@ -1164,20 +1167,20 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                         )
                     )
                 ),
-                checkQuestionRu = "Нажмите на входной блок конвейера, который при совпадении Dst MAC с адресом локального L3-шлюза переключает обработку из L2-моста в L3-маршрутизацию:",
+                checkQuestionRu = AppText.get(R.string.device_tap_the_ingress_block_of_the_pipeline_that),
                 checkTargetComponentId = "mls_pipeline",
-                checkExplanationRu = "Ingress Pipeline (SVI / 5-Tuple) детектирует Router-MAC интерфейса SVI, после чего кадр уходит в L3-ветку Unified TCAM."
+                checkExplanationRu = AppText.get(R.string.device_the_ingress_pipeline_svi_5_tuple_detects)
             ),
             PacketTraversalScenario(
                 id = "mls_ecmp_hash",
                 titleRu = "5-Tuple ECMP Spine Hash",
-                subtitleRu = "Равномерное распределение потоков по 4 Spine-аплинкам без перепутывания TCP",
+                subtitleRu = AppText.get(R.string.device_even_spread_of_flows_over_4_spine_uplinks),
                 outcome = PacketFlowOutcome.FAST_PATH,
                 steps = listOf(
                     PacketStepState(
                         0, "mls_phy",
-                        "Приём TCP-потока от стойки Leaf",
-                        "Сервер 10.0.1.5 шлёт данные к 10.0.9.8:443 через Clos-фабрику.",
+                        AppText.get(R.string.device_receiving_a_tcp_flow_from_a_leaf_rack),
+                        AppText.get(R.string.device_the_server_10_0_1_5_sends_data_to_10_0_9_8),
                         "RX FLOW",
                         "Src Host → Dst Leaf-SVI",
                         "10.0.1.5:51422 → 10.0.9.8:443 (TCP)",
@@ -1186,29 +1189,29 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         1, "mls_pipeline",
-                        "Вычисление 5-Tuple Hash (Anti-Polarization)",
-                        "ASIC берёт (Src IP, Dst IP, Proto=6, Src Port, Dst Port) и вычисляет CRC-хеш с уникальным seed уровня Leaf.",
+                        AppText.get(R.string.device_computing_the_5_tuple_hash_anti),
+                        AppText.get(R.string.device_the_asic_takes_src_ip_dst_ip_proto_6_src),
                         "5-TUPLE",
                         "Hash Key = 0x9B42 (Bucket #2)",
-                        "Одинаков для всех пакетов TCP-сессии",
+                        AppText.get(R.string.device_the_same_for_all_packets_of_the_tcp),
                         PacketFlowOutcome.FAST_PATH,
                         85
                     ),
                     PacketStepState(
                         2, "mls_tcam",
-                        "Выбор пути ECMP Bucket #2 → Spine-2",
-                        "Unified TCAM возвращает группу из 4 Spine-аплинков; по хешу стабильно выбирается Spine-2 (out-of-order исключён!).",
+                        AppText.get(R.string.device_choosing_the_path_ecmp_bucket_2_spine_2),
+                        AppText.get(R.string.device_the_unified_tcam_returns_a_group_of_4),
                         "ECMP #2",
                         "Selected Uplink: Eth1/50 (Spine-2)",
-                        "Все пакеты потока держатся одного Spine",
+                        AppText.get(R.string.device_all_packets_of_the_flow_stay_on_one_spine),
                         PacketFlowOutcome.FAST_PATH,
                         140,
                         listOf("#2")
                     ),
                     PacketStepState(
                         3, "mls_fabric",
-                        "Rewrite L2 под Spine-2 и TTL−1",
-                        "Перепись MAC под порт к Spine-2 и декремент TTL.",
+                        AppText.get(R.string.device_l2_rewrite_for_spine_2_and_ttl_1),
+                        AppText.get(R.string.device_the_mac_is_rewritten_for_the_port_to_spine),
                         "SPINE-2",
                         "Src Leaf-Eth1/50 → Dst Spine-2",
                         "TTL=63",
@@ -1217,8 +1220,8 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         4, "mls_tx",
-                        "Отправка 100G + контроль буфера ECN",
-                        "При кратковременном microburst MMU проставит ECN-метку, сохранив поток без потерь и ретрансмитов.",
+                        AppText.get(R.string.device_sending_at_100g_ecn_buffer_control),
+                        AppText.get(R.string.device_in_a_short_microburst_the_mmu_sets_an_ecn),
                         "TX 100G",
                         "Balanced via Spine-2",
                         "Line-Rate Fabric",
@@ -1238,20 +1241,20 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                         )
                     )
                 ),
-                checkQuestionRu = "Нажмите на блок схемы, который хранит ECMP-группу путей и по модулю хеша выбирает конкретный аплинк Spine:",
+                checkQuestionRu = AppText.get(R.string.device_tap_the_block_in_the_diagram_that_holds),
                 checkTargetComponentId = "mls_tcam",
-                checkExplanationRu = "Unified TCAM содержит маршруты LPM и таблицы ECMP-бакетов, мгновенно отдавая индекс выходного порта."
+                checkExplanationRu = AppText.get(R.string.device_the_unified_tcam_holds_lpm_routes_and)
             ),
             PacketTraversalScenario(
                 id = "mls_vxlan_encap",
                 titleRu = "VXLAN VTEP ASIC Encapsulation",
-                subtitleRu = "Аппаратная инкапсуляция L2-кадра в UDP/4789 поверх IP-фабрики (+50B overhead)",
+                subtitleRu = AppText.get(R.string.device_hardware_encapsulation_of_an_l2_frame_into),
                 outcome = PacketFlowOutcome.FAST_PATH,
                 steps = listOf(
                     PacketStepState(
                         0, "mls_phy",
-                        "Приём L2-кадра сервера из VLAN 10",
-                        "Виртуальная машина шлёт обычный Ethernet-кадр 1500B (без VXLAN) на access-порт Leaf-коммутатора.",
+                        AppText.get(R.string.device_receiving_a_servers_l2_frame_from_vlan_10),
+                        AppText.get(R.string.device_a_virtual_machine_sends_an_ordinary_1500b),
                         "RX V10",
                         "Inner: Src VM-A → Dst VM-B (VLAN 10)",
                         "Inner IP: 10.10.10.5 → 10.10.10.99",
@@ -1260,18 +1263,18 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         1, "mls_pipeline",
-                        "Сопоставление VLAN 10 → VNI 10010 и Inner Hash",
-                        "Парсер маппит VLAN 10 в виртуальную сеть VNI 10010 и считает хэш внутреннего потока для внешнего UDP Source Port.",
+                        AppText.get(R.string.device_mapping_vlan_10_vni_10010_and_inner_hash),
+                        AppText.get(R.string.device_the_parser_maps_vlan_10_to_the_virtual),
                         "VNI 10010",
                         "Map VLAN 10 → VNI 10010",
-                        "UDP SrcPort Hash = 51842 (для ECMP Spine)",
+                        AppText.get(R.string.device_udp_srcport_hash_51842_for_spine_ecmp),
                         PacketFlowOutcome.FAST_PATH,
                         85
                     ),
                     PacketStepState(
                         2, "mls_tcam",
-                        "EVPN Lookup: Dst VM-B живёт на VTEP 10.255.0.12",
-                        "Unified TCAM (заполненный через BGP EVPN Type-2) возвращает адрес удалённого Leaf VTEP 10.255.0.12 и Spine-аплинк.",
+                        AppText.get(R.string.device_evpn_lookup_dst_vm_b_lives_on_vtep_10_255),
+                        AppText.get(R.string.device_the_unified_tcam_filled_by_bgp_evpn_type_2),
                         "VTEP HIT",
                         "Remote MAC VM-B → VTEP 10.255.0.12",
                         "Underlay Next-Hop: Spine-1 (Eth1/49)",
@@ -1281,18 +1284,18 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                     ),
                     PacketStepState(
                         3, "mls_fabric",
-                        "Аппаратная инкапсуляция VXLAN (+50 байт)",
-                        "Блок Rewrite за один цикл дописывает [Outer Eth + Outer IP(10.255.0.1→.12) + UDP(51842→4789) + VXLAN(I=1, VNI=10010)].",
+                        AppText.get(R.string.device_hardware_vxlan_encapsulation_50_bytes),
+                        AppText.get(R.string.device_the_rewrite_block_adds_outer_eth_outer_ip),
                         "ENCAP +50B",
                         "Outer Eth/IP/UDP:4789/VXLAN + Inner Frame",
-                        "Общий размер кадра вырос: 1514 → 1564 байт!",
+                        AppText.get(R.string.device_the_total_frame_size_has_grown_1514_1564),
                         PacketFlowOutcome.FAST_PATH,
                         160
                     ),
                     PacketStepState(
                         4, "mls_tx",
-                        "Проверка Jumbo MTU и отправка в Spine-фабрику",
-                        "Выходной порт QSFP28 с MTU 9216 без фрагментации выпускает VXLAN-пакет. При MTU 1500 здесь произойдёт тихий дроп!",
+                        AppText.get(R.string.device_jumbo_mtu_check_and_sending_to_the_spine),
+                        AppText.get(R.string.device_the_qsfp28_egress_port_with_mtu_9216_sends),
                         "TX VXLAN",
                         "Wire-Speed VTEP Encap Complete",
                         "Underlay Jumbo MTU Verified (1564 <= 9216)",
@@ -1310,15 +1313,15 @@ class ModularDeviceAnatomyEngine : DeviceAnatomyContract {
                         )
                     )
                 ),
-                checkQuestionRu = "Нажмите на блок конвейера MLS-коммутатора, который физически дописывает внешние заголовки IP + UDP:4789 + VXLAN (50 байт) поверх внутреннего Ethernet-кадра:",
+                checkQuestionRu = AppText.get(R.string.device_tap_the_block_of_the_mls_switch_pipeline),
                 checkTargetComponentId = "mls_fabric",
-                checkExplanationRu = "Модуль Fabric + Swap/Rewrite аппаратно добавляет внешний заголовок VXLAN (Encap) или снимает его на принимающем VTEP (Decap) на полной скорости линии."
+                checkExplanationRu = AppText.get(R.string.device_the_fabric_swap_rewrite_module_adds_the)
             )
         )
 
         return DeviceArchitectureSpec(
             type = DeviceArchitectureType.MULTILAYER_SWITCH,
-            titleRu = "Архитектура L3 Коммутатора (MLS)",
+            titleRu = AppText.get(R.string.device_l3_switch_mls_architecture),
             chipsetNote = DeviceArchitectureType.MULTILAYER_SWITCH.chipsetSummaryRu,
             throughputSpecRu = "6.4 Tbps Spine/Leaf • Unified L2/L3 + ECN",
             components = components,
