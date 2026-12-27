@@ -7,4 +7,8 @@
     <string name="category_lesson_writing">Being written now, tap to read</string>
     <string name="category_lesson_waiting">In the queue</string>
     <string name="category_lesson_missing">Not created yet</string>
+    <string name="series_planning_thinking">The model is thinking: %1$d min %2$02d s</string>
+    <string name="series_planning_no_thinking">The model thought for too long. Asking it again without thinking…</string>
+    <string name="series_planning_writing">Writing the course plan: lesson %1$d of %2$d…</string>
+    <string name="series_planning_check">Checking the course plan for repeats…</string>
 </resources>

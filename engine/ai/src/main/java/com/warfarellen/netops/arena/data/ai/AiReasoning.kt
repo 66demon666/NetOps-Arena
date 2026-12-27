@@ -107,6 +107,22 @@ data class ReasoningSupport(
         else -> ReasoningChoice.Level(levels.lastOrNull { it <= wish.effort } ?: levels.first())
     }
 
+    /** How long the player waits for the first words of an answer, and for the next ones after a pause. */
+    internal fun waitLimitMs(choice: ReasoningChoice): Long = when {
+        choice is ReasoningChoice.Level && choice.effort > ReasoningEffort.HIGH -> 10
+        choice is ReasoningChoice.Level && choice.effort == ReasoningEffort.HIGH -> 6
+        choice == ReasoningChoice.ModelDefault && thinksLongByDefault -> 6
+        choice is ReasoningChoice.Level && isKnown -> 3
+        else -> 4
+    } * 60_000L
+
+    /** What to ask for after the model ran out of [waitLimitMs]; null if it cannot think any less. */
+    internal fun shorterThan(choice: ReasoningChoice): ReasoningChoice? = when {
+        !isKnown || !thinks -> null
+        canTurnOff -> ReasoningChoice.Off
+        else -> ReasoningChoice.Level(levels.first())
+    }.takeIf { it != choice }
+
     companion object {
         private val ALL = ReasoningEffort.entries.toList()
         private val TO_XHIGH = ALL - ReasoningEffort.MAX

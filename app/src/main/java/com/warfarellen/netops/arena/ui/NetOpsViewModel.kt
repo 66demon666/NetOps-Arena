@@ -86,6 +86,7 @@ import com.warfarellen.netops.arena.work.AiTask
 import com.warfarellen.netops.arena.work.AiWork
 import com.warfarellen.netops.arena.work.AiWorkItem
 import com.warfarellen.netops.arena.data.ai.SeriesPlan
+import com.warfarellen.netops.arena.data.ai.SyllabusProgress
 import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.ui.screens.PlannedLesson
 import kotlinx.coroutines.ensureActive
@@ -1171,7 +1172,13 @@ class NetOpsViewModel(
                 AiDepth.STANDARD -> 6
                 AiDepth.DEEP -> 8
             }
-            engines.ai.generateCategorySyllabus(config, categoryPrompt, lessonCount).fold(
+            val onProgress = { p: SyllabusProgress ->
+                val text = syllabusProgressLabel(p)
+                // A late report must not make a stopped work look busy again.
+                if (item?.isRunning == true) curriculumStatusFlow.value = true to text
+                step(text)
+            }
+            engines.ai.generateCategorySyllabus(config, categoryPrompt, lessonCount, onProgress).fold(
                 onSuccess = { syllabus ->
                     // Models like to reuse ids such as CAT_BGP; a new category must not merge into an existing one.
                     val taken = uiState.value.categories.mapTo(HashSet()) { it.id } + repository.builtInCategoryIds
@@ -1185,6 +1192,13 @@ class NetOpsViewModel(
                 }
             )
         }
+    }
+
+    private fun syllabusProgressLabel(p: SyllabusProgress): String = when (p) {
+        is SyllabusProgress.Thinking -> AppText.get(R.string.series_planning) + "\n" + AppText.get(R.string.series_planning_thinking, p.seconds / 60, p.seconds % 60)
+        SyllabusProgress.ThinkingSkipped -> AppText.get(R.string.series_planning_no_thinking)
+        is SyllabusProgress.Writing -> AppText.get(R.string.series_planning_writing, p.lesson, p.total)
+        SyllabusProgress.Checking -> AppText.get(R.string.series_planning_check)
     }
 
     private fun startSeries(title: String, message: String, id: String = java.util.UUID.randomUUID().toString(), block: suspend AiWork.Handle.() -> Unit): String {
