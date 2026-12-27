@@ -85,6 +85,7 @@ internal fun LiveLessonContent(
                 }
             }
             if (item.isRunning) WorkProgress(item, Modifier.fillMaxWidth())
+            thinkingOf(item.id)?.let { ThinkingBox(it) }
         }
         // A course opens at the lesson that is being written; the ones before it are in the app already.
         val start = remember(item.id) { if (item.isRunning) lessons.filter { it.title.isNotBlank() }.dropLast(1).sumOf { 1 + it.sections.size } else 0 }

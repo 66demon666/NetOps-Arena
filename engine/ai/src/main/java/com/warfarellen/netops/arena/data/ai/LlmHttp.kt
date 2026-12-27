@@ -41,14 +41,14 @@ internal class LlmHttp(
     }
 
     /**
-     * [limitMs]: how long a model may keep the player waiting without any of the answer. A request that ran out of it is
+     * [limits]: how long a model may keep the player waiting. A request that ran out of them is
      * not repeated, which would only double the wait and the bill. The read timeout alone is not enough: DeepSeek and
      * OpenRouter send blank lines while the model thinks, so a stream is asked with [StreamSink.check] and a reply
      * that comes in one piece gets a limit for the whole call.
      */
-    suspend fun execute(request: Request, limitMs: Long? = null, stream: StreamSink? = null, binary: Boolean = false): Reply {
-        val caller = if (limitMs == null) client else client.newBuilder().readTimeout(limitMs, TimeUnit.MILLISECONDS).build()
-        val totalMs = limitMs?.takeIf { stream == null }?.plus(WRITING_MS)
+    suspend fun execute(request: Request, limits: AnswerLimits? = null, stream: StreamSink? = null, binary: Boolean = false): Reply {
+        val caller = if (limits == null) client else client.newBuilder().readTimeout(limits.silenceMs, TimeUnit.MILLISECONDS).build()
+        val totalMs = limits?.totalMs?.takeIf { stream == null }
         val quota = currentCoroutineContext()[QuotaWait]
         val progress = currentCoroutineContext()[DownloadProgress]
         var quotaWaits = 0
@@ -83,7 +83,7 @@ internal class LlmHttp(
                 throw e
             } catch (e: IOException) {
                 lastError = e
-                if (isLast || (limitMs != null && AiErrors.of(e).kind == AiErrorKind.TIMEOUT) || AiErrors.isBadCertificate(e)) throw e
+                if (isLast || (limits != null && AiErrors.of(e).kind == AiErrorKind.TIMEOUT) || AiErrors.isBadCertificate(e)) throw e
                 sleeper(backoff(attempt, null))
             }
         }
@@ -178,8 +178,6 @@ internal class LlmHttp(
         private fun retryDelay(body: String): Long? = retryDelayField.find(body)?.groupValues?.get(1)?.toLongOrNull()?.plus(1)
 
         private const val MAX_RETRY_AFTER_SEC = 8L
-        /** Time to write the answer after the thinking, for a reply that comes in one piece. */
-        private const val WRITING_MS = 4 * 60_000L
 
         fun isRetryable(code: Int): Boolean = code == 429 || (code in 500..599 && code != 501)
 

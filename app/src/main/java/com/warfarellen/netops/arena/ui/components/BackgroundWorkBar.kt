@@ -91,7 +91,7 @@ fun BackgroundWorkBar(
                 Column(Modifier.weight(1f)) {
                     Text(item.title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        item.text().lineSequence().first(),
+                        thinkingOf(item.id)?.label() ?: item.text().lineSequence().first(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -187,6 +187,7 @@ private fun WorkRow(item: AiWorkItem, canOpen: Boolean, actions: BackgroundWorkA
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (item.isRunning) WorkProgress(item, Modifier.fillMaxWidth().padding(vertical = 4.dp))
+        thinkingOf(item.id)?.let { ThinkingBox(it) }
         if (item.state == AiWorkState.READY) RateGeneration(item.id)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (item.isRunning) {

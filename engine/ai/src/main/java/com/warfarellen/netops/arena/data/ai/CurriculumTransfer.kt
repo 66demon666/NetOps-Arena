@@ -90,10 +90,6 @@ data class CategorySyllabus(
 
 /** What happens while a new course is being planned. */
 sealed interface SyllabusProgress {
-    data class Thinking(val seconds: Int) : SyllabusProgress
-
-    /** The model thought for too long and was asked again without thinking. */
-    data object ThinkingSkipped : SyllabusProgress
     data class Writing(val lesson: Int, val total: Int) : SyllabusProgress
 
     /** The plan is ready and is checked for repeats. */

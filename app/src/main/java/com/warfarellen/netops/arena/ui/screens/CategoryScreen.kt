@@ -165,6 +165,7 @@ fun CategoryScreen(
                             modifier = Modifier.testTag("category_gen_status")
                         )
                     }
+                    if (isGenerating) item(key = "gen_thinking") { com.warfarellen.netops.arena.ui.components.CourseThinking() }
                 }
                 item(key = "topics_title") {
                     SectionTitle(title = stringResource(R.string.category_topics_title), caption = stringResource(R.string.category_topics_caption))

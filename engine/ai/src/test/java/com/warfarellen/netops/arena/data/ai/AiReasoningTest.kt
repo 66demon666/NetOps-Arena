@@ -306,9 +306,9 @@ class AiReasoningTest {
             throw SocketTimeoutException("timeout")
         }).build(), 3, 1L, { })
         val request = Request.Builder().url("https://llm.example.com/").build()
-        listOf(600_000L, null).forEach { limitMs ->
+        listOf(AnswerLimits(600_000, 1_800_000), null).forEach { limits ->
             try {
-                http.execute(request, limitMs)
+                http.execute(request, limits)
             } catch (_: IOException) {
             }
         }

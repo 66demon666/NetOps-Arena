@@ -7,8 +7,7 @@
     <string name="category_lesson_writing">Пишется сейчас, нажмите, чтобы читать</string>
     <string name="category_lesson_waiting">В очереди</string>
     <string name="category_lesson_missing">Ещё не создан</string>
-    <string name="series_planning_thinking">Модель размышляет: %1$d мин %2$02d с</string>
-    <string name="series_planning_no_thinking">Модель размышляла слишком долго. Спрашиваем ещё раз, без размышлений...</string>
+    <string name="work_thinking">Модель размышляет: %1$d мин %2$02d с</string>
     <string name="series_planning_writing">Составляем план курса: урок %1$d из %2$d...</string>
     <string name="series_planning_check">Проверяем план курса на повторы...</string>
 </resources>

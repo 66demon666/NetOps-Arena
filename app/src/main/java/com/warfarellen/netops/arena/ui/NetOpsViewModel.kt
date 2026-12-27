@@ -1195,8 +1195,6 @@ class NetOpsViewModel(
     }
 
     private fun syllabusProgressLabel(p: SyllabusProgress): String = when (p) {
-        is SyllabusProgress.Thinking -> AppText.get(R.string.series_planning) + "\n" + AppText.get(R.string.series_planning_thinking, p.seconds / 60, p.seconds % 60)
-        SyllabusProgress.ThinkingSkipped -> AppText.get(R.string.series_planning_no_thinking)
         is SyllabusProgress.Writing -> AppText.get(R.string.series_planning_writing, p.lesson, p.total)
         SyllabusProgress.Checking -> AppText.get(R.string.series_planning_check)
     }
@@ -1367,6 +1365,9 @@ class NetOpsViewModel(
     // ==================== BACKGROUND GENERATION: RESULTS AND CONTROL ====================
 
     val backgroundWork: StateFlow<List<AiWorkItem>> = background.work.items
+
+    /** What the models are thinking right now, by work id. */
+    val aiThinking: StateFlow<Map<String, com.warfarellen.netops.arena.work.WorkThought>> = background.work.thinking
     val liveDrafts: StateFlow<Map<String, List<LiveLesson>>> = background.work.drafts
 
     private val readingWorkFlow = MutableStateFlow<String?>(null)

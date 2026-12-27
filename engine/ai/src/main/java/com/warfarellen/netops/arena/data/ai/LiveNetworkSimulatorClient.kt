@@ -117,6 +117,7 @@ class LiveNetworkSimulatorClient internal constructor(
         private const val FIELD_STREAM_OPTIONS = "stream_options"
         private val OPTIONAL_FIELDS = SamplingParam.entries.map { it.field } + listOf(FIELD_RESPONSE_FORMAT, FIELD_STREAM, FIELD_MAX_TOKENS)
         private const val DEEPSEEK_MAX_TOKENS = 65_536
+        private const val DEEPSEEK_THINKING_MAX_TOKENS = 131_072
         private const val ANTHROPIC_HOST = "api.anthropic.com"
         private const val DEEPSEEK_HOST = "api.deepseek.com"
         private const val OPENROUTER_HOST = "openrouter.ai"
@@ -1251,24 +1252,13 @@ class LiveNetworkSimulatorClient internal constructor(
         val sys = AiPrompt.SYLLABUS_SYSTEM.text()
         val n = lessonCount.coerceIn(3, 10)
         val userPrompt = AiPrompt.SYLLABUS.text("topic" to categoryPrompt, "count" to n)
-        var isThinkingSkipped = false
-        val thinking = ThinkingProgress(
-            onThinking = { onProgress(SyllabusProgress.Thinking(it)) },
-            onSkipped = {
-                isThinkingSkipped = true
-                onProgress(SyllabusProgress.ThinkingSkipped)
-            }
-        )
-        withContext(thinking) {
-            askAndParse(
-                config, sys, listOf(SimTurnMessage("user", userPrompt)), CREATIVE_TEMPERATURE,
-                // The focus of a lesson comes before its sections, so it marks a lesson that is being planned.
-                onText = { raw -> PartialJson.strings(raw).count { it.key == "focus" }.takeIf { it > 0 }?.let { onProgress(SyllabusProgress.Writing(it.coerceAtMost(n), n)) } }
-            ) { CurriculumTransfer.parseCategorySyllabus(it, categoryPrompt, maxLessons = n) }
-        }.map {
+        askAndParse(
+            config, sys, listOf(SimTurnMessage("user", userPrompt)), CREATIVE_TEMPERATURE,
+            // The focus of a lesson comes before its sections, so it marks a lesson that is being planned.
+            onText = { raw -> PartialJson.strings(raw).count { it.key == "focus" }.takeIf { it > 0 }?.let { onProgress(SyllabusProgress.Writing(it.coerceAtMost(n), n)) } }
+        ) { CurriculumTransfer.parseCategorySyllabus(it, categoryPrompt, maxLessons = n) }.map {
             onProgress(SyllabusProgress.Checking)
-            // The check would run into the same limit.
-            withoutRepeats(if (isThinkingSkipped) config.withoutThinking() else config, it)
+            withoutRepeats(config, it)
         }
     }
 
@@ -1706,26 +1696,21 @@ class LiveNetworkSimulatorClient internal constructor(
     /**
      * Sends a request with the player's reasoning setting. If the provider refuses the setting, milder ones are
      * tried down to "nothing sent", and the accepted one is remembered: a setting must never break the AI features.
-     * A model that thinks past its limit is asked once more without thinking: a plainer answer is better than none.
      */
     private suspend fun withReasoning(
         config: AiConfig,
         stream: StreamText?,
-        send: suspend (choice: ReasoningChoice, limitMs: Long) -> LlmHttp.Reply
+        send: suspend (choice: ReasoningChoice, limits: AnswerLimits) -> LlmHttp.Reply
     ): LlmHttp.Reply {
         val support = config.reasoningSupport
-        suspend fun sendWithin(choice: ReasoningChoice): LlmHttp.Reply {
-            val limitMs = support.waitLimitMs(choice)
-            stream?.limitMs = limitMs
-            return send(choice, limitMs)
-        }
-        suspend fun attempt(choice: ReasoningChoice) = try {
-            sendWithin(choice)
-        } catch (e: java.io.IOException) {
-            val shorter = support.shorterThan(choice)
-            if (shorter == null || AiErrors.of(e).kind != AiErrorKind.TIMEOUT) throw e
-            currentCoroutineContext()[ThinkingProgress]?.onSkipped?.invoke()
-            sendWithin(shorter)
+        suspend fun attempt(choice: ReasoningChoice): LlmHttp.Reply {
+            val limits = support.limits(choice)
+            stream?.limits = limits
+            return try {
+                send(choice, limits)
+            } finally {
+                stream?.hideThought()
+            }
         }
 
         val asked = support.fit(config.reasoning)
@@ -1739,11 +1724,12 @@ class LiveNetworkSimulatorClient internal constructor(
         return reply
     }
 
-    /** A reply is streamed if somebody watches its text or its thinking, or [always]. */
+    /** A reply is streamed if somebody reads its text, or [always]. */
     private suspend fun streamFor(format: StreamText.Format, onText: ((String) -> Unit)?, always: Boolean = false): StreamText? {
+        if (onText == null && !always) return null
         val thinking = currentCoroutineContext()[ThinkingProgress]
-        if (onText == null && thinking == null && !always) return null
-        return StreamText(format, onText ?: {}, onThinking = thinking?.onThinking ?: {}, clock = http.clock)
+        val source = Any()
+        return StreamText(format, onText ?: {}, onThought = { thinking?.onThought?.invoke(source, it) }, clock = http.clock)
     }
 
     private fun refusesReasoning(body: String): Boolean =
@@ -1780,7 +1766,7 @@ class LiveNetworkSimulatorClient internal constructor(
             messages.forEach { msg ->
                 msgArray.put(JSONObject().put("role", if (msg.role == "model") "assistant" else "user").put("content", msg.rawText))
             }
-            val reply = withReasoning(config, stream) { choice, limitMs ->
+            val reply = withReasoning(config, stream) { choice, limits ->
                 val payload = JSONObject()
                     .put("model", config.modelName.trim())
                     .put("max_tokens", ANTHROPIC_MAX_TOKENS)
@@ -1808,7 +1794,7 @@ class LiveNetworkSimulatorClient internal constructor(
                     .addHeader("anthropic-version", ANTHROPIC_VERSION)
                     .post(payload.toString().toRequestBody(jsonMediaType))
                     .build()
-                http.execute(request, limitMs, stream)
+                http.execute(request, limits, stream)
             }
             if (!reply.isSuccessful) {
                 return Result.failure(AiErrors.http("Claude", reply.code, reply.body))
@@ -1877,13 +1863,13 @@ class LiveNetworkSimulatorClient internal constructor(
                         .putOpt("thinkingConfig", geminiThinking(config.reasoningSupport, choice))
                 )
 
-            val reply = withReasoning(config, stream) { choice, limitMs ->
+            val reply = withReasoning(config, stream) { choice, limits ->
                 val request = Request.Builder()
                     .url(url)
                     .addHeader("x-goog-api-key", config.apiKey.trim())
                     .post(payload(choice).toString().toRequestBody(jsonMediaType))
                     .build()
-                http.execute(request, limitMs, stream)
+                http.execute(request, limits, stream)
             }
             if (!reply.isSuccessful) {
                 return Result.failure(AiErrors.http("Gemini", reply.code, reply.body))
@@ -1908,8 +1894,8 @@ class LiveNetworkSimulatorClient internal constructor(
         return try {
             val url = chatUrl(config)
 
-            // These two keep a silent connection open for as long as the model thinks, so the thoughts must be seen to be limited.
-            val stream = streamFor(StreamText.Format.OPENAI, onText, always = hostOf(config) in KEEP_ALIVE_HOSTS)
+            // DeepSeek and OpenRouter keep a silent connection open for as long as the model thinks: only a stream tells thoughts from silence.
+            val stream = streamFor(StreamText.Format.OPENAI, onText, always = hostOf(config) in KEEP_ALIVE_HOSTS || currentCoroutineContext()[ThinkingProgress] != null)
 
             val msgArray = JSONArray()
             msgArray.put(JSONObject().put("role", "system").put("content", systemPrompt))
@@ -1927,7 +1913,7 @@ class LiveNetworkSimulatorClient internal constructor(
             val isQwenCloud = hostOf(config).endsWith(QWEN_CLOUD_DOMAIN)
             val offName = if (config.reasoningSupport.offIsMinimal) "minimal" else "none"
 
-            suspend fun send(skip: Set<String>, choice: ReasoningChoice, limitMs: Long): LlmHttp.Reply {
+            suspend fun send(skip: Set<String>, choice: ReasoningChoice, limits: AnswerLimits): LlmHttp.Reply {
                 val payload = JSONObject()
                     .put("model", resolvedModel)
                     .put("messages", msgArray)
@@ -1940,7 +1926,10 @@ class LiveNetworkSimulatorClient internal constructor(
                     payload.put(FIELD_RESPONSE_FORMAT, JSONObject().put("type", "json_object"))
                 }
                 // Without thinking DeepSeek stops at 8K tokens by default, which cuts long lessons and task sets off.
-                if (isDeepSeek && choice == ReasoningChoice.Off && FIELD_MAX_TOKENS !in skip) payload.put(FIELD_MAX_TOKENS, DEEPSEEK_MAX_TOKENS)
+                // With thinking the thoughts count too, and long ones must leave room for the answer.
+                if (isDeepSeek && choice != ReasoningChoice.ModelDefault && FIELD_MAX_TOKENS !in skip) {
+                    payload.put(FIELD_MAX_TOKENS, if (choice == ReasoningChoice.Off) DEEPSEEK_MAX_TOKENS else DEEPSEEK_THINKING_MAX_TOKENS)
+                }
                 val effort = when (choice) {
                     ReasoningChoice.ModelDefault -> null
                     ReasoningChoice.Off -> offName
@@ -1962,22 +1951,22 @@ class LiveNetworkSimulatorClient internal constructor(
                 if (config.apiKey.isNotBlank()) {
                     reqBuilder.addHeader("Authorization", "Bearer ${config.apiKey.trim()}")
                 }
-                return http.execute(reqBuilder.build(), limitMs, stream.takeIf { streams })
+                return http.execute(reqBuilder.build(), limits, stream.takeIf { streams })
             }
 
             // Models the app does not know may refuse a custom temperature and some servers do not know JSON mode:
             // drop exactly the field the error names and remember it.
             val endpoint = endpointKey(config)
             var skip = refusedFields[endpoint] ?: if (hostOf(config) in FIXED_SAMPLING_HOSTS) SamplingParam.entries.map { it.field }.toSet() else emptySet()
-            val reply = withReasoning(config, stream) { choice, limitMs ->
-                var answer = send(skip, choice, limitMs)
+            val reply = withReasoning(config, stream) { choice, limits ->
+                var answer = send(skip, choice, limits)
                 while (answer.code == 400 || answer.code == 422) {
                     // "stream" is a part of its name, so this one is looked for first.
                     val refused = if (stream != null && FIELD_STREAM_OPTIONS !in skip && answer.body.contains(FIELD_STREAM_OPTIONS)) listOf(FIELD_STREAM_OPTIONS)
                     else OPTIONAL_FIELDS.filter { it !in skip && answer.body.contains(it) && (it != FIELD_STREAM || stream != null) && (it != FIELD_MAX_TOKENS || isDeepSeek) }
                     if (refused.isEmpty()) break
                     skip = skip + refused
-                    answer = send(skip, choice, limitMs)
+                    answer = send(skip, choice, limits)
                     if (answer.isSuccessful) refusedFields[endpoint] = skip
                 }
                 answer

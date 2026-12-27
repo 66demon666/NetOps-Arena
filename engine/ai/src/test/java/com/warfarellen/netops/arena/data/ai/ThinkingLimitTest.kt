@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.engine.subnet.ModularSubnetEngine
 import com.warfarellen.netops.arena.engine.topology.ModularTopologyEngine
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -40,6 +41,21 @@ class ThinkingLimitTest {
         override fun close() = Unit
     }
 
+    /** Sends one piece every ten seconds. */
+    private inner class Paced(pieces: List<String>) : Source {
+        private val left = ArrayDeque(pieces)
+
+        override fun read(sink: Buffer, byteCount: Long): Long {
+            val piece = left.removeFirstOrNull() ?: return -1
+            now += 10_000
+            sink.writeUtf8(piece)
+            return piece.toByteArray().size.toLong()
+        }
+
+        override fun timeout() = Timeout.NONE
+        override fun close() = Unit
+    }
+
     private fun client(answer: (JSONObject) -> Source) = LiveNetworkSimulatorClient(
         ModularTopologyEngine(), ModularSubnetEngine(),
         LlmHttp(OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
@@ -64,21 +80,40 @@ class ThinkingLimitTest {
     private val planJson = """{"category":{"id":"CAT_X","titleRu":"X"},"lessons":[${lesson("A")},${lesson("B")}]}"""
 
     @Test
-    fun `a course is planned without thinking after the model thought for too long`() {
-        val seen = mutableListOf<SyllabusProgress>()
-        val client = client { body ->
-            if (thinking(body) == "enabled") Endless(delta("reasoning_content", "hm"))
-            else Buffer().writeUtf8(planJson.chunked(40).joinToString("") { delta("content", it) } + "data: [DONE]\n\n")
+    fun `long thinking is shown and waited for`() {
+        val seen = mutableListOf<AiThought?>()
+        val steps = mutableListOf<SyllabusProgress>()
+        var isPlanned = false
+        val client = client {
+            val answer = if (isPlanned) """{"changes":[]}""" else planJson
+            isPlanned = true
+            // Twenty minutes of thoughts, then the answer.
+            Paced((1..120).map { delta("reasoning_content", "step $it. ") } + answer.chunked(40).map { delta("content", it) } + "data: [DONE]\n\n")
         }
-        val plan = runBlocking { client.generateCategorySyllabus(deepSeek(AiReasoning(effort = ReasoningEffort.HIGH)), "long topic", 4) { seen += it } }.getOrThrow()
+        val config = deepSeek(AiReasoning(effort = ReasoningEffort.HIGH))
+        val plan = runBlocking {
+            withContext(ThinkingProgress { _, thought -> seen += thought }) { client.generateCategorySyllabus(config, "long topic", 4) { steps += it } }
+        }.getOrThrow()
 
         assertEquals(listOf("A", "B"), plan.lessons.map { it.title })
-        assertEquals("the check of the plan does not think either", listOf("enabled", "disabled", "disabled"), sent.map(::thinking))
-        assertTrue("stopped after $now ms", now in 360_000L..400_000L)
-        assertTrue(seen.first() is SyllabusProgress.Thinking)
-        assertTrue(SyllabusProgress.ThinkingSkipped in seen)
-        assertEquals(SyllabusProgress.Checking, seen.last())
-        assertTrue(seen.any { it is SyllabusProgress.Writing && it.total == 4 })
+        assertEquals("the plan and its check, both with thinking", listOf("enabled", "enabled"), sent.map(::thinking))
+        assertTrue(sent.all { it.getInt("max_tokens") > 65_536 })
+        val thoughts = seen.filterNotNull()
+        assertTrue(thoughts.any { it.seconds >= 1190 && it.text.endsWith("step 120. ") })
+        assertTrue(thoughts.all { it.text.length <= 3_000 })
+        assertEquals("hidden once the answer begins", null, seen.last())
+        assertTrue(steps.any { it is SyllabusProgress.Writing && it.total == 4 })
+        assertEquals(SyllabusProgress.Checking, steps.last())
+    }
+
+    @Test
+    fun `thinking without end is stopped and not paid for twice`() {
+        val result = runBlocking {
+            client { Endless(delta("reasoning_content", "hm")) }.completeJson(deepSeek(AiReasoning()), "Return JSON.", listOf(SimTurnMessage("user", "hi")))
+        }
+        assertEquals(AiErrorKind.TIMEOUT, AiErrors.of(result.exceptionOrNull()!!).kind)
+        assertEquals(1, sent.size)
+        assertTrue("stopped after $now ms", now in 1_800_000L..1_830_000L)
     }
 
     @Test
@@ -96,20 +131,8 @@ class ThinkingLimitTest {
 
     @Test
     fun `a long answer that keeps growing is not cut`() {
-        var pieces = 0
-        val growing = object : Source {
-            override fun read(sink: Buffer, byteCount: Long): Long {
-                if (++pieces > 60) return -1
-                now += 20_000
-                val line = delta("content", if (pieces == 1) "{\"a\":\"" else if (pieces == 60) "\"}" else "x")
-                sink.writeUtf8(line)
-                return line.toByteArray().size.toLong()
-            }
-
-            override fun timeout() = Timeout.NONE
-            override fun close() = Unit
-        }
+        val growing = Paced(listOf(delta("content", "{\"a\":\"")) + List(200) { delta("content", "x") } + delta("content", "\"}"))
         val result = runBlocking { client { growing }.completeJson(deepSeek(AiReasoning()), "Return JSON.", listOf(SimTurnMessage("user", "hi"))) }
-        assertEquals(58, JSONObject(result.getOrThrow()).getString("a").length)
+        assertEquals(200, JSONObject(result.getOrThrow()).getString("a").length)
     }
 }

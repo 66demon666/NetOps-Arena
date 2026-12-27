@@ -23,13 +23,14 @@ class DownloadProgress(val onBytes: (got: Long, total: Long?) -> Unit) : Abstrac
     companion object Key : CoroutineContext.Key<DownloadProgress>
 }
 
-/** Put into the coroutine context to show what a model does before its answer begins. */
-class ThinkingProgress(
-    /** Seconds since the request, while thoughts arrive. */
-    val onThinking: (seconds: Int) -> Unit,
-    /** The model thought for too long, so it is asked again without thinking. */
-    val onSkipped: () -> Unit = {}
-) : AbstractCoroutineContextElement(ThinkingProgress) {
+/** What a model has been thinking so far: [text] holds only the end of it. */
+data class AiThought(val seconds: Int, val text: String)
+
+/**
+ * Put into the coroutine context to show the thinking of the models. [onThought] may be called from any thread; requests
+ * run side by side, so each names itself as the source, and sends null once its answer begins or it ends.
+ */
+class ThinkingProgress(val onThought: (source: Any, thought: AiThought?) -> Unit) : AbstractCoroutineContextElement(ThinkingProgress) {
     companion object Key : CoroutineContext.Key<ThinkingProgress>
 }
 
@@ -50,7 +51,7 @@ internal class StreamText(
     private val format: Format,
     private val onText: (String) -> Unit,
     private val intervalMs: Long = 150,
-    private val onThinking: (seconds: Int) -> Unit = {},
+    private val onThought: (AiThought?) -> Unit = {},
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 }
 ) : StreamSink {
     enum class Format { GEMINI, OPENAI, ANTHROPIC }
@@ -61,10 +62,13 @@ internal class StreamText(
     private var lastSent = 0L
     private var startedAt = 0L
     private var lastVisibleAt = 0L
-    private var secondsShown = 0
+    private var lastSignAt = 0L
+    private var lastThoughtSent = 0L
+    private var isThoughtShown = false
+    private val thoughts = StringBuilder()
 
-    /** The longest wait for the next piece of the answer. Thoughts and blanks do not count: some models send either without end. */
-    var limitMs = Long.MAX_VALUE
+    /** How long the model may be silent, and how long it may go without any of the answer. */
+    var limits = AnswerLimits(Long.MAX_VALUE, Long.MAX_VALUE)
 
     /** True once the model has sent thoughts. */
     var hasThoughts = false
@@ -92,17 +96,35 @@ internal class StreamText(
         startedAt = clock()
         lastVisibleAt = startedAt
         lastSent = startedAt - intervalMs
-        secondsShown = 0
+        lastSignAt = startedAt
+        lastThoughtSent = startedAt - THOUGHT_INTERVAL_MS
+        thoughts.clear()
         hasThoughts = false
+        hideThought()
+    }
+
+    /** The request is over, whether it was answered or not. */
+    fun hideThought() {
+        if (isThoughtShown) onThought(null)
+        isThoughtShown = false
+    }
+
+    private fun think(text: String) {
+        hasThoughts = true
+        // Blanks are no sign of life: some models send them without end.
+        if (text.isNotBlank()) lastSignAt = clock()
+        thoughts.append(text)
+        if (thoughts.length > 2 * THOUGHT_CHARS) thoughts.delete(0, thoughts.length - THOUGHT_CHARS)
     }
 
     override fun check() {
         val now = clock()
-        if (now - lastVisibleAt > limitMs) throw InterruptedIOException("No answer from the model in ${limitMs / 1000} s")
-        val seconds = ((now - startedAt) / 1000).toInt()
-        if (hasThoughts && text.isBlank() && seconds > secondsShown) {
-            secondsShown = seconds
-            onThinking(seconds)
+        if (now - lastSignAt > limits.silenceMs) throw InterruptedIOException("The model was silent for ${limits.silenceMs / 1000} s")
+        if (now - lastVisibleAt > limits.totalMs) throw InterruptedIOException("No answer from the model in ${limits.totalMs / 1000} s")
+        if (hasThoughts && text.isBlank() && now - lastThoughtSent >= THOUGHT_INTERVAL_MS) {
+            lastThoughtSent = now
+            isThoughtShown = true
+            onThought(AiThought(((now - startedAt) / 1000).toInt(), thoughts.toString().takeLast(THOUGHT_CHARS)))
         }
     }
 
@@ -122,7 +144,11 @@ internal class StreamText(
         if (delta.isEmpty()) return
         text.append(delta)
         val now = clock()
-        if (delta.isNotBlank()) lastVisibleAt = now
+        if (delta.isNotBlank()) {
+            lastVisibleAt = now
+            lastSignAt = now
+            hideThought()
+        }
         if (now - lastSent >= intervalMs) {
             lastSent = now
             onText(text.toString())
@@ -154,15 +180,20 @@ internal class StreamText(
         val choice = json.optJSONArray("choices")?.optJSONObject(0) ?: return ""
         if (!choice.isNull("finish_reason")) finish = choice.optString("finish_reason")
         val delta = choice.optJSONObject("delta") ?: return ""
-        if (THOUGHT_FIELDS.any { !delta.isNull(it) && delta.optString(it).isNotEmpty() }) hasThoughts = true
+        THOUGHT_FIELDS.firstNotNullOfOrNull { field -> delta.optString(field).takeIf { !delta.isNull(field) && it.isNotEmpty() } }?.let(::think)
         return openAiText(delta.opt("content"))
     }
 
     private fun anthropicDelta(json: JSONObject): String {
         val delta = json.optJSONObject("delta") ?: return ""
         if (!delta.isNull("stop_reason")) finish = delta.optString("stop_reason")
-        if (delta.optString("type") == "thinking_delta") hasThoughts = true
+        if (delta.optString("type") == "thinking_delta") think(delta.optString("thinking"))
         return if (delta.optString("type") == "text_delta") delta.optString("text") else ""
+    }
+
+    private companion object {
+        const val THOUGHT_INTERVAL_MS = 500L
+        const val THOUGHT_CHARS = 3_000
     }
 }
 
