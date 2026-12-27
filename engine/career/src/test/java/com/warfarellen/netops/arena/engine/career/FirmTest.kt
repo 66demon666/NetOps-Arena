@@ -175,4 +175,29 @@ class FirmTest {
         assertTrue(ends.count { it.first.isWon } >= 20)
         assertTrue("it is not a walk", ends.filter { it.first.status == CareerStatus.FREE }.minOf { it.second } >= 5)
     }
+
+    @Test
+    fun `whoever leaves the company to itself loses it in days`() {
+        fun daysLeft(from: CareerState): Int = generateSequence(from) { engine.tick(it, it.lastWall + 6 * HOUR, 0).state }.take(4 * 14).last().let { if (it.isLost) it.day - from.day else 99 }
+        val new = (1L..40L).map { daysLeft(engine.start(it, 20_000L * DAY + 9 * HOUR, from = Start.SAVER)) }
+        val grown = (1L..40L).map { own(it, 9).first }.filter { it.isRunning }.map { daysLeft(it) }
+        println("IDLE new ${new.groupingBy { it }.eachCount()} grown ${grown.groupingBy { it }.eachCount()}")
+        assertTrue(new.all { it in 3..6 })
+        assertTrue(grown.count { it <= 6 } >= grown.size * 9 / 10)
+    }
+
+    @Test
+    fun `one idle day is forgiven, the next ones cost more and work ends the row`() {
+        fun CareerState.night() = engine.tick(this, lastWall + DAY, 0).state
+        val calm = rich().night()
+        assertEquals("the first day is short", 0, calm.idleDays)
+        val one = calm.night(); val two = one.night()
+        assertEquals(listOf(1, 2), listOf(one.idleDays, two.idleDays))
+        assertEquals(listOf(-3, -6), listOf(engine.reputation(one) - engine.reputation(calm), engine.reputation(two) - engine.reputation(one)))
+        assertTrue(two.log.last { it.kind == LogEntry.Kind.DAY }.shown.any { it.note == Shown.Note.IDLE })
+        assertEquals(two, CareerCodec.decode(CareerCodec.encode(two)))
+        assertEquals(0, two.with("me", Stat.HOURS, 6).night().idleDays)
+        assertEquals("an hour is not a day of work", 3, two.with("me", Stat.HOURS, 7).night().idleDays)
+        assertTrue(engine.tick(rich(), rich().lastWall + 7 * DAY, 0).state.status == CareerStatus.FORGOTTEN)
+    }
 }

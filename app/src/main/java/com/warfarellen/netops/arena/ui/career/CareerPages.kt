@@ -266,13 +266,14 @@ internal fun ShownRow(s: Shown) {
     val isGood = when {
         s.note == Shown.Note.PRACTICE -> true
         stat != null -> (s.delta > 0) != (stat in goodWhenLow)
-        else -> s.note !in setOf(Shown.Note.LEFT, Shown.Note.DOWN, Shown.Note.DEBT, Shown.Note.INFECTED, Shown.Note.LATE, Shown.Note.TROUBLE, Shown.Note.SCOLDED, Shown.Note.EXAM_FAILED)
+        else -> s.note !in setOf(Shown.Note.IDLE, Shown.Note.LEFT, Shown.Note.DOWN, Shown.Note.DEBT, Shown.Note.INFECTED, Shown.Note.LATE, Shown.Note.TROUBLE, Shown.Note.SCOLDED, Shown.Note.EXAM_FAILED)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(if (stat != null) "${s.name}, ${statName(stat)}" else s.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Text(
             if (stat != null && s.note != Shown.Note.PRACTICE) (if (s.delta > 0) "+${s.delta}" else "−${-s.delta}") else stringResource(
                 when (s.note) {
+                    Shown.Note.IDLE -> R.string.career_note_idle
                     Shown.Note.JOINED -> R.string.career_note_joined
                     Shown.Note.LEFT -> R.string.career_note_left
                     Shown.Note.UP -> R.string.career_note_up

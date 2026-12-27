@@ -7,7 +7,7 @@
     <string name="career_xp_label">Career, chapter %1$d</string>
 
     <string name="career_intro">You are on your own. No degree, no office, just a little money, a laptop and a knack for figuring things out. The rest depends on the jobs you find and how well you do them.</string>
-    <string name="career_intro_rules">The game runs in real time and does not stop. Incidents happen by themselves, and nobody knows about them in advance. Each one has a deadline. If you do not answer, things get settled without you, usually for the worse. People sleep at night, but equipment can still break. You can lose: through money, people’s trust or your own energy.</string>
+    <string name="career_intro_rules">The game runs in real time and does not stop. Incidents happen by themselves, and nobody knows about them in advance. Each one has a deadline. If you do not answer, things get settled without you, usually for the worse. People sleep at night, but equipment can still break. A day with less than two hours of work costs you trust, and each next one costs more. You can lose: through money, people’s trust or your own energy.</string>
     <string name="career_start">Start the career</string>
     <string name="career_no_notifications">Notifications are off, so you will learn about events only by opening the game.</string>
     <string name="career_allow_notifications">Turn on</string>
@@ -512,4 +512,8 @@
     <string name="career_saturation_note">Every finished job leaves less work in town, and the next one is harder to find. The market recovers with time, and the sales department looks for customers further away.</string>
     <string name="career_stat_saturation">crowded market</string>
     <string name="career_job_on_bench">The diagram does not meet the requirements yet. You saw this on your own test bench: the customer does not know about the attempt.</string>
+    <string name="career_note_idle">a day almost without work</string>
+    <string name="career_note_idle_text">Days without work in a row: %1$d. People stop trusting you, faster every day.</string>
+    <string name="career_end_forgotten">You were forgotten</string>
+    <string name="career_end_forgotten_text">You did not answer and took no work, so the town found another specialist. Nobody calls anymore.</string>
 </resources>

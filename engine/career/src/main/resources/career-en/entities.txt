@@ -1,5 +1,5 @@
 # id | kind | name | role | stats | secret (staff only) | ends (links only)
-company | COMPANY | Your business | money and income | money 40, income -2
+company | COMPANY | Your business | money and income | money 40, income -3
 me | PLAYER | You | responsible for the network | energy 80, hours 8, tech 10, soft 10
 boss | BOSS | Viktor Pavlovich | director of the Polygraf printing house | trust 50
 city | CITY | The city | what people say about you | trust 25

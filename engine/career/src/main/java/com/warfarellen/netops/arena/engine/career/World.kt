@@ -171,5 +171,5 @@ sealed interface Effect {
 
 /** What an applied effect did, for the player: "Директор, доверие, +5". */
 data class Shown(val name: String, val stat: Stat?, val delta: Int, val note: Note? = null) {
-    enum class Note { JOINED, LEFT, UP, DOWN, DEBT, DEBT_PAID, SECRET, WIRED, UNWIRED, SETUP, INFECTED, CLEANED, ORDERED, DELIVERED, LATE, SOONER, TROUBLE, MENDED, OFFER, CONTRACT, BOUGHT, CANDIDATE, INSTALL, SUPPORT, SALES, NO_DEPT, HEAD, /** Practice that is not a new level yet. */ PRACTICE, PRAISED, SCOLDED, GRADE, EXAM_FAILED, SWITCHING, ROUTING, SERVICES, SECURITY }
+    enum class Note { /** A day without work. */ IDLE, JOINED, LEFT, UP, DOWN, DEBT, DEBT_PAID, SECRET, WIRED, UNWIRED, SETUP, INFECTED, CLEANED, ORDERED, DELIVERED, LATE, SOONER, TROUBLE, MENDED, OFFER, CONTRACT, BOUGHT, CANDIDATE, INSTALL, SUPPORT, SALES, NO_DEPT, HEAD, /** Practice that is not a new level yet. */ PRACTICE, PRAISED, SCOLDED, GRADE, EXAM_FAILED, SWITCHING, ROUTING, SERVICES, SECURITY }
 }

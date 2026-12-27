@@ -4,7 +4,7 @@ import com.warfarellen.netops.arena.model.AppLanguage
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class CareerStatus { PLAYING, FIRED, REVOLT, BANKRUPT, BURNOUT, ALONE, WON, /** The own company does without its owner. */ FREE }
+enum class CareerStatus { PLAYING, FIRED, REVOLT, BANKRUPT, BURNOUT, ALONE, /** Nobody in town remembers the player: only before the first permanent client. */ FORGOTTEN, WON, /** The own company does without its owner. */ FREE }
 
 /**
  * Where an incident came from. The player sees it only after the incident has come. [acts] is what the
@@ -102,6 +102,8 @@ data class CareerState(
     val heads: Map<Dept, String> = emptyMap(),
     /** Days in a row the company has done without its owner. */
     val freeDays: Int = 0,
+    /** Days in a row the player has hardly worked. */
+    val idleDays: Int = 0,
     /** Practice in each direction, see [Growth]. */
     val fields: Map<Field, Int> = emptyMap(),
     /** Practice of a skill on the way to its next level. */
@@ -175,7 +177,7 @@ object CareerCodec {
         put("fields", JSONObject(s.fields.mapKeys { it.key.name } as Map<*, *>)); put("practice", JSONObject(s.practice.mapKeys { it.key.name } as Map<*, *>)); put("grade", s.grade); put("fame", s.fame)
         s.exam?.let { e -> put("exam", JSONObject().put("grade", e.grade).put("seed", e.seed).put("asked", e.asked).put("right", e.right)) }
         put("reviews", s.reviews.array { put("client", it.client); put("title", it.title); put("stars", it.stars); put("day", it.day) })
-        put("base", s.base.toJson()); put("freeDays", s.freeDays); put("candidates", s.candidates.array { put("id", it.id); put("skill", it.skill); put("salary", it.salary); put("until", it.until) })
+        put("base", s.base.toJson()); put("freeDays", s.freeDays); put("idleDays", s.idleDays); put("candidates", s.candidates.array { put("id", it.id); put("skill", it.skill); put("salary", it.salary); put("until", it.until) })
         put("roles", JSONObject(s.roles.mapValues { it.value.name } as Map<*, *>)); put("heads", JSONObject(s.heads.entries.associate { it.key.name to it.value } as Map<*, *>))
         put("faults", s.faults.array { f ->
             put("kind", f.kind.name); put("at", f.at); put("who", f.who); put("since", f.since); putOpt("ticket", f.ticket); put("returns", f.returns); put("checks", f.checks)
@@ -220,7 +222,7 @@ object CareerCodec {
             grade = o.optInt("grade").coerceIn(0, Growth.LAST_GRADE), fame = o.optInt("fame"),
             exam = o.optJSONObject("exam")?.let { Exam(it.optInt("grade", 1).coerceIn(1, Growth.LAST_GRADE), it.optLong("seed"), it.optInt("asked"), it.optInt("right")) },
             reviews = o.optJSONArray("reviews").objects().map { Review(it.optString("client"), it.optString("title"), it.optInt("stars"), it.optInt("day")) },
-            base = o.optJSONObject("base")?.let { Net.fromJson(it) } ?: Net(), freeDays = o.optInt("freeDays"),
+            base = o.optJSONObject("base")?.let { Net.fromJson(it) } ?: Net(), freeDays = o.optInt("freeDays"), idleDays = o.optInt("idleDays"),
             candidates = o.optJSONArray("candidates").objects().map { Candidate(it.getString("id"), it.optInt("skill"), it.optInt("salary"), it.optLong("until")) }.filter { c -> Firm.people.any { it.id == c.id } },
             roles = o.optJSONObject("roles").texts().mapNotNull { (k, v) -> enum<Dept>(v)?.let { k to it } }.toMap(), heads = o.optJSONObject("heads").texts().mapNotNull { (k, v) -> enum<Dept>(k)?.let { it to v } }.toMap(),
             faults = o.optJSONArray("faults").objects().mapNotNull { f ->
