@@ -266,14 +266,19 @@ class NetOpsViewModel(
         }
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
+    private val lessonProgressRows: kotlinx.coroutines.flow.Flow<Map<String, com.warfarellen.netops.arena.ui.coach.CourseBuilder.Progress>> =
+        repository.lessonProgressFlow.distinctUntilChanged()
+            .map { rows -> rows.associate { it.stepKey to com.warfarellen.netops.arena.ui.coach.CourseBuilder.Progress(it.isRead, it.isPassed, it.bestCorrect, it.bestTotal) } }
+
     // 1b) SM-2 mastery. Recomputes when the profile or progress changes,
     //     reusing the already merged content.
     private val computedCurriculumFlow = combine(
         repository.profileFlow.distinctUntilChanged(),
         repository.progressListFlow.distinctUntilChanged(),
         mergedContentFlow,
-        studyDayFlow
-    ) { profile, progressList, content, today ->
+        studyDayFlow,
+        lessonProgressRows
+    ) { profile, progressList, content, today, lessons ->
         val progressRecords = repository.toProgressRecords(progressList)
         val now = System.currentTimeMillis()
 
@@ -284,12 +289,13 @@ class NetOpsViewModel(
             nowMillis = now
         )
 
-        val topicStates = engines.quiz.computeTopicMastery(
+        val answeredTopics = engines.quiz.computeTopicMastery(
             topics = content.topics,
             allQuestions = content.questions,
             progressById = progressRecords,
             nowMillis = now
         )
+        val topicStates = com.warfarellen.netops.arena.ui.coach.CourseBuilder.withCourseProgress(answeredTopics, content.articles, lessons)
 
         var strongCount = 0
         var weakCount = 0
@@ -3263,6 +3269,9 @@ class NetOpsViewModel(
                     .put("category", t.topic.categoryId)
                     .put("tier", t.topic.tier)
                     .put("health", t.health.name)
+                    .put("started", t.isStarted)
+                    .put("completed", t.isCompleted)
+                    .put("openMistakes", t.openMistakes)
                     .put("answered", sk?.answered ?: 0)
                     .put("correct", sk?.correct ?: 0)
                     .put("level", sk?.level?.titleRu ?: AppText.get(R.string.net_ops_view_model_net_dannyh))
@@ -4431,8 +4440,7 @@ class NetOpsViewModel(
     // ---------------- Topic course: step-by-step theory with checks ----------------
 
     val lessonProgress: StateFlow<Map<String, com.warfarellen.netops.arena.ui.coach.CourseBuilder.Progress>> =
-        repository.lessonProgressFlow
-            .map { rows -> rows.associate { it.stepKey to com.warfarellen.netops.arena.ui.coach.CourseBuilder.Progress(it.isRead, it.isPassed, it.bestCorrect, it.bestTotal) } }
+        lessonProgressRows
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     private val _openStepKey = MutableStateFlow<String?>(null)

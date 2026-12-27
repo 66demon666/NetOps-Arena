@@ -35,6 +35,31 @@ class QuizEngineUnitTest {
     }
 
     @Test
+    fun `a topic is weak only when few of its tasks are solved now`() {
+        val now = 1_000_000_000L
+        val topic = TopicNode("t", NetworkDomain.ROUTING_L3, tier = 1, titleRu = "T", shortLabel = "T", descriptionRu = "")
+        // Each task was failed once before: only the last answer counts.
+        fun health(solved: Int, failed: Int): TopicHealth {
+            val ids = (1..solved + failed).map { "q$it" }
+            val questions = ids.map {
+                ChallengeQuestion(
+                    id = it, domain = NetworkDomain.ROUTING_L3, topicId = "t", modeTag = GameMode.TRACK_DRILL, difficulty = 1,
+                    challengeType = ChallengeType.EXACT_INPUT, title = it, scenario = "S", expectedAnswers = listOf("a"), postMortem = "", standardRef = ""
+                )
+            }
+            val progress = ids.withIndex().associate { (i, id) ->
+                val ok = i < solved
+                id to TopicProgressRecord(id, attempts = 2, correctCount = if (ok) 1 else 0, lastResultCorrect = ok, nextReviewAtMillis = now + 1000)
+            }
+            return engine.computeTopicMastery(listOf(topic), questions, progress, now).single().health
+        }
+        assertEquals(TopicHealth.STRONG, health(5, 0))
+        assertEquals(TopicHealth.REVIEW_DUE, health(20, 1))
+        assertEquals(TopicHealth.REVIEW_DUE, health(4, 2))
+        assertEquals(TopicHealth.WEAK, health(3, 2))
+    }
+
+    @Test
     fun `sm2 scheduler and topic mastery prioritize failed and due items`() {
         val now = 1_000_000_000L
         val t1 = TopicNode("t1", NetworkDomain.ROUTING_L3, tier = 1, titleRu = "T1", shortLabel = "T1", descriptionRu = "")
@@ -52,7 +77,8 @@ class QuizEngineUnitTest {
         )
 
         val mastery = engine.computeTopicMastery(listOf(t1, t2), listOf(q1, q2), progress, now)
-        assertEquals(TopicHealth.WEAK, mastery[0].health)
+        assertEquals("one mistake is a reason to review", TopicHealth.REVIEW_DUE, mastery[0].health)
+        assertEquals(1, mastery[0].openMistakes)
         assertEquals(TopicHealth.UNEXPLORED, mastery[1].health)
         assertTrue(mastery[1].isUnlocked)
 

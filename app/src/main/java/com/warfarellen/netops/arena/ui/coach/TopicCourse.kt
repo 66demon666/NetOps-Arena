@@ -7,6 +7,7 @@ import androidx.compose.runtime.Immutable
 import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.ManualArticle
 import com.warfarellen.netops.arena.model.ManualSection
+import com.warfarellen.netops.arena.model.TopicMasteryState
 
 /** One step of a topic course: a digestible piece of theory followed by a short check. */
 @Immutable
@@ -124,6 +125,29 @@ object CourseBuilder {
                 )
             }
         )
+    }
+
+    /**
+     * Marks which topics are started and which are completed: every step and the final check are passed.
+     * A topic without lessons has no course to pass: it is completed once all its tasks are solved.
+     */
+    fun withCourseProgress(
+        topics: List<TopicMasteryState>,
+        articles: List<ManualArticle>,
+        progress: Map<String, Progress>
+    ): List<TopicMasteryState> {
+        val byTopic = articles.groupBy { it.topicId }
+        val opened = progress.filterValues { it.isRead || it.isPassed }.keys.mapTo(HashSet()) { it.substringBeforeLast('#') }
+        return topics.map { t ->
+            val id = t.topic.id
+            val own = byTopic[id]
+            t.copy(
+                isStarted = t.attempts > 0 || id in opened || own.orEmpty().any { it.id in opened },
+                isCompleted = if (own == null) t.totalQuestions > 0 && t.masteredQuestions == t.totalQuestions
+                // The final check is the cheap test: the course is built only for the few topics that passed it.
+                else progress[finalKey(id)]?.isPassed == true && build(id, own, progress, emptyMap()).isComplete
+            )
+        }
     }
 
     private fun compactLessonBody(art: ManualArticle): String = buildString {

@@ -4,6 +4,9 @@ import com.warfarellen.netops.arena.model.LessonSection
 import com.warfarellen.netops.arena.model.ManualArticle
 import com.warfarellen.netops.arena.model.ManualSection
 import com.warfarellen.netops.arena.model.NetworkDomain
+import com.warfarellen.netops.arena.model.TopicHealth
+import com.warfarellen.netops.arena.model.TopicMasteryState
+import com.warfarellen.netops.arena.model.TopicNode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,6 +49,34 @@ class CourseBuilderTest {
         assertEquals("S2", c.current?.title)
         assertEquals("2/3", c.steps[1].bestScore)
         assertEquals(3, c.steps[1].ownTaskCount)
+    }
+
+    @Test
+    fun topicIsCompletedByItsStepsAndNotByAnswers() {
+        fun topic(id: String, solved: Int, health: TopicHealth) = TopicMasteryState(
+            TopicNode(id = id, domain = NetworkDomain.ROUTING_L3, tier = 1, titleRu = id, shortLabel = id, descriptionRu = ""),
+            totalQuestions = 5, attempts = 9, correctCount = solved, masteredQuestions = solved, accuracyPercent = 50, health = health, isUnlocked = true
+        )
+        val passed = CourseBuilder.Progress(isRead = true, isPassed = true, 2, 3)
+        val all = mapOf(
+            CourseBuilder.stepKey("a", -1) to CourseBuilder.Progress(isRead = true, isPassed = false, 0, 0),
+            CourseBuilder.stepKey("a", 0) to passed, CourseBuilder.stepKey("a", 1) to passed, CourseBuilder.finalKey("t") to passed
+        )
+        val weak = listOf(topic("t", 3, TopicHealth.WEAK))
+        val strong = listOf(topic("t", 5, TopicHealth.STRONG))
+        fun completed(t: List<TopicMasteryState>, articles: List<ManualArticle>, p: Map<String, CourseBuilder.Progress>) =
+            CourseBuilder.withCourseProgress(t, articles, p).filter { it.isCompleted }.map { it.topic.id }.toSet()
+        assertEquals(setOf("t"), completed(weak, listOf(deep), all))
+        assertEquals(emptySet<String>(), completed(strong, listOf(deep), emptyMap()))
+        assertEquals("a lesson is not passed", emptySet<String>(), completed(strong, listOf(deep), all - CourseBuilder.stepKey("a", 0)))
+        // Without lessons only the tasks count.
+        assertEquals(setOf("t"), completed(strong, emptyList(), emptyMap()))
+        assertEquals(emptySet<String>(), completed(weak, emptyList(), emptyMap()))
+        // Opening a lesson starts a topic, even without answers.
+        val untouched = listOf(topic("t", 0, TopicHealth.UNEXPLORED).copy(attempts = 0, isStarted = false))
+        assertFalse(CourseBuilder.withCourseProgress(untouched, listOf(deep), emptyMap()).single().isStarted)
+        val opened = mapOf(CourseBuilder.stepKey("a", -1) to CourseBuilder.Progress(isRead = true, isPassed = false, 0, 0))
+        assertTrue(CourseBuilder.withCourseProgress(untouched, listOf(deep), opened).single().isStarted)
     }
 
     @Test
