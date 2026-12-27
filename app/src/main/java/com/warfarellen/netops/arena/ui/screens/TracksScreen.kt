@@ -290,14 +290,14 @@ fun TracksScreen(
                     .ifEmpty { uiState.domainMastery }
                 order.firstNotNullOfOrNull { dm ->
                     orderedCategoryTopics(uiState.topicMastery, dm.category.id)
-                        .firstOrNull { it.health != TopicHealth.STRONG }
+                        .firstOrNull { !it.isCompleted }
                 }
             }
             if (continueTopic != null && onOpenTopic != null) {
                 item(key = "cats_continue", contentType = "continue") {
                     InfoNote(
                         text = stringResource(
-                            if (continueTopic.attempts == 0) R.string.tracks_start_topic else R.string.tracks_continue_topic,
+                            if (!continueTopic.isStarted) R.string.tracks_start_topic else R.string.tracks_continue_topic,
                             continueTopic.topic.titleRu,
                             continueTopic.topic.categoryTitle
                         ),
@@ -423,17 +423,13 @@ private fun TopicListRow(
     state: TopicMasteryState,
     onClick: () -> Unit
 ) {
-    val statusColor = when (state.health) {
-        TopicHealth.STRONG -> MaterialTheme.colorScheme.secondary
-        TopicHealth.WEAK -> MaterialTheme.colorScheme.error
-        TopicHealth.REVIEW_DUE -> MaterialTheme.colorScheme.tertiary
-        TopicHealth.UNEXPLORED -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val statusIcon = when (state.health) {
-        TopicHealth.STRONG -> Icons.Rounded.CheckCircle
-        TopicHealth.WEAK -> Icons.Rounded.ErrorOutline
-        TopicHealth.REVIEW_DUE -> Icons.Rounded.Refresh
-        TopicHealth.UNEXPLORED -> Icons.Rounded.Explore
+    val statusColor = topicColor(state)
+    val statusIcon = when {
+        state.isCompleted -> Icons.Rounded.CheckCircle
+        state.health == TopicHealth.WEAK -> Icons.Rounded.ErrorOutline
+        state.health == TopicHealth.REVIEW_DUE -> Icons.Rounded.Refresh
+        state.isStarted -> Icons.Rounded.PlayArrow
+        else -> Icons.Rounded.Explore
     }
     Surface(
         onClick = onClick,
@@ -456,7 +452,7 @@ private fun TopicListRow(
                     Icon(statusIcon, contentDescription = null, tint = statusColor, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = state.health.labelRu,
+                        text = topicStatus(state),
                         style = MaterialTheme.typography.bodySmall,
                         color = statusColor
                     )
@@ -510,12 +506,7 @@ private fun TopicDetailSheetContent(
     onLaunchLiveSim: () -> Unit,
     onEditTopic: () -> Unit
 ) {
-    val statusColor = when (state.health) {
-        TopicHealth.STRONG -> MaterialTheme.colorScheme.secondary
-        TopicHealth.WEAK -> MaterialTheme.colorScheme.error
-        TopicHealth.REVIEW_DUE -> MaterialTheme.colorScheme.tertiary
-        TopicHealth.UNEXPLORED -> MaterialTheme.colorScheme.primary
-    }
+    val statusColor = topicColor(state)
 
     Column(
         modifier = Modifier
@@ -529,7 +520,7 @@ private fun TopicDetailSheetContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "${state.health.labelRu} • ${state.topic.categoryTitle}",
+                text = "${topicStatus(state)} • ${state.topic.categoryTitle}",
                 style = MaterialTheme.typography.labelMedium,
                 color = statusColor
             )

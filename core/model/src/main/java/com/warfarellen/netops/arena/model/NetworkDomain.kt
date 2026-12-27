@@ -181,7 +181,13 @@ data class TopicMasteryState(
     val masteredQuestions: Int,
     val accuracyPercent: Int,
     val health: TopicHealth,
-    val isUnlocked: Boolean
+    val isUnlocked: Boolean,
+    /** Tasks whose last answer was wrong. */
+    val openMistakes: Int = 0,
+    /** All lessons and the final check are passed. Later answers and due reviews don't take it away. */
+    val isCompleted: Boolean = false,
+    /** A lesson is opened or a task is answered. */
+    val isStarted: Boolean = attempts > 0
 )
 
 @Immutable

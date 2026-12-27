@@ -11,4 +11,8 @@
     <string name="category_drill_caption">Mixed tasks on all topics</string>
     <string name="category_extend">Extend the course with AI</string>
     <string name="category_extend_caption">AI will add one more lesson: a topic, an article and tasks</string>
+    <string name="topic_status_started">Started</string>
+    <string name="topic_status_done">Completed</string>
+    <string name="topic_status_done_mistakes">Completed • mistakes: %1$d</string>
+    <string name="topic_status_done_review">Completed • time to review</string>
 </resources>

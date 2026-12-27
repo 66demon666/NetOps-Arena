@@ -319,14 +319,17 @@ class ModularQuizEngine(
             val attempts = progresses.sumOf { it.attempts }
             val correct = progresses.sumOf { it.correctCount }
             val mastered = progresses.count { it.correctCount > 0 && it.lastResultCorrect }
-            val hasFailure = progresses.any { !it.lastResultCorrect && it.attempts > 0 }
+            val answered = progresses.count { it.attempts > 0 }
+            val openMistakes = progresses.count { !it.lastResultCorrect && it.attempts > 0 }
+            // By the last answers, so that solving the failed tasks clears it. One mistake is only a reason to review.
+            val isWeak = openMistakes >= 2 && (answered - openMistakes) * 100 < answered * WEAK_BELOW_PERCENT
             val hasDueReview = progresses.any { it.lastResultCorrect && it.nextReviewAtMillis <= nowMillis }
             val accuracy = if (attempts > 0) (correct * 100) / attempts else 0
 
             val health = when {
                 attempts == 0 -> TopicHealth.UNEXPLORED
-                hasFailure || accuracy < 65 -> TopicHealth.WEAK
-                hasDueReview -> TopicHealth.REVIEW_DUE
+                isWeak -> TopicHealth.WEAK
+                openMistakes > 0 || hasDueReview -> TopicHealth.REVIEW_DUE
                 else -> TopicHealth.STRONG
             }
 
@@ -338,7 +341,8 @@ class ModularQuizEngine(
                 masteredQuestions = mastered,
                 accuracyPercent = accuracy,
                 health = health,
-                isUnlocked = true
+                isUnlocked = true,
+                openMistakes = openMistakes
             )
         }
 
@@ -377,6 +381,9 @@ class ModularQuizEngine(
     }
 
     companion object {
+        /** A topic is weak when a smaller share of its answered tasks is solved now. */
+        private const val WEAK_BELOW_PERCENT = 65
+
         private const val DAILY_BONUS_XP = 50
     }
 }
