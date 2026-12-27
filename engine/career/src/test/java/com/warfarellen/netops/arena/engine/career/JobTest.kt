@@ -163,6 +163,9 @@ class JobTest {
             println("SOLO $from contract ${ends.count { it.hasContract }}/60 lost ${ends.count { it.isLost }} days ${ends.map { it.day }.average()} jobs ${ends.map { it.jobsDone }.average()} money ${ends.map { it.money }.average()}")
             assertTrue(ends.count { it.hasContract } >= 50)
         }
+        val bad = (1L..60L).map { live(it, 25, Start.TECH, 35) }
+        println("SOLO bad ${bad.groupingBy { it.status }.eachCount()} contract ${bad.count { it.hasContract }} days ${bad.map { it.day }.average()}")
+        assertTrue("bad work is not a way to live either", bad.count { it.isLost } >= 40)
         val poor = (1L..60L).map { live(it, 25, Start.TECH) }
         println("SOLO poor contract ${poor.count { it.hasContract }}/60 lost ${poor.count { it.isLost }} days ${poor.map { it.day }.average()}")
         val idle = (1L..60L).map { seed -> generateSequence(start(seed)) { s -> engine.tick(s, s.lastWall + 6 * HOUR, 0).state }.take(4 * 40).last() }

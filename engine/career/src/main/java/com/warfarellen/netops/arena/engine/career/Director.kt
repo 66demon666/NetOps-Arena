@@ -122,6 +122,7 @@ object Director {
             c.stat == Stat.MONEY -> left < -CareerEngine.maxLoss(s) / 2
             (e.kind == EntityKind.BOSS || e.kind == EntityKind.USERS) && c.stat == Stat.TRUST -> left < 10
             c.stat == Stat.ENERGY -> left < 10
+            e.kind == EntityKind.CITY && c.stat == Stat.TRUST && !s.hasContract -> left < 5
             else -> false
         }
     }

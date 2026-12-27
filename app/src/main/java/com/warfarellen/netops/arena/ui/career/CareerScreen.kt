@@ -537,6 +537,7 @@ internal fun endingTitle(status: CareerStatus): Int = when (status) {
     CareerStatus.BANKRUPT -> R.string.career_end_bankrupt
     CareerStatus.BURNOUT -> R.string.career_end_burnout
     CareerStatus.ALONE -> R.string.career_end_alone
+    CareerStatus.FORGOTTEN -> R.string.career_end_forgotten
     CareerStatus.FREE -> R.string.career_end_free
     CareerStatus.WON, CareerStatus.PLAYING -> R.string.career_end_won
 }
@@ -547,6 +548,7 @@ private fun endingText(status: CareerStatus): Int = when (status) {
     CareerStatus.BANKRUPT -> R.string.career_end_bankrupt_text
     CareerStatus.BURNOUT -> R.string.career_end_burnout_text
     CareerStatus.ALONE -> R.string.career_end_alone_text
+    CareerStatus.FORGOTTEN -> R.string.career_end_forgotten_text
     CareerStatus.FREE -> R.string.career_end_free_text
     CareerStatus.WON, CareerStatus.PLAYING -> R.string.career_end_won_text
 }

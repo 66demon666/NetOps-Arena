@@ -1084,7 +1084,14 @@ class CareerEngine(bank: EventBank? = null) {
             change("users", Stat.TRUST, -3)
             infect(s, s.infected).let { (n, w) -> s = n; shown += w }
         }
-        s = s.copy(entities = s.entities.map { if (it.kind == EntityKind.PLAYER) it.with(Stat.HOURS, 8) else it })
+        s = idle(s, firm.isWhole)
+        if (s.idleDays > 0) {
+            // Each day in a row costs more: one is forgiven soon, a week is not.
+            val lost = (IDLE_TRUST * s.idleDays).coerceAtMost(4 * IDLE_TRUST)
+            shown += Shown(s["me"]!!.name, null, 0, Shown.Note.IDLE)
+            listOf("city", "boss", "users").filter { s.has(it) }.forEach { change(it, Stat.TRUST, -lost) }
+        }
+        s = s.copy(entities = s.entities.map { if (it.kind == EntityKind.PLAYER) it.with(Stat.HOURS, WORK_HOURS) else it })
         change("me", Stat.ENERGY, 16)
         // People get used to good work: yesterday's success is not worth as much today.
         if (reputation(s) > 50) change("city", Stat.TRUST, -1)
@@ -1124,6 +1131,12 @@ class CareerEngine(bank: EventBank? = null) {
         return checkEnd(s, out)
     }
 
+    /** Yesterday counts as idle when almost no hours went on work. The first day is short, and a company with heads may do without its owner. */
+    private fun idle(s: CareerState, isWhole: Boolean): CareerState {
+        val worked = WORK_HOURS - s["me"]!![Stat.HOURS]
+        return s.copy(idleDays = if (s.day <= 2 || isWhole || worked >= MIN_WORK) 0 else s.idleDays + 1)
+    }
+
     /** What the departments do by themselves: sellers bring work, a head of the fitters gives it out. */
     private fun morning(state: CareerState, out: MutableList<Happening>): CareerState {
         val firm = Firm(state)
@@ -1145,6 +1158,7 @@ class CareerEngine(bank: EventBank? = null) {
         val status = when {
             (s["boss"]?.get(Stat.TRUST) ?: 1) <= 0 -> CareerStatus.FIRED
             (s["users"]?.get(Stat.TRUST) ?: 1) <= 0 -> CareerStatus.REVOLT
+            !s.hasContract && reputation(s) <= 0 -> CareerStatus.FORGOTTEN
             s.money < -maxLoss(s) -> CareerStatus.BANKRUPT
             (s["me"]?.get(Stat.ENERGY) ?: 1) <= 0 -> CareerStatus.BURNOUT
             hadStaff && s.of(EntityKind.STAFF).isEmpty() -> CareerStatus.ALONE
@@ -1169,6 +1183,11 @@ class CareerEngine(bank: EventBank? = null) {
         const val DAY_FROM = 8
         const val DAY_TO = 21
         const val MAX_OPEN = 5
+        const val WORK_HOURS = 8
+        /** Fewer hours of work than this make a day idle. */
+        const val MIN_WORK = 2
+        /** Trust that the first idle day costs; the second costs twice as much. */
+        const val IDLE_TRUST = 3
         /** So many last events are not told again: about ten days. */
         const val REMEMBERED = 40
         internal const val CLIENT = "client"
@@ -1187,7 +1206,7 @@ class CareerEngine(bank: EventBank? = null) {
         private const val OWN_LOOP = "own_loop"
         private const val MAX_LOG = 400
         val CHAPTER_EVENTS = listOf(8, 11, 13, 16)
-        private val MAX_LOSS = listOf(15, 40, 80, 150, 300)
+        private val MAX_LOSS = listOf(8, 40, 80, 150, 300)
         fun maxLoss(s: CareerState): Int = MAX_LOSS[s.chapter]
 
         private val OFFICE = setOf("boss", "users", "router1", "switch1", "wifi1", "server1", "isp1", "supplier1")
