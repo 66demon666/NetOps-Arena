@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_share_title">Доля задач от ИИ</string>
+    <string name="ai_share_percent">%1$d%%</string>
+    <string name="ai_share_auto_hint">Источник не важен: задачи выбираются по вашим ошибкам и срокам повторения. Сохранено задач от ИИ: %1$d.</string>
+    <string name="ai_share_base_hint">Только задачи из базы, без сохранённых задач от ИИ.</string>
+    <string name="ai_share_hint">Берутся сохранённые задачи от ИИ, новые не создаются. Сохранено: %1$d. Действует на тренировки по темам и форматам, кроме подсетей и дежурства.</string>
+    <string name="ai_share_none_saved">Сохранённых задач от ИИ пока нет. Они появятся после квиза от ИИ, а до тех пор все задачи берутся из базы.</string>
+    <string name="ai_share_few_ai">Подходящих задач от ИИ не хватило: их здесь %1$d из %2$d, остальные из базы.</string>
+    <string name="ai_share_few_base">Подходящих задач из базы не хватило: их здесь %1$d из %2$d, остальные от ИИ.</string>
+</resources>

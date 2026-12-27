@@ -105,7 +105,9 @@ data class ActiveSessionState(
     val courseTopicId: String? = null,
     val coursePassed: Boolean? = null,
     /** Shown above the last step when saving the result failed; "Finish" can be pressed again. */
-    val finishError: String? = null
+    val finishError: String? = null,
+    /** Shown above the first task when the chosen share of AI tasks could not be kept. */
+    val sourceNote: String? = null
 ) {
     val currentQuestion: ChallengeQuestion?
         get() = questions.getOrNull(currentIndex)

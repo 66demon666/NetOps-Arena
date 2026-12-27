@@ -90,6 +90,7 @@ fun LabScreen(
     onClearAiQuizError: () -> Unit = {},
     onStartAiTopologyChallenge: (String, com.warfarellen.netops.arena.model.QuizDifficulty, Boolean) -> Unit = { _, _, _ -> },
     onClearTopologyMissionError: () -> Unit = {},
+    onSetAiShare: (Int?) -> Unit = {},
     /** The launcher window was closed while its request goes on. */
     onHideWork: (com.warfarellen.netops.arena.work.AiTask) -> Unit = {},
     onOpenAiSettings: () -> Unit = {},
@@ -123,6 +124,11 @@ fun LabScreen(
             Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(stringResource(R.string.practice_quick_title), caption = stringResource(R.string.practice_quick_caption))
                 com.warfarellen.netops.arena.ui.components.DifficultySelector(uiState.selectedDifficulty, onSelectDifficulty, tagPrefix = "arena_diff")
+                com.warfarellen.netops.arena.ui.components.AiShareSlider(
+                    saved = uiState.aiCachePrefs.aiShare,
+                    savedAiTasks = androidx.compose.runtime.remember(uiState.allEditableQuestions) { uiState.allEditableQuestions.count { it.isAiMade } },
+                    onSave = onSetAiShare
+                )
                 ListGroup {
                     val kinds = listOf(
                         com.warfarellen.netops.arena.model.GameMode.SUBNET_BLITZ to stringResource(R.string.today_cidr_blic),

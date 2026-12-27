@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_share_title">Share of AI tasks</string>
+    <string name="ai_share_percent">%1$d%%</string>
+    <string name="ai_share_auto_hint">The source does not matter: tasks are chosen by your mistakes and review dates. AI tasks saved: %1$d.</string>
+    <string name="ai_share_base_hint">Only tasks from the base, no saved AI tasks.</string>
+    <string name="ai_share_hint">Uses saved AI tasks and creates no new ones. Saved: %1$d. Works for practice by topic and format, except subnets and the daily duty.</string>
+    <string name="ai_share_none_saved">No saved AI tasks yet. They appear after an AI quiz; until then all tasks come from the base.</string>
+    <string name="ai_share_few_ai">Not enough suitable AI tasks: %1$d of %2$d here, the rest are from the base.</string>
+    <string name="ai_share_few_base">Not enough suitable tasks in the base: %1$d of %2$d here, the rest are from AI.</string>
+</resources>

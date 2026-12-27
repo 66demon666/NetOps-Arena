@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.warfarellen.netops.arena.data.ai.voice.DriveAccess
@@ -60,7 +61,9 @@ data class AiCachePrefs(
     val cacheAiQuizzes: Boolean = true,
     val cacheAiTopologyTasks: Boolean = true,
     val deduplicateByTitle: Boolean = true,
-    val autoBindTopic: Boolean = true
+    val autoBindTopic: Boolean = true,
+    /** Percent (0..100) of saved AI tasks in a practice session; null = the app does not look at the source. */
+    val aiShare: Int? = null
 )
 
 /**
@@ -168,6 +171,7 @@ class AiConfigStore(
         val CACHE_TOPOLOGY_TASKS = booleanPreferencesKey("ai_cache_topology_tasks")
         val CACHE_DEDUP_TITLE = booleanPreferencesKey("ai_cache_dedup_title")
         val CACHE_AUTO_BIND_TOPIC = booleanPreferencesKey("ai_cache_auto_bind_topic")
+        val PRACTICE_AI_SHARE = intPreferencesKey("practice_ai_share")
         val HORIZON_DAY = stringPreferencesKey("horizon_ai_day")
         val HORIZON_JSON = stringPreferencesKey("horizon_ai_json")
         val HORIZON_HISTORY = stringPreferencesKey("horizon_ai_history")
@@ -407,7 +411,8 @@ class AiConfigStore(
             cacheAiQuizzes = prefs[Keys.CACHE_QUIZZES] ?: true,
             cacheAiTopologyTasks = prefs[Keys.CACHE_TOPOLOGY_TASKS] ?: true,
             deduplicateByTitle = prefs[Keys.CACHE_DEDUP_TITLE] ?: true,
-            autoBindTopic = prefs[Keys.CACHE_AUTO_BIND_TOPIC] ?: true
+            autoBindTopic = prefs[Keys.CACHE_AUTO_BIND_TOPIC] ?: true,
+            aiShare = prefs[Keys.PRACTICE_AI_SHARE]?.coerceIn(0, 100)
         )
     }
 
@@ -418,6 +423,12 @@ class AiConfigStore(
             prefs[Keys.CACHE_TOPOLOGY_TASKS] = cachePrefs.cacheAiTopologyTasks
             prefs[Keys.CACHE_DEDUP_TITLE] = cachePrefs.deduplicateByTitle
             prefs[Keys.CACHE_AUTO_BIND_TOPIC] = cachePrefs.autoBindTopic
+        }
+    }
+
+    suspend fun savePracticeAiShare(share: Int?) {
+        context.aiDataStore.edit { prefs ->
+            if (share == null) prefs.remove(Keys.PRACTICE_AI_SHARE) else prefs[Keys.PRACTICE_AI_SHARE] = share.coerceIn(0, 100)
         }
     }
 

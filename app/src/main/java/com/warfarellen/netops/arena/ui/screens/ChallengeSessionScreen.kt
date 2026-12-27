@@ -203,6 +203,15 @@ fun ChallengeSessionScreen(
                 showAskAi = session.isRevealed || (session.examLevel == null && hintMode != com.warfarellen.netops.arena.model.HintMode.NONE)
             )
 
+            session.sourceNote?.takeIf { session.currentIndex == 0 }?.let { note ->
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = PageGutter, vertical = 4.dp).testTag("session_source_note")
+                )
+            }
+
             if (question.challengeType == ChallengeType.TOPOLOGY_BUILD) {
                 TopologyBuildWorkspaceContent(
                     session = session,

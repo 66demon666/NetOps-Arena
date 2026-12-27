@@ -221,7 +221,10 @@ data class ChallengeQuestion(
     val sourceLabel: String = "Built-in",
     /** Non-empty when the task checks one step of a topic course ("articleId#sectionIndex"). */
     val lessonStepKey: String = ""
-)
+) {
+    /** Written by AI and kept in the bank. A built-in task edited with AI stays a task of the base. */
+    val isAiMade: Boolean get() = isCustom && sourceLabel.startsWith("AI", ignoreCase = true)
+}
 
 @Immutable
 data class LessonSection(

@@ -1123,6 +1123,7 @@ private fun NetOpsMainShell(
                                 onStartMode = { mode -> viewModel.startSession(mode) },
                                 onStartIncidents = { viewModel.startIncidentPractice() },
                                 onSelectDifficulty = viewModel::setDifficulty,
+                                onSetAiShare = viewModel::setPracticeAiShare,
                                 onStartAiQuiz = { focus, diff -> viewModel.startAiQuiz(focusLabel = focus, difficulty = diff) },
                                 onClearAiQuizError = viewModel::clearAiQuizError,
                                 onStartAiTopologyChallenge = viewModel::startAiTopologyChallenge,

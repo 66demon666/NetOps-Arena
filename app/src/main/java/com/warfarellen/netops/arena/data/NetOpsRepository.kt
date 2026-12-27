@@ -591,7 +591,9 @@ class NetOpsRepository(
         difficulty: QuizDifficulty = QuizDifficulty.ADAPTIVE,
         count: Int = 5,
         /** Only tasks of exactly this difficulty (1..3) of [focusTopicId]: no neighbouring levels or topics, even if few remain. */
-        exactLevel: Int? = null
+        exactLevel: Int? = null,
+        /** Percent of saved AI tasks, null = no preference. */
+        aiShare: Int? = null
     ): List<ChallengeQuestion> = withContext(Dispatchers.Default) {
         if (mode == GameMode.SUBNET_BLITZ) {
             return@withContext engines.subnet.generateSubnetBlitzSession(count = count, difficulty = difficulty)
@@ -648,7 +650,8 @@ class NetOpsRepository(
             topicRatings = snapshot.skills.associate { it.topicId to it.rating },
             preferredCategoryIds = Specialization.fromName(snapshot.profile.specialization)
                 .takeIf { it != Specialization.GENERALIST }
-                ?.trackCategoryIds(categories).orEmpty()
+                ?.trackCategoryIds(categories).orEmpty(),
+            aiShare = aiShare
         )
     }
 

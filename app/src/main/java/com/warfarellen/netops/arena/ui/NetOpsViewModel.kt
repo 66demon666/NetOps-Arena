@@ -549,6 +549,11 @@ class NetOpsViewModel(
         }
     }
 
+    /** Percent of saved AI tasks in practice; null = the source does not matter. */
+    fun setPracticeAiShare(share: Int?) {
+        viewModelScope.launch { aiConfigStore.savePracticeAiShare(share) }
+    }
+
     // ==================== SESSION & AI CHALLENGE LAUNCHERS ====================
 
     fun startSession(
@@ -573,6 +578,8 @@ class NetOpsViewModel(
         val stateSnap = uiState.value
         // A second tap while the tasks are being picked must not start a second session.
         if (sessionStart?.isActive == true) return
+        // Subnet tasks are computed on the spot, and the daily set is one for the day: the share is not for them.
+        val aiShare = stateSnap.aiCachePrefs.aiShare.takeIf { mode != GameMode.SUBNET_BLITZ && mode != GameMode.DAILY_INCIDENT }
         sessionStart = launchOpening {
             val count = when {
                 focusTopicId != null -> 4
@@ -589,7 +596,8 @@ class NetOpsViewModel(
                 focusTopicId = focusTopicId,
                 difficulty = chosenDifficulty,
                 count = count,
-                exactLevel = level
+                exactLevel = level,
+                aiShare = aiShare
             )
             val questions = exactLevel?.let { pick(it) }.orEmpty().ifEmpty { pick(null) }
             val label = stateSnap.topicMastery.firstOrNull { it.topic.id == focusTopicId }?.topic?.titleRu
@@ -608,8 +616,21 @@ class NetOpsViewModel(
                 questions = questions,
                 activeTopologyGraph = firstTopoGraph,
                 selectedTopologyNodeId = firstTopoGraph?.nodes?.firstOrNull()?.id,
-                startedAtMillis = System.currentTimeMillis()
+                startedAtMillis = System.currentTimeMillis(),
+                sourceNote = aiShare?.let { sourceNote(questions, it) }
             )
+        }
+    }
+
+    /** Null when the set keeps the chosen share (a fraction of a task may go either way). */
+    private fun sourceNote(questions: List<ChallengeQuestion>, aiShare: Int): String? {
+        val made = questions.count { it.isAiMade }
+        val exact = questions.size * aiShare / 100.0
+        return when {
+            questions.isEmpty() -> null
+            made < kotlin.math.floor(exact) -> AppText.get(R.string.ai_share_few_ai, made, questions.size)
+            made > kotlin.math.ceil(exact) -> AppText.get(R.string.ai_share_few_base, questions.size - made, questions.size)
+            else -> null
         }
     }
 

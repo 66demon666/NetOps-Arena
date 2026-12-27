@@ -120,7 +120,8 @@ class ModularQuizEngine(
         todayEpochDay: Long,
         nowMillis: Long,
         topicRatings: Map<String, Double>,
-        preferredCategoryIds: Set<String>
+        preferredCategoryIds: Set<String>,
+        aiShare: Int?
     ): List<ChallengeQuestion> {
         if (mode == GameMode.SUBNET_BLITZ) {
             return subnetEngine.generateSubnetBlitzSession(
@@ -229,7 +230,17 @@ class ModularQuizEngine(
             }
         )
 
-        return prioritized.take(count.coerceAtMost(prioritized.size))
+        return if (aiShare == null) prioritized.take(count) else takeWithAiShare(prioritized, count, aiShare)
+    }
+
+    private fun takeWithAiShare(prioritized: List<ChallengeQuestion>, count: Int, aiShare: Int): List<ChallengeQuestion> {
+        val (ai, base) = prioritized.partition { it.isAiMade }
+        // A session is short, so the fraction is played by chance: 10% of 4 tasks is an AI task in 4 sessions of 10.
+        val exact = count * aiShare.coerceIn(0, 100) / 100.0
+        val wanted = exact.toInt() + if (Random.nextDouble() < exact - exact.toInt()) 1 else 0
+        val aiCount = wanted.coerceAtLeast(count - base.size).coerceAtMost(ai.size)
+        val chosen = (ai.take(aiCount) + base.take(count - aiCount)).mapTo(HashSet()) { it.id }
+        return prioritized.filter { it.id in chosen }
     }
 
     override fun computeDomainMastery(

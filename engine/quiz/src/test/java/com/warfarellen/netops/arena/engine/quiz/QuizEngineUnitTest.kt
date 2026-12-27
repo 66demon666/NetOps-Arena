@@ -119,4 +119,33 @@ class QuizEngineUnitTest {
         org.junit.Assert.assertEquals(19_999L, com.warfarellen.netops.arena.model.localEpochDay(midnightMsk - 1, msk))
         org.junit.Assert.assertEquals(20_000L, com.warfarellen.netops.arena.model.localEpochDay(midnightMsk, msk))
     }
+
+    @Test
+    fun `ai share sets how many saved ai tasks are in the set and tops up a short source`() {
+        val t = TopicNode("t", NetworkDomain.ROUTING_L3, tier = 1, titleRu = "T", shortLabel = "T", descriptionRu = "")
+        fun task(id: String, ai: Boolean) = ChallengeQuestion(
+            id = id, domain = NetworkDomain.ROUTING_L3, topicId = "t", modeTag = GameMode.INCIDENT_LAB, difficulty = 1,
+            title = id, scenario = "S", expectedAnswers = listOf("a"), postMortem = "PM", standardRef = "RFC",
+            isCustom = ai, sourceLabel = if (ai) "AI cache • m" else "Built-in"
+        )
+        fun aiCount(share: Int?, ai: Int, base: Int): Pair<Int, Int> {
+            val set = engine.selectPrioritizedQuestions(
+                mode = GameMode.TRACK_DRILL,
+                allQuestions = List(ai) { task("ai$it", true) } + List(base) { task("b$it", false) },
+                mergedTopics = listOf(t), progressById = emptyMap(), profileXp = 0, focusTopicId = "t", count = 5, aiShare = share
+            )
+            assertEquals(set.size, set.map { it.id }.distinct().size)
+            return set.count { it.isAiMade } to set.size
+        }
+        repeat(20) {
+            assertEquals(0 to 5, aiCount(0, ai = 10, base = 10))
+            assertEquals(2 to 5, aiCount(40, ai = 10, base = 10))
+            assertEquals(5 to 5, aiCount(100, ai = 10, base = 10))
+            assertTrue(aiCount(30, ai = 10, base = 10).first in 1..2)
+            assertEquals(1 to 5, aiCount(100, ai = 1, base = 10))
+            assertEquals(3 to 5, aiCount(0, ai = 10, base = 2))
+            assertEquals(3 to 3, aiCount(0, ai = 3, base = 0))
+            assertEquals(5, aiCount(null, ai = 10, base = 10).second)
+        }
+    }
 }
