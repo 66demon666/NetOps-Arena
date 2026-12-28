@@ -6,6 +6,7 @@ import com.warfarellen.netops.arena.data.ai.AiConfig
 import com.warfarellen.netops.arena.data.ai.CategoryReviewResult
 import com.warfarellen.netops.arena.data.ai.CategoryReviewStep
 import com.warfarellen.netops.arena.data.ai.CategorySyllabus
+import com.warfarellen.netops.arena.data.ai.SyllabusProgress
 import com.warfarellen.netops.arena.data.ai.CurriculumTransfer
 import com.warfarellen.netops.arena.data.ai.CoursePlace
 import com.warfarellen.netops.arena.data.ai.CurriculumQuestionDto
@@ -112,7 +113,9 @@ interface AiEngineContract {
     suspend fun generateCategorySyllabus(
         config: AiConfig,
         categoryPrompt: String,
-        lessonCount: Int
+        lessonCount: Int,
+        /** May be called from any thread. */
+        onProgress: (SyllabusProgress) -> Unit
     ): Result<CategorySyllabus>
 
     suspend fun generateAnatomyEmbedForArticle(
@@ -283,8 +286,9 @@ class ModularAiEngine(
     override suspend fun generateCategorySyllabus(
         config: AiConfig,
         categoryPrompt: String,
-        lessonCount: Int
-    ): Result<CategorySyllabus> = client.generateCategorySyllabus(config, categoryPrompt, lessonCount)
+        lessonCount: Int,
+        onProgress: (SyllabusProgress) -> Unit
+    ): Result<CategorySyllabus> = client.generateCategorySyllabus(config, categoryPrompt, lessonCount, onProgress)
 
     override suspend fun generateAnatomyEmbedForArticle(
         config: AiConfig,

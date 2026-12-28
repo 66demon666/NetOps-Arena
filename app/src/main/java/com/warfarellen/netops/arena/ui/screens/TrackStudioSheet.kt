@@ -192,6 +192,8 @@ fun TrackStudioSheet(
                 }
             }
 
+            com.warfarellen.netops.arena.ui.components.CourseThinking()
+
             when (selectedTab) {
                 0 -> {
                     // ==================== AI GENERATOR ====================

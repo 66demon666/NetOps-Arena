@@ -249,6 +249,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
               testStatus = uiState.aiTestStatus
           ),
           com.warfarellen.netops.arena.ui.components.LocalAskAi provides openAssistant,
+          com.warfarellen.netops.arena.ui.components.LocalAiThinking provides viewModel.aiThinking,
           com.warfarellen.netops.arena.ui.components.LocalAiRatings provides viewModel.aiUsage.ratings.collectAsStateWithLifecycle().value
       ) {
       Box(Modifier.fillMaxSize()) {

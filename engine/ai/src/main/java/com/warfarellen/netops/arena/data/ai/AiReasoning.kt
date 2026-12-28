@@ -79,6 +79,14 @@ sealed interface ReasoningChoice {
     }
 }
 
+private const val MINUTE_MS = 60_000L
+
+/**
+ * [silenceMs]: the longest wait for any sign of the model, a thought or a piece of the answer. [totalMs]: the longest wait for
+ * the next piece of the answer itself; a reply that comes in one piece must be complete by then.
+ */
+internal data class AnswerLimits(val silenceMs: Long, val totalMs: Long)
+
 /**
  * What a model accepts. An empty [levels] means the model does not think at all.
  * [offIsMinimal]: thinking cannot be switched off completely, the lowest "minimal" level stands in for it.
@@ -106,6 +114,10 @@ data class ReasoningSupport(
         wish.effort == null -> if (thinksLongByDefault) ReasoningChoice.Level(levels.first()) else ReasoningChoice.ModelDefault
         else -> ReasoningChoice.Level(levels.lastOrNull { it <= wish.effort } ?: levels.first())
     }
+
+    /** A thinking model gets much time: the player sees its thoughts and can stop it. */
+    internal fun limits(choice: ReasoningChoice): AnswerLimits =
+        if (!thinks || choice == ReasoningChoice.Off) AnswerLimits(4 * MINUTE_MS, 8 * MINUTE_MS) else AnswerLimits(10 * MINUTE_MS, 30 * MINUTE_MS)
 
     companion object {
         private val ALL = ReasoningEffort.entries.toList()

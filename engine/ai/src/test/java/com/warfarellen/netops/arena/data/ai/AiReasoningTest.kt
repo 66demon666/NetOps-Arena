@@ -299,16 +299,16 @@ class AiReasoningTest {
     }
 
     @Test
-    fun `a request that thinks hard waits longer and is not repeated after a timeout`() = runBlocking {
+    fun `a request with a limit waits for that long and is not repeated after a timeout`() = runBlocking {
         val timeouts = mutableListOf<Int>()
         val http = LlmHttp(OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
             timeouts += chain.readTimeoutMillis()
             throw SocketTimeoutException("timeout")
         }).build(), 3, 1L, { })
         val request = Request.Builder().url("https://llm.example.com/").build()
-        listOf(true, false).forEach { patient ->
+        listOf(AnswerLimits(600_000, 1_800_000), null).forEach { limits ->
             try {
-                http.execute(request, patient)
+                http.execute(request, limits)
             } catch (_: IOException) {
             }
         }

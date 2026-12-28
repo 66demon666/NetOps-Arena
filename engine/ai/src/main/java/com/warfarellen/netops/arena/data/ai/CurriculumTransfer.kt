@@ -88,6 +88,14 @@ data class CategorySyllabus(
     val lessons: List<SyllabusLesson>
 )
 
+/** What happens while a new course is being planned. */
+sealed interface SyllabusProgress {
+    data class Writing(val lesson: Int, val total: Int) : SyllabusProgress
+
+    /** The plan is ready and is checked for repeats. */
+    data object Checking : SyllabusProgress
+}
+
 object CurriculumTransfer {
 
     /** [withArticle] is off when the lesson text is written separately and only the topic, its tasks and the diagram are needed. */
