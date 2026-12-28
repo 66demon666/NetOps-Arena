@@ -199,9 +199,74 @@ class ReviewAndImportTest {
 
     @Test
     fun `an import into a hidden built-in topic shows it again`() = runBlocking {
-        repo.deleteCustomTopic("top_ospf_core")
+        repo.deleteTopic("top_ospf_core")
         repo.importCurriculumPack(pack("ROUTING_L3", "top_ospf_core"))
         assertTrue(dao.getCustomTopicsOnce().none { it.id == "top_ospf_core" })
+    }
+
+    @Test
+    fun `a deleted topic disappears with its lesson and tasks and comes back whole`() = runBlocking {
+        repo.importCurriculumPack(pack("CAT_X", "top_x"))
+        val categories = repo.mergeCategories(dao.getCustomCategoriesOnce())
+        suspend fun visible() = repo.deletedTopicIds().let { deleted ->
+            Triple(
+                repo.mergeTopics(dao.getCustomTopicsOnce(), categories).count { it.id == "top_x" },
+                repo.mergeQuestions(dao.getCustomQuestionsOnce(), categories, deleted).count { it.topicId == "top_x" },
+                repo.mergeManualArticles(dao.getCustomArticlesOnce(), categories, deleted).count { it.topicId == "top_x" }
+            )
+        }
+        assertEquals(Triple(1, 2, 1), visible())
+        repo.deleteTopic("top_x")
+        assertEquals(Triple(0, 0, 0), visible())
+        assertTrue("practice does not ask them", repo.buildQuestionSet(com.warfarellen.netops.arena.model.GameMode.TRACK_DRILL, count = 500).none { it.topicId == "top_x" })
+
+        // The same course made again gets a topic of its own.
+        val (again, _) = repo.importNewPack(pack("CAT_X", "top_x"))
+        assertTrue(again.topic.id != "top_x")
+        repo.restoreTopic("top_x")
+        assertEquals(Triple(1, 2, 1), visible())
+    }
+
+    @Test
+    fun `tasks of a deleted built-in topic are not asked and its edits survive a restore`() = runBlocking {
+        val id = "top_ospf_core"
+        suspend fun asked() = repo.buildQuestionSet(com.warfarellen.netops.arena.model.GameMode.TRACK_DRILL, count = 1000).count { it.topicId == id }
+        assertTrue(asked() > 0)
+        repo.deleteTopic(id)
+        assertEquals(0, asked())
+        repo.restoreTopic(id)
+        assertTrue("nothing is left behind", dao.getCustomTopicsOnce().isEmpty())
+
+        val edited = com.warfarellen.netops.arena.data.local.CustomTopicEntity(
+            id = id, categoryId = "ROUTING_L3", tier = 1, titleRu = "Мой OSPF", shortLabel = "OSPF", descriptionRu = "", sourceLabel = "Manual"
+        )
+        repo.saveCustomTopic(edited)
+        repo.deleteTopic(id)
+        repo.restoreTopic(id)
+        assertEquals("Мой OSPF" to false, dao.getCustomTopicsOnce().single().let { it.titleRu to it.isDeleted })
+    }
+
+    @Test
+    fun `skipping a check gives a half of the XP and passing it later gives the rest`() = runBlocking {
+        suspend fun xp() = dao.getProfileOnce()?.xp ?: 0
+        suspend fun pass(correct: Int): Int {
+            repo.recordStepCheck("a#0", "t", correct, 3, correct >= 2)
+            return repo.completeSession(com.warfarellen.netops.arena.model.GameMode.TRACK_DRILL, "", correct, 3, correct, 10, courseStepKey = "a#0")
+        }
+        val full = repo.skipXp(3) * 2
+        val check = listOf(com.warfarellen.netops.arena.data.NetOpsRepository.SkippedCheck("a#0", 3))
+        assertEquals(full / 2, repo.skipChecks("t", check, readKeys = listOf("a#-1")))
+        assertEquals("a second tap gives nothing", 0, repo.skipChecks("t", check))
+        assertEquals(full / 2, xp())
+        assertTrue(dao.getLessonProgress("a#-1")!!.isRead)
+
+        assertEquals("a wrong try keeps the mark", 0, pass(0))
+        assertTrue(dao.getLessonProgress("a#0")!!.isSkipped)
+        assertEquals(full / 2, pass(3))
+        assertEquals(full, xp())
+        assertTrue(dao.getLessonProgress("a#0")!!.let { it.isPassed && !it.isSkipped })
+        assertEquals("a passed check cannot be skipped", 0, repo.skipChecks("t", check))
+        assertEquals("a repeat is paid as before", full, pass(3))
     }
 
     @Test

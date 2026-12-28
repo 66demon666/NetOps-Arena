@@ -80,6 +80,32 @@ class CourseBuilderTest {
     }
 
     @Test
+    fun aSkippedCheckOpensTheNextStepAndCountsForAHalf() {
+        val read = CourseBuilder.Progress(isRead = true, isPassed = false, 0, 0)
+        val passed = CourseBuilder.Progress(isRead = true, isPassed = true, 3, 3)
+        val skipped = read.copy(isSkipped = true)
+        val some = mapOf(CourseBuilder.stepKey("a", -1) to read, CourseBuilder.stepKey("a", 0) to skipped)
+        val c = CourseBuilder.build("t", listOf(deep), some, emptyMap())
+        assertEquals("S2", c.current?.title)
+        assertEquals(1.5f / 4, c.progress, 0.001f)
+        assertFalse(c.isComplete)
+
+        val topic = TopicMasteryState(
+            TopicNode(id = "t", domain = NetworkDomain.ROUTING_L3, tier = 1, titleRu = "t", shortLabel = "t", descriptionRu = ""),
+            totalQuestions = 5, attempts = 0, correctCount = 0, masteredQuestions = 0, accuracyPercent = 0, health = TopicHealth.UNEXPLORED, isUnlocked = true
+        )
+        fun state(p: Map<String, CourseBuilder.Progress>, articles: List<ManualArticle> = listOf(deep)) =
+            CourseBuilder.withCourseProgress(listOf(topic), articles, p).single()
+        val all = some + mapOf(CourseBuilder.stepKey("a", 1) to passed, CourseBuilder.finalKey("t") to passed)
+        assertTrue(state(all).let { it.isCompleted && it.isTestSkipped && it.credit == 0.5f })
+        // Passing the skipped check later takes the mark away.
+        assertTrue(state(all + (CourseBuilder.stepKey("a", 0) to passed)).let { it.isCompleted && !it.isTestSkipped && it.credit == 1f })
+        assertFalse("a lesson is still open", state(all - CourseBuilder.stepKey("a", 1)).isCompleted)
+        // A topic without lessons.
+        assertEquals(0.5f, state(mapOf(CourseBuilder.finalKey("t") to skipped), emptyList()).credit)
+    }
+
+    @Test
     fun shortLessonIsOneStep() {
         val short = deep.copy(sections = emptyList())
         val c = CourseBuilder.build("t", listOf(short), emptyMap(), emptyMap())

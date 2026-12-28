@@ -345,8 +345,15 @@ abstract class NetOpsDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE lesson_progress ADD COLUMN isSkipped INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE lesson_progress ADD COLUMN skipXp INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         /** Version of the schema this build uses; must match the @Database annotation. */
-        const val VERSION = 19
+        const val VERSION = 20
 
         private val ALL_MIGRATIONS = arrayOf(
             MIGRATION_1_2,
@@ -366,7 +373,8 @@ abstract class NetOpsDatabase : RoomDatabase() {
             MIGRATION_15_16,
             MIGRATION_16_17,
             MIGRATION_17_18,
-            MIGRATION_18_19
+            MIGRATION_18_19,
+            MIGRATION_19_20
         )
 
         fun getInstance(context: Context): NetOpsDatabase {

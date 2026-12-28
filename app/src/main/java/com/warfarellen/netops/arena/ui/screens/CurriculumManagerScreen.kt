@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import com.warfarellen.netops.arena.data.content.TopicMapBank
 import com.warfarellen.netops.arena.model.CategoryInfo
 import com.warfarellen.netops.arena.model.Specialization
 import com.warfarellen.netops.arena.model.TopicNode
@@ -64,6 +64,7 @@ import com.warfarellen.netops.arena.ui.components.MonoBadge
 import com.warfarellen.netops.arena.ui.components.PlainCard
 import com.warfarellen.netops.arena.ui.components.ScreenTopBar
 import com.warfarellen.netops.arena.ui.components.SectionTitle
+import com.warfarellen.netops.arena.ui.components.TopicDeleteDialog
 
 /**
  * Curriculum management: specialisation (main track), automatic AI filling of new topics, and full
@@ -93,9 +94,9 @@ fun CurriculumManagerScreen(
 ) {
     BackHandler { onBack() }
     val topicsByCategory = remember(uiState.topicMastery) { uiState.topicMastery.groupBy { it.topic.categoryId } }
-    val hiddenTopics = remember(uiState.hiddenBuiltInTopicIds) {
-        uiState.hiddenBuiltInTopicIds.mapNotNull { TopicMapBank.findTopic(it) }
-    }
+    val hiddenTopics = uiState.deletedTopics
+    var deleting by remember { mutableStateOf<TopicNode?>(null) }
+    deleting?.let { t -> TopicDeleteDialog(t.titleRu, onDismiss = { deleting = null }, onDelete = { onHideTopic(t) }) }
     val taskCountByTopic = remember(uiState.allEditableQuestions) { uiState.allEditableQuestions.groupingBy { it.topicId }.eachCount() }
     val lessonTopics = remember(uiState.manualArticles) { uiState.manualArticles.mapNotNull { it.topicId }.toSet() }
 
@@ -203,7 +204,7 @@ fun CurriculumManagerScreen(
                             onEditCategory = { onEditCategory(cat) },
                             onHideCategory = { onHideCategory(cat) },
                             onEditTopic = onEditTopic,
-                            onHideTopic = onHideTopic,
+                            onHideTopic = { deleting = it },
                             onTopicHistory = onTopicHistory,
                             onOpenTopic = onOpenTopic,
                             onFillTopicWithAi = onFillTopicWithAi,
@@ -226,11 +227,11 @@ fun CurriculumManagerScreen(
                                 hiddenTopics.forEachIndexed { i, tp ->
                                     if (i > 0) ListDivider(inset = 16.dp)
                                     ListRow(
-                                        title = tp.titleRu,
+                                        title = tp.title,
                                         subtitle = tp.categoryTitle,
                                         showChevron = false,
                                         trailing = {
-                                            TextButton(onClick = { onRestoreTopic(tp.id) }) {
+                                            TextButton(onClick = { onRestoreTopic(tp.id) }, modifier = Modifier.testTag("restore_topic_${tp.id}")) {
                                                 Icon(Icons.Rounded.Restore, null, Modifier.size(16.dp))
                                                 Spacer(Modifier.width(4.dp))
                                                 Text(stringResource(R.string.curriculum_manager_vernut))
@@ -354,7 +355,7 @@ private fun CategoryBlock(
                         IconButton(onClick = { onEditTopic(tp) }) { Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.curriculum_manager_izmenit_temu)) }
                         IconButton(onClick = { onTopicHistory(tp) }) { Icon(Icons.Rounded.History, contentDescription = stringResource(R.string.curriculum_manager_istoriya)) }
                         IconButton(onClick = { onHideTopic(tp) }, modifier = Modifier.testTag("hide_topic_${tp.id}")) {
-                            Icon(Icons.Rounded.VisibilityOff, contentDescription = if (tp.isCustom) stringResource(R.string.curriculum_manager_udalit_temu) else stringResource(R.string.curriculum_manager_skryt_temu))
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.curriculum_manager_udalit_temu))
                         }
                     }
                 }

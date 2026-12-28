@@ -214,7 +214,8 @@ class NetOpsViewModel(
         val custom = CustomCurriculumInputs(cats, topics, qs, articles, labItems)
         val categories = repository.mergeCategories(custom.categories)
         val mergedTopics = repository.mergeTopics(custom.topics, categories)
-        val mergedQuestions = repository.mergeQuestions(custom.questions, categories)
+        val deletedTopics = repository.deletedTopicIds(custom.topics)
+        val mergedQuestions = repository.mergeQuestions(custom.questions, categories, deletedTopics)
 
         val builtInIds = repository.builtInQuestionIds
         val hiddenBuiltIns = HashSet<String>()
@@ -233,16 +234,18 @@ class NetOpsViewModel(
             categories = categories,
             topics = mergedTopics,
             questions = mergedQuestions,
-            articles = repository.mergeManualArticles(custom.articles, categories),
+            articles = repository.mergeManualArticles(custom.articles, categories, deletedTopics),
             protocols = repository.mergeProtocols(custom.labItems),
             anatomyArchitectures = repository.mergeAnatomyArchitectures(custom.labItems),
             hiddenQuestionIds = hiddenBuiltIns,
             hiddenArticleIds = custom.articles
                 .filter { it.isDeleted && it.id in repository.builtInArticleIds }
                 .mapTo(HashSet()) { it.id },
-            hiddenTopicIds = custom.topics
-                .filter { it.isDeleted && it.id in repository.builtInTopicIds }
-                .mapTo(HashSet()) { it.id },
+            deletedTopics = custom.topics.filter { it.isDeleted }.map { t ->
+                DeletedTopic(t.id, t.titleRu, categories.firstOrNull { it.id == t.categoryId }?.titleRu.orEmpty())
+            },
+            deletedTopicQuestionIds = if (deletedTopics.isEmpty()) emptySet()
+            else repository.mergeQuestions(custom.questions, categories).filter { it.topicId in deletedTopics }.mapTo(HashSet()) { it.id },
             hiddenCategoryIds = custom.categories
                 .filter { it.isDeleted && it.id in repository.builtInCategoryIds }
                 .mapTo(HashSet()) { it.id },
@@ -268,7 +271,7 @@ class NetOpsViewModel(
 
     private val lessonProgressRows: kotlinx.coroutines.flow.Flow<Map<String, com.warfarellen.netops.arena.ui.coach.CourseBuilder.Progress>> =
         repository.lessonProgressFlow.distinctUntilChanged()
-            .map { rows -> rows.associate { it.stepKey to com.warfarellen.netops.arena.ui.coach.CourseBuilder.Progress(it.isRead, it.isPassed, it.bestCorrect, it.bestTotal) } }
+            .map { rows -> rows.associate { it.stepKey to com.warfarellen.netops.arena.ui.coach.CourseBuilder.Progress(it.isRead, it.isPassed, it.bestCorrect, it.bestTotal, it.isSkipped) } }
 
     // 1b) SM-2 mastery. Recomputes when the profile or progress changes,
     //     reusing the already merged content.
@@ -312,6 +315,7 @@ class NetOpsViewModel(
         var dueReviews = 0
         val bookmarks = HashSet<String>()
         for (p in progressList) {
+            if (p.questionId in content.deletedTopicQuestionIds) continue
             if (p.attempts > 0 && (!p.lastResultCorrect || p.nextReviewAtMillis <= now)) dueReviews++
             if (p.isBookmarked) bookmarks.add(p.questionId)
         }
@@ -326,7 +330,7 @@ class NetOpsViewModel(
             allEditableQuestions = content.questions,
             hiddenBuiltInQuestionIds = content.hiddenQuestionIds,
             hiddenBuiltInArticleIds = content.hiddenArticleIds,
-            hiddenBuiltInTopicIds = content.hiddenTopicIds,
+            deletedTopics = content.deletedTopics,
             hiddenBuiltInCategoryIds = content.hiddenCategoryIds,
             protocols = content.protocols,
             hiddenBuiltInProtocolIds = content.hiddenProtocolIds,
@@ -340,7 +344,7 @@ class NetOpsViewModel(
             reviewDueCount = reviewCount,
             bookmarkedQuestionIds = bookmarks,
             dueReviewCount = dueReviews,
-            unresolvedMistakeIds = progressList.filter { it.attempts > 0 && !it.lastResultCorrect }.map { it.questionId },
+            unresolvedMistakeIds = progressList.filter { it.attempts > 0 && !it.lastResultCorrect && it.questionId !in content.deletedTopicQuestionIds }.map { it.questionId },
             dailyCompletedToday = profile.dailyCompletedEpochDay == today
         )
     }.flowOn(Dispatchers.Default)
@@ -481,7 +485,7 @@ class NetOpsViewModel(
             allEditableQuestions = curr.allEditableQuestions,
             hiddenBuiltInQuestionIds = curr.hiddenBuiltInQuestionIds,
             hiddenBuiltInArticleIds = curr.hiddenBuiltInArticleIds,
-            hiddenBuiltInTopicIds = curr.hiddenBuiltInTopicIds,
+            deletedTopics = curr.deletedTopics,
             hiddenBuiltInCategoryIds = curr.hiddenBuiltInCategoryIds,
             protocols = curr.protocols,
             hiddenBuiltInProtocolIds = curr.hiddenBuiltInProtocolIds,
@@ -1101,16 +1105,20 @@ class NetOpsViewModel(
         }
     }
 
-    fun deleteCustomTopic(topicId: String) {
+    fun deleteTopic(topicId: String) {
+        if (topicPageFlow.value == topicId) {
+            closeCourseStep()
+            closeTopicPage()
+        }
         viewModelScope.launch {
-            repository.deleteCustomTopic(topicId)
+            repository.deleteTopic(topicId)
             curriculumNote(AppText.get(R.string.net_ops_view_model_tema_udalena_skryta))
         }
     }
 
-    fun restoreBuiltInTopic(topicId: String) {
+    fun restoreTopic(topicId: String) {
         viewModelScope.launch {
-            repository.restoreBuiltInTopic(topicId)
+            repository.restoreTopic(topicId)
             curriculumNote(AppText.get(R.string.net_ops_view_model_standartnaya_tema_vosstanovlena))
         }
     }
@@ -1239,6 +1247,10 @@ class NetOpsViewModel(
         }
 
         val written = lessons.indices.map { repository.storedCurriculumPack(plan.topicId(it)) }.toTypedArray()
+        // Lessons the player deleted are not written again.
+        val deletedTopics = repository.deletedTopicIds()
+        val removed = lessons.indices.filterTo(HashSet()) { plan.topicId(it) in deletedTopics }
+        if (removed.size == lessons.size) return stopWith(AppText.get(R.string.work_course_lessons_deleted), resumable = false)
         if (written.all { it == null }) {
             // The course is open from the start: the player sees its programme and studies while the rest is being written.
             repository.createCourseCategory(category.copy(sourceLabel = "AI (${config.modelName})"), lessons.map { it.title })
@@ -1254,7 +1266,7 @@ class NetOpsViewModel(
         var isBlocked = false
         try {
             for ((index, lesson) in lessons.withIndex()) {
-                if (written[index] != null || isBlocked) continue
+                if (written[index] != null || index in removed || isBlocked) continue
                 kotlin.coroutines.coroutineContext.ensureActive()
                 val label = AppText.get(R.string.series_progress, index + 1, lessons.size, lesson.title)
                 progress(label, index)
@@ -1294,7 +1306,7 @@ class NetOpsViewModel(
         }
 
         val packs = written.filterNotNull()
-        val missing = lessons.size - packs.size
+        val missing = lessons.size - packs.size - removed.size
         val withoutTasks = packs.filter { it.questions.isEmpty() }.map { AppText.get(R.string.quoted, it.topic.titleRu) }
         val incomplete = listOfNotNull(
             AiErrorText.of(lastError).takeIf { missing > 0 || withoutTasks.isNotEmpty() },
@@ -1990,6 +2002,7 @@ class NetOpsViewModel(
                 try {
                     // The idempotent writes go first: a retry after a failure must not award XP twice.
                     val examPassed = finishExamIfAny(current)
+                    val wasSkipped = current.courseStepKey?.let { repository.hasSkipXp(it) } == true
                     val coursePassed = finishCourseStepIfAny(current)
                     val xp = repository.completeSession(
                         mode = current.mode,
@@ -1998,7 +2011,8 @@ class NetOpsViewModel(
                         totalCount = current.questions.size,
                         maxCombo = current.maxCombo,
                         durationSec = elapsed,
-                        difficulty = current.difficulty
+                        difficulty = current.difficulty,
+                        courseStepKey = current.courseStepKey
                     )
                     updateSameSession(current) {
                         it.copy(
@@ -2006,7 +2020,8 @@ class NetOpsViewModel(
                             earnedXp = xp,
                             elapsedSec = elapsed,
                             examPassed = examPassed,
-                            coursePassed = coursePassed
+                            coursePassed = coursePassed,
+                            isSkipXpDeducted = wasSkipped && current.correctCount > 0
                         )
                     }
                 } catch (e: CancellationException) {
@@ -3271,6 +3286,7 @@ class NetOpsViewModel(
                     .put("health", t.health.name)
                     .put("started", t.isStarted)
                     .put("completed", t.isCompleted)
+                    .put("checksSkipped", t.isTestSkipped)
                     .put("openMistakes", t.openMistakes)
                     .put("answered", sk?.answered ?: 0)
                     .put("correct", sk?.correct ?: 0)
@@ -4440,8 +4456,9 @@ class NetOpsViewModel(
     // ---------------- Topic course: step-by-step theory with checks ----------------
 
     val lessonProgress: StateFlow<Map<String, com.warfarellen.netops.arena.ui.coach.CourseBuilder.Progress>> =
+        // Eagerly: a topic can be skipped from the page of its category, where nothing else reads this.
         lessonProgressRows
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     private val _openStepKey = MutableStateFlow<String?>(null)
     val openStepKey: StateFlow<String?> = _openStepKey
@@ -4464,11 +4481,11 @@ class NetOpsViewModel(
         if (courseCheckJob?.isActive == true || topicGenFlow.value.let { it.isRunning && it.topicId == topicId }) return
         courseCheckJob = viewModelScope.launch {
             val questions: List<ChallengeQuestion> = if (step.isFinal) {
-                repository.buildQuestionSet(GameMode.TRACK_DRILL, focusTopicId = topicId, difficulty = QuizDifficulty.ADAPTIVE, count = 6)
+                repository.buildQuestionSet(GameMode.TRACK_DRILL, focusTopicId = topicId, difficulty = QuizDifficulty.ADAPTIVE, count = com.warfarellen.netops.arena.ui.coach.CourseBuilder.FINAL_TASKS)
             } else {
                 val own = repository.questionsForStep(step.key)
                 // Built-in course steps generate fresh offline tasks from their facts every time.
-                val facts = com.warfarellen.netops.arena.data.content.course.FactTaskGenerator.forStep(step.key, count = 3)
+                val facts = com.warfarellen.netops.arena.data.content.course.FactTaskGenerator.forStep(step.key, count = com.warfarellen.netops.arena.ui.coach.CourseBuilder.STEP_TASKS)
                 when {
                     own.isNotEmpty() || facts.isNotEmpty() -> (own.shuffled().take(if (facts.isEmpty()) 3 else 2) + facts).shuffled().take(4)
                     state.aiConfig.isConfigured -> {
@@ -4486,6 +4503,42 @@ class NetOpsViewModel(
         }
     }
 
+    /** Skips the check of a step for a half of its XP and goes on to the next step; the last one closes to the topic page. */
+    fun skipCourseCheck(topicId: String, step: com.warfarellen.netops.arena.ui.coach.CourseStep) {
+        if (!step.canSkip) return
+        val next = courseFor(topicId).steps.getOrNull(step.index + 1)
+        if (next != null) openCourseStep(topicId, next.key) else closeCourseStep()
+        viewModelScope.launch { repository.skipChecks(topicId, listOf(skipped(step))) }
+    }
+
+    /** Skips the check that is running now; what was answered in it is not counted as an attempt. */
+    fun skipRunningCheck() {
+        val session = activeSessionFlow.value ?: return
+        val topicId = session.courseTopicId ?: return
+        if (!session.canSkipCheck || session.isFinished || sessionFinishing) return
+        val step = courseFor(topicId).steps.firstOrNull { it.key == session.courseStepKey } ?: return
+        closeSession()
+        skipCourseCheck(topicId, step)
+    }
+
+    /** Skips every check of a topic that is not passed yet, so that the topic counts as completed for a half. */
+    fun skipTopicChecks(topicId: String) {
+        val steps = courseFor(topicId).steps
+        val checks = steps.filter { it.canSkip }.map(::skipped)
+            .ifEmpty { listOf(NetOpsRepository.SkippedCheck(com.warfarellen.netops.arena.ui.coach.CourseBuilder.finalKey(topicId), com.warfarellen.netops.arena.ui.coach.CourseBuilder.FINAL_TASKS)) }
+        viewModelScope.launch { repository.skipChecks(topicId, checks, readKeys = steps.filter { it.isIntro }.map { it.key }) }
+    }
+
+    /** XP for skipping one step, or every check of a topic that is left. */
+    fun skipXp(step: com.warfarellen.netops.arena.ui.coach.CourseStep): Int = repository.skipXp(skipped(step).tasks)
+
+    fun skipXp(topicId: String): Int =
+        courseFor(topicId).steps.filter { it.canSkip }.sumOf { skipXp(it) }.takeIf { it > 0 } ?: repository.skipXp(com.warfarellen.netops.arena.ui.coach.CourseBuilder.FINAL_TASKS)
+
+    private fun skipped(step: com.warfarellen.netops.arena.ui.coach.CourseStep) = NetOpsRepository.SkippedCheck(
+        step.key, if (step.isFinal) com.warfarellen.netops.arena.ui.coach.CourseBuilder.FINAL_TASKS else com.warfarellen.netops.arena.ui.coach.CourseBuilder.STEP_TASKS
+    )
+
     private fun openStepCheck(
         topic: com.warfarellen.netops.arena.model.TopicNode,
         step: com.warfarellen.netops.arena.ui.coach.CourseStep,
@@ -4502,7 +4555,8 @@ class NetOpsViewModel(
             selectedTopologyNodeId = firstTopo?.nodes?.firstOrNull()?.id,
             startedAtMillis = System.currentTimeMillis(),
             courseStepKey = step.key,
-            courseTopicId = topic.id
+            courseTopicId = topic.id,
+            canSkipCheck = step.canSkip
         )
         _openStepKey.value = null
     }

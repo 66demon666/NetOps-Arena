@@ -187,8 +187,13 @@ data class TopicMasteryState(
     /** All lessons and the final check are passed. Later answers and due reviews don't take it away. */
     val isCompleted: Boolean = false,
     /** A lesson is opened or a task is answered. */
-    val isStarted: Boolean = attempts > 0
-)
+    val isStarted: Boolean = attempts > 0,
+    /** Completed, but at least one check of the topic was skipped: such a topic counts for a half. */
+    val isTestSkipped: Boolean = false
+) {
+    /** What the topic adds to the progress of its course. */
+    val credit: Float get() = if (!isCompleted) 0f else if (isTestSkipped) 0.5f else 1f
+}
 
 @Immutable
 data class TopologyHop(

@@ -103,7 +103,11 @@ data class ActiveSessionState(
     /** Set when the session checks a course step ("articleId#i" or "topicId#final"). */
     val courseStepKey: String? = null,
     val courseTopicId: String? = null,
+    /** The check is neither passed nor skipped yet, so it can be skipped while it is running. */
+    val canSkipCheck: Boolean = false,
     val coursePassed: Boolean? = null,
+    /** A half of the XP was given earlier, when the check was skipped. */
+    val isSkipXpDeducted: Boolean = false,
     /** Shown above the last step when saving the result failed; "Finish" can be pressed again. */
     val finishError: String? = null,
     /** Shown above the first task when the chosen share of AI tasks could not be kept. */
@@ -201,7 +205,7 @@ data class NetOpsUiState(
     val allEditableQuestions: List<ChallengeQuestion> = emptyList(),
     val hiddenBuiltInQuestionIds: Set<String> = emptySet(),
     val hiddenBuiltInArticleIds: Set<String> = emptySet(),
-    val hiddenBuiltInTopicIds: Set<String> = emptySet(),
+    val deletedTopics: List<DeletedTopic> = emptyList(),
     val hiddenBuiltInCategoryIds: Set<String> = emptySet(),
     val protocols: List<ProtocolBlueprint> = emptyList(),
     val hiddenBuiltInProtocolIds: Set<String> = emptySet(),
@@ -252,3 +256,7 @@ internal fun defaultStudioTopology(): TopologyGraph = TopologyGraph(
         TopologyLinkSpec("sl5", "sw1", "srv1", "25G", 10, TopologyLinkStatus.UP)
     )
 )
+
+/** A topic that the player deleted and can bring back in the study plan. */
+@Immutable
+data class DeletedTopic(val id: String, val title: String, val categoryTitle: String)

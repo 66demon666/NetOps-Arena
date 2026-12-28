@@ -254,7 +254,8 @@ object CoachPlanner {
             )
         }
 
-        fun unexplored(t: TopicMasteryState) = (skills[t.topic.id]?.answered ?: 0) == 0 && t.attempts == 0
+        // A topic whose checks the player skipped is already known to them.
+        fun unexplored(t: TopicMasteryState) = !t.isTestSkipped && (skills[t.topic.id]?.answered ?: 0) == 0 && t.attempts == 0
 
         // Track: next unexplored topic of the player's specialisation (lowest tier first).
         val trackNext = topics.filter { unexplored(it) && inSpec(it) }.minByOrNull { it.topic.tier }

@@ -181,7 +181,21 @@ class NetOpsDatabaseMigrationTest {
         migrated.query("SELECT COALESCE(SUM(characters), 0) FROM ai_calls").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
 
+    @Test
+    fun migrate19To20_keepsLessonProgressAndAddsSkips() {
+        helper.createDatabase(DB20, 19).apply {
+            execSQL("INSERT INTO lesson_progress (stepKey, topicId, isRead, isPassed, bestCorrect, bestTotal, updatedAtMillis) VALUES ('a#0', 't', 1, 1, 2, 3, 5)")
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(DB20, 20, true, NetOpsDatabase.MIGRATION_19_20)
+        migrated.query("SELECT isPassed, isSkipped, skipXp FROM lesson_progress").use { c ->
+            c.moveToFirst()
+            assertEquals(listOf(1, 0, 0), listOf(c.getInt(0), c.getInt(1), c.getInt(2)))
+        }
+    }
+
     private companion object {
+        const val DB20 = "migration-test-20.db"
         const val DB19 = "migration-test-19.db"
         const val DB18 = "migration-test-18.db"
         const val DB17 = "migration-test-17.db"
