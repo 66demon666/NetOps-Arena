@@ -112,7 +112,7 @@ class NetOpsViewModelAiTest {
             return quiz.await()
         }
 
-        override suspend fun generateCategorySyllabus(config: AiConfig, categoryPrompt: String, lessonCount: Int, onProgress: (com.warfarellen.netops.arena.data.ai.SyllabusProgress) -> Unit) = Result.success(
+        override suspend fun generateCategorySyllabus(config: AiConfig, categoryPrompt: String, onProgress: (com.warfarellen.netops.arena.data.ai.SyllabusProgress) -> Unit) = Result.success(
             CategorySyllabus(CurriculumCategoryDto("ROUTING_L3", "New course", "NEW", ""), listOf(SyllabusLesson("One", 1, "", sections("A", "B", "C")), SyllabusLesson("Two", 1, "", sections("D", "E", "F"))))
         )
 
@@ -300,7 +300,7 @@ class NetOpsViewModelAiTest {
     @Test
     fun `a course that ran out of money keeps its lessons and goes on later`() {
         ai.lessonFailure = 2 to com.warfarellen.netops.arena.data.ai.AiErrors.http("API", 402, "{}")
-        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        startCourse()
         val item = awaitWork { it.singleOrNull()?.state == AiWorkState.FAILED }.single()
         assertTrue(item.message, item.message.contains("создано уроков 1 из 2") && item.message.contains("закончились деньги"))
         assertTrue(item.canResume)
@@ -416,10 +416,54 @@ class NetOpsViewModelAiTest {
         runBlocking { store.writeCache(AiResultCodec.CHAT, "") }
     }
 
+    /** Asks for a plan and returns the id of the work that waits with it. */
+    private fun planCourse(): String {
+        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        val id = awaitWork { list -> list.any { it.task == AiTask.COURSE && it.state == AiWorkState.READY } }.first { it.task == AiTask.COURSE }.id
+        awaitState { !it.isGeneratingCurriculum }
+        return id
+    }
+
+    /** The player agrees with the plan as it is. */
+    private fun startCourse() {
+        vm.openWork(planCourse())
+        vm.startPlannedCourse()
+    }
+
+    private fun awaitPlan(check: (CategorySyllabus?) -> Boolean) = runBlocking { withTimeout(15_000) { vm.coursePlan.first(check) } }
+
+    @Test
+    fun `nothing is written until the player has agreed with the plan, and changes of the plan count`() {
+        background.isAppVisible = true
+        val id = planCourse()
+        assertEquals("the plan opens by itself", listOf("One", "Two"), awaitPlan { it != null }!!.lessons.map { it.title })
+        assertEquals(0, ai.packCalls)
+        assertTrue(runBlocking { db.netOpsDao().getCustomCategoriesOnce().isEmpty() })
+
+        vm.editCoursePlan { plan ->
+            plan.copy(lessons = listOf(plan.lessons[1], SyllabusLesson("Own", 1, "my lesson"), plan.lessons[0].copy(title = "Renamed")))
+        }
+        // The plan was paid for: closing the page or the app keeps it with the changes.
+        vm.closeCoursePlan()
+        awaitPlan { it == null }
+        assertEquals(AiWorkState.READY, com.warfarellen.netops.arena.work.AiWork.decode(com.warfarellen.netops.arena.work.AiWork.encode(background.work.items.value)).single().state)
+        vm.openWork(id)
+        assertEquals(listOf("Two", "Own", "Renamed"), awaitPlan { it != null }!!.lessons.map { it.title })
+
+        // The third lesson hangs, so that the check of the course does not run.
+        ai.lessonsBeforeHang = 2
+        vm.startPlannedCourse()
+        awaitWork { it.singleOrNull()?.done == 250 }
+        assertEquals(listOf("Own", "Two"), runBlocking { db.netOpsDao().getCustomTopicsOnce().map { it.titleRu }.sorted() })
+        assertEquals("own lessons get their sections from AI", listOf(emptyList<String>(), listOf("A", "B", "C")), ai.places.drop(1).map { p -> p!!.outline.map { it.first } })
+        assertEquals(id, background.work.items.value.single().id)
+        assertNull(awaitPlan { it == null })
+    }
+
     @Test
     fun `a course stopped halfway goes on without repeating lessons`() {
         ai.lessonsBeforeHang = 1
-        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        startCourse()
         val dao = db.netOpsDao()
         awaitWork { it.singleOrNull()?.let { item -> item.done == 150 && item.total == 300 } == true }
         val firstLesson = runBlocking { dao.getCustomTopicsOnce().single() }
@@ -448,7 +492,7 @@ class NetOpsViewModelAiTest {
     fun `a course opens after its plan and its lessons can be studied one by one`() {
         background.isAppVisible = true
         ai.lessonsBeforeHang = 1
-        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        startCourse()
         awaitWork { it.singleOrNull()?.done == 150 }
         val state = awaitState { s -> s.topicMastery.any { it.topic.titleRu == "One" } }
         val category = runBlocking { db.netOpsDao().getCustomCategoriesOnce().single() }
@@ -461,6 +505,7 @@ class NetOpsViewModelAiTest {
         assertEquals(1, runBlocking { repository.questionsForStep("man_${first.id}#1") }.size)
         assertEquals(listOf("A", "B", "C"), ai.places[0]!!.outline.map { it.first })
         assertTrue("- Lesson 1 \"One\": A; B; C" in ai.places[1]!!.otherLessons)
+        assertEquals("all lessons send the same beginning", ai.places[0]!!.prompt(), ai.places[1]!!.prompt())
 
         // The player leaves the page; the running course can be opened again from the strip.
         vm.closeCategoryPage()
@@ -474,7 +519,7 @@ class NetOpsViewModelAiTest {
     @Test
     fun `a lesson the player deleted is not written again`() {
         ai.lessonsBeforeHang = 1
-        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        startCourse()
         runBlocking { withTimeout(15_000) { while (db.netOpsDao().getCustomTopicsOnce().isEmpty() || ai.packCalls < 2) kotlinx.coroutines.delay(20) } }
         val id = background.work.items.value.single().id
         vm.stopWork(id)
@@ -494,7 +539,7 @@ class NetOpsViewModelAiTest {
     fun `lessons without tasks get them at the end or after a continue`() {
         ai.withoutTasks = setOf(2)
         ai.taskFailure = IllegalStateException("broken JSON")
-        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        startCourse()
         val item = awaitWork { it.singleOrNull()?.state == AiWorkState.READY }.single()
         assertTrue(item.message, "Остались без вопросов уроки: «Two»" in item.message)
         assertTrue(item.canResume)
@@ -509,7 +554,7 @@ class NetOpsViewModelAiTest {
     @Test
     fun `a course that got no lesson leaves no empty category`() {
         ai.lessonsBeforeHang = 0
-        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        startCourse()
         awaitWork { it.singleOrNull()?.done == 50 }
         assertEquals(1, runBlocking { db.netOpsDao().getCustomCategoriesOnce().size })
         vm.stopWork(background.work.items.value.single().id)
@@ -524,7 +569,7 @@ class NetOpsViewModelAiTest {
     @Test
     fun `lessons of a course can be read while they are written`() {
         ai.lessonsBeforeHang = 1
-        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        startCourse()
         awaitWork { it.singleOrNull()?.done == 150 }
         val id = background.work.items.value.single().id
         assertNull("the page of the course opens instead of the text", vm.readingWork.value)
@@ -543,7 +588,7 @@ class NetOpsViewModelAiTest {
     @Test
     fun `a course stops when its category is deleted`() {
         ai.lessonsBeforeHang = 1
-        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        startCourse()
         awaitWork { it.singleOrNull()?.done == 150 }
         val id = background.work.items.value.single().id
         vm.stopWork(id)
@@ -557,7 +602,7 @@ class NetOpsViewModelAiTest {
 
     @Test
     fun `a new category is saved under its own id and checked as a whole`() {
-        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        startCourse()
         val done = awaitState { !it.isGeneratingCurriculum && it.curriculumStatus?.contains("New course") == true }
         assertTrue(done.curriculumStatus!!.contains("Убрано повторов: 1."))
         val dao = db.netOpsDao()
@@ -619,7 +664,7 @@ class NetOpsViewModelAiTest {
 
         ai.models.clear()
         ai.lessonsBeforeHang = 1
-        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        startCourse()
         val id = awaitWork { list -> list.any { it.done == 150 } }.first { it.task == AiTask.COURSE }.id
         vm.stopWork(id)
         awaitState { !it.isGeneratingCurriculum }

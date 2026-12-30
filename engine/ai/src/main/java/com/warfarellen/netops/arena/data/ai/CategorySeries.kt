@@ -5,31 +5,50 @@ import org.json.JSONObject
 
 /** What the author of one lesson has to know about the rest of its course. */
 data class CoursePlace(
-    /** The other lessons with their sections, one per line. */
+    /** The lessons of the course with their sections, one per line; the same text for every lesson of a planned course. */
     val otherLessons: String,
     /** Titles of the tasks the course already has. */
     val tasks: String = "",
     /** Sections of this lesson when the course programme has fixed them: title to learning goal. */
-    val outline: List<Pair<String, String>> = emptyList()
+    val outline: List<Pair<String, String>> = emptyList(),
+    /** Which of the lessons is being written; empty for a lesson that is not in the list. */
+    val lesson: String = ""
 ) {
-    /** For the authors of the text; those of the tasks also get [tasks]. */
-    fun prompt(withTasks: Boolean = false): String =
-        if (otherLessons.isBlank()) "" else AiPrompt.COURSE_CONTEXT.text("other_lessons" to otherLessons, "tasks" to if (withTasks) tasks else "")
+    /**
+     * Stands first in every request of the course and must not differ between lessons: services charge a fraction of
+     * the price for the beginning of a request they have seen before.
+     */
+    fun prompt(): String = if (otherLessons.isBlank()) "" else AiPrompt.COURSE_CONTEXT.text("other_lessons" to otherLessons)
 }
 
 /** Steps of the "new category" series that need no network. */
 object CategorySeries {
     const val MIN_SECTIONS = 3
+    const val MAX_SECTIONS = 8
+    const val MIN_LESSONS = 3
+    const val MAX_LESSONS = 16
+    /** For the fast depth, which is meant for tight limits of a service. */
+    const val MAX_LESSONS_FAST = 8
     private const val MAX_CONTEXT_CHARS = 8000
 
     /** Tells the author of lesson [index] what the rest of the course covers, so that lessons do not repeat each other. */
     fun coursePlace(syllabus: CategorySyllabus, index: Int, written: List<ImportedCurriculumPackDto>) = CoursePlace(
-        otherLessons = syllabus.lessons.mapIndexedNotNull { i, lesson ->
-            if (i == index) null else describe("Lesson ${i + 1}${if (i < index) "" else " (later)"}", lesson.title, lesson.sections.map { it.first }.ifEmpty { listOf(lesson.focus) })
+        otherLessons = if (syllabus.lessons.size < 2) "" else syllabus.lessons.mapIndexed { i, lesson ->
+            describe("Lesson ${i + 1}", lesson.title, lesson.sections.map { it.first }.ifEmpty { listOf(lesson.focus) })
         }.joinToString("\n"),
         tasks = written.flatMap { it.questions }.joinToString("; ") { it.title },
-        outline = syllabus.lessons[index].sections
+        outline = syllabus.lessons[index].sections,
+        lesson = "lesson ${index + 1} of the course, \"${syllabus.lessons[index].title}\""
     )
+
+    /**
+     * The plan as the player left it: the course page sorts lessons by tier, so the tiers are dealt out again along
+     * the player's order.
+     */
+    fun inPlayersOrder(syllabus: CategorySyllabus): CategorySyllabus {
+        val tiers = syllabus.lessons.map { it.tier }.sorted()
+        return syllabus.copy(lessons = syllabus.lessons.mapIndexed { i, lesson -> lesson.copy(tier = tiers[i]) })
+    }
 
     /** For one more lesson in a category that exists: [lessons] are the titles of its lessons with their sections. */
     fun placeAmong(lessons: List<Pair<String, List<String>>>) =

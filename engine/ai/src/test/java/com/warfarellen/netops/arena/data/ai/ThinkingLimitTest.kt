@@ -92,7 +92,7 @@ class ThinkingLimitTest {
         }
         val config = deepSeek(AiReasoning(effort = ReasoningEffort.HIGH))
         val plan = runBlocking {
-            withContext(ThinkingProgress { _, thought -> seen += thought }) { client.generateCategorySyllabus(config, "long topic", 4) { steps += it } }
+            withContext(ThinkingProgress { _, thought -> seen += thought }) { client.generateCategorySyllabus(config, "long topic") { steps += it } }
         }.getOrThrow()
 
         assertEquals(listOf("A", "B"), plan.lessons.map { it.title })
@@ -102,7 +102,7 @@ class ThinkingLimitTest {
         assertTrue(thoughts.any { it.seconds >= 1190 && it.text.endsWith("step 120. ") })
         assertTrue(thoughts.all { it.text.length <= 3_000 })
         assertEquals("hidden once the answer begins", null, seen.last())
-        assertTrue(steps.any { it is SyllabusProgress.Writing && it.total == 4 })
+        assertTrue(steps.contains(SyllabusProgress.Writing(2)))
         assertEquals(SyllabusProgress.Checking, steps.last())
     }
 

@@ -1,8 +1,7 @@
 title: Место урока в курсе
-about: Добавляется к плану урока, к каждому его разделу и к задачам, чтобы уроки не повторяли друг друга.
-value other_lessons: остальные уроки с их разделами
-value tasks: задачи, которые в курсе уже есть; может быть пустым
+about: Стоит в начале плана урока, каждого его раздела и задач, чтобы уроки не повторяли друг друга. Начало у всех запросов курса одинаковое: его сервис хранит в кеше и берёт за него меньше.
+value other_lessons: уроки курса с их разделами
 ---
-The lesson is part of a course. The other lessons and what each of them explains:
+The lesson is part of a course. The lessons of the course and what each of them explains:
 {{other_lessons}}
-That material belongs to those lessons. Do not explain it here, not even briefly, in other words or as background, and do not test it. The reader knows the lessons before this one. Where this lesson needs something from another one, use the term and name that lesson in half a sentence at most.{{#if tasks}} Tasks that already exist in the course, do not repeat what they test: {{tasks}}.{{/if}}
+You write one lesson of it, named below. The material of the other lessons belongs to them. Do not explain it here, not even briefly, in other words or as background, and do not test it. The reader knows the lessons before this one. Where this lesson needs something from another one, use the term and name that lesson in half a sentence at most.

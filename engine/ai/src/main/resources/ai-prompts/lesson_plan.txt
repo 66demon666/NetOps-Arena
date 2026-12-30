@@ -8,8 +8,12 @@ value extra: дополнительная просьба или место ур�
 value section_count: сколько разделов, например 6-9
 value outline: разделы, которые задала программа курса; пусто для отдельного урока
 ---
+{{#if extra}}
+{{extra}}
+
+{{/if}}
 Plan {{#if outline}}a lesson{{else}}an EXHAUSTIVE lesson{{/if}} on the topic "{{topic}}". {{#if description}}Topic description: {{description}}.{{/if}}
-Reader: level {{level}}{{#if specialization}}, specialization "{{specialization}}"{{/if}}. {{extra}}
+Reader: level {{level}}{{#if specialization}}, specialization "{{specialization}}"{{/if}}.
 {{#if outline}}
 The programme of the course has already fixed the sections of this lesson, they do not change:
 {{outline}}

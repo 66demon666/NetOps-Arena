@@ -233,6 +233,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val coach by viewModel.coachState.collectAsStateWithLifecycle()
     val categoryPageId by viewModel.categoryPageId.collectAsStateWithLifecycle()
+    val coursePlan by viewModel.coursePlan.collectAsStateWithLifecycle()
     val openAssistant = remember(viewModel) { { viewModel.setAssistantSheet(true) } }
 
     NetOpsArenaTheme(
@@ -563,6 +564,13 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                 androidx.compose.runtime.key(readerId) {
                     ManualTab(uiState, viewModel, initialTab = 0, initialReaderId = readerId, onReaderExit = viewModel::closeArticle)
                 }
+            }
+            coursePlan != null -> coursePlan?.let { plan ->
+                PageContext(viewModel, stringResource(R.string.course_plan_context, plan.category.titleRu), plan.lessons.joinToString("; ") { it.title })
+                com.warfarellen.netops.arena.ui.screens.CoursePlanScreen(
+                    plan = plan, isBusy = uiState.isGeneratingCurriculum, onEdit = viewModel::editCoursePlan,
+                    onStart = viewModel::startPlannedCourse, onBack = viewModel::closeCoursePlan
+                )
             }
             coach.topicPageId != null && uiState.topicMastery.any { it.topic.id == coach.topicPageId } -> {
                 TopicPageHost(uiState = uiState, coach = coach, viewModel = viewModel)

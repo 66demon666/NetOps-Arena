@@ -1,7 +1,10 @@
 title: Проверка задач урока
-about: Только при глубине «Глубоко».
-value module: готовый модуль (JSON)
+about: Только при глубине «Глубоко». Модель называет только исправления, вносит их приложение.
+value module: готовый модуль (JSON), у каждой задачи номер n
 ---
-Review this learning module as a strict technical editor. Fix wrong facts (commands, timers, RFC numbers, header fields), wrong answer keys, and statements that give the answer away. Do not remove questions and do not change the JSON schema. Reply with the full corrected JSON only.
+Review this learning module as a strict technical editor. Look for wrong facts (commands, timers, RFC numbers, header fields), wrong answer keys, and statements that give the answer away.
+Report ONLY the questions that need a correction. "n" is the number of the question, "change" holds only the fields that change, each with its whole new value, in the schema and language of the module. The app puts them in and keeps the rest. Matters of style are not errors.
+If the step-by-step diagram "anatomyEmbed" has a wrong fact, add "anatomyEmbed" with its whole corrected value.
+Reply JSON: {"fixes": [{"n": 3, "change": {"expectedAnswers": ["right answer", "another spelling"], "postMortem": "corrected explanation"}}]}. If everything is right: {"fixes": []}.
 
 {{module}}

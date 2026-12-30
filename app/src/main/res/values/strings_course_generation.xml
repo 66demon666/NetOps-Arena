@@ -8,6 +8,6 @@
     <string name="category_lesson_waiting">In the queue</string>
     <string name="category_lesson_missing">Not created yet</string>
     <string name="work_thinking">The model is thinking: %1$d min %2$02d s</string>
-    <string name="series_planning_writing">Writing the course plan: lesson %1$d of %2$d…</string>
+    <string name="series_planning_writing">Writing the course plan: lesson %1$d…</string>
     <string name="series_planning_check">Checking the course plan for repeats…</string>
 </resources>

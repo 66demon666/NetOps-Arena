@@ -1054,16 +1054,19 @@ class LiveNetworkSimulatorClient internal constructor(
         try {
             coroutineScope {
                 val writer = LessonWriter(this@LiveNetworkSimulatorClient)
+                // Thoughts cost several times more than the text itself, so they are kept for what decides the quality: the
+                // programme, the tasks and the check of the course. The text follows a ready plan.
+                val textConfig = config.withoutThinking()
                 val level = com.warfarellen.netops.arena.model.LevelPolicy.forDifficulty(
                     when (tier.coerceIn(1, 3)) { 1 -> QuizDifficulty.L1_NOC; 2 -> QuizDifficulty.L2_MIDDLE; else -> QuizDifficulty.L3_SENIOR }
                 ).lessonRubric
                 onProgress(LessonWriter.Progress(0, 4, LessonWriter.Stage.PLAN))
                 val planPrompt = writer.planPrompt(topicPrompt, "", level, "", course?.prompt().orEmpty(), sectionCount = "5-7", outline = course?.outline.orEmpty())
-                val plan = writer.plan(config, planPrompt, topicPrompt, onDraft, course)
+                val plan = writer.plan(if (course?.outline.isNullOrEmpty()) config else textConfig, planPrompt, topicPrompt, onDraft, course)
                 val tasks = async {
-                    writeModuleTasks(config, topicPrompt, targetCategoryId, targetCategoryTitle, createNewCategory, tier, course?.prompt(withTasks = true).orEmpty(), plan)
+                    writeModuleTasks(config, topicPrompt, targetCategoryId, targetCategoryTitle, createNewCategory, tier, course, plan)
                 }
-                val (sections, sources) = writer.writeBody(config, config.depthFor(AiActivity.CURRICULUM), plan, level, onProgress, onDraft, extraSteps = 1)
+                val (sections, sources) = writer.writeBody(textConfig, config.depthFor(AiActivity.CURRICULUM), plan, level, onProgress, onDraft, extraSteps = 1)
                 if (!tasks.isCompleted) onProgress(LessonWriter.Progress(sections.size + 2, sections.size + 3, LessonWriter.Stage.TASKS))
                 // A written lesson is worth keeping even when its tasks failed: the caller sees why and asks for them again.
                 val pack = tasks.await().getOrElse { packWithoutTasks(config, plan, targetCategoryId, tier, it) }
@@ -1110,7 +1113,7 @@ class LiveNetworkSimulatorClient internal constructor(
         val article = lesson.article ?: return@withContext Result.failure(IllegalArgumentException("The lesson has no text"))
         val topic = lesson.topic
         val plan = CategorySeries.planOf(article)
-        writeModuleTasks(config, topic.titleRu, topic.categoryId, categoryTitle, false, topic.tier, course?.prompt(withTasks = true).orEmpty(), plan)
+        writeModuleTasks(config, topic.titleRu, topic.categoryId, categoryTitle, false, topic.tier, course, plan)
             .map { pack -> pack.questions.map { it.copy(topicId = topic.id, categoryId = topic.categoryId, section = if (it.section <= plan.outline.size) it.section else 0) } }
     }
 
@@ -1125,7 +1128,7 @@ class LiveNetworkSimulatorClient internal constructor(
         categoryTitle: String,
         createNewCategory: Boolean,
         tier: Int,
-        courseContext: String,
+        course: CoursePlace?,
         plan: LessonWriter.Plan
     ): Result<ImportedCurriculumPackDto> {
         var pack: ImportedCurriculumPackDto? = null
@@ -1134,7 +1137,7 @@ class LiveNetworkSimulatorClient internal constructor(
             val missing = plan.outline.indices.map { it + 1 } - pack?.questions.orEmpty().map { it.section }.toSet()
             if (pack != null && missing.isEmpty()) return@repeat
             if (error?.let { AiErrors.of(it).kind.canRetry } == false) return@repeat
-            generateModuleTasks(config, topicPrompt, categoryId, categoryTitle, createNewCategory, tier, courseContext, plan, missing.takeIf { pack != null }, pack?.questions.orEmpty(), AiErrors.retryNote(error))
+            generateModuleTasks(config, topicPrompt, categoryId, categoryTitle, createNewCategory, tier, course, plan, missing.takeIf { pack != null }, pack?.questions.orEmpty(), AiErrors.retryNote(error))
                 .onSuccess { more ->
                     val known = pack?.questions.orEmpty()
                     val fresh = more.questions.filter { q -> known.none { CategoryReviewer.sameTask(it, q) } }
@@ -1169,7 +1172,7 @@ class LiveNetworkSimulatorClient internal constructor(
         targetCategoryTitle: String,
         createNewCategory: Boolean,
         tier: Int,
-        courseContext: String,
+        course: CoursePlace?,
         lesson: LessonWriter.Plan,
         /** Numbers of the sections that still need tasks; null = the whole lesson. */
         onlySections: List<Int>?,
@@ -1193,8 +1196,9 @@ class LiveNetworkSimulatorClient internal constructor(
             "category_id" to targetCategoryId,
             "category_title" to targetCategoryTitle,
             "blocks" to AnatomyJsonCodec.buildPromptComponentCatalog(),
-            "course_context" to courseContext,
-            "format" to CurriculumTransfer.buildExternalAiPromptTemplate(topicPrompt, targetCategoryId, withArticle = false)
+            "course_context" to course?.prompt().orEmpty(),
+            "course_tasks" to course?.tasks,
+            "format" to CurriculumTransfer.moduleFormat(topicPrompt, targetCategoryId, inCourse = course?.lesson?.isNotEmpty() == true)
         )
 
         return callLlm(config, sys, listOf(SimTurnMessage("user", userPrompt + retryNote)), temperature = CREATIVE_TEMPERATURE)
@@ -1211,9 +1215,10 @@ class LiveNetworkSimulatorClient internal constructor(
                     val pack = first.getOrNull()
                     if (pack == null || config.depthFor(AiActivity.CURRICULUM) != AiDepth.DEEP) return@fold first
                     // DEEP: a cold reviewer pass over the whole module (answer keys, leaks in the statements).
-                    val reviewPrompt = AiPrompt.MODULE_REVIEW.text("module" to raw.take(24000))
-                    val reviewed = callLlm(config, sys, listOf(SimTurnMessage("user", reviewPrompt)), temperature = VERIFY_TEMPERATURE).getOrNull()
-                        ?.let(parse)?.getOrNull()
+                    val module = runCatching { org.json.JSONObject(ModelJson.clean(raw)) }.getOrNull() ?: return@fold first
+                    val reviewPrompt = AiPrompt.MODULE_REVIEW.text("module" to ModuleReview.numbered(module))
+                    val reply = callLlm(config, sys, listOf(SimTurnMessage("user", reviewPrompt)), temperature = VERIFY_TEMPERATURE).getOrNull()
+                    val reviewed = reply?.let { ModuleReview.corrected(module, ModelJson.clean(it)) }?.let { parse(it.toString()).getOrNull() }
                     // Accepted only if nothing was lost.
                     if (reviewed != null && reviewed.questions.size >= pack.questions.size) Result.success(reviewed) else first
                 },
@@ -1243,20 +1248,19 @@ class LiveNetworkSimulatorClient internal constructor(
     suspend fun generateCategorySyllabus(
         config: AiConfig,
         categoryPrompt: String,
-        lessonCount: Int,
         onProgress: (SyllabusProgress) -> Unit = {}
     ): Result<CategorySyllabus> = withContext(Dispatchers.IO) {
         if (!config.isConfigured) {
             return@withContext Result.failure(AiErrors.notConfigured())
         }
         val sys = AiPrompt.SYLLABUS_SYSTEM.text()
-        val n = lessonCount.coerceIn(3, 10)
-        val userPrompt = AiPrompt.SYLLABUS.text("topic" to categoryPrompt, "count" to n)
+        val most = if (config.depthFor(AiActivity.CURRICULUM) == AiDepth.FAST) CategorySeries.MAX_LESSONS_FAST else CategorySeries.MAX_LESSONS
+        val userPrompt = AiPrompt.SYLLABUS.text("topic" to categoryPrompt, "count" to "${CategorySeries.MIN_LESSONS}-$most")
         askAndParse(
             config, sys, listOf(SimTurnMessage("user", userPrompt)), CREATIVE_TEMPERATURE,
             // The focus of a lesson comes before its sections, so it marks a lesson that is being planned.
-            onText = { raw -> PartialJson.strings(raw).count { it.key == "focus" }.takeIf { it > 0 }?.let { onProgress(SyllabusProgress.Writing(it.coerceAtMost(n), n)) } }
-        ) { CurriculumTransfer.parseCategorySyllabus(it, categoryPrompt, maxLessons = n) }.map {
+            onText = { raw -> PartialJson.strings(raw).count { it.key == "focus" }.takeIf { it > 0 }?.let { onProgress(SyllabusProgress.Writing(it.coerceAtMost(most))) } }
+        ) { CurriculumTransfer.parseCategorySyllabus(it, categoryPrompt, maxLessons = most) }.map {
             onProgress(SyllabusProgress.Checking)
             withoutRepeats(config, it)
         }

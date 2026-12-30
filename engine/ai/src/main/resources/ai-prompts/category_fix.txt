@@ -3,16 +3,33 @@ value category: название раздела
 value lesson: название урока
 value tier: номер ступени урока
 value description: описание урока
-value other_lessons: названия остальных уроков
+value other_lessons: названия всех уроков
 value theory: теория урока
 value theory_problem: что не так в теории; пусто, если всё верно
 value has_sections: заполнено, если теория разбита на разделы
 value bad_tasks: задачи на замену и причины; пусто, если их нет
 value bad_count: сколько задач написать
-value kept_tasks: задачи, которые остаются в курсе
+value kept_tasks: задачи курса
+value new_tasks: задачи, написанные взамен во время этой проверки; может быть пустым
 ---
-Course "{{category}}". Correct lesson "{{lesson}}" (tier {{tier}}): {{description}}
-Other lessons, whose material must not be repeated here: {{other_lessons}}
+Course "{{category}}". You correct one lesson of it. The lessons of the course: {{other_lessons}}. The material of the other lessons must not be repeated in yours.
+Tasks of the course:
+{{kept_tasks}}
+{{#if new_tasks}}
+{{new_tasks}}
+{{/if}}
+
+JSON format (include only the blocks you were asked for):
+{
+  "article": {"sections": [{"title": "...", "body": "..."}], "summary": "full theory text", "cliSnippet": "commands", "keyPoints": ["..."], "sources": ["RFC ..."]},
+  "questions": [
+    {"challengeType": "EXACT_INPUT", "difficulty": 2, "title": "...", "scenario": "...", "cliOutput": "log or empty", "expectedAnswers": ["answer", "another spelling"], "inputHint": "answer format", "postMortem": "explanation", "standardRef": "RFC ..."},
+    {"challengeType": "MATCH_PAIRS", "difficulty": 2, "title": "...", "scenario": "...", "pairs": [{"left": "...", "right": "..."}], "postMortem": "...", "standardRef": "..."},
+    {"challengeType": "ORDERED_SEQUENCE", "difficulty": 2, "title": "...", "scenario": "...", "options": ["Step C", "Step A", "Step B"], "correctOrderIndices": [1, 2, 0], "postMortem": "...", "standardRef": "..."}
+  ]
+}
+
+Correct lesson "{{lesson}}" (tier {{tier}}): {{description}}
 
 Theory of this lesson:
 {{theory}}
@@ -27,19 +44,7 @@ Return the whole corrected theory in "article": keep what is right, keep the lev
 {{/if}}
 {{#if bad_tasks}}
 
-Tasks to replace:
+Tasks to replace, they leave the course:
 {{bad_tasks}}
-Write exactly {{bad_count}} new tasks in "questions". Each tests something from this lesson that no task below tests, and is solvable from its statement and the theory. The answer must not appear in the title, the statement or the hint.
-Tasks that stay in the course (do not repeat them):
-{{kept_tasks}}
+Write exactly {{bad_count}} new tasks in "questions". Each tests something from this lesson that no other task of the course tests, and is solvable from its statement and the theory. The answer must not appear in the title, the statement or the hint.
 {{/if}}
-
-JSON format (include only the blocks you were asked for):
-{
-  "article": {{#if has_sections}}{"sections": [{"title": "...", "body": "..."}]}{{else}}{"summary": "full theory text", "cliSnippet": "commands", "keyPoints": ["..."], "sources": ["RFC ..."]}{{/if}},
-  "questions": [
-    {"challengeType": "EXACT_INPUT", "difficulty": 2, "title": "...", "scenario": "...", "cliOutput": "log or empty", "expectedAnswers": ["answer", "another spelling"], "inputHint": "answer format", "postMortem": "explanation", "standardRef": "RFC ..."},
-    {"challengeType": "MATCH_PAIRS", "difficulty": 2, "title": "...", "scenario": "...", "pairs": [{"left": "...", "right": "..."}], "postMortem": "...", "standardRef": "..."},
-    {"challengeType": "ORDERED_SEQUENCE", "difficulty": 2, "title": "...", "scenario": "...", "options": ["Step C", "Step A", "Step B"], "correctOrderIndices": [1, 2, 0], "postMortem": "...", "standardRef": "..."}
-  ]
-}

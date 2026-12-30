@@ -26,4 +26,5 @@
     <string name="ai_reasoning_unknown">The app does not know what %1$s can do. If the model rejects the setting, the app will pick the closest one that works.</string>
     <string name="ai_reasoning_replaced">The model rejected the chosen thinking setting, so the closest one that works is used</string>
     <string name="ai_reasoning_off_ignored">Thinking is off, but the model was thinking anyway: the server ignored this setting</string>
+    <string name="ai_reasoning_course_note">In a course the model thinks about the plan, the tasks and the final check. The text of lessons is written without thinking: it is several times cheaper.</string>
 </resources>

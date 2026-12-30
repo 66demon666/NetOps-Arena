@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="course_plan_title">План курса</string>
+    <string name="course_plan_ready">План курса готов, уроков: %1$d. Проверьте его и запустите генерацию.</string>
+    <string name="course_plan_hint">Уроков: %1$d, разделов: %2$d. Меняйте план как удобно: уроки начнут писаться только после кнопки внизу. Уроки стоят примерно одинаково, поэтому без лишнего урока курс дешевле.</string>
+    <string name="course_plan_start">Написать уроки: %1$d</string>
+    <string name="course_plan_starting">Начинаем писать уроки...</string>
+    <string name="course_plan_busy">Идёт другая генерация. Курс можно будет запустить, когда она закончится.</string>
+    <string name="course_plan_add">Добавить урок</string>
+    <string name="course_plan_new">Новый урок</string>
+    <string name="course_plan_edit">Изменить урок</string>
+    <string name="course_plan_up">Поднять урок</string>
+    <string name="course_plan_down">Опустить урок</string>
+    <string name="course_plan_remove">Убрать урок</string>
+    <string name="course_plan_restore">Вернуть «%1$s»</string>
+    <string name="course_plan_empty">В плане нет уроков. Добавьте хотя бы один.</string>
+    <string name="course_plan_lesson_title">Название урока</string>
+    <string name="course_plan_lesson_focus">О чём урок</string>
+    <string name="course_plan_lesson_sections">Разделы, каждый с новой строки</string>
+    <string name="course_plan_sections_hint">От %1$d до %2$d разделов. Оставьте поле пустым, и разделы подберёт ИИ.</string>
+    <string name="course_plan_sections_auto">Разделы подберёт ИИ</string>
+    <string name="course_plan_same_title">В плане уже есть урок с таким названием.</string>
+    <string name="course_plan_save">Сохранить</string>
+    <string name="course_plan_context">план курса «%1$s»</string>
+</resources>

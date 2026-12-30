@@ -1,9 +1,10 @@
 title: Программа нового раздела
 value topic: о чём раздел
-value count: сколько уроков
+value count: сколько уроков может быть, например 3-16
 ---
 Design a course category on the subject: "{{topic}}".
-Plan exactly {{count}} lessons in a logical learning order: start from fundamentals and move to troubleshooting and design (tier 1 = basics, 2 = working knowledge, 3 = advanced). Each lesson is one narrow topic.
+Decide yourself how many lessons the subject needs, within {{count}}: a narrow subject (one mechanism, one tool) takes 3-5, a whole protocol 6-9, a broad area 10 and more. If the subject itself names a number of lessons, plan that many. Do not split one topic to get more lessons and do not squeeze several topics into one.
+Put the lessons in a logical learning order: start from fundamentals and move to troubleshooting and design (tier 1 = basics, 2 = working knowledge, 3 = advanced). Each lesson is one narrow topic.
 Every lesson has 5-7 sections. The sections of the whole course are one table of contents without repeats:
 - each concept, mechanism, message, timer, command and failure belongs to exactly ONE section of ONE lesson: the first lesson that needs it. Later lessons use it without explaining it again;
 - a repeat in other words is also a repeat: the same mechanism seen "in theory", "in practice", "in detail" and "in troubleshooting" is still the same material. If a later lesson returns to it, its section must teach something new that the goal names;

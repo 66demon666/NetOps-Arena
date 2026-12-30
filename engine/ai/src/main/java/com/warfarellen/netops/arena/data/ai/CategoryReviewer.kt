@@ -177,12 +177,13 @@ internal class CategoryReviewer(
         var state = start
         val reported = findings.duplicates + findings.broken
         val affected = affected(start.packs, findings)
+        val written = ArrayList<CurriculumQuestionDto>()
         affected.forEachIndexed { index, pack ->
             onStep(CategoryReviewStep.Fixing(index + 1, affected.size, pack.topic.titleRu))
             val bad = pack.questions.filter { it.id in reported }
             val reply = complete(
                 AiPrompt.CATEGORY_SYSTEM.text(),
-                fixPrompt(categoryTitle, state.packs, pack, bad.associateWith { reported.getValue(it.id) }, findings.theory[pack.topic.id]),
+                fixPrompt(categoryTitle, start.packs, pack, bad.associateWith { reported.getValue(it.id) }, findings.theory[pack.topic.id], written),
                 LiveNetworkSimulatorClient.TASK_TEMPERATURE
             )
             reply.exceptionOrNull()?.let { if (it is CancellationException) throw it }
@@ -192,6 +193,7 @@ internal class CategoryReviewer(
             val fresh = raw?.let { parseTasks(it, pack) }.orEmpty().filter { q ->
                 (others.none { sameTask(it, q) } && !leaksAnswer(q)).also { if (it) others += q }
             }.take(bad.size)
+            written += fresh
             // Tasks without a replacement stay for now: the next check looks at them again and may remove them.
             val replaced = (bad.filter { it.id in proven } + bad.filterNot { it.id in proven }).take(fresh.size)
             val updated = pack.copy(
@@ -252,12 +254,14 @@ internal class CategoryReviewer(
 
         private fun brief(q: CurriculumQuestionDto) = "${q.title}: ${q.scenario.take(160)}"
 
+        /** [packs] are the lessons before the fixes: the list of their tasks is the same in every request, [written] grows at its end. */
         fun fixPrompt(
             categoryTitle: String,
             packs: List<ImportedCurriculumPackDto>,
             pack: ImportedCurriculumPackDto,
             badTasks: Map<CurriculumQuestionDto, String>,
-            theoryProblem: String?
+            theoryProblem: String?,
+            written: List<CurriculumQuestionDto> = emptyList()
         ): String {
             val hasSections = !pack.article?.sectionsJson.isNullOrBlank()
             return AiPrompt.CATEGORY_FIX.text(
@@ -265,14 +269,15 @@ internal class CategoryReviewer(
                 "lesson" to pack.topic.titleRu,
                 "tier" to pack.topic.tier,
                 "description" to pack.topic.descriptionRu,
-                "other_lessons" to packs.filter { it.topic.id != pack.topic.id }.joinToString("; ") { it.topic.titleRu },
+                "other_lessons" to packs.joinToString("; ") { it.topic.titleRu },
                 // The text to correct is shown in full.
                 "theory" to pack.article?.let { theoryText(it, if (theoryProblem != null && hasSections) Int.MAX_VALUE else MAX_THEORY_CHARS) },
                 "theory_problem" to theoryProblem,
                 "has_sections" to hasSections,
                 "bad_tasks" to badTasks.entries.joinToString("\n") { (q, why) -> "- ${taskText(q)}\n  Problem: $why" },
                 "bad_count" to badTasks.size,
-                "kept_tasks" to packs.flatMap { it.questions }.filterNot { it in badTasks }.joinToString("\n") { "- ${brief(it)}" }
+                "kept_tasks" to packs.flatMap { it.questions }.joinToString("\n") { "- ${brief(it)}" },
+                "new_tasks" to written.joinToString("\n") { "- ${brief(it)}" }
             )
         }
 

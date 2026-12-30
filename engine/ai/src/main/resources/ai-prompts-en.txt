@@ -165,13 +165,14 @@ value category: section name
 value lesson: lesson name
 value tier: tier number of the lesson
 value description: lesson description
-value other_lessons: names of the other lessons
+value other_lessons: names of all lessons
 value theory: lesson theory
 value theory_problem: what is wrong in the theory; empty if everything is right
 value has_sections: filled in if the theory is split into parts
 value bad_tasks: tasks to replace and the reasons; empty if there are none
 value bad_count: how many tasks to write
-value kept_tasks: tasks that stay in the course
+value kept_tasks: tasks of the course
+value new_tasks: tasks written as replacements during this check; may be empty
 === category_solve
 title: Independent solving of a section’s tasks
 value tasks: tasks without answers
@@ -180,9 +181,8 @@ title: Role of the course editor
 about: Checks a finished section as a whole.
 === course_context
 title: The lesson’s place in the course
-about: Added to the lesson plan, to every part of it and to the tasks, so that lessons do not repeat each other.
-value other_lessons: the other lessons with their parts
-value tasks: tasks that are already in the course; may be empty
+about: Stands at the beginning of the lesson plan, of every part of it and of the tasks, so that lessons do not repeat each other. All requests of a course begin with the same text: the service keeps it in its cache and charges less for it.
+value other_lessons: the lessons of the course with their parts
 === course_lesson
 title: Lesson topic from the program
 about: Inserted as the topic when AI writes a whole section.
@@ -336,7 +336,8 @@ value lesson: lesson name
 value intro: lesson introduction
 value existing: parts the lesson already has; empty for a new lesson
 value course: the shared prompt “The lesson’s place in the course”; empty for a separate lesson
-value outline: the whole plan with a mark on the part being written now
+value course_lesson: number and name of the lesson in the course; empty for a separate lesson
+value outline: the whole lesson plan
 value level: the reader’s level with its rules
 value section: part name
 value goal: the goal of the part from the plan
@@ -431,8 +432,8 @@ value category_id: section id
 value with_article: filled in if an article is needed too
 === module_review
 title: Check of the lesson’s tasks
-about: Only at the “Deep” depth.
-value module: the finished module (JSON)
+about: Only at the “Deep” depth. The model names only the corrections, the app puts them in.
+value module: the finished module (JSON), every task has its number n
 === module_system
 title: Role of the author of lesson tasks
 === module_tasks
@@ -450,6 +451,7 @@ value category_id: section id
 value category_title: section name
 value blocks: the catalog of device blocks the app knows
 value course_context: the shared prompt “The lesson’s place in the course”; empty for a separate lesson
+value course_tasks: tasks that are already in the course; may be empty
 value format: the prompt “Format of a learning module”
 === next_lesson
 title: Next lesson of a section
@@ -634,7 +636,7 @@ about: Knows networks but does not know the right answers to the tasks.
 === syllabus
 title: Program of a new section
 value topic: what the section is about
-value count: how many lessons
+value count: how many lessons there may be, for example 3-16
 === syllabus_check
 title: Check of the section program for repeats
 about: Sent before the lessons are written (“Standard” and “Deep” depth), so that one topic does not get into several lessons.

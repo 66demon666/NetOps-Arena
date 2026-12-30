@@ -109,11 +109,10 @@ interface AiEngineContract {
         onStep: (CategoryReviewStep) -> Unit
     ): CategoryReviewResult
 
-    /** Plans a series of lessons for a brand-new category: the category itself plus an ordered list of lessons. */
+    /** Plans a series of lessons for a brand-new category: the category itself plus an ordered list of lessons, as many as the subject needs. */
     suspend fun generateCategorySyllabus(
         config: AiConfig,
         categoryPrompt: String,
-        lessonCount: Int,
         /** May be called from any thread. */
         onProgress: (SyllabusProgress) -> Unit
     ): Result<CategorySyllabus>
@@ -286,9 +285,8 @@ class ModularAiEngine(
     override suspend fun generateCategorySyllabus(
         config: AiConfig,
         categoryPrompt: String,
-        lessonCount: Int,
         onProgress: (SyllabusProgress) -> Unit
-    ): Result<CategorySyllabus> = client.generateCategorySyllabus(config, categoryPrompt, lessonCount, onProgress)
+    ): Result<CategorySyllabus> = client.generateCategorySyllabus(config, categoryPrompt, onProgress)
 
     override suspend fun generateAnatomyEmbedForArticle(
         config: AiConfig,

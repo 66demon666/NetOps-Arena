@@ -129,13 +129,19 @@ class LessonStreamingTest {
             client(http { sent ->
                 prompts += sent.getJSONArray("messages").getJSONObject(1).getString("content")
                 val prompt = prompts.last()
-                if (prompt.startsWith("Plan a lesson")) 200 to sse(planJson) else answerTo(sent, 200 to tasksFor(1, 2, 3))
+                if (prompt.contains("Plan a lesson")) 200 to sse(planJson) else answerTo(sent, 200 to tasksFor(1, 2, 3))
             }).generateCurriculumPack(config(), "OSPF", "C", "Course", false, 2, CategorySeries.coursePlace(syllabus, 1, emptyList()))
         }.getOrThrow()
         assertEquals(listOf("LSA types", "Flooding", "SPF"), LessonSectionsCodec.decode(pack.article!!.sectionsJson).map { it.title })
-        val authors = prompts.filter { it.startsWith("Plan a lesson") || "Write the section" in it || "Write the tasks" in it }
+        val authors = prompts.filter { "Plan a lesson" in it || "Write the section" in it || "Write the tasks" in it }
         assertEquals(5, authors.size)
         assertTrue(authors.all { "- Lesson 1 \"First\": Hello; Areas; Cost" in it })
+        assertTrue(authors.filter { "Write the section" in it }.all { "lesson 2 of the course, \"Second\"" in it })
+        // A service charges little for a beginning it has seen, so nothing of this lesson may stand before the shared part.
+        val shared = CategorySeries.coursePlace(syllabus, 0, emptyList()).prompt()
+        assertTrue(authors.all { it.startsWith(shared) })
+        val sections = authors.filter { "Write the section" in it }
+        assertEquals("the sections of a lesson differ only at the end", 1, sections.map { it.substringBefore("Write the section \"") }.toSet().size)
     }
 
     @Test

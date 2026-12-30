@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="course_plan_title">Course plan</string>
+    <string name="course_plan_ready">The course plan is ready, lessons: %1$d. Check it and start writing the lessons.</string>
+    <string name="course_plan_hint">Lessons: %1$d, sections: %2$d. Change the plan as you like: the lessons are written only after you tap the button below. Every lesson costs about the same, so removing one makes the course cheaper.</string>
+    <string name="course_plan_start">Write lessons: %1$d</string>
+    <string name="course_plan_starting">Starting to write the lessons…</string>
+    <string name="course_plan_busy">Another generation is running. The course can be started when it ends.</string>
+    <string name="course_plan_add">Add a lesson</string>
+    <string name="course_plan_new">New lesson</string>
+    <string name="course_plan_edit">Edit the lesson</string>
+    <string name="course_plan_up">Move the lesson up</string>
+    <string name="course_plan_down">Move the lesson down</string>
+    <string name="course_plan_remove">Remove the lesson</string>
+    <string name="course_plan_restore">Bring back “%1$s”</string>
+    <string name="course_plan_empty">There are no lessons in the plan. Add at least one.</string>
+    <string name="course_plan_lesson_title">Lesson title</string>
+    <string name="course_plan_lesson_focus">What the lesson is about</string>
+    <string name="course_plan_lesson_sections">Sections, one per line</string>
+    <string name="course_plan_sections_hint">From %1$d to %2$d sections. Leave the field empty and AI will choose them.</string>
+    <string name="course_plan_sections_auto">AI will choose the sections</string>
+    <string name="course_plan_same_title">The plan already has a lesson with this title.</string>
+    <string name="course_plan_save">Save</string>
+    <string name="course_plan_context">course plan “%1$s”</string>
+</resources>
