@@ -145,6 +145,24 @@ class LessonStreamingTest {
     }
 
     @Test
+    fun `a plan that breaks off or is in another language is asked for once more`() {
+        fun lesson(title: String, vararg sections: String) =
+            JSONObject().put("title", title).put("sections", JSONArray(sections.map { JSONObject().put("title", it).put("goal", "g") }))
+        fun plan(vararg lessons: JSONObject) = JSONObject().put("lessons", JSONArray(lessons.toList())).toString()
+        val broken = plan(lesson("Урок А", "One"), lesson("Урок Б"))
+        fun titles(vararg answers: String): Pair<Int, List<String>> {
+            requests.clear()
+            val left = answers.toMutableList()
+            val result = runBlocking { client(http { 200 to sse(left.removeAt(0)) }).generateCategorySyllabus(config(AiDepth.FAST), "BGP") }
+            return requests.size to result.getOrThrow().lessons.map { it.title }
+        }
+        assertEquals(2 to listOf("Урок А", "Урок В"), titles(broken, plan(lesson("Урок А", "One"), lesson("Урок В", "Two"))))
+        assertEquals("the player can edit it", 2 to listOf("Урок А", "Урок Б"), titles(broken, broken))
+        assertEquals("one section is enough", 1 to listOf("Урок А"), titles(plan(lesson("Урок А", "One"))))
+        assertEquals("titles in another language", 2 to listOf("Урок А"), titles(plan(lesson("Basics", "One")), plan(lesson("Урок А", "One"))))
+    }
+
+    @Test
     fun `a repeated section gets other material or is removed`() {
         fun lesson(vararg sections: String) = SyllabusLesson(sections.first(), 1, "", sections.map { it to "" })
         val plan = CategorySyllabus(
@@ -155,7 +173,9 @@ class LessonStreamingTest {
         val reply = JSONObject("""{"changes":[{"section":"2.2","sameAs":"1.1","title":"BFD","goal":"fast failure"},{"section":"2.4","title":""},{"section":"9.9"}]}""")
         val checked = CategorySeries.withoutRepeats(plan, reply).lessons.map { l -> l.sections.map { it.first } }
         assertEquals(listOf("LSA", "BFD", "Flooding"), checked[1])
-        assertEquals("a lesson never becomes too short", listOf("Areas", "NSSA", "Stub"), checked[2])
+        assertEquals(listOf("NSSA", "Stub"), checked[2])
+        val short = CategorySeries.withoutRepeats(plan.copy(lessons = listOf(lesson("Hello packets", "Areas"), lesson("Areas"))), null)
+        assertEquals("a lesson never becomes empty", listOf("Areas"), short.lessons[1].sections.map { it.first })
     }
 
     @Test

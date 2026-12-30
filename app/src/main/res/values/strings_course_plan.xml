@@ -17,7 +17,7 @@
     <string name="course_plan_lesson_title">Lesson title</string>
     <string name="course_plan_lesson_focus">What the lesson is about</string>
     <string name="course_plan_lesson_sections">Sections, one per line</string>
-    <string name="course_plan_sections_hint">From %1$d to %2$d sections. Leave the field empty and AI will choose them.</string>
+    <string name="course_plan_sections_hint">As many as you like. Leave the field empty and AI will choose them.</string>
     <string name="course_plan_sections_auto">AI will choose the sections</string>
     <string name="course_plan_same_title">The plan already has a lesson with this title.</string>
     <string name="course_plan_save">Save</string>

@@ -5,7 +5,7 @@ value description: описание темы; может быть пустым
 value level: уровень читателя с правилами уровня
 value specialization: специализация игрока; может быть пустой
 value extra: дополнительная просьба или место урока в курсе; может быть пустым
-value section_count: сколько разделов, например 6-9
+value section_count: сколько разделов планировать: столько, сколько нужно теме
 value outline: разделы, которые задала программа курса; пусто для отдельного урока
 ---
 {{#if extra}}
@@ -22,7 +22,7 @@ Reply JSON:
 {
   "title": "lesson title",
   "intro": "introduction of 3-5 sentences: which problem this lesson solves and what the reader will learn",
-  "keyPoints": ["8-12 key facts from these sections, each a complete thought with specifics"],
+  "keyPoints": ["the key facts from these sections, each a complete thought with specifics"],
   "diagnostics": "diagnostic commands for this material, labelled with the platform and a comment for each (#)",
   "sources": ["exact names of standards, RFCs (number + title), vendor documentation"]
 }
@@ -34,8 +34,8 @@ Reply JSON:
 {
   "title": "lesson title",
   "intro": "introduction of 4-6 sentences: what it is, why, what the reader will learn",
-  "sections": [{"title": "section", "goal": "what exactly to explain in the section"}],   // {{section_count}} sections in logical order
-  "keyPoints": ["8-12 key facts, each a complete thought with specifics"],
+  "sections": [{"title": "section", "goal": "what exactly to explain in the section"}],   // {{section_count}}, in logical order
+  "keyPoints": ["the key facts of the lesson, each a complete thought with specifics"],
   "diagnostics": "diagnostic commands labelled with the platform and a comment for each (#)",
   "sources": ["exact names of standards, RFCs (number + title), vendor documentation"]
 }

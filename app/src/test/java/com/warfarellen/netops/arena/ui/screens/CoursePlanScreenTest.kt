@@ -96,9 +96,7 @@ class CoursePlanScreenTest {
         rule.onNodeWithTag("course_lesson_title").performTextReplacement("протокол ldp")
         rule.onNodeWithTag("course_lesson_save").assertIsNotEnabled()
         rule.onNodeWithTag("course_lesson_title").performTextReplacement("Метки")
-        rule.onNodeWithTag("course_lesson_sections").performScrollTo().performTextReplacement("Формат метки\nСтек меток")
-        rule.onNodeWithTag("course_lesson_save").assertIsNotEnabled()
-        rule.onNodeWithTag("course_lesson_sections").performTextReplacement("Формат метки\n\nСтек меток\nTTL")
+        rule.onNodeWithTag("course_lesson_sections").performScrollTo().performTextReplacement("Формат метки\n\nСтек меток\nTTL")
         rule.onNodeWithTag("course_lesson_save").assertIsEnabled().performClick()
         assertEquals(SyllabusLesson("Метки", 1, "Как маршрутизатор пересылает пакет по метке", listOf("Формат метки" to "20 бит", "Стек меток" to "", "TTL" to "")), plan.lessons[0])
 

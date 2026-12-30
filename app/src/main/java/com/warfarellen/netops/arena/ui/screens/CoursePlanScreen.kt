@@ -51,7 +51,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiActivity
-import com.warfarellen.netops.arena.data.ai.CategorySeries
 import com.warfarellen.netops.arena.data.ai.CategorySyllabus
 import com.warfarellen.netops.arena.data.ai.SyllabusLesson
 import com.warfarellen.netops.arena.ui.components.AiModeButton
@@ -214,7 +213,6 @@ private fun LessonEditor(old: SyllabusLesson?, otherTitles: List<String>, onSave
     var sectionText by rememberSaveable { mutableStateOf(old?.sections.orEmpty().joinToString("\n") { it.first }) }
     val sections = CoursePlanEdits.sections(sectionText, old?.sections.orEmpty())
     val isTitleTaken = otherTitles.any { it.equals(title.trim(), ignoreCase = true) }
-    val areSectionsFine = sections.isEmpty() || sections.size in CategorySeries.MIN_SECTIONS..CategorySeries.MAX_SECTIONS
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).imePadding()) {
             ScreenTopBar(
@@ -236,14 +234,14 @@ private fun LessonEditor(old: SyllabusLesson?, otherTitles: List<String>, onSave
                 )
                 OutlinedTextField(
                     value = sectionText, onValueChange = { sectionText = it }, label = { Text(stringResource(R.string.course_plan_lesson_sections)) },
-                    isError = !areSectionsFine, minLines = 5,
-                    supportingText = { Text(stringResource(R.string.course_plan_sections_hint, CategorySeries.MIN_SECTIONS, CategorySeries.MAX_SECTIONS)) },
+                    minLines = 5,
+                    supportingText = { Text(stringResource(R.string.course_plan_sections_hint)) },
                     modifier = Modifier.fillMaxWidth().testTag("course_lesson_sections")
                 )
             }
             Button(
                 onClick = { onSave(SyllabusLesson(title.trim(), old?.tier ?: 1, focus.trim(), sections)) },
-                enabled = title.isNotBlank() && !isTitleTaken && areSectionsFine,
+                enabled = title.isNotBlank() && !isTitleTaken,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(52.dp).testTag("course_lesson_save"),
                 shape = RoundedCornerShape(16.dp)
             ) { Text(stringResource(R.string.course_plan_save)) }

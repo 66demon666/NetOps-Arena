@@ -15,6 +15,6 @@ Existing sections: {{existing}}
 Reader level: {{level}}.
 Request: {{#if request}}{{request}}{{else}}make the lesson exhaustive for a practising engineer{{/if}}
 
-Name 3-6 MISSING sections (do not repeat existing ones): mechanisms, edge cases, comparisons,
+Name the MISSING sections, only those the lesson really lacks (do not repeat existing ones): mechanisms, edge cases, comparisons,
 typical mistakes and diagnostics, design recommendations, practical examples. Reply JSON:
 {"sections":[{"title":"...","goal":"what the reader must understand"}], "keyPoints":["new key facts"], "sources":["..."]}

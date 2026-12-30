@@ -6,6 +6,7 @@ import com.warfarellen.netops.arena.engine.anatomy.DeviceArchitectureType
 import com.warfarellen.netops.arena.engine.topology.ModularTopologyEngine
 import com.warfarellen.netops.arena.engine.topology.TopologyEngineContract
 import com.warfarellen.netops.arena.engine.topology.TopologyQualityChecker
+import com.warfarellen.netops.arena.model.AiLanguage
 import com.warfarellen.netops.arena.model.ChallengeQuestion
 import com.warfarellen.netops.arena.model.ChallengeType
 import com.warfarellen.netops.arena.model.EngineerLevel
@@ -1061,7 +1062,7 @@ class LiveNetworkSimulatorClient internal constructor(
                     when (tier.coerceIn(1, 3)) { 1 -> QuizDifficulty.L1_NOC; 2 -> QuizDifficulty.L2_MIDDLE; else -> QuizDifficulty.L3_SENIOR }
                 ).lessonRubric
                 onProgress(LessonWriter.Progress(0, 4, LessonWriter.Stage.PLAN))
-                val planPrompt = writer.planPrompt(topicPrompt, "", level, "", course?.prompt().orEmpty(), sectionCount = "5-7", outline = course?.outline.orEmpty())
+                val planPrompt = writer.planPrompt(topicPrompt, "", level, "", course?.prompt().orEmpty(), outline = course?.outline.orEmpty())
                 val plan = writer.plan(if (course?.outline.isNullOrEmpty()) config else textConfig, planPrompt, topicPrompt, onDraft, course)
                 val tasks = async {
                     writeModuleTasks(config, topicPrompt, targetCategoryId, targetCategoryTitle, createNewCategory, tier, course, plan)
@@ -1254,13 +1255,25 @@ class LiveNetworkSimulatorClient internal constructor(
             return@withContext Result.failure(AiErrors.notConfigured())
         }
         val sys = AiPrompt.SYLLABUS_SYSTEM.text()
-        val most = if (config.depthFor(AiActivity.CURRICULUM) == AiDepth.FAST) CategorySeries.MAX_LESSONS_FAST else CategorySeries.MAX_LESSONS
-        val userPrompt = AiPrompt.SYLLABUS.text("topic" to categoryPrompt, "count" to "${CategorySeries.MIN_LESSONS}-$most")
+        var hasAskedAgain = false
+        val userPrompt = AiPrompt.SYLLABUS.text("topic" to categoryPrompt, "count" to CategorySeries.AS_NEEDED)
         askAndParse(
             config, sys, listOf(SimTurnMessage("user", userPrompt)), CREATIVE_TEMPERATURE,
             // The focus of a lesson comes before its sections, so it marks a lesson that is being planned.
-            onText = { raw -> PartialJson.strings(raw).count { it.key == "focus" }.takeIf { it > 0 }?.let { onProgress(SyllabusProgress.Writing(it.coerceAtMost(most))) } }
-        ) { CurriculumTransfer.parseCategorySyllabus(it, categoryPrompt, maxLessons = most) }.map {
+            onText = { raw -> PartialJson.strings(raw).count { it.key == "focus" }.takeIf { it > 0 }?.let { onProgress(SyllabusProgress.Writing(it)) } }
+        ) { raw ->
+            CurriculumTransfer.parseCategorySyllabus(raw, categoryPrompt).mapCatching { plan ->
+                // Worth one more try, but a second such plan is better than none: the player can edit it.
+                if (!hasAskedAgain) {
+                    val isCutShort = plan.lessons.any { it.sections.isEmpty() } && plan.lessons.any { it.sections.isNotEmpty() }
+                    require(!isCutShort) { "Some lessons of the plan have no sections" }
+                    // Small models drift into English on broad subjects.
+                    val isForeign = AiLanguage.current() == "Russian" && plan.lessons.none { l -> l.title.any { Character.UnicodeBlock.of(it) == Character.UnicodeBlock.CYRILLIC } }
+                    require(!isForeign) { "The titles of the lessons are not in Russian" }
+                }
+                plan
+            }.also { hasAskedAgain = true }
+        }.map {
             onProgress(SyllabusProgress.Checking)
             withoutRepeats(config, it)
         }

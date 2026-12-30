@@ -1,11 +1,11 @@
 title: Программа нового раздела
 value topic: о чём раздел
-value count: сколько уроков может быть, например 3-16
+value count: сколько уроков планировать: столько, сколько нужно теме
 ---
 Design a course category on the subject: "{{topic}}".
-Decide yourself how many lessons the subject needs, within {{count}}: a narrow subject (one mechanism, one tool) takes 3-5, a whole protocol 6-9, a broad area 10 and more. If the subject itself names a number of lessons, plan that many. Do not split one topic to get more lessons and do not squeeze several topics into one.
+Number of lessons: {{count}}. There is no usual or expected number: first list for yourself the separate topics a reader has to learn here, then give each its own lesson, so a small subject gets a short course and a broad area a long one. If the subject itself names a number of lessons, plan that many. Do not split one topic to get more lessons and do not squeeze several topics into one.
 Put the lessons in a logical learning order: start from fundamentals and move to troubleshooting and design (tier 1 = basics, 2 = working knowledge, 3 = advanced). Each lesson is one narrow topic.
-Every lesson has 5-7 sections. The sections of the whole course are one table of contents without repeats:
+A lesson has as many sections as its material needs, so lessons of one course differ in length: every separate mechanism, message exchange, table, algorithm, set of timers, variant and kind of failure is a section of its own, and together they teach all a working engineer has to know about the topic of the lesson. The sections of the whole course are one table of contents without repeats:
 - each concept, mechanism, message, timer, command and failure belongs to exactly ONE section of ONE lesson: the first lesson that needs it. Later lessons use it without explaining it again;
 - a repeat in other words is also a repeat: the same mechanism seen "in theory", "in practice", "in detail" and "in troubleshooting" is still the same material. If a later lesson returns to it, its section must teach something new that the goal names;
 - no filler sections that fit any lesson ("Introduction", "Overview", "Best practices", "Common mistakes", "Troubleshooting", "Conclusion"). Put design advice, mistakes and diagnostics into the sections they belong to, or name exactly which ones the section covers;

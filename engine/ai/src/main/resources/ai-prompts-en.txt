@@ -321,7 +321,7 @@ value description: topic description; may be empty
 value level: the reader’s level with its rules
 value specialization: the player’s specialization; may be empty
 value extra: an extra request or the lesson’s place in the course; may be empty
-value section_count: how many parts, for example 6-9
+value section_count: how many parts to plan: as many as the topic needs
 value outline: parts set by the course program; empty for a separate lesson
 === lesson_review
 title: Fact check of a part
@@ -636,7 +636,7 @@ about: Knows networks but does not know the right answers to the tasks.
 === syllabus
 title: Program of a new section
 value topic: what the section is about
-value count: how many lessons there may be, for example 3-16
+value count: how many lessons to plan: as many as the subject needs
 === syllabus_check
 title: Check of the section program for repeats
 about: Sent before the lessons are written (“Standard” and “Deep” depth), so that one topic does not get into several lessons.

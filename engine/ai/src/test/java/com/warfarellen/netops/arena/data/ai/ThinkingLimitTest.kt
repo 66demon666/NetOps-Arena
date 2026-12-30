@@ -77,7 +77,7 @@ class ThinkingLimitTest {
     private fun lesson(title: String) =
         """{"title":"$title","tier":1,"focus":"about $title","sections":[${(1..3).joinToString(",") { """{"title":"$title$it","goal":"goal $title$it"}""" }}]}"""
 
-    private val planJson = """{"category":{"id":"CAT_X","titleRu":"X"},"lessons":[${lesson("A")},${lesson("B")}]}"""
+    private val planJson = """{"category":{"id":"CAT_X","titleRu":"X"},"lessons":[${lesson("Урок А")},${lesson("Урок Б")}]}"""
 
     @Test
     fun `long thinking is shown and waited for`() {
@@ -95,7 +95,7 @@ class ThinkingLimitTest {
             withContext(ThinkingProgress { _, thought -> seen += thought }) { client.generateCategorySyllabus(config, "long topic") { steps += it } }
         }.getOrThrow()
 
-        assertEquals(listOf("A", "B"), plan.lessons.map { it.title })
+        assertEquals(listOf("Урок А", "Урок Б"), plan.lessons.map { it.title })
         assertEquals("the plan and its check, both with thinking", listOf("enabled", "enabled"), sent.map(::thinking))
         assertTrue(sent.all { it.getInt("max_tokens") > 65_536 })
         val thoughts = seen.filterNotNull()

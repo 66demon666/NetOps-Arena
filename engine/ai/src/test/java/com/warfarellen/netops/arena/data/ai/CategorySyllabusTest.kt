@@ -20,10 +20,10 @@ class CategorySyllabusTest {
     }
 
     @Test
-    fun capsLessonsAndFallsBackOnMissingCategory() {
-        val lessons = (1..12).joinToString(",") { """{"title":"L$it"}""" }
-        val s = CurriculumTransfer.parseCategorySyllabus("""{"lessons":[$lessons]}""", "MPLS", maxLessons = 5).getOrThrow()
-        assertEquals(5, s.lessons.size)
+    fun keepsEveryLessonAndFallsBackOnMissingCategory() {
+        val lessons = (1..30).joinToString(",") { """{"title":"L$it"}""" }
+        val s = CurriculumTransfer.parseCategorySyllabus("""{"lessons":[$lessons]}""", "MPLS").getOrThrow()
+        assertEquals(30, s.lessons.size)
         assertEquals("MPLS", s.category.titleRu)
         assertTrue(s.category.id.startsWith("CAT_"))
     }

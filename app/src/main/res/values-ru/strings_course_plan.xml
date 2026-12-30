@@ -17,7 +17,7 @@
     <string name="course_plan_lesson_title">Название урока</string>
     <string name="course_plan_lesson_focus">О чём урок</string>
     <string name="course_plan_lesson_sections">Разделы, каждый с новой строки</string>
-    <string name="course_plan_sections_hint">От %1$d до %2$d разделов. Оставьте поле пустым, и разделы подберёт ИИ.</string>
+    <string name="course_plan_sections_hint">Сколько угодно. Оставьте поле пустым, и разделы подберёт ИИ.</string>
     <string name="course_plan_sections_auto">Разделы подберёт ИИ</string>
     <string name="course_plan_same_title">В плане уже есть урок с таким названием.</string>
     <string name="course_plan_save">Сохранить</string>

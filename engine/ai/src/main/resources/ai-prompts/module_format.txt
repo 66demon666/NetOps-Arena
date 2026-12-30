@@ -33,7 +33,7 @@ Return a STRICTLY valid JSON object with no text before or after it (all human-r
     "title": "Reference and architecture: {{topic}}",
     "summary": "Introduction of 4-6 sentences: what it is, why it is needed, what the reader will learn",
     "sections": [
-      {"title": "Section title", "body": "300-700 words of light markdown: ### subheadings, short paragraphs, lists, **bold**, ```bash code```, tables. Write 5-8 sections: mechanism step by step, formats and timers, comparisons, typical mistakes, diagnostics"}
+      {"title": "Section title", "body": "300-700 words of light markdown: ### subheadings, short paragraphs, lists, **bold**, ```bash code```, tables. Write as many sections as the topic needs: mechanism step by step, formats and timers, comparisons, typical mistakes, diagnostics"}
     ],
     "cliSnippet": "# Key CLI commands, packet structure or tcpdump filters",
     "keyPoints": [

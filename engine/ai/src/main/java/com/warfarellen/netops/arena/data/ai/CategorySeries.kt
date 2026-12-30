@@ -23,12 +23,8 @@ data class CoursePlace(
 
 /** Steps of the "new category" series that need no network. */
 object CategorySeries {
-    const val MIN_SECTIONS = 3
-    const val MAX_SECTIONS = 8
-    const val MIN_LESSONS = 3
-    const val MAX_LESSONS = 16
-    /** For the fast depth, which is meant for tight limits of a service. */
-    const val MAX_LESSONS_FAST = 8
+    /** Stands in the prompts where a number of lessons or sections could be: the subject decides it, not the app. */
+    const val AS_NEEDED = "as many as the subject needs"
     private const val MAX_CONTEXT_CHARS = 8000
 
     /** Tells the author of lesson [index] what the rest of the course covers, so that lessons do not repeat each other. */
@@ -89,14 +85,14 @@ object CategorySeries {
 
     /**
      * Applies the check of the programme: a repeated section gets other material or is dropped. Without a good
-     * replacement a section stays when its lesson would become too short.
+     * replacement a section stays when its lesson would become empty.
      */
     internal fun withoutRepeats(syllabus: CategorySyllabus, reply: JSONObject?): CategorySyllabus {
         val lessons = syllabus.lessons.map { it.sections.map<Pair<String, String>, Pair<String, String>?> { s -> s }.toMutableList() }
         val changes = reply?.optJSONArray("changes")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
         fun drop(lesson: Int, section: Int) {
             val sections = lessons[lesson]
-            if (sections.count { it != null } > MIN_SECTIONS) sections[section] = null
+            if (sections.count { it != null } > 1) sections[section] = null
         }
         changes.forEach { change ->
             val (l, s) = position(change.optString("section")) ?: return@forEach

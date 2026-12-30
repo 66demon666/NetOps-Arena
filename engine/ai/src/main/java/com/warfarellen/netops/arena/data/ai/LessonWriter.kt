@@ -125,9 +125,8 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
                             .map { it.optString("title").trim() to it.optString("goal").trim() }
                             .filter { it.first.isNotBlank() }
                             .distinctBy { it.first }
-                            .take(10)
                     }
-                    require(outline.size >= 3) { "The AI returned a lesson plan that is too short" }
+                    require(outline.isNotEmpty()) { "The AI returned a lesson plan without sections" }
                     Plan(
                         title = json.optString("title").trim().ifBlank { fallbackTitle },
                         intro = json.optString("intro").trim(),
@@ -256,7 +255,6 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
                     .map { it.optString("title").trim() to it.optString("goal").trim() }
                     .filter { it.first.isNotBlank() && it.first !in existingTitles }
                     .distinctBy { it.first }
-                    .take(6)
                 require(found.isNotEmpty()) { "The AI found nothing to add" }
                 json to found
             }
@@ -288,7 +286,6 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
         levelTitle: String,
         specializationTitle: String,
         extraInstruction: String,
-        sectionCount: String = "6-9",
         outline: List<Pair<String, String>> = emptyList()
     ) = AiPrompt.LESSON_PLAN.text(
         "topic" to topicTitle,
@@ -296,7 +293,7 @@ class LessonWriter(private val client: LiveNetworkSimulatorClient) {
         "level" to levelTitle.replace('\n', ' '),
         "specialization" to specializationTitle,
         "extra" to extraInstruction,
-        "section_count" to sectionCount,
+        "section_count" to CategorySeries.AS_NEEDED,
         "outline" to outline.joinToString("\n") { (title, goal) -> "- $title${if (goal.isBlank()) "" else ": $goal"}" }
     )
 
