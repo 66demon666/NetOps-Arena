@@ -112,7 +112,7 @@ class NetOpsViewModelAiTest {
             return quiz.await()
         }
 
-        override suspend fun generateCategorySyllabus(config: AiConfig, categoryPrompt: String, lessonCount: Int) = Result.success(
+        override suspend fun generateCategorySyllabus(config: AiConfig, categoryPrompt: String, lessonCount: Int, onProgress: (com.warfarellen.netops.arena.data.ai.SyllabusProgress) -> Unit) = Result.success(
             CategorySyllabus(CurriculumCategoryDto("ROUTING_L3", "New course", "NEW", ""), listOf(SyllabusLesson("One", 1, "", sections("A", "B", "C")), SyllabusLesson("Two", 1, "", sections("D", "E", "F"))))
         )
 

@@ -1,8 +1,10 @@
 package com.warfarellen.netops.arena.work
 
 import com.warfarellen.netops.arena.data.ai.AiRun
+import com.warfarellen.netops.arena.data.ai.AiThought
 import com.warfarellen.netops.arena.data.ai.LiveLesson
 import com.warfarellen.netops.arena.data.ai.QuotaWait
+import com.warfarellen.netops.arena.data.ai.ThinkingProgress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -62,6 +64,9 @@ data class AiWorkItem(
     val canOpen: Boolean get() = payload.isNotBlank() && (!isRunning || task == AiTask.COURSE)
 }
 
+/** What a model thinks for the work of this [task]. */
+data class WorkThought(val task: AiTask, val thought: AiThought)
+
 /**
  * AI generation that does not depend on any screen: it lives in [scope] (the whole process in the app) and is only
  * stopped by [stop]. Unfinished and finished items are written to the [journal], so they survive the app being closed.
@@ -95,6 +100,24 @@ class AiWork(
 
     /** Lessons as the model writes them, by work id. Kept in memory only, until the item leaves the list. */
     val drafts: StateFlow<Map<String, List<LiveLesson>>> = draftsFlow
+
+    private val thinkingFlow = MutableStateFlow<Map<String, WorkThought>>(emptyMap())
+
+    /** What the models are thinking right now, by work id. */
+    val thinking: StateFlow<Map<String, WorkThought>> = thinkingFlow
+
+    /** Of the requests that run side by side the first one is shown until it answers, so that the text does not jump. */
+    private fun watchThinking(id: String, task: AiTask, run: Long): ThinkingProgress {
+        val sources = LinkedHashMap<Any, AiThought>()
+        return ThinkingProgress { source, thought ->
+            synchronized(sources) {
+                if (thought == null) sources.remove(source) else sources[source] = thought
+                val first = sources.values.firstOrNull()
+                val isRunning = itemsFlow.value.any { it.id == id && it.run == run && it.isRunning }
+                if (isRunning) thinkingFlow.update { if (first == null) it - id else it + (id to WorkThought(task, first)) }
+            }
+        }
+    }
 
     /** Reports from inside a running job. A job that ends without [ready] or [failed] leaves no trace in the list. */
     inner class Handle internal constructor(val id: String) {
@@ -153,7 +176,7 @@ class AiWork(
             val left = if (seconds > 0) waiting.incrementAndGet() else waiting.decrementAndGet()
             if (seconds > 0 || left == 0) change(id) { it.copy(waitSeconds = seconds) }
         }
-        val job = scope.launch(quotaWait + AiRun(id, title)) {
+        val job = scope.launch(quotaWait + watchThinking(id, task, run) + AiRun(id, title)) {
             var completed = false
             try {
                 handle.block()
@@ -218,7 +241,10 @@ class AiWork(
     }
 
     private fun dropDrafts() {
-        val ids = itemsFlow.value.mapTo(HashSet()) { it.id }
+        val items = itemsFlow.value
+        val ids = items.mapTo(HashSet()) { it.id }
+        val running = items.filter { it.isRunning }.mapTo(HashSet()) { it.id }
+        thinkingFlow.update { all -> all.filterKeys { it in running } }
         draftsFlow.update { all -> all.filterKeys { it in ids } }
     }
 

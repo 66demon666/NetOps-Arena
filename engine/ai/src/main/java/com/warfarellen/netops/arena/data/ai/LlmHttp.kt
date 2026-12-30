@@ -14,7 +14,6 @@ import okhttp3.Request
 import okhttp3.Response
 import okio.Buffer
 import java.io.IOException
-import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -29,7 +28,9 @@ internal class LlmHttp(
     custom: OkHttpClient? = null,
     private val maxAttempts: Int = 3,
     private val baseDelayMs: Long = 700L,
-    private val sleeper: suspend (Long) -> Unit = { delay(it) }
+    private val sleeper: suspend (Long) -> Unit = { delay(it) },
+    /** Milliseconds, for the limits of streamed replies. */
+    val clock: () -> Long = { System.nanoTime() / 1_000_000 }
 ) {
     /** Made at the first request: building it takes long, and the app creates its engines while it starts. */
     private val client: OkHttpClient by lazy { custom ?: sharedClient }
@@ -40,11 +41,14 @@ internal class LlmHttp(
     }
 
     /**
-     * [patient]: the model was asked to think hard, so the first byte may take many minutes. Such a request
-     * gets a longer read timeout and is not repeated after it, which would only double the wait and the bill.
+     * [limits]: how long a model may keep the player waiting. A request that ran out of them is
+     * not repeated, which would only double the wait and the bill. The read timeout alone is not enough: DeepSeek and
+     * OpenRouter send blank lines while the model thinks, so a stream is asked with [StreamSink.check] and a reply
+     * that comes in one piece gets a limit for the whole call.
      */
-    suspend fun execute(request: Request, patient: Boolean = false, stream: StreamSink? = null, binary: Boolean = false): Reply {
-        val caller = if (patient) patientClient else client
+    suspend fun execute(request: Request, limits: AnswerLimits? = null, stream: StreamSink? = null, binary: Boolean = false): Reply {
+        val caller = if (limits == null) client else client.newBuilder().readTimeout(limits.silenceMs, TimeUnit.MILLISECONDS).build()
+        val totalMs = limits?.totalMs?.takeIf { stream == null }
         val quota = currentCoroutineContext()[QuotaWait]
         val progress = currentCoroutineContext()[DownloadProgress]
         var quotaWaits = 0
@@ -55,7 +59,7 @@ internal class LlmHttp(
             val isLast = attempt == maxAttempts
             try {
                 stream?.start()
-                val (answer, retryAfterSec) = await(caller, request, stream, binary, progress)
+                val (answer, retryAfterSec) = await(caller, request, totalMs, stream, binary, progress)
                 // An overloaded provider can also give up in the middle of a stream that began well.
                 val reply = stream?.overload?.let { Reply(503, it) } ?: answer
                 if (reply.code == 429) quota?.onRefused?.invoke(reply.body)
@@ -79,7 +83,7 @@ internal class LlmHttp(
                 throw e
             } catch (e: IOException) {
                 lastError = e
-                if (isLast || (patient && e is InterruptedIOException) || AiErrors.isBadCertificate(e)) throw e
+                if (isLast || (limits != null && AiErrors.of(e).kind == AiErrorKind.TIMEOUT) || AiErrors.isBadCertificate(e)) throw e
                 sleeper(backoff(attempt, null))
             }
         }
@@ -93,14 +97,10 @@ internal class LlmHttp(
         return baseDelayMs shl (attempt - 1).coerceAtMost(4)
     }
 
-    /** Shares the connection pool with [client]. */
-    private val patientClient: OkHttpClient by lazy {
-        client.newBuilder().readTimeout(PATIENT_READ_TIMEOUT_MIN, TimeUnit.MINUTES).build()
-    }
-
-    private suspend fun await(caller: OkHttpClient, request: Request, stream: StreamSink?, binary: Boolean, progress: DownloadProgress?): Pair<Reply, Long?> =
+    private suspend fun await(caller: OkHttpClient, request: Request, totalMs: Long?, stream: StreamSink?, binary: Boolean, progress: DownloadProgress?): Pair<Reply, Long?> =
         suspendCancellableCoroutine { cont ->
             val call = caller.newCall(request)
+            totalMs?.let { call.timeout().timeout(it, TimeUnit.MILLISECONDS) }
             cont.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
@@ -147,6 +147,7 @@ internal class LlmHttp(
         }
         while (true) {
             val line = source.readUtf8Line() ?: break
+            if (isActive()) sink.check()
             if (!isStream && plain.isBlank()) isStream = STREAM_FIELDS.any { line.startsWith(it) }
             when {
                 !isStream -> plain.appendLine(line)
@@ -177,7 +178,6 @@ internal class LlmHttp(
         private fun retryDelay(body: String): Long? = retryDelayField.find(body)?.groupValues?.get(1)?.toLongOrNull()?.plus(1)
 
         private const val MAX_RETRY_AFTER_SEC = 8L
-        private const val PATIENT_READ_TIMEOUT_MIN = 10L
 
         fun isRetryable(code: Int): Boolean = code == 429 || (code in 500..599 && code != 501)
 

@@ -4,18 +4,23 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import com.warfarellen.netops.arena.data.ai.AiThought
+import com.warfarellen.netops.arena.data.ai.ThinkingProgress
 import com.warfarellen.netops.arena.ui.AiBackground
 import com.warfarellen.netops.arena.ui.components.BackgroundWorkActions
 import com.warfarellen.netops.arena.ui.components.BackgroundWorkBar
 import com.warfarellen.netops.arena.ui.components.BackgroundWorkList
+import com.warfarellen.netops.arena.ui.components.LocalAiThinking
 import com.warfarellen.netops.arena.ui.theme.NetOpsArenaTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -175,6 +180,34 @@ class AiWorkTest {
         rule.onNodeWithTag("work_stop_a").performClick()
         rule.onNodeWithTag("work_open_b").assertIsNotEnabled()
         assertEquals(listOf("a"), calls)
+    }
+
+    @Test
+    fun `the thoughts of the first request are shown until it answers`() {
+        val work = work()
+        lateinit var progress: ThinkingProgress
+        work.start(AiTask.COURSE, "Course", "…", id = "a") { progress = kotlin.coroutines.coroutineContext[ThinkingProgress]!!; awaitCancellation() }
+        fun shown() = work.thinking.value["a"]?.thought?.text
+        progress.onThought("one", AiThought(1, "first"))
+        progress.onThought("two", AiThought(1, "second"))
+        assertEquals("first", shown())
+        progress.onThought("one", null)
+        assertEquals("second", shown())
+
+        rule.setContent {
+            CompositionLocalProvider(LocalAiThinking provides work.thinking) {
+                NetOpsArenaTheme(darkTheme = true, dynamicColor = false) {
+                    BackgroundWorkList(work.items.value, true, BackgroundWorkActions({}, {}, {}, {}))
+                }
+            }
+        }
+        rule.onNodeWithTag("ai_thinking").assertExists()
+        rule.onNodeWithText("second").assertExists()
+
+        work.stop("a")
+        progress.onThought("two", AiThought(2, "late"))
+        assertEquals(null, shown())
+        rule.onNodeWithTag("ai_thinking").assertDoesNotExist()
     }
 
     @Test
