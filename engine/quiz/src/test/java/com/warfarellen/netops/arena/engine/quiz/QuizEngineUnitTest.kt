@@ -35,6 +35,31 @@ class QuizEngineUnitTest {
     }
 
     @Test
+    fun `a topic is weak only when few of its tasks are solved now`() {
+        val now = 1_000_000_000L
+        val topic = TopicNode("t", NetworkDomain.ROUTING_L3, tier = 1, titleRu = "T", shortLabel = "T", descriptionRu = "")
+        // Each task was failed once before: only the last answer counts.
+        fun health(solved: Int, failed: Int): TopicHealth {
+            val ids = (1..solved + failed).map { "q$it" }
+            val questions = ids.map {
+                ChallengeQuestion(
+                    id = it, domain = NetworkDomain.ROUTING_L3, topicId = "t", modeTag = GameMode.TRACK_DRILL, difficulty = 1,
+                    challengeType = ChallengeType.EXACT_INPUT, title = it, scenario = "S", expectedAnswers = listOf("a"), postMortem = "", standardRef = ""
+                )
+            }
+            val progress = ids.withIndex().associate { (i, id) ->
+                val ok = i < solved
+                id to TopicProgressRecord(id, attempts = 2, correctCount = if (ok) 1 else 0, lastResultCorrect = ok, nextReviewAtMillis = now + 1000)
+            }
+            return engine.computeTopicMastery(listOf(topic), questions, progress, now).single().health
+        }
+        assertEquals(TopicHealth.STRONG, health(5, 0))
+        assertEquals(TopicHealth.REVIEW_DUE, health(20, 1))
+        assertEquals(TopicHealth.REVIEW_DUE, health(4, 2))
+        assertEquals(TopicHealth.WEAK, health(3, 2))
+    }
+
+    @Test
     fun `sm2 scheduler and topic mastery prioritize failed and due items`() {
         val now = 1_000_000_000L
         val t1 = TopicNode("t1", NetworkDomain.ROUTING_L3, tier = 1, titleRu = "T1", shortLabel = "T1", descriptionRu = "")
@@ -52,7 +77,8 @@ class QuizEngineUnitTest {
         )
 
         val mastery = engine.computeTopicMastery(listOf(t1, t2), listOf(q1, q2), progress, now)
-        assertEquals(TopicHealth.WEAK, mastery[0].health)
+        assertEquals("one mistake is a reason to review", TopicHealth.REVIEW_DUE, mastery[0].health)
+        assertEquals(1, mastery[0].openMistakes)
         assertEquals(TopicHealth.UNEXPLORED, mastery[1].health)
         assertTrue(mastery[1].isUnlocked)
 
@@ -118,5 +144,34 @@ class QuizEngineUnitTest {
         val midnightMsk = 20_000L * 86_400_000L - 3 * 3_600_000L
         org.junit.Assert.assertEquals(19_999L, com.warfarellen.netops.arena.model.localEpochDay(midnightMsk - 1, msk))
         org.junit.Assert.assertEquals(20_000L, com.warfarellen.netops.arena.model.localEpochDay(midnightMsk, msk))
+    }
+
+    @Test
+    fun `ai share sets how many saved ai tasks are in the set and tops up a short source`() {
+        val t = TopicNode("t", NetworkDomain.ROUTING_L3, tier = 1, titleRu = "T", shortLabel = "T", descriptionRu = "")
+        fun task(id: String, ai: Boolean) = ChallengeQuestion(
+            id = id, domain = NetworkDomain.ROUTING_L3, topicId = "t", modeTag = GameMode.INCIDENT_LAB, difficulty = 1,
+            title = id, scenario = "S", expectedAnswers = listOf("a"), postMortem = "PM", standardRef = "RFC",
+            isCustom = ai, sourceLabel = if (ai) "AI cache • m" else "Built-in"
+        )
+        fun aiCount(share: Int?, ai: Int, base: Int): Pair<Int, Int> {
+            val set = engine.selectPrioritizedQuestions(
+                mode = GameMode.TRACK_DRILL,
+                allQuestions = List(ai) { task("ai$it", true) } + List(base) { task("b$it", false) },
+                mergedTopics = listOf(t), progressById = emptyMap(), profileXp = 0, focusTopicId = "t", count = 5, aiShare = share
+            )
+            assertEquals(set.size, set.map { it.id }.distinct().size)
+            return set.count { it.isAiMade } to set.size
+        }
+        repeat(20) {
+            assertEquals(0 to 5, aiCount(0, ai = 10, base = 10))
+            assertEquals(2 to 5, aiCount(40, ai = 10, base = 10))
+            assertEquals(5 to 5, aiCount(100, ai = 10, base = 10))
+            assertTrue(aiCount(30, ai = 10, base = 10).first in 1..2)
+            assertEquals(1 to 5, aiCount(100, ai = 1, base = 10))
+            assertEquals(3 to 5, aiCount(0, ai = 10, base = 2))
+            assertEquals(3 to 3, aiCount(0, ai = 3, base = 0))
+            assertEquals(5, aiCount(null, ai = 10, base = 10).second)
+        }
     }
 }

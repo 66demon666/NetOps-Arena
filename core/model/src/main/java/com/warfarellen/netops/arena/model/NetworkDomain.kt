@@ -181,7 +181,13 @@ data class TopicMasteryState(
     val masteredQuestions: Int,
     val accuracyPercent: Int,
     val health: TopicHealth,
-    val isUnlocked: Boolean
+    val isUnlocked: Boolean,
+    /** Tasks whose last answer was wrong. */
+    val openMistakes: Int = 0,
+    /** All lessons and the final check are passed. Later answers and due reviews don't take it away. */
+    val isCompleted: Boolean = false,
+    /** A lesson is opened or a task is answered. */
+    val isStarted: Boolean = attempts > 0
 )
 
 @Immutable
@@ -221,7 +227,10 @@ data class ChallengeQuestion(
     val sourceLabel: String = "Built-in",
     /** Non-empty when the task checks one step of a topic course ("articleId#sectionIndex"). */
     val lessonStepKey: String = ""
-)
+) {
+    /** Written by AI and kept in the bank. A built-in task edited with AI stays a task of the base. */
+    val isAiMade: Boolean get() = isCustom && sourceLabel.startsWith("AI", ignoreCase = true)
+}
 
 @Immutable
 data class LessonSection(

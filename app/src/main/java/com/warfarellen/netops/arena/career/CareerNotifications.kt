@@ -42,7 +42,7 @@ class CareerNotifications(private val context: Context) {
             happenings.any { it.kind == Happening.Kind.OVER } -> post(TAG, context.getString(R.string.career_note_over), context.getString(R.string.career_note_over_text))
             happenings.any { it.kind == Happening.Kind.CHAPTER } -> post(TAG, context.getString(R.string.career_note_chapter), context.getString(R.string.career_note_chapter_text))
             happenings.any { it.kind == Happening.Kind.DAY } ->
-                post(TAG, context.getString(R.string.career_day_title, state.day - 1), context.getString(R.string.career_note_day_text, state.money), isSilent = true)
+                post(TAG, context.getString(R.string.career_day_title, state.day - 1), if (state.idleDays > 0) context.getString(R.string.career_note_idle_text, state.idleDays) else context.getString(R.string.career_note_day_text, state.money), isSilent = state.idleDays == 0)
         }
     }
 

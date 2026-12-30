@@ -47,7 +47,9 @@ interface QuizEngineContract {
         todayEpochDay: Long = com.warfarellen.netops.arena.model.localEpochDay(),
         nowMillis: Long = System.currentTimeMillis(),
         topicRatings: Map<String, Double> = emptyMap(),
-        preferredCategoryIds: Set<String> = emptySet()
+        preferredCategoryIds: Set<String> = emptySet(),
+        /** Percent (0..100) of saved AI tasks in the set; null = by priority alone. A short source is topped up from the other. */
+        aiShare: Int? = null
     ): List<ChallengeQuestion>
 
     fun computeDomainMastery(

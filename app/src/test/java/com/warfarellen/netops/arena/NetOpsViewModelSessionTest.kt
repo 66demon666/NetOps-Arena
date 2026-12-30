@@ -187,6 +187,23 @@ class NetOpsViewModelSessionTest {
     }
 
     @Test
+    fun `practice says when there are too few AI tasks for the chosen share`() {
+        vm.setPracticeAiShare(100)
+        await { vm.uiState.first { it.aiCachePrefs.aiShare == 100 } }
+        vm.startSession(GameMode.TRACK_DRILL)
+        val session = await { vm.uiState.first { it.activeSession != null } }.activeSession!!
+        assertEquals(5, session.questions.size)
+        assertTrue(session.questions.none { it.isAiMade })
+        assertEquals("Подходящих задач от ИИ не хватило: их здесь 0 из 5, остальные из базы.", session.sourceNote)
+
+        vm.closeSession()
+        vm.setPracticeAiShare(null)
+        await { vm.uiState.first { it.activeSession == null && it.aiCachePrefs.aiShare == null } }
+        vm.startSession(GameMode.TRACK_DRILL)
+        assertEquals(null, await { vm.uiState.first { it.activeSession != null } }.activeSession!!.sourceNote)
+    }
+
+    @Test
     fun `a task keeps the places of its nodes after a restart until they are laid out anew`() {
         vm = newViewModel()
         vm.startSession(GameMode.TOPOLOGY_LAB)

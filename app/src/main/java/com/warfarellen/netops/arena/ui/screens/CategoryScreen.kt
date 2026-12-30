@@ -35,6 +35,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiPrompt
@@ -50,6 +52,7 @@ import com.warfarellen.netops.arena.ui.components.ListGroup
 import com.warfarellen.netops.arena.ui.components.ListRow
 import com.warfarellen.netops.arena.ui.components.ScreenTopBar
 import com.warfarellen.netops.arena.ui.components.SectionTitle
+import com.warfarellen.netops.arena.ui.components.successColor
 
 /**
  * Order of a category course: tier 1 -> 2 -> 3, then the map order. Own and AI topics come from the database
@@ -71,9 +74,28 @@ internal fun orderedCategoryTopics(all: List<TopicMasteryState>, categoryId: Str
     }))
 }
 
-/** The topic to continue with: the first one in course order that is not mastered yet. */
+/** The topic to continue with: the first one in course order that is not passed, then one that needs a review. */
 internal fun nextCategoryTopic(topics: List<TopicMasteryState>): TopicMasteryState? =
-    topics.firstOrNull { it.health != TopicHealth.STRONG } ?: topics.firstOrNull()
+    topics.firstOrNull { !it.isCompleted } ?: topics.firstOrNull { it.health != TopicHealth.STRONG } ?: topics.firstOrNull()
+
+/** Status of a topic in lists: a passed topic stays passed, and mistakes or a due review are shown next to it. */
+@Composable
+internal fun topicStatus(t: TopicMasteryState): String = when {
+    // A few right answers in an unfinished topic don't make it strong yet.
+    !t.isCompleted && t.isStarted && (t.health == TopicHealth.STRONG || t.health == TopicHealth.UNEXPLORED) -> stringResource(R.string.topic_status_started)
+    !t.isCompleted -> t.health.labelRu
+    t.openMistakes > 0 -> stringResource(R.string.topic_status_done_mistakes, t.openMistakes)
+    t.health == TopicHealth.REVIEW_DUE -> stringResource(R.string.topic_status_done_review)
+    else -> stringResource(R.string.topic_status_done)
+}
+
+/** Blue: not started, yellow: started, green: completed. The last two are fixed, a palette of the phone could make them alike. */
+@Composable
+internal fun topicColor(t: TopicMasteryState): Color = when {
+    t.isCompleted -> successColor()
+    t.isStarted -> if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFFFCA45) else Color(0xFF946200)
+    else -> MaterialTheme.colorScheme.primary
+}
 
 /** A lesson of a course that AI is still to write. */
 data class PlannedLesson(val topicId: String, val title: String, val number: Int, val workId: String, val state: State) {
@@ -102,7 +124,7 @@ fun CategoryScreen(
     onExtendWithAi: (String, Int) -> Unit = { _, _ -> }
 ) {
     BackHandler { onBack() }
-    val strong = topics.count { it.health == TopicHealth.STRONG }
+    val completed = topics.count { it.isCompleted }
     val next = nextCategoryTopic(topics)
     val coming = planned.filter { p -> topics.none { it.topic.id == p.topicId } }
     val lessonCounts = articles.filter { it.section != ManualSection.GUIDE }.groupingBy { it.topicId }.eachCount()
@@ -123,12 +145,12 @@ fun CategoryScreen(
                 item(key = "head") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            stringResource(R.string.category_progress, strong, topics.size + coming.size),
+                            stringResource(R.string.category_progress, completed, topics.size + coming.size),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         LinearProgressIndicator(
-                            progress = { if (topics.isEmpty()) 0f else strong.toFloat() / (topics.size + coming.size) },
+                            progress = { if (topics.isEmpty()) 0f else completed.toFloat() / (topics.size + coming.size) },
                             modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(99.dp)),
                             strokeCap = StrokeCap.Round,
                             gapSize = 0.dp,
@@ -144,7 +166,7 @@ fun CategoryScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     stringResource(
-                                        if (next.attempts == 0) R.string.category_start else R.string.category_continue,
+                                        if (!next.isStarted) R.string.category_start else R.string.category_continue,
                                         next.topic.titleRu
                                     ),
                                     maxLines = 1,
@@ -182,13 +204,13 @@ fun CategoryScreen(
                                 ListRow(
                                     title = "${i + 1}. ${t.topic.titleRu}",
                                     subtitle = buildString {
-                                        append(t.health.labelRu)
+                                        append(topicStatus(t))
                                         append(" • ")
                                         append(stringResource(R.string.category_lessons_count, lessons))
                                         taskCounts[t.topic.id]?.let { append(" • ").append(stringResource(R.string.category_tasks_count, it)) }
                                     },
-                                    icon = if (t.health == TopicHealth.STRONG) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.MenuBook,
-                                    accent = if (t.health == TopicHealth.STRONG) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                                    icon = if (t.isCompleted) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.MenuBook,
+                                    accent = topicColor(t),
                                     tag = "category_topic_$i",
                                     onClick = { onOpenTopic(t.topic.id) }
                                 )

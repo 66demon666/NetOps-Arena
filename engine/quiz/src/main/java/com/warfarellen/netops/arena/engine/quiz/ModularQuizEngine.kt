@@ -120,7 +120,8 @@ class ModularQuizEngine(
         todayEpochDay: Long,
         nowMillis: Long,
         topicRatings: Map<String, Double>,
-        preferredCategoryIds: Set<String>
+        preferredCategoryIds: Set<String>,
+        aiShare: Int?
     ): List<ChallengeQuestion> {
         if (mode == GameMode.SUBNET_BLITZ) {
             return subnetEngine.generateSubnetBlitzSession(
@@ -229,7 +230,17 @@ class ModularQuizEngine(
             }
         )
 
-        return prioritized.take(count.coerceAtMost(prioritized.size))
+        return if (aiShare == null) prioritized.take(count) else takeWithAiShare(prioritized, count, aiShare)
+    }
+
+    private fun takeWithAiShare(prioritized: List<ChallengeQuestion>, count: Int, aiShare: Int): List<ChallengeQuestion> {
+        val (ai, base) = prioritized.partition { it.isAiMade }
+        // A session is short, so the fraction is played by chance: 10% of 4 tasks is an AI task in 4 sessions of 10.
+        val exact = count * aiShare.coerceIn(0, 100) / 100.0
+        val wanted = exact.toInt() + if (Random.nextDouble() < exact - exact.toInt()) 1 else 0
+        val aiCount = wanted.coerceAtLeast(count - base.size).coerceAtMost(ai.size)
+        val chosen = (ai.take(aiCount) + base.take(count - aiCount)).mapTo(HashSet()) { it.id }
+        return prioritized.filter { it.id in chosen }
     }
 
     override fun computeDomainMastery(
@@ -319,14 +330,17 @@ class ModularQuizEngine(
             val attempts = progresses.sumOf { it.attempts }
             val correct = progresses.sumOf { it.correctCount }
             val mastered = progresses.count { it.correctCount > 0 && it.lastResultCorrect }
-            val hasFailure = progresses.any { !it.lastResultCorrect && it.attempts > 0 }
+            val answered = progresses.count { it.attempts > 0 }
+            val openMistakes = progresses.count { !it.lastResultCorrect && it.attempts > 0 }
+            // By the last answers, so that solving the failed tasks clears it. One mistake is only a reason to review.
+            val isWeak = openMistakes >= 2 && (answered - openMistakes) * 100 < answered * WEAK_BELOW_PERCENT
             val hasDueReview = progresses.any { it.lastResultCorrect && it.nextReviewAtMillis <= nowMillis }
             val accuracy = if (attempts > 0) (correct * 100) / attempts else 0
 
             val health = when {
                 attempts == 0 -> TopicHealth.UNEXPLORED
-                hasFailure || accuracy < 65 -> TopicHealth.WEAK
-                hasDueReview -> TopicHealth.REVIEW_DUE
+                isWeak -> TopicHealth.WEAK
+                openMistakes > 0 || hasDueReview -> TopicHealth.REVIEW_DUE
                 else -> TopicHealth.STRONG
             }
 
@@ -338,7 +352,8 @@ class ModularQuizEngine(
                 masteredQuestions = mastered,
                 accuracyPercent = accuracy,
                 health = health,
-                isUnlocked = true
+                isUnlocked = true,
+                openMistakes = openMistakes
             )
         }
 
@@ -377,6 +392,9 @@ class ModularQuizEngine(
     }
 
     companion object {
+        /** A topic is weak when a smaller share of its answered tasks is solved now. */
+        private const val WEAK_BELOW_PERCENT = 65
+
         private const val DAILY_BONUS_XP = 50
     }
 }

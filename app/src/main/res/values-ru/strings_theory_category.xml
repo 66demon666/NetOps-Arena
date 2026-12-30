@@ -11,4 +11,8 @@
     <string name="category_drill_caption">Смешанные задачи по всем темам</string>
     <string name="category_extend">Дополнить курс с ИИ</string>
     <string name="category_extend_caption">ИИ добавит ещё один урок: тему, статью и задачи</string>
+    <string name="topic_status_started">Начата</string>
+    <string name="topic_status_done">Пройдена</string>
+    <string name="topic_status_done_mistakes">Пройдена • ошибок: %1$d</string>
+    <string name="topic_status_done_review">Пройдена • пора повторить</string>
 </resources>

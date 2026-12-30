@@ -3,13 +3,13 @@ package com.warfarellen.netops.arena.ui.tour
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.warfarellen.netops.arena.NetOpsApp
@@ -178,7 +178,9 @@ class OverlayNavigationTest {
     @Test
     fun liveNetworkOpensItselfAndOnlyLinksToTheConnections() {
         click("nav_lab")
-        rule.onNodeWithTag("lab_live").performScrollTo()
+        // The row is below the first screen. performScrollToNode never ends here: its animation waits for the stopped clock.
+        rule.onNodeWithTag("lab_screen").performSemanticsAction(SemanticsActions.ScrollToIndex) { it(3) }
+        settle()
         click("lab_live")
         rule.onNodeWithTag("ai_models_card").assertDoesNotExist()
         click("ai_mode_button")
