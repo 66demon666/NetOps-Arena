@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -136,7 +137,7 @@ fun TracksScreen(
     val tier2 = remember(filteredTopics) { filteredTopics.filter { it.topic.tier == 2 } }
     val tier3 = remember(filteredTopics) { filteredTopics.filter { it.topic.tier == 3 } }
 
-    val hiddenCurricCount = uiState.hiddenBuiltInTopicIds.size + uiState.hiddenBuiltInCategoryIds.size
+    val hiddenCurricCount = uiState.deletedTopics.size + uiState.hiddenBuiltInCategoryIds.size
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -425,6 +426,7 @@ private fun TopicListRow(
 ) {
     val statusColor = topicColor(state)
     val statusIcon = when {
+        state.isTestSkipped -> Icons.Rounded.FastForward
         state.isCompleted -> Icons.Rounded.CheckCircle
         state.health == TopicHealth.WEAK -> Icons.Rounded.ErrorOutline
         state.health == TopicHealth.REVIEW_DUE -> Icons.Rounded.Refresh

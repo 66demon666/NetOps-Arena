@@ -21,10 +21,16 @@ data class CourseStep(
     val isFinal: Boolean = false,
     val isRead: Boolean = false,
     val isPassed: Boolean = false,
+    /** The check was skipped and not passed since. */
+    val isSkipped: Boolean = false,
     val isUnlocked: Boolean = false,
     val ownTaskCount: Int = 0,
     val bestScore: String? = null
 ) {
+    /** Nothing keeps the player on this step any more. */
+    val isDone: Boolean get() = isPassed || isSkipped
+    /** A step with a check that can still be skipped. */
+    val canSkip: Boolean get() = !isIntro && !isDone
     val readMinutes: Int get() = (com.warfarellen.netops.arena.ui.components.MarkdownLite.wordCount(body) / 180).coerceAtLeast(1)
 }
 
@@ -34,25 +40,31 @@ data class TopicCourse(
     val steps: List<CourseStep>
 ) {
     val learningSteps: List<CourseStep> get() = steps.filterNot { it.isFinal }
-    val passedCount: Int get() = steps.count { it.isPassed }
-    val progress: Float get() = if (steps.isEmpty()) 0f else passedCount.toFloat() / steps.size
-    val current: CourseStep? get() = steps.firstOrNull { it.isUnlocked && !it.isPassed }
-    val isComplete: Boolean get() = steps.isNotEmpty() && steps.all { it.isPassed }
+    val doneCount: Int get() = steps.count { it.isDone }
+    val skippedCount: Int get() = steps.count { it.isSkipped }
+    /** A skipped check counts for a half. */
+    val progress: Float get() = if (steps.isEmpty()) 0f else (doneCount - skippedCount * 0.5f) / steps.size
+    val current: CourseStep? get() = steps.firstOrNull { it.isUnlocked && !it.isDone }
+    val isComplete: Boolean get() = steps.isNotEmpty() && steps.all { it.isDone }
 }
 
 /**
  * Builds the course of a topic from its theory lessons: lesson intro, then each section as its own step,
- * then a final check. A step unlocks once the previous one is passed (the intro only needs reading),
+ * then a final check. A step unlocks once the previous one is passed or its check is skipped (the intro only needs reading),
  * so the player goes through the topic in order and with control, instead of one long page.
  */
 object CourseBuilder {
     const val STEP_PASS_RATIO = 2.0 / 3.0
     const val FINAL_PASS_RATIO = 0.75
 
+    /** Tasks in a check; the XP for skipping it is counted from them. */
+    const val STEP_TASKS = 3
+    const val FINAL_TASKS = 6
+
     fun stepKey(articleId: String, index: Int) = "$articleId#$index"
     fun finalKey(topicId: String) = "$topicId#final"
 
-    data class Progress(val isRead: Boolean, val isPassed: Boolean, val bestCorrect: Int, val bestTotal: Int)
+    data class Progress(val isRead: Boolean, val isPassed: Boolean, val bestCorrect: Int, val bestTotal: Int, val isSkipped: Boolean = false)
 
     fun build(
         topicId: String,
@@ -114,11 +126,13 @@ object CourseBuilder {
                 // The intro has no check: reading it is enough to move on.
                 val passed = (p?.isPassed == true) || (step.isIntro && p?.isRead == true)
                 val unlocked = previousPassed
-                previousPassed = passed
+                val skipped = !passed && p?.isSkipped == true
+                previousPassed = passed || skipped
                 step.copy(
                     index = i,
                     isRead = p?.isRead == true,
                     isPassed = passed,
+                    isSkipped = skipped,
                     isUnlocked = unlocked,
                     ownTaskCount = ownTaskCounts[step.key] ?: 0,
                     bestScore = p?.takeIf { it.bestTotal > 0 }?.let { "${it.bestCorrect}/${it.bestTotal}" }
@@ -128,8 +142,9 @@ object CourseBuilder {
     }
 
     /**
-     * Marks which topics are started and which are completed: every step and the final check are passed.
-     * A topic without lessons has no course to pass: it is completed once all its tasks are solved.
+     * Marks which topics are started and which are completed: every step and the final check are passed
+     * or skipped. A topic without lessons has no course to pass: it is completed once all its tasks are solved, and
+     * skipping it is stored as its final check.
      */
     fun withCourseProgress(
         topics: List<TopicMasteryState>,
@@ -137,15 +152,19 @@ object CourseBuilder {
         progress: Map<String, Progress>
     ): List<TopicMasteryState> {
         val byTopic = articles.groupBy { it.topicId }
-        val opened = progress.filterValues { it.isRead || it.isPassed }.keys.mapTo(HashSet()) { it.substringBeforeLast('#') }
+        val opened = progress.filterValues { it.isRead || it.isPassed || it.isSkipped }.keys.mapTo(HashSet()) { it.substringBeforeLast('#') }
         return topics.map { t ->
             val id = t.topic.id
             val own = byTopic[id]
+            val final = progress[finalKey(id)]
+            // The final check is the cheap test: the course is built only for the few topics that are past it.
+            val course = if (own != null && (final?.isPassed == true || final?.isSkipped == true)) build(id, own, progress, emptyMap()) else null
+            val isSolved = own == null && t.totalQuestions > 0 && t.masteredQuestions == t.totalQuestions
+            val isSkippedWhole = own == null && !isSolved && final?.isSkipped == true
             t.copy(
                 isStarted = t.attempts > 0 || id in opened || own.orEmpty().any { it.id in opened },
-                isCompleted = if (own == null) t.totalQuestions > 0 && t.masteredQuestions == t.totalQuestions
-                // The final check is the cheap test: the course is built only for the few topics that passed it.
-                else progress[finalKey(id)]?.isPassed == true && build(id, own, progress, emptyMap()).isComplete
+                isCompleted = isSolved || isSkippedWhole || course?.isComplete == true,
+                isTestSkipped = isSkippedWhole || course?.let { it.isComplete && it.skippedCount > 0 } == true
             )
         }
     }

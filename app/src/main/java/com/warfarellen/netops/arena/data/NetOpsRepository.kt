@@ -261,8 +261,19 @@ class NetOpsRepository(
 
     fun mergeQuestions(
         customQuestions: List<CustomQuestionEntity>,
-        categories: List<CategoryInfo>
-    ): List<ChallengeQuestion> {
+        categories: List<CategoryInfo>,
+        /** Tasks of deleted topics stay stored for a restore, but nothing shows or asks them. */
+        deletedTopics: Set<String> = emptySet()
+    ): List<ChallengeQuestion> = allQuestions(customQuestions, categories).withoutTopics(deletedTopics) { it.topicId }
+
+    private inline fun <T> List<T>.withoutTopics(deleted: Set<String>, topicOf: (T) -> String?): List<T> =
+        if (deleted.isEmpty()) this else filterNot { topicOf(it) in deleted }
+
+    fun deletedTopicIds(customTopics: List<CustomTopicEntity>): Set<String> = customTopics.filter { it.isDeleted }.mapTo(HashSet()) { it.id }
+
+    suspend fun deletedTopicIds(): Set<String> = withContext(Dispatchers.IO) { deletedTopicIds(dao.getCustomTopicsOnce()) }
+
+    private fun allQuestions(customQuestions: List<CustomQuestionEntity>, categories: List<CategoryInfo>): List<ChallengeQuestion> {
         if (customQuestions.isEmpty()) return ChallengeBank.allQuestions
         val catById = categories.associateBy { it.id }
         val customById = customQuestions.associateBy { it.id }
@@ -419,8 +430,11 @@ class NetOpsRepository(
 
     fun mergeManualArticles(
         customArticles: List<CustomArticleEntity>,
-        categories: List<CategoryInfo>
-    ): List<ManualArticle> {
+        categories: List<CategoryInfo>,
+        deletedTopics: Set<String> = emptySet()
+    ): List<ManualArticle> = allArticles(customArticles, categories).withoutTopics(deletedTopics) { it.topicId }
+
+    private fun allArticles(customArticles: List<CustomArticleEntity>, categories: List<CategoryInfo>): List<ManualArticle> {
         if (customArticles.isEmpty()) return allBuiltInArticles
         val catById = categories.associateBy { it.id }
         val customById = customArticles.associateBy { it.id }
@@ -613,7 +627,7 @@ class NetOpsRepository(
         val progressById = toProgressRecords(snapshot.allProgress)
         val categories = mergeCategories(snapshot.customCats)
         val mergedTopics = mergeTopics(snapshot.customTopics, categories)
-        val allQuestions = mergeQuestions(snapshot.customQs, categories)
+        val allQuestions = mergeQuestions(snapshot.customQs, categories, deletedTopicIds(snapshot.customTopics))
 
         // Offline variety: fresh tasks generated from built-in course facts join the pool,
         // drawn only from course sections up to the level being played.
@@ -928,10 +942,17 @@ class NetOpsRepository(
         dao.upsertCustomTopic(topic.copy(isDeleted = false))
     }
 
-    suspend fun deleteCustomTopic(topicId: String) = atomic {
+    /**
+     * Deletes a topic, a built-in or an own one. Its row stays with a mark, and its lessons and tasks stay stored but
+     * hidden, so that [restoreTopic] brings back everything, also what AI was paid for.
+     */
+    suspend fun deleteTopic(topicId: String) = atomic {
         snapshotBefore(ContentKind.TOPIC, topicId, AppText.get(R.string.code_deletion))
+        val stored = dao.getCustomTopicsOnce().firstOrNull { it.id == topicId }
         val builtIn = TopicMapBank.findTopic(topicId)
-        if (builtIn != null) {
+        if (stored != null) {
+            dao.upsertCustomTopic(stored.copy(isDeleted = true))
+        } else if (builtIn != null) {
             dao.upsertCustomTopic(
                 CustomTopicEntity(
                     id = builtIn.id,
@@ -942,21 +963,20 @@ class NetOpsRepository(
                     descriptionRu = builtIn.descriptionRu,
                     prerequisitesCsv = builtIn.prerequisites.joinToString(","),
                     linkedProtocolId = builtIn.linkedProtocolId,
-                    sourceLabel = "Built-in",
+                    sourceLabel = PRISTINE,
                     isDeleted = true
                 )
             )
-        } else {
-            dao.deleteCustomTopic(topicId)
-            dao.deleteCustomQuestionsByTopic(topicId)
-            dao.deleteCustomArticlesByTopic(topicId)
         }
     }
 
-    suspend fun restoreBuiltInTopic(topicId: String) = withContext(Dispatchers.IO) {
-        if (topicId in builtInTopicIds) {
-            dao.deleteCustomTopic(topicId)
-        }
+    suspend fun restoreTopic(topicId: String) = atomic { undelete(topicId) }
+
+    private suspend fun undelete(topicId: String) {
+        val stored = dao.getCustomTopicsOnce().firstOrNull { it.id == topicId && it.isDeleted } ?: return
+        // A built-in topic the player never edited needs no row; an edited one keeps the edits.
+        if (topicId in builtInTopicIds && stored.sourceLabel == PRISTINE) dao.deleteCustomTopic(topicId)
+        else dao.upsertCustomTopic(stored.copy(isDeleted = false))
     }
 
     suspend fun restoreAllCurriculumBuiltIns() = atomic {
@@ -966,6 +986,7 @@ class NetOpsRepository(
         if (builtInTopicIds.isNotEmpty()) {
             dao.deleteCustomTopicsByIds(builtInTopicIds.toList())
         }
+        deletedTopicIds(dao.getCustomTopicsOnce()).forEach { undelete(it) }
     }
 
     /**
@@ -993,7 +1014,11 @@ class NetOpsRepository(
         } ?: pack.category
         val categoryId = if (pack.topic.categoryId == pack.category?.id) category!!.id else pack.topic.categoryId
         val topicId = pack.topic.id.takeIf { it in builtInTopicIds }
-            ?: freeId(pack.topic.id, pack.topic.titleRu, dao.getCustomTopicsOnce().firstOrNull { it.id == pack.topic.id }?.titleRu)
+            ?: dao.getCustomTopicsOnce().firstOrNull { it.id == pack.topic.id }.let { stored ->
+                // A deleted topic keeps its own lessons for a restore: a new one with the same title must not take them over.
+                if (stored?.isDeleted == true) "${pack.topic.id}_${java.util.UUID.randomUUID().toString().take(8)}"
+                else freeId(pack.topic.id, pack.topic.titleRu, stored?.titleRu)
+            }
         pack.copy(
             category = category,
             topic = pack.topic.copy(id = topicId, categoryId = categoryId),
@@ -1247,7 +1272,7 @@ class NetOpsRepository(
     private suspend fun unhideBuiltInTopic(topicId: String) {
         if (dao.getCustomTopicsOnce().none { it.id == topicId && it.isDeleted }) return
         snapshotBefore(ContentKind.TOPIC, topicId, AppText.get(R.string.code_import))
-        dao.deleteCustomTopic(topicId)
+        undelete(topicId)
     }
 
     suspend fun saveCustomQuestion(question: CustomQuestionEntity) = atomic {
@@ -1567,12 +1592,44 @@ class NetOpsRepository(
                 cur.copy(
                     isRead = true,
                     isPassed = cur.isPassed || passed,
+                    isSkipped = cur.isSkipped && !passed,
                     bestCorrect = if (better) correct else cur.bestCorrect,
                     bestTotal = if (better) total else cur.bestTotal,
                     updatedAtMillis = System.currentTimeMillis()
                 )
             )
         }
+
+    /** A check that the player skips: [tasks] is how many tasks it has. */
+    data class SkippedCheck(val stepKey: String, val tasks: Int)
+
+    /** XP for skipping a check of [tasks] tasks: a half of what solving all of them gives. */
+    fun skipXp(tasks: Int): Int =
+        engines.quiz.calculateSessionXp(GameMode.TRACK_DRILL, correctCount = tasks, maxCombo = tasks, difficulty = QuizDifficulty.ADAPTIVE) / 2
+
+    /**
+     * Marks checks of a topic as skipped and gives a half of their XP; returns the XP. Checks that are passed or skipped
+     * already give nothing. [readKeys] are the steps without a check, which only have to be read.
+     */
+    suspend fun skipChecks(topicId: String, checks: List<SkippedCheck>, readKeys: List<String> = emptyList()): Int = atomic {
+        val now = System.currentTimeMillis()
+        suspend fun row(key: String) = dao.getLessonProgress(key) ?: com.warfarellen.netops.arena.data.local.LessonProgressEntity(key, topicId)
+        readKeys.map { row(it) }.filterNot { it.isRead }.forEach { dao.upsertLessonProgress(it.copy(isRead = true, updatedAtMillis = now)) }
+        val earned = checks.sumOf { check ->
+            val cur = row(check.stepKey)
+            if (cur.isPassed || cur.isSkipped) return@sumOf 0
+            val xp = skipXp(check.tasks)
+            dao.upsertLessonProgress(cur.copy(isSkipped = true, skipXp = xp, updatedAtMillis = now))
+            xp
+        }
+        if (earned > 0) {
+            val profile = dao.getProfileOnce() ?: EngineerProfileEntity()
+            dao.upsertProfile(profile.copy(xp = profile.xp + earned))
+        }
+        earned
+    }
+
+    suspend fun hasSkipXp(stepKey: String): Boolean = withContext(Dispatchers.IO) { (dao.getLessonProgress(stepKey)?.skipXp ?: 0) > 0 }
 
     /** Tasks bound to one course step (built-in fallback is decided by the caller). */
     suspend fun questionsForStep(stepKey: String): List<ChallengeQuestion> = withContext(Dispatchers.IO) {
@@ -1656,16 +1713,22 @@ class NetOpsRepository(
         totalCount: Int,
         maxCombo: Int,
         durationSec: Int,
-        difficulty: QuizDifficulty = QuizDifficulty.ADAPTIVE
+        difficulty: QuizDifficulty = QuizDifficulty.ADAPTIVE,
+        /** The course check this session was: XP already given for skipping it is not given twice. */
+        courseStepKey: String? = null
     ): Int = atomic {
         val current = dao.getProfileOnce() ?: EngineerProfileEntity()
         val today = currentEpochDay()
-        val xpEarned = engines.quiz.calculateSessionXp(
+        val fullXp = engines.quiz.calculateSessionXp(
             mode = mode,
             correctCount = correctCount,
             maxCombo = maxCombo,
             difficulty = difficulty
         )
+        val skipped = courseStepKey?.let { dao.getLessonProgress(it) }?.takeIf { it.skipXp > 0 }
+        val alreadyGiven = minOf(skipped?.skipXp ?: 0, fullXp)
+        if (skipped != null && alreadyGiven > 0) dao.upsertLessonProgress(skipped.copy(skipXp = skipped.skipXp - alreadyGiven))
+        val xpEarned = fullXp - alreadyGiven
         val newStreak = engines.quiz.computeUpdatedStreak(
             lastPlayedEpochDay = current.lastPlayedEpochDay,
             currentStreak = current.streakDays,
@@ -1903,6 +1966,8 @@ class NetOpsRepository(
 
         const val LAB_KIND_PROTOCOL = "PROTOCOL"
         const val LAB_KIND_ANATOMY_SCENARIO = "ANATOMY_SCENARIO"
+        /** Source label of a row that only hides a built-in topic. */
+        private const val PRISTINE = "Built-in"
         private val WHITESPACE = Regex("\\s+")
     }
 }

@@ -472,6 +472,25 @@ class NetOpsViewModelAiTest {
     }
 
     @Test
+    fun `a lesson the player deleted is not written again`() {
+        ai.lessonsBeforeHang = 1
+        vm.generateCurriculumWithAi("Routing", "ROUTING_L3", "", true, 1)
+        runBlocking { withTimeout(15_000) { while (db.netOpsDao().getCustomTopicsOnce().isEmpty() || ai.packCalls < 2) kotlinx.coroutines.delay(20) } }
+        val id = background.work.items.value.single().id
+        vm.stopWork(id)
+        awaitState { !it.isGeneratingCurriculum }
+        val one = runBlocking { db.netOpsDao().getCustomTopicsOnce().single() }
+        vm.deleteTopic(one.id)
+        awaitState { st -> st.deletedTopics.any { it.id == one.id } }
+        ai.lessonsBeforeHang = Int.MAX_VALUE
+        vm.resumeWork(id)
+        awaitWork { it.singleOrNull()?.state == AiWorkState.READY }
+        assertEquals("only the lesson that is missing", 3, ai.packCalls)
+        assertFalse(background.work.items.value.single().canResume)
+        assertEquals(setOf("One" to true, "Two" to false), runBlocking { db.netOpsDao().getCustomTopicsOnce().map { it.titleRu to it.isDeleted }.toSet() })
+    }
+
+    @Test
     fun `lessons without tasks get them at the end or after a continue`() {
         ai.withoutTasks = setOf(2)
         ai.taskFailure = IllegalStateException("broken JSON")

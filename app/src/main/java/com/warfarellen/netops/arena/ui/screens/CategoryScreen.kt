@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -52,6 +53,7 @@ import com.warfarellen.netops.arena.ui.components.ListGroup
 import com.warfarellen.netops.arena.ui.components.ListRow
 import com.warfarellen.netops.arena.ui.components.ScreenTopBar
 import com.warfarellen.netops.arena.ui.components.SectionTitle
+import com.warfarellen.netops.arena.ui.components.TopicMenu
 import com.warfarellen.netops.arena.ui.components.successColor
 
 /**
@@ -84,14 +86,20 @@ internal fun topicStatus(t: TopicMasteryState): String = when {
     // A few right answers in an unfinished topic don't make it strong yet.
     !t.isCompleted && t.isStarted && (t.health == TopicHealth.STRONG || t.health == TopicHealth.UNEXPLORED) -> stringResource(R.string.topic_status_started)
     !t.isCompleted -> t.health.labelRu
+    t.isTestSkipped -> stringResource(R.string.topic_status_skipped)
     t.openMistakes > 0 -> stringResource(R.string.topic_status_done_mistakes, t.openMistakes)
     t.health == TopicHealth.REVIEW_DUE -> stringResource(R.string.topic_status_done_review)
     else -> stringResource(R.string.topic_status_done)
 }
 
-/** Blue: not started, yellow: started, green: completed. The last two are fixed, a palette of the phone could make them alike. */
+/** Mark of a topic or a step whose check was skipped. */
+@Composable
+internal fun skippedColor(): Color = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFCBA6FF) else Color(0xFF7A3FC0)
+
+/** Blue: not started, yellow: started, green: completed, violet: completed without checks. All but blue are fixed, a palette of the phone could make them alike. */
 @Composable
 internal fun topicColor(t: TopicMasteryState): Color = when {
+    t.isTestSkipped -> skippedColor()
     t.isCompleted -> successColor()
     t.isStarted -> if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFFFCA45) else Color(0xFF946200)
     else -> MaterialTheme.colorScheme.primary
@@ -121,10 +129,14 @@ fun CategoryScreen(
     /** Shows the lesson that is being written now: (id of the work). */
     onReadDraft: (String) -> Unit = {},
     /** Asks AI for one more lesson in this course: (prompt, tier). */
-    onExtendWithAi: (String, Int) -> Unit = { _, _ -> }
+    onExtendWithAi: (String, Int) -> Unit = { _, _ -> },
+    skipXp: (String) -> Int = { 0 },
+    onSkipChecks: (String) -> Unit = {},
+    onDeleteTopic: (String) -> Unit = {}
 ) {
     BackHandler { onBack() }
     val completed = topics.count { it.isCompleted }
+    val skipped = topics.count { it.isTestSkipped }
     val next = nextCategoryTopic(topics)
     val coming = planned.filter { p -> topics.none { it.topic.id == p.topicId } }
     val lessonCounts = articles.filter { it.section != ManualSection.GUIDE }.groupingBy { it.topicId }.eachCount()
@@ -145,12 +157,13 @@ fun CategoryScreen(
                 item(key = "head") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            stringResource(R.string.category_progress, completed, topics.size + coming.size),
+                            if (skipped > 0) stringResource(R.string.category_progress_skipped, completed, topics.size + coming.size, skipped)
+                            else stringResource(R.string.category_progress, completed, topics.size + coming.size),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         LinearProgressIndicator(
-                            progress = { if (topics.isEmpty()) 0f else completed.toFloat() / (topics.size + coming.size) },
+                            progress = { if (topics.isEmpty()) 0f else topics.sumOf { it.credit.toDouble() }.toFloat() / (topics.size + coming.size) },
                             modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(99.dp)),
                             strokeCap = StrokeCap.Round,
                             gapSize = 0.dp,
@@ -210,9 +223,20 @@ fun CategoryScreen(
                                         append(stringResource(R.string.category_lessons_count, lessons))
                                         taskCounts[t.topic.id]?.let { append(" • ").append(stringResource(R.string.category_tasks_count, it)) }
                                     },
-                                    icon = if (t.isCompleted) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.MenuBook,
+                                    icon = when {
+                                        t.isTestSkipped -> Icons.Rounded.FastForward
+                                        t.isCompleted -> Icons.Rounded.CheckCircle
+                                        else -> Icons.AutoMirrored.Rounded.MenuBook
+                                    },
                                     accent = topicColor(t),
                                     tag = "category_topic_$i",
+                                    showChevron = false,
+                                    trailing = {
+                                        TopicMenu(
+                                            t, skipXp = { skipXp(t.topic.id) }, onSkipChecks = { onSkipChecks(t.topic.id) },
+                                            onDelete = { onDeleteTopic(t.topic.id) }, tag = "category_topic_menu_$i"
+                                        )
+                                    },
                                     onClick = { onOpenTopic(t.topic.id) }
                                 )
                             }

@@ -499,6 +499,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onResetTopologyGraph = viewModel::resetQuestionTopologyGraph,
                     onSubmitTopologySolution = viewModel::submitTopologySolution,
                     onNextQuestion = viewModel::nextQuestion,
+                    onSkipCheck = viewModel::skipRunningCheck,
                     onToggleBookmark = viewModel::toggleBookmark,
                     onReplay = {
                         if (activeSession.mode == GameMode.AI_QUIZ) {
@@ -582,7 +583,11 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     aiConfigured = uiState.aiConfig.isConfigured,
                     isGenerating = uiState.isGeneratingCurriculum,
                     generationStatus = uiState.curriculumStatus,
-                    planned = viewModel.plannedLessons.collectAsStateWithLifecycle().value[cat.category.id].orEmpty(),
+                    planned = viewModel.plannedLessons.collectAsStateWithLifecycle().value[cat.category.id].orEmpty()
+                        .filterNot { lesson -> uiState.deletedTopics.any { it.id == lesson.topicId } },
+                    skipXp = viewModel::skipXp,
+                    onSkipChecks = viewModel::skipTopicChecks,
+                    onDeleteTopic = viewModel::deleteTopic,
                     taskCounts = remember(uiState.allEditableQuestions) { uiState.allEditableQuestions.groupingBy { it.topicId }.eachCount() },
                     onReadDraft = viewModel::readWork,
                     onExtendWithAi = { prompt, tier ->
@@ -763,10 +768,10 @@ private fun CurriculumManagerHost(uiState: NetOpsUiState, coach: com.warfarellen
         onImportJson = { editingTopic = null; editingCategory = null; studioTab = 2 },
         onEditTopic = { editingTopic = it; editingCategory = null; studioTab = 1 },
         onEditCategory = { editingCategory = it; editingTopic = null; studioTab = 1 },
-        onHideTopic = { viewModel.deleteCustomTopic(it.id) },
+        onHideTopic = { viewModel.deleteTopic(it.id) },
         onHideCategory = { viewModel.deleteCustomCategory(it.id) },
         onSetCategoryInTrack = viewModel::setCategoryInTrack,
-        onRestoreTopic = viewModel::restoreBuiltInTopic,
+        onRestoreTopic = viewModel::restoreTopic,
         onRestoreAll = viewModel::restoreAllCurriculumBuiltIns,
         onTopicHistory = { viewModel.openRevisions(ContentKind.TOPIC, it.id, it.titleRu) },
         onOpenTopic = { id -> viewModel.closeCurriculumManager(); viewModel.openTopicPage(id) },
@@ -785,7 +790,7 @@ private fun CurriculumManagerHost(uiState: NetOpsUiState, coach: com.warfarellen
             onGenerateWithAi = viewModel::generateCurriculumWithAi,
             onImportJson = viewModel::importCurriculumFromJson,
             onSaveTopic = viewModel::saveTopic,
-            onDeleteTopic = viewModel::deleteCustomTopic,
+            onDeleteTopic = viewModel::deleteTopic,
             onSaveCategory = viewModel::saveCategory,
             onDeleteCategory = viewModel::deleteCustomCategory,
             onClearStatus = viewModel::clearCurriculumStatus
@@ -858,6 +863,8 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.
             onOpenStep = { viewModel.openCourseStep(topicId, it.key) },
             onCheck = { viewModel.startCourseCheck(topicId, openStep) },
             gen = coach.topicGen.takeIf { it.topicId == topicId },
+            skipXp = viewModel.skipXp(openStep),
+            onSkip = { viewModel.skipCourseCheck(topicId, openStep) },
             onListen = { viewModel.listenToTopic(topicId, fromKey = openStep.key) }
         )
         return
@@ -892,7 +899,10 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.
         onOpenStep = { step -> viewModel.openCourseStep(topicId, step.key) },
         onListen = { viewModel.listenToTopic(topicId, fromKey = course.current?.key) },
         isGeneratingQuiz = uiState.isGeneratingAiQuiz,
-        quizError = uiState.aiQuizError
+        quizError = uiState.aiQuizError,
+        skipXp = { viewModel.skipXp(topicId) },
+        onSkipChecks = { viewModel.skipTopicChecks(topicId) },
+        onDeleteTopic = { viewModel.deleteTopic(topicId) }
     )
     if (choosingTaskLevel) {
         com.warfarellen.netops.arena.ui.components.TaskLevelDialog(
@@ -928,7 +938,7 @@ private fun TopicPageHost(uiState: NetOpsUiState, coach: com.warfarellen.netops.
             onGenerateWithAi = viewModel::generateCurriculumWithAi,
             onImportJson = viewModel::importCurriculumFromJson,
             onSaveTopic = viewModel::saveTopic,
-            onDeleteTopic = { id -> viewModel.deleteCustomTopic(id); viewModel.closeTopicPage() },
+            onDeleteTopic = { id -> viewModel.deleteTopic(id) },
             onSaveCategory = viewModel::saveCategory,
             onDeleteCategory = viewModel::deleteCustomCategory,
             onClearStatus = viewModel::clearCurriculumStatus
@@ -1318,7 +1328,7 @@ private fun TracksTab(
         onGenerateWithAi = viewModel::generateCurriculumWithAi,
         onImportJson = viewModel::importCurriculumFromJson,
         onSaveTopic = viewModel::saveTopic,
-        onDeleteTopic = viewModel::deleteCustomTopic,
+        onDeleteTopic = viewModel::deleteTopic,
         onSaveCategory = viewModel::saveCategory,
         onDeleteCategory = viewModel::deleteCustomCategory,
         onClearStudioStatus = viewModel::clearCurriculumStatus,

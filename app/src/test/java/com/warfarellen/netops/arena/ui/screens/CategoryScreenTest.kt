@@ -5,6 +5,9 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.model.DomainMastery
 import com.warfarellen.netops.arena.model.NetworkDomain
@@ -58,6 +61,78 @@ class CategoryScreenTest {
         assertEquals("b", nextCategoryTopic(t)?.topic?.id)
         assertEquals("b", nextCategoryTopic(listOf(done("a", 1, TopicHealth.STRONG), done("b", 2, TopicHealth.WEAK)))?.topic?.id)
         assertEquals("a", nextCategoryTopic(listOf(done("a", 1, TopicHealth.STRONG)))?.topic?.id)
+    }
+
+    @Test
+    fun aTopicWithSkippedChecksIsMarkedAndCanBeSkippedOrDeletedFromTheList() {
+        val topics = listOf(
+            topic("Архитектура ASIC", "A", 1, TopicHealth.STRONG, attempts = 9).copy(isCompleted = true),
+            topic("Буферы и MMU", "A", 1, TopicHealth.UNEXPLORED).copy(isCompleted = true, isTestSkipped = true),
+            topic("Очереди", "A", 1, TopicHealth.UNEXPLORED), topic("WRED и ECN", "A", 2, TopicHealth.UNEXPLORED)
+        )
+        val log = mutableListOf<String>()
+        rule.setContent {
+            NetOpsArenaTheme(darkTheme = true, dynamicColor = false) {
+                CategoryScreen(
+                    DomainMastery(NetworkDomain.ROUTING_L3, totalQuestions = 25, masteredCount = 9, needsReviewCount = 1, accuracyPercent = 90),
+                    topics, emptyList(), onBack = {}, onOpenTopic = { log += "open $it" }, onDrill = {},
+                    skipXp = { 264 }, onSkipChecks = { log += "skip $it" }, onDeleteTopic = { log += "delete $it" }
+                )
+            }
+        }
+        rule.onNodeWithText("Пройдено тем: 2 из 4, без проверки: 1 (за половину)").assertExists()
+        rule.onNodeWithTag("category_topic_1").assertTextContains("Пройдена без проверки • уроков: 0")
+        screenshot("category-skipped")
+
+        rule.onNodeWithTag("category_topic_menu_1").performClick()
+        rule.onNodeWithTag("topic_skip_checks").assertDoesNotExist()
+        rule.onNodeWithTag("topic_delete").performClick()
+        assertEquals("nothing happens without a confirmation", emptyList<String>(), log)
+        rule.onNodeWithTag("topic_delete_confirm").performClick()
+        rule.onNodeWithTag("category_topic_menu_2").performClick()
+        rule.onNodeWithTag("topic_skip_checks").performClick()
+        rule.onNodeWithText("+264 XP вместо 528", substring = true).assertExists()
+        rule.onNodeWithTag("topic_skip_confirm").performClick()
+        assertEquals(listOf("delete Буферы и MMU", "skip Очереди"), log)
+    }
+
+    private fun screenshot(name: String) {
+        val dir = System.getenv("NETOPS_SCREENSHOT_DIR") ?: return
+        rule.waitForIdle()
+        val view = rule.activity.window.decorView
+        val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(android.graphics.Canvas(bitmap)) }
+        File(dir).mkdirs()
+        File(dir, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** The reader of a step: a skip, then the mark on the skipped step. */
+    @Test
+    fun aStepOffersToSkipItsCheck() {
+        val steps = listOf("Зачем нужен DR", "Выборы DR и BDR", "Итоговый контроль").mapIndexed { i, title ->
+            com.warfarellen.netops.arena.ui.coach.CourseStep("a#$i", i, title, "Маршрутизаторы в одном сегменте выбирают DR.", "a", isUnlocked = i == 0, isFinal = i == 2)
+        }
+        var shown by androidx.compose.runtime.mutableStateOf(steps[0])
+        var skips = 0
+        rule.setContent {
+            NetOpsArenaTheme(darkTheme = true, dynamicColor = false) {
+                CourseStepScreen(
+                    "OSPF", com.warfarellen.netops.arena.ui.coach.TopicCourse("t", steps), shown, aiConfigured = false,
+                    onBack = {}, onOpenStep = {}, onCheck = {}, skipXp = 66, onSkip = { skips++ }
+                )
+            }
+        }
+        rule.onNodeWithText("Пропуск проверки даёт половину баллов: +66 XP").assertExists()
+        screenshot("step-skip")
+        rule.onNodeWithTag("step_skip").performClick()
+        assertEquals(1, skips)
+        shown = steps[0].copy(isSkipped = true)
+        rule.onNodeWithTag("step_skipped_note").assertExists()
+        rule.onNodeWithTag("step_skip").assertDoesNotExist()
+        rule.onNodeWithTag("step_recheck").assertExists()
+        screenshot("step-skipped")
+        shown = steps[2]
+        rule.onNodeWithTag("step_skip").assertExists()
     }
 
     @Test

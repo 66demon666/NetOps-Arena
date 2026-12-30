@@ -304,4 +304,41 @@ class NetOpsViewModelSessionTest {
         assertEquals(null, vm.assistantConfirm.value)
         await { vm.uiState.first { q.id in it.bookmarkedQuestionIds } }
     }
+
+    @Test
+    fun `skipping the checks of a topic completes it with a mark and deleting it closes its page`() {
+        val id = "top_ospf_core"
+        await { vm.uiState.first { st -> st.topicMastery.any { it.topic.id == id } && st.manualArticles.any { it.topicId == id } } }
+        val expected = vm.skipXp(id)
+        assertTrue(expected > 0)
+        vm.skipTopicChecks(id)
+        val done = await { vm.uiState.first { st -> st.topicMastery.first { it.topic.id == id }.isCompleted && st.profile.xp > 0 } }
+        assertTrue(done.topicMastery.first { it.topic.id == id }.isTestSkipped)
+        assertEquals(expected, done.profile.xp)
+
+        vm.openTopicPage(id)
+        vm.deleteTopic(id)
+        val after = await { vm.uiState.first { st -> st.deletedTopics.isNotEmpty() } }
+        assertEquals(id, after.deletedTopics.single().id)
+        assertTrue(after.topicMastery.none { it.topic.id == id } && after.allEditableQuestions.none { it.topicId == id } && after.manualArticles.none { it.topicId == id })
+        assertEquals("the XP stays", expected, after.profile.xp)
+        vm.restoreTopic(id)
+        val back = await { vm.uiState.first { it.deletedTopics.isEmpty() } }
+        assertTrue(back.topicMastery.first { it.topic.id == id }.isTestSkipped)
+    }
+
+    @Test
+    fun `a running check can be skipped and the next step opens`() {
+        val id = "top_ospf_core"
+        await { vm.uiState.first { st -> st.manualArticles.any { it.topicId == id } } }
+        val course = com.warfarellen.netops.arena.ui.coach.CourseBuilder.build(id, vm.uiState.value.manualArticles.filter { it.topicId == id }, emptyMap(), emptyMap())
+        val step = course.steps.first { it.canSkip }
+        vm.openTopicPage(id)
+        vm.startCourseCheck(id, step)
+        await { vm.uiState.first { it.activeSession?.canSkipCheck == true } }
+        vm.skipRunningCheck()
+        await { vm.uiState.first { it.activeSession == null && it.profile.xp > 0 } }
+        assertEquals(course.steps[step.index + 1].key, vm.openStepKey.value)
+        assertTrue(await { vm.lessonProgress.first { it[step.key]?.isSkipped == true } }.getValue(step.key).let { !it.isPassed })
+    }
 }

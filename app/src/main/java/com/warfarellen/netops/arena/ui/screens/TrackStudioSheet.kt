@@ -411,7 +411,7 @@ fun TrackStudioSheet(
                                 ) {
                                     Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
                                     Spacer(Modifier.width(4.dp))
-                                    Text(if (editingTopic.isCustom) stringResource(R.string.interactive_topology_canvas_udalit) else stringResource(R.string.manual_article_editor_skryt))
+                                    Text(stringResource(R.string.interactive_topology_canvas_udalit))
                                 }
                             }
                             Button(

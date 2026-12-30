@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="topic_skip_checks">Пропустить тестирование</string>
+    <string name="topic_skip_title">Пропустить тестирование?</string>
+    <string name="topic_skip_text">Тема «%1$s» станет пройденной без проверки. Вы получите +%2$d XP вместо %3$d, а в прогрессе курса она пойдёт за половину. Остальные баллы можно получить позже: пройдите проверки, и пометка исчезнет.</string>
+    <string name="topic_delete_title">Удалить тему?</string>
+    <string name="topic_delete_text">Тема «%1$s» исчезнет вместе с уроками и задачами. Набранные баллы останутся. Вернуть её можно в учебном плане, в разделе «Удалённые».</string>
+    <string name="topic_status_skipped">Пройдена без проверки</string>
+    <string name="category_progress_skipped">Пройдено тем: %1$d из %2$d, без проверки: %3$d (за половину)</string>
+    <string name="topic_done_skipped">Пройдено %1$d из %2$d, без проверки: %3$d</string>
+    <string name="topic_step_skipped">Проверка пропущена, половина баллов</string>
+    <string name="topic_step_skip_hint">Пропуск проверки даёт половину баллов: +%1$d XP</string>
+    <string name="topic_step_skipped_note">Проверка пропущена, засчитана половина баллов. Пройдите её, чтобы получить остальные.</string>
+    <string name="session_skip_check">Пропустить проверку</string>
+    <string name="session_skip_deducted">Половина баллов за эту проверку уже была начислена при пропуске.</string>
+    <string name="work_course_lessons_deleted">Все уроки курса удалены, генерация остановлена.</string>
+</resources>

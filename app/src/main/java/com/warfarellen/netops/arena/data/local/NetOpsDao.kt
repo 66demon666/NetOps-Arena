@@ -101,9 +101,6 @@ interface NetOpsDao {
     @Query("DELETE FROM custom_questions WHERE id = :id")
     suspend fun deleteCustomQuestion(id: String)
 
-    @Query("DELETE FROM custom_questions WHERE topicId = :topicId")
-    suspend fun deleteCustomQuestionsByTopic(topicId: String)
-
     @Query("DELETE FROM custom_questions WHERE id IN (:ids)")
     suspend fun deleteCustomQuestionsByIds(ids: List<String>)
 
@@ -119,9 +116,6 @@ interface NetOpsDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCustomArticle(article: CustomArticleEntity)
-
-    @Query("DELETE FROM custom_articles WHERE topicId = :topicId")
-    suspend fun deleteCustomArticlesByTopic(topicId: String)
 
     @Query("DELETE FROM custom_articles WHERE id = :id")
     suspend fun deleteCustomArticle(id: String)

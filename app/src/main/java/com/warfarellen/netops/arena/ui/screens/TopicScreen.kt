@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
@@ -116,7 +117,10 @@ fun TopicScreen(
     onOpenStep: (com.warfarellen.netops.arena.ui.coach.CourseStep) -> Unit = {},
     isGeneratingQuiz: Boolean = false,
     quizError: String? = null,
-    onListen: () -> Unit = {}
+    onListen: () -> Unit = {},
+    skipXp: () -> Int = { 0 },
+    onSkipChecks: () -> Unit = {},
+    onDeleteTopic: () -> Unit = {}
 ) {
     val gen = coach.topicGen.takeIf { it.topicId == topic.topic.id }
     BackHandler { onBack() }
@@ -126,7 +130,6 @@ fun TopicScreen(
     fun isBusy(action: String) = gen?.isRunning == true && startedBy == action
     var quizAsked by androidx.compose.runtime.saveable.rememberSaveable(t.id) { mutableStateOf(false) }
     val skill = coach.skills[t.id]
-    var menuOpen by remember { mutableStateOf(false) }
     var topicTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     val theory = articles.filter { it.section != ManualSection.GUIDE }
     val guides = articles.filter { it.section == ManualSection.GUIDE }
@@ -146,30 +149,27 @@ fun TopicScreen(
                 backTag = "topic_back"
             ) {
                 com.warfarellen.netops.arena.ui.components.AiModeButton(com.warfarellen.netops.arena.data.ai.AiActivity.LESSON, com.warfarellen.netops.arena.data.ai.AiActivity.QUIZ)
-                Box {
-                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("topic_menu")) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.topic_deystviya_s_temoy))
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.curriculum_manager_izmenit_temu)) },
-                            leadingIcon = { Icon(Icons.Rounded.Edit, null) },
-                            onClick = { menuOpen = false; onEditTopic() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.topic_uluchshit_opisanie_s_ii)) },
-                            leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) },
-                            onClick = {
-                                menuOpen = false
-                                onAsk(AppText.get(R.string.topic_predlozhi_uluchshennoe_opisanie_temy, t.titleRu, t.id))
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.topic_istoriya_izmeneniy)) },
-                            leadingIcon = { Icon(Icons.Rounded.History, null) },
-                            onClick = { menuOpen = false; onTopicHistory() }
-                        )
-                    }
+                com.warfarellen.netops.arena.ui.components.TopicMenu(
+                    topic = topic, skipXp = skipXp, onSkipChecks = onSkipChecks, onDelete = onDeleteTopic, tag = "topic_menu"
+                ) { close ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.curriculum_manager_izmenit_temu)) },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                        onClick = { close(); onEditTopic() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.topic_uluchshit_opisanie_s_ii)) },
+                        leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) },
+                        onClick = {
+                            close()
+                            onAsk(AppText.get(R.string.topic_predlozhi_uluchshennoe_opisanie_temy, t.titleRu, t.id))
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.topic_istoriya_izmeneniy)) },
+                        leadingIcon = { Icon(Icons.Rounded.History, null) },
+                        onClick = { close(); onTopicHistory() }
+                    )
                 }
             }
 
@@ -189,6 +189,13 @@ fun TopicScreen(
                                 else stringResource(R.string.topic_keysov_v_banke, topic.totalQuestions),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (topic.isTestSkipped) {
+                            InfoNote(
+                                text = stringResource(R.string.topic_status_skipped),
+                                icon = Icons.Rounded.FastForward, accent = topicColor(topic),
+                                modifier = Modifier.testTag("topic_skipped_mark")
                             )
                         }
                         if (topic.totalQuestions > 0 && topic.attempts > 0) {
@@ -487,7 +494,8 @@ private fun CourseBlock(
             drawStopIndicator = {}
         )
         Text(
-            stringResource(R.string.topic_proydeno_iz, course.passedCount, course.steps.size),
+            if (course.skippedCount > 0) stringResource(R.string.topic_done_skipped, course.doneCount, course.steps.size, course.skippedCount)
+            else stringResource(R.string.topic_proydeno_iz, course.doneCount, course.steps.size),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -502,7 +510,7 @@ private fun CourseBlock(
             ) {
                 Icon(Icons.Rounded.PlayArrow, null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (course.passedCount == 0) stringResource(R.string.topic_nachat, cur.title) else stringResource(R.string.topic_prodolzhit, cur.title), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (course.doneCount == 0) stringResource(R.string.topic_nachat, cur.title) else stringResource(R.string.topic_prodolzhit, cur.title), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         androidx.compose.material3.OutlinedButton(
@@ -519,12 +527,14 @@ private fun CourseBlock(
                 if (i > 0) ListDivider(inset = 60.dp)
                 val accent = when {
                     step.isPassed -> MaterialTheme.colorScheme.secondary
+                    step.isSkipped -> skippedColor()
                     step.isUnlocked -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 ListRow(
                     title = "${i + 1}. ${step.title}",
                     subtitle = when {
+                        step.isSkipped -> stringResource(R.string.topic_step_skipped)
                         !step.isUnlocked -> stringResource(R.string.topic_luchshe_posle_predyduschego_shaga)
                         step.isFinal -> stringResource(R.string.topic_smeshannye_zadachi_porog_75) + (step.bestScore?.let { stringResource(R.string.topic_luchshiy_rezultat, it) } ?: "")
                         step.isIntro -> stringResource(R.string.topic_min_chteniya, step.readMinutes)
@@ -532,6 +542,7 @@ private fun CourseBlock(
                     },
                     icon = when {
                         step.isPassed -> Icons.Rounded.CheckCircle
+                        step.isSkipped -> Icons.Rounded.FastForward
                         step.isFinal -> Icons.Rounded.WorkspacePremium
                         else -> Icons.AutoMirrored.Rounded.MenuBook
                     },
@@ -570,7 +581,10 @@ fun CourseStepScreen(
     onOpenStep: (com.warfarellen.netops.arena.ui.coach.CourseStep) -> Unit,
     onCheck: () -> Unit,
     gen: com.warfarellen.netops.arena.ui.coach.TopicGenUiState? = null,
-    onListen: () -> Unit = {}
+    onListen: () -> Unit = {},
+    /** XP for skipping the check of this step. */
+    skipXp: Int = 0,
+    onSkip: () -> Unit = {}
 ) {
     BackHandler { onBack() }
     // Without own tasks the check is written by AI first: the button waits, a failure is shown above it.
@@ -631,6 +645,17 @@ fun CourseStepScreen(
                         )
                     }
                 }
+                if (step.isSkipped) {
+                    item {
+                        Spacer(Modifier.height(16.dp))
+                        InfoNote(
+                            text = stringResource(R.string.topic_step_skipped_note),
+                            icon = Icons.Rounded.FastForward,
+                            accent = skippedColor(),
+                            modifier = Modifier.testTag("step_skipped_note")
+                        )
+                    }
+                }
                 if (step.isFinal) {
                     item {
                         Spacer(Modifier.height(24.dp))
@@ -643,6 +668,14 @@ fun CourseStepScreen(
                     text = it,
                     accent = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("step_check_error")
+                )
+            }
+            if (step.canSkip) {
+                Text(
+                    stringResource(R.string.topic_step_skip_hint, skipXp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("step_skip_hint")
                 )
             }
             com.warfarellen.netops.arena.ui.components.StickyActionBar {
@@ -660,15 +693,15 @@ fun CourseStepScreen(
                             .testTag("step_next"),
                         shape = RoundedCornerShape(16.dp)
                     ) { Text(if (next != null) stringResource(R.string.topic_dalshe, next.title) else stringResource(R.string.net_ops_design_system_gotovo), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    step.isPassed && next != null && next.isUnlocked -> {
+                    step.isDone && next != null -> {
                         androidx.compose.material3.OutlinedButton(
                             onClick = startCheck,
                             enabled = !preparingCheck,
-                            modifier = Modifier.height(52.dp),
+                            modifier = Modifier.height(52.dp).testTag("step_recheck"),
                             shape = RoundedCornerShape(16.dp)
                         ) {
                             BusyButtonIcon(preparingCheck)
-                            Text(stringResource(R.string.topic_esche_raz))
+                            Text(stringResource(if (step.isSkipped) R.string.topic_check_yourself else R.string.topic_esche_raz))
                         }
                         Button(
                             onClick = { onOpenStep(next) },
@@ -680,9 +713,9 @@ fun CourseStepScreen(
                         ) { Text(stringResource(R.string.manual_anatomy_embed_section_sleduyuschiy_shag), maxLines = 1) }
                     }
                     else -> {
-                    if (next != null) {
+                    if (step.canSkip) {
                         androidx.compose.material3.OutlinedButton(
-                            onClick = { onOpenStep(next) },
+                            onClick = onSkip,
                             modifier = Modifier.height(52.dp).testTag("step_skip"),
                             shape = RoundedCornerShape(16.dp)
                         ) { Text(stringResource(R.string.topic_propustit)) }

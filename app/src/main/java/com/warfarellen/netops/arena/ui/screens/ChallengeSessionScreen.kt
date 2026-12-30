@@ -156,7 +156,8 @@ fun ChallengeSessionScreen(
     onOpenHint: () -> Unit = {},
     /** A new AI quiz is being generated from the summary; [replayError] explains why it failed. */
     isPreparingReplay: Boolean = false,
-    replayError: String? = null
+    replayError: String? = null,
+    onSkipCheck: () -> Unit = {}
 ) {
     BackHandler { onExit() }
 
@@ -203,6 +204,12 @@ fun ChallengeSessionScreen(
                 showAskAi = session.isRevealed || (session.examLevel == null && hintMode != com.warfarellen.netops.arena.model.HintMode.NONE)
             )
 
+            if (session.canSkipCheck) {
+                androidx.compose.material3.TextButton(
+                    onClick = onSkipCheck,
+                    modifier = Modifier.align(Alignment.End).padding(end = 8.dp).testTag("session_skip_check")
+                ) { Text(stringResource(R.string.session_skip_check)) }
+            }
             session.sourceNote?.takeIf { session.currentIndex == 0 }?.let { note ->
                 Text(
                     text = note,
@@ -1463,7 +1470,7 @@ private fun SessionSummaryContent(
                     passed -> stringResource(R.string.challenge_session_shag_proyden_sleduyuschiy_shag)
                     session.courseStepKey?.endsWith("#final") == true -> stringResource(R.string.challenge_session_nuzhno_75_povtorite_shagi)
                     else -> stringResource(R.string.challenge_session_nuzhno_2_3_vernyh)
-                },
+                } + if (session.isSkipXpDeducted) "\n" + stringResource(R.string.session_skip_deducted) else "",
                 icon = Icons.Rounded.EmojiEvents,
                 accent = if (passed) EmeraldSecondary else AmberTertiary,
                 modifier = Modifier.testTag("course_result")

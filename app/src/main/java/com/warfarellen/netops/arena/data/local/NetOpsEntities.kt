@@ -179,7 +179,11 @@ data class LessonProgressEntity(
     val isPassed: Boolean = false,
     val bestCorrect: Int = 0,
     val bestTotal: Int = 0,
-    val updatedAtMillis: Long = System.currentTimeMillis()
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+    /** The player skipped the check; passing it later clears the mark. */
+    @ColumnInfo(defaultValue = "0") val isSkipped: Boolean = false,
+    /** XP given for the skip and not yet deducted from the XP of a later check. */
+    @ColumnInfo(defaultValue = "0") val skipXp: Int = 0
 )
 
 /** A proof of a skill, see Evidence. */

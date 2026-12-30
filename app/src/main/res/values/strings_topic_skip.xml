@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="topic_skip_checks">Skip the checks</string>
+    <string name="topic_skip_title">Skip the checks?</string>
+    <string name="topic_skip_text">The topic “%1$s” will count as completed without checks. You get +%2$d XP instead of %3$d, and it adds half as much to the course progress. You can earn the rest later: pass the checks and the mark goes away.</string>
+    <string name="topic_delete_title">Delete the topic?</string>
+    <string name="topic_delete_text">The topic “%1$s” will disappear with its lessons and tasks. The XP you earned stays. You can bring it back in the study plan, under “Deleted”.</string>
+    <string name="topic_status_skipped">Completed without checks</string>
+    <string name="category_progress_skipped">Topics completed: %1$d of %2$d, without checks: %3$d (count as half)</string>
+    <string name="topic_done_skipped">%1$d of %2$d done, without checks: %3$d</string>
+    <string name="topic_step_skipped">Check skipped, half the XP</string>
+    <string name="topic_step_skip_hint">Skipping the check gives half the XP: +%1$d</string>
+    <string name="topic_step_skipped_note">The check was skipped, so half the XP was given. Pass it to get the rest.</string>
+    <string name="session_skip_check">Skip the check</string>
+    <string name="session_skip_deducted">Half the XP for this check was already given when you skipped it.</string>
+    <string name="work_course_lessons_deleted">All lessons of the course were deleted, so generation stopped.</string>
+</resources>
