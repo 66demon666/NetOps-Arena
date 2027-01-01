@@ -86,6 +86,7 @@ dependencies {
   implementation(project(":engine:subnet"))
   implementation(project(":engine:topology"))
   implementation(project(":engine:career"))
+  implementation(project(":engine:provider"))
   implementation(project(":engine:anatomy"))
   implementation(project(":engine:ai"))
   implementation(project(":engine:visualization"))

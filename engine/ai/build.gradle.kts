@@ -24,6 +24,7 @@ dependencies {
   implementation(project(":engine:subnet"))
   implementation(project(":engine:anatomy"))
   implementation(project(":engine:career"))
+  implementation(project(":engine:provider"))
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.compose.runtime)
   implementation(libs.androidx.datastore.preferences)
