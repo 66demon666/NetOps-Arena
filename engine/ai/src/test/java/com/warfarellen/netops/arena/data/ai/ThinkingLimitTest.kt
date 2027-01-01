@@ -77,7 +77,7 @@ class ThinkingLimitTest {
     private fun lesson(title: String) =
         """{"title":"$title","tier":1,"focus":"about $title","sections":[${(1..3).joinToString(",") { """{"title":"$title$it","goal":"goal $title$it"}""" }}]}"""
 
-    private val planJson = """{"category":{"id":"CAT_X","titleRu":"X"},"lessons":[${lesson("A")},${lesson("B")}]}"""
+    private val planJson = """{"category":{"id":"CAT_X","titleRu":"X"},"lessons":[${lesson("Урок А")},${lesson("Урок Б")}]}"""
 
     @Test
     fun `long thinking is shown and waited for`() {
@@ -92,17 +92,17 @@ class ThinkingLimitTest {
         }
         val config = deepSeek(AiReasoning(effort = ReasoningEffort.HIGH))
         val plan = runBlocking {
-            withContext(ThinkingProgress { _, thought -> seen += thought }) { client.generateCategorySyllabus(config, "long topic", 4) { steps += it } }
+            withContext(ThinkingProgress { _, thought -> seen += thought }) { client.generateCategorySyllabus(config, "long topic") { steps += it } }
         }.getOrThrow()
 
-        assertEquals(listOf("A", "B"), plan.lessons.map { it.title })
+        assertEquals(listOf("Урок А", "Урок Б"), plan.lessons.map { it.title })
         assertEquals("the plan and its check, both with thinking", listOf("enabled", "enabled"), sent.map(::thinking))
         assertTrue(sent.all { it.getInt("max_tokens") > 65_536 })
         val thoughts = seen.filterNotNull()
         assertTrue(thoughts.any { it.seconds >= 1190 && it.text.endsWith("step 120. ") })
         assertTrue(thoughts.all { it.text.length <= 3_000 })
         assertEquals("hidden once the answer begins", null, seen.last())
-        assertTrue(steps.any { it is SyllabusProgress.Writing && it.total == 4 })
+        assertTrue(steps.contains(SyllabusProgress.Writing(2)))
         assertEquals(SyllabusProgress.Checking, steps.last())
     }
 

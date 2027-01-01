@@ -233,6 +233,12 @@ class AiWork(
     /** The window waiting for [task] was closed while it goes on. */
     fun hide(task: AiTask) = itemsFlow.update { list -> list.map { if (it.task == task && it.isRunning) it.copy(hidden = true) else it } }
 
+    /** Changes the result of a finished work, for example a plan the player edits; the work itself does not start. */
+    fun edit(id: String, transform: (AiWorkItem) -> AiWorkItem) {
+        change(id) { if (it.isRunning) it else transform(it) }
+        save()
+    }
+
     /** Removes a finished item from the list. */
     fun dismiss(id: String) {
         itemsFlow.update { list -> list.filterNot { it.id == id && !it.isRunning } }

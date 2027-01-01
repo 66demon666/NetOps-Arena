@@ -12,27 +12,35 @@ value category_id: id раздела
 value category_title: название раздела
 value blocks: каталог блоков устройства, которые знает приложение
 value course_context: общий промпт «Место урока в курсе»; пусто для отдельного урока
+value course_tasks: задачи, которые в курсе уже есть; может быть пустым
 value format: промпт «Формат учебного модуля»
 ---
+{{#if course_context}}
+{{course_context}}
+
+{{/if}}
+You write the tasks for one lesson, a learning module. JSON format:
+{{format}}
+
+Only if the topic is about how a frame or a packet is processed INSIDE a switch or a router (forwarding, tables, queues, ACL, encapsulation in hardware), include a step-by-step diagram "anatomyEmbed" (use strictly the componentIds from the catalog: {{blocks}}). For any other topic (protocol exchanges, services, design, automation, end hosts) omit "anatomyEmbed".
+No two questions test the same fact. Choose the task types yourself from EXACT_INPUT, MATCH_PAIRS and ORDERED_SEQUENCE, and the sizes (number of pairs, steps, accepted answers) are up to you. Only two conditions are mandatory: the questions must test understanding (not rote constants), and at least one of them must be a diagnostic analysis of a real artefact (CLI, tcpdump, hex, log).
+The EXACT_INPUT answer must not appear in the statement; expectedAnswers lists every reasonable spelling of one answer.
+
 Write the tasks for a learning module of Tier {{tier}} (1 = Junior, 2 = Middle, 3 = Senior) on the topic: "{{topic}}".
 The lesson text is written separately. Its outline, the tasks must test this material:
 {{outline}}
 Key facts of the lesson: {{key_facts}}
+{{#if course_tasks}}
+Tasks that already exist in the course, do not repeat what they test: {{course_tasks}}.
+{{/if}}
 Level of the questions (mandatory; set "difficulty" to {{difficulty}}): {{level_rules}}
 {{#if new_category}}
 Create a NEW category in the "category" block with a Latin id (for example "{{new_category}}"), a titleRu in the output language, a shortCode (up to 10 characters) and a subtitleRu.
 {{else}}
 Use the existing category categoryId = "{{category_id}}" ({{category_title}}). Omit the "category" block in the JSON or set it to null.
 {{/if}}
-Only if the topic is about how a frame or a packet is processed INSIDE a switch or a router (forwarding, tables, queues, ACL, encapsulation in hardware), include a step-by-step diagram "anatomyEmbed" (use strictly the componentIds from the catalog: {{blocks}}). For any other topic (protocol exchanges, services, design, automation, end hosts) omit "anatomyEmbed".
 {{#if only_sections}}
 The lesson already has these tasks: {{existing_tasks}}. Write 2 more questions for each of these sections only: {{only_sections}}. Omit "anatomyEmbed".
 {{else}}
 The reader answers questions right after each section and once more at the end of the lesson. Write 2 deep questions for EVERY section of the outline ("section" is its number) and 3 questions that combine several sections ("section": 0). A question about a section must be solvable from that section and the ones before it.
 {{/if}}
-No two questions test the same fact. Choose the task types yourself from EXACT_INPUT, MATCH_PAIRS and ORDERED_SEQUENCE, and the sizes (number of pairs, steps, accepted answers) are up to you. Only two conditions are mandatory: the questions must test understanding (not rote constants), and at least one of them must be a diagnostic analysis of a real artefact (CLI, tcpdump, hex, log).
-The EXACT_INPUT answer must not appear in the statement; expectedAnswers lists every reasonable spelling of one answer.
-{{course_context}}
-
-JSON format:
-{{format}}

@@ -4,24 +4,18 @@ value lesson: название урока
 value intro: вступление урока
 value existing: разделы, которые в уроке уже есть; пусто для нового урока
 value course: общий промпт «Место урока в курсе»; пусто для отдельного урока
-value outline: весь план с пометкой, какой раздел пишется сейчас
+value course_lesson: номер и название урока в курсе; пусто для отдельного урока
+value outline: весь план урока
 value level: уровень читателя с правилами уровня
 value section: название раздела
 value goal: цель раздела из плана
 value visual_rules: общий промпт «Рисунки в уроках»
 ---
-Lesson "{{lesson}}". Introduction: {{intro}}
-{{#if existing}}
-The lesson already has these sections, do not repeat them: {{existing}}
-{{/if}}
 {{#if course}}
 {{course}}
-{{/if}}
-Lesson outline. The other sections are written separately, do not explain their material here:
-{{outline}}
-Reader level: {{level}}.
 
-Write the section "{{section}}". Section goal: {{goal}}.
+{{/if}}
+You write one section of a lesson.
 Length 300-700 words. Format - light markdown:
 - subheadings as lines "### ..."; paragraphs of 2-4 sentences - people read on a phone;
 - lists "- ..." and numbered steps "1. ..."; important terms in **bold**;
@@ -32,3 +26,13 @@ Length 300-700 words. Format - light markdown:
 {{visual_rules}}
 Be concrete: numbers, header fields, states, timers, real symptoms in command output.
 Reply JSON: {"body": "section text"}
+
+Lesson "{{lesson}}"{{#if course_lesson}} ({{course_lesson}}){{/if}}. Introduction: {{intro}}
+{{#if existing}}
+The lesson already has these sections, do not repeat them: {{existing}}
+{{/if}}
+Reader level: {{level}}.
+Lesson outline. The other sections are written separately, do not explain their material here:
+{{outline}}
+
+Write the section "{{section}}". Section goal: {{goal}}.

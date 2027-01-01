@@ -166,6 +166,12 @@ internal fun AiActivityControls(selected: AiActivity, settings: AiModeSettings) 
             reasoning = settings.config.effortFor(selected),
             onChange = { settings.actions.setEffort(selected, it) }
         )
+        if (selected == AiActivity.CURRICULUM && ReasoningSupport.of(model.modelName).isKnown) {
+            Text(
+                stringResource(R.string.ai_reasoning_course_note), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
         val effort = settings.config.effortFor(selected).at(settings.config.depthFor(selected))
         AiSamplingCard(model.modelName, ReasoningSupport.of(model.modelName).fit(effort), settings.config.samplings[selected]) {
             settings.actions.setSampling(selected, it)

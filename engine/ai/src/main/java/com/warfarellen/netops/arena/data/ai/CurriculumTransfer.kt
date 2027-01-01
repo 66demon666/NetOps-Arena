@@ -90,7 +90,7 @@ data class CategorySyllabus(
 
 /** What happens while a new course is being planned. */
 sealed interface SyllabusProgress {
-    data class Writing(val lesson: Int, val total: Int) : SyllabusProgress
+    data class Writing(val lesson: Int) : SyllabusProgress
 
     /** The plan is ready and is checked for repeats. */
     data object Checking : SyllabusProgress
@@ -102,6 +102,14 @@ object CurriculumTransfer {
     fun buildExternalAiPromptTemplate(topicQuery: String, categoryIdHint: String, withArticle: Boolean = true): String = AiPrompt.MODULE_FORMAT.text(
         "topic" to topicQuery, "topic_id" to slugify(topicQuery), "short_topic" to topicQuery.take(12), "category_id" to categoryIdHint, "with_article" to withArticle
     )
+
+    /** The same format for the tasks of a lesson. In a course it does not name the lesson, so that all lessons send the same text. */
+    internal fun moduleFormat(topic: String, categoryId: String, inCourse: Boolean): String =
+        if (!inCourse) buildExternalAiPromptTemplate(topic, categoryId, withArticle = false)
+        else AiPrompt.MODULE_FORMAT.text(
+            "topic" to "the title of the lesson named below", "topic_id" to "lesson", "short_topic" to "short title of the lesson, up to 14 characters",
+            "category_id" to categoryId, "with_article" to false
+        )
 
     /**
      * Ready-to-fill JSON skeleton for the manual import button: a topic, a short article and one
@@ -381,7 +389,7 @@ object CurriculumTransfer {
     private val nonSlugChars = Regex("[^a-z0-9]+")
 
     /** Parses the syllabus planner reply. Lessons are ordered, tiers are clamped to 1..3, duplicates and blanks dropped. */
-    fun parseCategorySyllabus(rawText: String, fallbackPrompt: String, maxLessons: Int = 10): Result<CategorySyllabus> = runCatching {
+    fun parseCategorySyllabus(rawText: String, fallbackPrompt: String): Result<CategorySyllabus> = runCatching {
         val start = rawText.indexOf('{')
         val end = rawText.lastIndexOf('}')
         require(start >= 0 && end > start) { "The AI returned no JSON plan" }
@@ -397,7 +405,6 @@ object CurriculumTransfer {
             val t = o.optString("title").trim()
             if (t.isEmpty() || !seen.add(t.lowercase(Locale.US))) continue
             lessons += SyllabusLesson(t, o.optInt("tier", 2).coerceIn(1, 3), o.optString("focus").trim(), parseSections(o.optJSONArray("sections")))
-            if (lessons.size >= maxLessons) break
         }
         require(lessons.isNotEmpty()) { "The AI plan has no lessons" }
         CategorySyllabus(
@@ -412,11 +419,11 @@ object CurriculumTransfer {
         )
     }
 
-    /** Fewer than [CategorySeries.MIN_SECTIONS] are no plan of a lesson: its author then plans it alone. */
+    /** Empty when the plan names no sections: the author of the lesson then plans them alone. */
     private fun parseSections(arr: JSONArray?): List<Pair<String, String>> =
         if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { i ->
             arr.optJSONObject(i)?.let { it.optString("title").trim() to it.optString("goal").trim() } ?: (arr.optString(i).trim() to "")
-        }.filter { it.first.isNotBlank() }.distinctBy { it.first }.take(8).takeIf { it.size >= CategorySeries.MIN_SECTIONS }.orEmpty()
+        }.filter { it.first.isNotBlank() }.distinctBy { it.first }
 
     fun slugify(input: String): String {
         val clean = input.lowercase(Locale.US)

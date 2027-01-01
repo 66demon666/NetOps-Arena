@@ -1198,27 +1198,26 @@ class NetOpsViewModel(
         )
     }
 
-    /** New category from AI: plan a syllabus first, then generate every lesson (topic + article + tasks) into that category. */
+    /** New category from AI: a plan first. The lessons are written after the player has looked at it, see [startPlannedCourse]. */
     private fun generateCategorySeries(config: AiConfig, categoryPrompt: String): String {
         val here = stillHere()
         return startSeries(AppText.get(R.string.work_course, categoryPrompt), AppText.get(R.string.series_planning)) {
-            val lessonCount = when (config.depthFor(AiActivity.CURRICULUM)) {
-                AiDepth.FAST -> 4
-                AiDepth.STANDARD -> 6
-                AiDepth.DEEP -> 8
-            }
             val onProgress = { p: SyllabusProgress ->
                 val text = syllabusProgressLabel(p)
                 // A late report must not make a stopped work look busy again.
                 if (item?.isRunning == true) curriculumStatusFlow.value = true to text
                 step(text)
             }
-            engines.ai.generateCategorySyllabus(config, categoryPrompt, lessonCount, onProgress).fold(
+            engines.ai.generateCategorySyllabus(config, categoryPrompt, onProgress).fold(
                 onSuccess = { syllabus ->
-                    // Models like to reuse ids such as CAT_BGP; a new category must not merge into an existing one.
-                    val taken = uiState.value.categories.mapTo(HashSet()) { it.id } + repository.builtInCategoryIds
-                    val category = syllabus.category.let { if (it.id in taken) it.copy(id = "${it.id}_${shortUid()}") else it }
-                    writeSeries(config, SeriesPlan(syllabus.copy(category = category), shortUid()), openWhen = here)
+                    val open = here(this)
+                    val text = AppText.get(R.string.course_plan_ready, syllabus.lessons.size)
+                    curriculumStatusFlow.value = false to text
+                    ready(text, draftPayload(SeriesPlan(syllabus, shortUid())))
+                    if (open) {
+                        closePages()
+                        openCoursePlan(id)
+                    }
                 },
                 onFailure = { err ->
                     val text = AppText.get(R.string.ai_test_error, AiErrorText.of(err))
@@ -1229,8 +1228,55 @@ class NetOpsViewModel(
         }
     }
 
+    /** A plan no lesson of which has been started yet. */
+    private fun draftPayload(plan: SeriesPlan): String = JSONObject().put("draft", true).put("plan", plan.toJson()).toString()
+
+    private fun draftPlanOf(item: AiWorkItem): SeriesPlan? {
+        if (item.task != AiTask.COURSE || item.isRunning) return null
+        val json = runCatching { JSONObject(item.payload) }.getOrNull()?.takeIf { it.optBoolean("draft") } ?: return null
+        return runCatching { SeriesPlan.fromJson(json.getJSONObject("plan")) }.getOrNull()
+    }
+
+    private val coursePlanFlow = MutableStateFlow<String?>(null)
+
+    /** The plan of a course on screen, before its lessons are written. */
+    val coursePlan: StateFlow<com.warfarellen.netops.arena.data.ai.CategorySyllabus?> = combine(coursePlanFlow, background.work.items) { id, items ->
+        items.firstOrNull { it.id == id }?.let(::draftPlanOf)?.syllabus
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private fun openCoursePlan(workId: String) { coursePlanFlow.value = workId }
+    fun closeCoursePlan() { coursePlanFlow.value = null }
+
+    /** Every change is saved at once: the plan was paid for and must survive the app being closed. */
+    fun editCoursePlan(change: (com.warfarellen.netops.arena.data.ai.CategorySyllabus) -> com.warfarellen.netops.arena.data.ai.CategorySyllabus) {
+        val id = coursePlanFlow.value ?: return
+        background.work.edit(id) { item ->
+            val plan = draftPlanOf(item) ?: return@edit item
+            val edited = plan.copy(syllabus = change(plan.syllabus))
+            item.copy(payload = draftPayload(edited), message = AppText.get(R.string.course_plan_ready, edited.syllabus.lessons.size))
+        }
+    }
+
+    /** Writes the lessons of the plan on screen as the player left it. */
+    fun startPlannedCourse() {
+        val item = background.work.items.value.firstOrNull { it.id == coursePlanFlow.value } ?: return
+        val plan = draftPlanOf(item)?.takeIf { it.syllabus.lessons.isNotEmpty() } ?: return
+        if (curriculumStatusFlow.value.first) return
+        val config = uiState.value.aiConfig.forActivity(AiActivity.CURRICULUM)
+        if (!config.isConfigured) return openAiSettings()
+        val syllabus = CategorySeries.inPlayersOrder(plan.syllabus)
+        // Models like to reuse ids such as CAT_BGP; a new category must not merge into an existing one.
+        val taken = uiState.value.categories.mapTo(HashSet()) { it.id } + repository.builtInCategoryIds
+        val category = syllabus.category.let { if (it.id in taken) it.copy(id = "${it.id}_${shortUid()}") else it }
+        closeCoursePlan()
+        val here = stillHere()
+        startSeries(item.title, AppText.get(R.string.course_plan_starting), item.id) {
+            writeSeries(config, plan.copy(syllabus = syllabus.copy(category = category)), openWhen = here)
+        }
+    }
+
     private fun syllabusProgressLabel(p: SyllabusProgress): String = when (p) {
-        is SyllabusProgress.Writing -> AppText.get(R.string.series_planning_writing, p.lesson, p.total)
+        is SyllabusProgress.Writing -> AppText.get(R.string.series_planning_writing, p.lesson)
         SyllabusProgress.Checking -> AppText.get(R.string.series_planning_check)
     }
 
@@ -1464,7 +1510,7 @@ class NetOpsViewModel(
 
     /** Everything that decides which page is on screen. */
     private fun place(): List<Any?> = listOf(
-        screenContextLabel, topicPageFlow.value, _openStepKey.value, categoryPageFlow.value, articleReaderFlow.value,
+        screenContextLabel, coursePlanFlow.value, topicPageFlow.value, _openStepKey.value, categoryPageFlow.value, articleReaderFlow.value,
         isProfileOpenFlow.value, aiSettingsFlow.value, workshopOpenFlow.value, curriculumManagerFlow.value, horizonOpenFlow.value,
         studioStateFlow.value.isOpen, quizEditorFlow.value.isOpen, packetLabFlow.value, deviceAnatomyFlow.value,
         activeSessionFlow.value?.startedAtMillis, liveSimFlow.value?.startedAtMillis
@@ -1535,7 +1581,7 @@ class NetOpsViewModel(
         activeSessionFlow.value = null
         when (item.task) {
             AiTask.QUIZ, AiTask.TOPOLOGY -> openSession(item.payload)
-            AiTask.COURSE -> openCategoryPage(JSONObject(item.payload).getString("categoryId"))
+            AiTask.COURSE -> if (draftPlanOf(item) != null) openCoursePlan(id) else openCategoryPage(JSONObject(item.payload).getString("categoryId"))
             AiTask.TOPIC -> openTopicPage(item.payload)
             AiTask.ARTICLE_SCHEME -> openArticle(item.payload)
             AiTask.PROTOCOL -> openPacketLab(item.payload)
@@ -1572,7 +1618,7 @@ class NetOpsViewModel(
         }
         // An incomplete course can still be continued after a look at it.
         when {
-            item.canResume || item.isRunning -> Unit
+            item.canResume || item.isRunning || draftPlanOf(item) != null -> Unit
             // The draft was paid for: closing its editor without saving must not lose it.
             item.task == AiTask.ARTICLE -> articleDraftWork = id
             item.task == AiTask.QUESTION -> questionDraftWork = id
@@ -2680,6 +2726,7 @@ class NetOpsViewModel(
         closeTopicPage()
         closeCourseStep()
         closeCategoryPage()
+        closeCoursePlan()
         closeArticle()
     }
 
