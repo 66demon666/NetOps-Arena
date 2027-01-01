@@ -88,6 +88,10 @@ internal class Camera(x: Float = -40f, y: Float = -90f, zoom: Float = 0.8f) {
     /** Size of the canvas in dp. */
     var width by mutableFloatStateOf(0f)
     var height by mutableFloatStateOf(0f)
+    /** What the bars and an open panel cover, in dp. */
+    var top = 130f
+    var bottom = 64f
+    var right = 56f
     /** False until the network has been shown whole for the first time. */
     var isPlaced = false
 
@@ -95,16 +99,17 @@ internal class Camera(x: Float = -40f, y: Float = -90f, zoom: Float = 0.8f) {
 
     fun lookAt(cx: Float, cy: Float, z: Float = zoom) {
         zoom = z.coerceIn(MIN, MAX)
-        x = cx - width / 2 / zoom
-        y = cy - height / 2 / zoom
+        x = cx - (width - right) / 2 / zoom
+        y = cy - (top + height - bottom) / 2 / zoom
     }
 
-    /** Shows the whole rectangle, leaving room for the bars above and below. */
-    fun fit(b: FloatArray) {
+    /** Shows the whole rectangle in what the bars and the panel leave free. */
+    fun fit(b: FloatArray, least: Float = MIN) {
         if (width <= 0 || height <= 0) return
-        val free = (height - 190f).coerceAtLeast(height * 0.5f)
-        val z = minOf(width / (b[2] - b[0] + 60), free / (b[3] - b[1] + 40)).coerceIn(MIN, 1f)
-        lookAt((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, z)
+        val free = (height - top - bottom).coerceAtLeast(height * 0.25f)
+        val z = minOf((width - right) / (b[2] - b[0] + 60), free / (b[3] - b[1] + 40)).coerceIn(least, 1f)
+        // What does not fit at a readable size is shown from its left top corner.
+        lookAt(minOf((b[0] + b[2]) / 2, b[0] + (width - right) / 2 / z), minOf((b[1] + b[3]) / 2, b[1] + free / 2 / z), z)
         isPlaced = true
     }
 
@@ -120,6 +125,8 @@ internal class Camera(x: Float = -40f, y: Float = -90f, zoom: Float = 0.8f) {
         const val MIN = 0.07f
         const val MAX = 2.2f
         const val FAR = 0.3f
+        /** The live contents of blocks are drawn from here on. */
+        const val READABLE = 0.5f
         val Saver: Saver<Camera, Any> = listSaver(save = { listOf(it.x, it.y, it.zoom, if (it.isPlaced) 1f else 0f) }, restore = { Camera(it[0], it[1], it[2]).apply { isPlaced = it[3] == 1f } })
     }
 }
@@ -249,7 +256,7 @@ internal fun ProviderCanvas(live: Live, board: Board, camera: Camera, marks: Mar
         }
     }
     Box(modifier.clipToBounds().testTag("provider_canvas").semantics { contentDescription = label }
-        .onSizeChanged { camera.width = it.width / density; camera.height = it.height / density; if (!camera.isPlaced) camera.fit(board.bounds()) }.then(gestures)) {
+        .onSizeChanged { camera.width = it.width / density; camera.height = it.height / density; if (!camera.isPlaced) camera.fit(board.bounds(), Camera.READABLE) }.then(gestures)) {
         val painter = remember(live, board, colors, measurer) { Painter(live, board, colors, measurer) }
         // Lines move all the time, blocks change once a second: two layers keep the work small.
         Canvas(Modifier.fillMaxSize()) { world(camera, density) { painter.grid(this, camera); painter.places(this, camera, marks, drag.place, drag.dx, drag.dy); painter.wires(this, camera, marks, phase) { id -> shift(drag, board, id) } } }
@@ -563,7 +570,7 @@ internal fun vlanColor(id: Int): Color = if (id == 0) Color(0xFF98A3B3) else VLA
 @Composable
 internal fun MiniMap(live: Live, board: Board, camera: Camera, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
-    val b = board.bounds().let { floatArrayOf(it[0] - 200, it[1] - 200, it[2] + 200, it[3] + 200) }
+    val b = board.area().let { floatArrayOf(it[0] - 200, it[1] - 200, it[2] + 200, it[3] + 200) }
     val now by rememberUpdatedState(b)
     val label = AppText.get(R.string.provider_map)
     Canvas(modifier.testTag("provider_map").semantics { contentDescription = label }.pointerInput(Unit) {

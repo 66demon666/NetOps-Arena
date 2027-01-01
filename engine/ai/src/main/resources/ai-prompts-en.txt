@@ -482,10 +482,11 @@ title: Role of the task author
 about: The one who makes up the “Build the packet” task.
 === provider_order
 title: An order for “Own provider”
-about: The model invents a client’s site and sends its own solution. The app builds the solution in the engine of the game and accepts the order only when every goal is reached.
+about: The model invents a client, their trouble and the goals. The app builds a solution in the engine of the game by itself, picks the speed of the exit and accepts the order only when the goals can be reached.
 value request: what the player asked for; empty for any subject
 value level: the player’s level
-value known: blocks the player has studied
+value goals: goals for which the player has studied the blocks
+value segments: groups of subscribers the player can handle
 value recent: names of recent orders; may be empty
 value problems: why the previous attempt was rejected; empty the first time
 === provider_order_system

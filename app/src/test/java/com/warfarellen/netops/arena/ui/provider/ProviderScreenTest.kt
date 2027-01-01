@@ -105,10 +105,10 @@ class ProviderScreenTest {
         shot("2-first-network")
     }
 
-    private fun tapSocket(end: End) {
+    private fun tapSocket(end: End, dy: Float = 0f, aim: Camera.() -> Unit = { fit(Board(world).bounds()) }) {
         val s = Board(world).spots.getValue(end)
-        val cam = Camera().apply { width = rule.activity.window.decorView.width / 2f; height = rule.activity.window.decorView.height / 2f; fit(Board(world).bounds()) }
-        rule.onNodeWithTag("provider_canvas").performTouchInput { click(Offset((s.x - cam.x) * cam.zoom * 2, (s.y - cam.y) * cam.zoom * 2)) }
+        val cam = Camera().apply { width = rule.activity.window.decorView.width / 2f; height = rule.activity.window.decorView.height / 2f; aim() }
+        rule.onNodeWithTag("provider_canvas").performTouchInput { click(Offset((s.x - cam.x) * cam.zoom * 2, (s.y + dy - cam.y) * cam.zoom * 2)) }
         rule.waitForIdle()
     }
 
@@ -135,6 +135,59 @@ class ProviderScreenTest {
         rule.waitUntil(5000) { world.places.size == 2 }
         rule.waitForIdle()
         shot("3-two-points")
+    }
+
+    @Test fun aPacketIsFollowedFromTheBlock() {
+        show(prepare = ::rich)
+        tap("provider_fit")
+        tapSocket(End(world.blocks.first { it.type == BlockType.SUBSCRIBERS }.id, "line"), dy = -60f)
+        rule.onNodeWithTag("provider_panel").assertIsDisplayed()
+        shot("6-block")
+        rule.onNodeWithTag("provider_flow_WEB").performScrollTo().performClick()
+        rule.onNodeWithTag("provider_step_0").performScrollTo().assertIsDisplayed()
+        shot("7-trace")
+    }
+
+    @Test fun theSiteOfAClientStandsBesideTheNetwork() {
+        show { rich(it).let { w -> Provider.offer(w, com.warfarellen.netops.arena.engine.provider.Order(0, site = com.warfarellen.netops.arena.engine.provider.Orders.sites[0], money = 100.0, points = 10.0)) } }
+        tap("provider_orders")
+        shot("8-orders")
+        rule.onNodeWithTag("provider_take_${world.orders.last().id}").performScrollTo().performClick()
+        rule.waitUntil(5000) { world.places.any { it.kind == PlaceKind.CLIENT } }
+        rule.waitForIdle()
+        shot("9-site")
+    }
+
+    @Test fun severalBlocksBecomeAnOwnDevice() {
+        show(prepare = ::rich)
+        tap("provider_select")
+        world.blocks.filter { it.type == BlockType.PORTS || it.type == BlockType.COPY }.forEach { tapSocket(End(it.id, if (it.type == BlockType.PORTS) "rx" else "in")) }
+        shot("10-select")
+        // Robolectric never comes to rest with a text field in a dialog, so the name is not typed here.
+        runBlocking { game.edit { w -> Provider.fold(w, w.blocks.filter { it.type == BlockType.PORTS || it.type == BlockType.COPY }.map { it.id }.toSet(), "Hub") } }
+        tap("provider_select_done")
+        rule.waitUntil(5000) { world.devices.size == 1 }
+        rule.waitForIdle()
+        tap("provider_fit")
+        shot("11-device")
+        assertTrue(game.live.value!!.money.net > 0)
+    }
+
+    @Test fun twoPointsAreJoinedByALine() {
+        show { w -> Provider.openPlace(rich(w), PlaceKind.DISTRICT, "B", 0f, 900f).world.let { x -> val p = x.places.last(); Provider.build(x, BlockType.PORTS, p.id, p.x + 300, p.y + 100).world } }
+        tap("provider_fit")
+        val (a, b) = world.blocks.filter { it.type == BlockType.PORTS }
+        listOf(a to "j5", b to "j1").forEach { (block, jack) ->
+            tap("provider_places")
+            rule.onNodeWithTag("provider_go_${block.place}").performScrollTo().performClick()
+            rule.waitForIdle()
+            tapSocket(End(block.id, jack)) { bottom = height * 0.52f; fit(Board(world).bounds(block.place), Camera.READABLE) }
+        }
+        shot("12-link")
+        rule.onNodeWithTag("provider_link_LEASED").performClick()
+        rule.waitUntil(5000) { world.wires.any { it.link == com.warfarellen.netops.arena.engine.provider.Link.LEASED } }
+        rule.waitForIdle()
+        shot("13-backbone")
     }
 
     @Test @Config(qualifiers = "ru-w850dp-h392dp-xhdpi")

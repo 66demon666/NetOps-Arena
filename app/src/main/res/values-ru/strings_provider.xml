@@ -404,9 +404,9 @@
     <string name="provider_order_writing">Пишу заказ…</string>
     <string name="provider_order_busy">Сначала закончите объект, который уже открыт</string>
     <string name="provider_city_title">Новый город</string>
-    <string name="provider_city_about">Начните сначала с постоянной прибавкой: каждая звезда даёт +10 %% к доходу. Свои схемы и первые исследования остаются. Нынешняя сеть закроется.</string>
+    <string name="provider_city_about">Начните сначала с постоянной прибавкой: каждая звезда даёт +10 % к доходу. Свои схемы и первые исследования остаются. Нынешняя сеть закроется.</string>
     <string name="provider_city_stars">Сейчас звёзд: %1$d. За этот город: +%2$d</string>
-    <string name="provider_city_need">Откроется, когда сеть заработает %1$s. Сейчас %2$s</string>
+    <string name="provider_city_need">Чтобы открыть, заработайте с сетью %1$s, пока %2$s</string>
     <string name="provider_city_go">Переехать</string>
     <string name="provider_city_ask">Переехать в город «%1$s»? Отменить это нельзя.</string>
     <string name="provider_away_title">Сеть работала без вас</string>

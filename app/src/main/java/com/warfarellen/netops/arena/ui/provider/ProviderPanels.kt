@@ -125,22 +125,24 @@ internal fun BuildPanel(live: Live, hint: BlockType?, act: PanelActions, place: 
     Head(stringResource(R.string.provider_build), place?.let { "${it.name}: " + stringResource(R.string.provider_rack, w.used(it.id), Provider.slotsOf(w, it)) }, act.close)
     val types = BlockType.entries.filter { !it.isOwnedByPlace && !(isSite && it == BlockType.INTERNET) }
     val (ready, closed) = types.partition { w.has(it.research) || isSite }
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        (ready + closed).forEach { t ->
-            val isOpen = t in ready
-            val price = if (isSite) 0.0 else t.priceAt(0)
-            Surface(
-                onClick = { if (isOpen) act.build(t) else act.showResearch() }, shape = RoundedCornerShape(12.dp),
-                color = if (t == hint) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("provider_build_${t.name}")
-            ) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text(stringResource(blockTitle(t)), style = MaterialTheme.typography.labelLarge, color = if (isOpen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
+    (ready + closed).forEach { t ->
+        val isOpen = t in ready
+        val price = if (isSite) 0.0 else t.priceAt(0)
+        Surface(
+            onClick = { if (isOpen) act.build(t) else act.showResearch() }, shape = RoundedCornerShape(12.dp),
+            color = if (t == hint) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("provider_build_${t.name}")
+        ) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(blockTitle(t)), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = if (isOpen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
                     Text(
                         if (!isOpen) stringResource(R.string.provider_needs_research, stringResource(researchTitle(t.research!!))) else if (price == 0.0) stringResource(R.string.provider_free) else credits(price),
-                        style = MaterialTheme.typography.bodySmall, color = if (isOpen && w.money < price) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.labelLarge, color = if (isOpen && w.money < price) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                // The first sentence says what the block is for, the rest is on its own panel.
+                Text(stringResource(blockAbout(t)).substringBefore(". ").removeSuffix("."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -160,17 +162,17 @@ internal fun BlockPanel(live: Live, b: Block, act: PanelActions) {
         LinearProgressIndicator(progress = { use.coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth(), color = loadColor(use, MaterialTheme.colorScheme))
     }
     if (b.type == BlockType.SUBSCRIBERS) People(live, b, act)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (b.speed > 0 && !(isSite && b.type == BlockType.INTERNET)) {
             val price = Provider.upgradePrice(w, b)
-            Button(onClick = { act.edit { Provider.upgrade(it, b.id) } }, enabled = w.money >= price, modifier = Modifier.weight(1f).testTag("provider_upgrade")) {
+            Button(onClick = { act.edit { Provider.upgrade(it, b.id) } }, enabled = w.money >= price, modifier = Modifier.fillMaxWidth().testTag("provider_upgrade")) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.provider_upgrade) + if (price > 0) ": " + credits(price) else "")
                     Text(stringResource(R.string.provider_upgrade_to, speed(b.type.speedAt(b.level + 1))), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
-        if (!b.type.isOwnedByPlace && !(isSite && b.type == BlockType.INTERNET)) OutlinedButton(onClick = { act.close(); act.edit { Provider.remove(it, setOf(b.id)) } }, modifier = Modifier.testTag("provider_delete")) {
+        if (!b.type.isOwnedByPlace && !(isSite && b.type == BlockType.INTERNET)) OutlinedButton(onClick = { act.close(); act.edit { Provider.remove(it, setOf(b.id)) } }, modifier = Modifier.fillMaxWidth().testTag("provider_delete")) {
             val back = Provider.refund(w, b)
             Text(if (back > 0) stringResource(R.string.provider_delete_back, credits(back)) else stringResource(R.string.provider_delete))
         }
@@ -471,7 +473,7 @@ internal fun PlacesPanel(live: Live, act: PanelActions, onOpen: (PlaceKind) -> U
     }
     w.places.forEach { p ->
         val income = w.blocks.filter { it.place == p.id && it.type == BlockType.SUBSCRIBERS }.sumOf { live.services[it.id]?.income ?: 0.0 } - if (p.kind == PlaceKind.CLIENT) 0.0 else p.rent * w.city.rent
-        Row(Modifier.fillMaxWidth().clickable { act.showPlace(p.id) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clickable { act.showPlace(p.id) }.heightIn(min = 48.dp).testTag("provider_go_${p.id}"), verticalAlignment = Alignment.CenterVertically) {
             Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Text(perSecond(income), style = MaterialTheme.typography.bodyMedium, color = if (income >= 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
         }

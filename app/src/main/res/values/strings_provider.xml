@@ -404,9 +404,9 @@
     <string name="provider_order_writing">Writing an order…</string>
     <string name="provider_order_busy">Finish the site that is already open first</string>
     <string name="provider_city_title">New city</string>
-    <string name="provider_city_about">Begin again with a lasting bonus: each star gives +10%% income. Own schemes and the first research stay. The present network will be closed.</string>
+    <string name="provider_city_about">Begin again with a lasting bonus: each star gives +10% income. Own schemes and the first research stay. The present network will be closed.</string>
     <string name="provider_city_stars">Stars now: %1$d. For this city: +%2$d</string>
-    <string name="provider_city_need">Opens when the network has earned %1$s. Now %2$s</string>
+    <string name="provider_city_need">To open it, earn %1$s with this network, so far %2$s</string>
     <string name="provider_city_go">Move</string>
     <string name="provider_city_ask">Move to “%1$s”? It cannot be undone.</string>
     <string name="provider_away_title">The network worked without you</string>

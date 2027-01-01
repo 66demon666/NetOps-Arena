@@ -101,9 +101,17 @@ internal class Board(val world: World) {
         ?: world.places.minByOrNull { p -> hypot(x - (p.x + p.width / 2), y - (p.y + p.height / 2)) }
 
     /** Left, top, right and bottom of the network. */
-    fun bounds(): FloatArray = if (places.isEmpty()) floatArrayOf(0f, 0f, 1000f, 800f) else floatArrayOf(
+    /** The rectangle around all points, for the small map. */
+    fun area(): FloatArray = if (places.isEmpty()) floatArrayOf(0f, 0f, 1000f, 800f) else floatArrayOf(
         world.places.minOf { it.x }, world.places.minOf { it.y }, world.places.maxOf { it.x + it.width }, world.places.maxOf { it.y + it.height }
     )
+
+    /** The rectangle around the blocks of one point, or of all. Empty room does not count: it only makes the blocks small. */
+    fun bounds(place: Int? = null): FloatArray {
+        val list = nodes.filter { n -> place == null || n.inside.first().place == place }
+        if (list.isEmpty()) return world.place(place ?: -1)?.let { floatArrayOf(it.x, it.y, it.x + 600, it.y + 400) } ?: floatArrayOf(0f, 0f, 600f, 400f)
+        return floatArrayOf(list.minOf { it.x } - 30, list.minOf { it.y } - HEADER, list.maxOf { it.x + it.width } + 30, list.maxOf { it.y + it.height } + 20)
+    }
 
     companion object {
         const val HEADER = 48f

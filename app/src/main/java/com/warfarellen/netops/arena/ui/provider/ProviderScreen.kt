@@ -136,8 +136,14 @@ private fun ProviderContent(game: ProviderGame, live: Live, ai: ProviderAiState,
     LaunchedEffect(game) { game.news.collect { n -> newsText(n)?.let { text -> launch { snack.showSnackbar(text, duration = SnackbarDuration.Short) } } } }
 
     fun close() { panel = null; from = null }
-    fun goTo(block: Int) { board.node(block)?.let { camera.lookAt(it.x + it.width / 2, it.y + it.height / 2, maxOf(camera.zoom, 0.8f)) } }
-    fun goToPlace(id: Int) { w.place(id)?.let { p -> camera.fit(floatArrayOf(p.x, p.y, p.x + p.width, p.y + p.height)) } }
+    fun cover(isOpen: Boolean) {
+        camera.top = if (isWide) 20f else 130f
+        camera.bottom = if (isOpen && !isWide) camera.height * 0.52f else 64f
+        camera.right = if (isOpen && isWide) 380f else 56f
+    }
+    // The network may have changed since this frame was drawn: a new point is looked for in the newest one.
+    fun goTo(block: Int) { cover(true); game.live.value?.world?.let { Board(it).node(block) }?.let { camera.lookAt(it.x + it.width / 2, it.y + it.height / 2, maxOf(camera.zoom, 0.8f)) } }
+    fun goToPlace(id: Int, isOpen: Boolean = panel != null) { cover(isOpen); game.live.value?.world?.let { Board(it) }?.let { b -> if (b.world.place(id) != null) camera.fit(b.bounds(id), Camera.READABLE) } }
     fun nearest() = board.placeNear(camera.x + camera.width / 2 / camera.zoom, camera.y + camera.height / 2 / camera.zoom)
     fun join(a: End, b: End) {
         from = null
@@ -153,11 +159,11 @@ private fun ProviderContent(game: ProviderGame, live: Live, ai: ProviderAiState,
         val y = camera.y + camera.height * 0.35f / camera.zoom - 60
         scope.launch {
             val t = game.edit { Provider.build(it, type, p.id, if (p.holds(x, y)) x else p.x + p.width / 2 - 95, if (p.holds(x, y)) y else p.y + p.height / 2 - 60) } ?: return@launch
-            if (t.problem == null) t.world.blocks.last().let { b -> if (!isWide) panel = null; if (camera.zoom < 0.45f) camera.lookAt(p.x + p.width / 2, p.y + p.height / 2, 0.5f); if (step == null) picked = setOf(b.id) }
+            if (t.problem == null) t.world.blocks.last().let { b -> if (!isWide) panel = null; if (camera.zoom < 0.5f) { cover(isWide); camera.lookAt(b.x + 95, b.y + 80, 0.6f) }; if (step == null) picked = setOf(b.id) }
         }
     }
     val actions = PanelActions(
-        edit = { op -> game.launch(op) }, build = ::build, showBlock = { id -> panel = Panel.OfBlock(id); goTo(id) }, showPlace = { id -> panel = Panel.OfPlace(id); goToPlace(id) },
+        edit = { op -> game.launch(op) }, build = ::build, showBlock = { id -> panel = Panel.OfBlock(id); goTo(id) }, showPlace = { id -> panel = Panel.OfPlace(id); goToPlace(id, true) },
         showResearch = { panel = Panel.ResearchTree }, trace = { f -> panel = Panel.OfFlow(f.flow.traffic, f.flow.from, f.flow.to) }, close = ::close
     )
     BackHandler(enabled = panel != null || from != null || isSelecting) { if (from != null) from = null else if (panel != null) panel = null else { isSelecting = false; picked = emptySet() } }
@@ -213,6 +219,7 @@ private fun ProviderContent(game: ProviderGame, live: Live, ai: ProviderAiState,
         }
         if (shown == null || !isWide) Tools(live, board, camera, isSelecting, isPanelOpen = shown != null,
             Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = if (isWide) 8.dp else 132.dp),
+            onFit = { cover(shown != null); camera.fit(board.bounds()) },
             onBottleneck = {
                 val hot = w.blocks.filter { it.speed > 0 && it.type != BlockType.ANALYZER }.maxByOrNull { live.report.use(it) }?.takeIf { live.report.use(it) > 0.75 }?.id
                     ?: live.services.filter { it.value.quality < 0.8 }.minByOrNull { it.value.quality }?.let { it.value.worst?.block ?: it.key }
@@ -366,11 +373,11 @@ private fun Line(color: Color, content: @Composable () -> Unit) = Surface(shape 
 @Composable
 private fun Tools(
     live: Live, board: Board, camera: Camera, isSelecting: Boolean, isPanelOpen: Boolean, modifier: Modifier,
-    onBottleneck: () -> Unit, onSelect: () -> Unit, onUndo: () -> Unit, onRedo: () -> Unit
+    onFit: () -> Unit, onBottleneck: () -> Unit, onSelect: () -> Unit, onUndo: () -> Unit, onRedo: () -> Unit
 ) = Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
     if (!isPanelOpen) MiniMap(live, board, camera, Modifier.size(104.dp, 76.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)))
     Tool(Icons.Rounded.Speed, R.string.provider_bottleneck, "provider_bottleneck", onClick = onBottleneck)
-    Tool(Icons.Rounded.FitScreen, R.string.provider_fit, "provider_fit") { camera.fit(board.bounds()) }
+    Tool(Icons.Rounded.FitScreen, R.string.provider_fit, "provider_fit", onClick = onFit)
     if (isPanelOpen) return@Column
     Tool(Icons.Rounded.HighlightAlt, R.string.provider_select, "provider_select", isOn = isSelecting, onClick = onSelect)
     Tool(Icons.AutoMirrored.Rounded.Undo, R.string.provider_undo, "provider_undo", isEnabled = live.canUndo, onClick = onUndo)

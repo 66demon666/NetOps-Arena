@@ -28,7 +28,7 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          VERSION=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
+          VERSION=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts | tr ' ' '-')
           if [ "$TAG" != "v$VERSION" ]; then
             echo "::error::The tag must be v$VERSION. For a new version, raise versionCode and versionName in app/build.gradle.kts first."
             exit 1

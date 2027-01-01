@@ -141,12 +141,15 @@ object Orders {
         Site(listOf(SiteGroup(Segment.FLATS, 30)), 4, 9, 1, mapOf(Goal.SERVED to 90, Goal.ATTACK_BLOCKED to 1), attack = 160)
     )
 
+    /** Private addresses need NAT; a request from the internet finds a server behind a VLAN only through a route. */
+    fun isRouted(site: Site): Boolean = Goal.ONE_ADDRESS in site.goals || site.groups.any { it.segment == Segment.OFFICE } || Goal.PRIVATE in site.goals && site.groups.any { it.segment == Segment.SERVERS }
+
     /** What block types a site needs knowledge of. */
     fun needs(site: Site): Set<Research> = buildSet {
         add(Research.SWITCHING)
-        if (Goal.PRIVATE in site.goals && site.groups.size > 1) add(Research.VLAN)
+        if (Goal.PRIVATE in site.goals && site.groups.size > 1 && !isRouted(site)) add(Research.VLAN)
         if (Goal.JUNK_BLOCKED in site.goals || Goal.ATTACK_BLOCKED in site.goals) add(Research.ACL)
-        if (Goal.ONE_ADDRESS in site.goals || site.groups.any { it.segment == Segment.OFFICE }) { add(Research.ROUTING); add(Research.NAT) }
+        if (isRouted(site)) { add(Research.ROUTING); add(Research.NAT) }
         if (Goal.VOICE_DELAY in site.goals) { add(Research.QUEUES); add(Research.PRIORITY) }
     }
 
