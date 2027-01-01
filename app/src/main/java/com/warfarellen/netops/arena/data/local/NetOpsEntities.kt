@@ -211,6 +211,14 @@ data class CareerGameEntity(
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
 
+/** The game "Own provider": one row with the whole network of the player. */
+@Entity(tableName = "provider_games")
+data class ProviderGameEntity(
+    @PrimaryKey val id: Int = 1,
+    val stateJson: String,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
 /** One request to a model: what it cost and which generation it belongs to. Neither the texts nor the key are kept. */
 @Entity(tableName = "ai_calls")
 data class AiCallEntity(

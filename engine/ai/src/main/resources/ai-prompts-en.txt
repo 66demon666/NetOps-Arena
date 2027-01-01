@@ -480,6 +480,16 @@ value problems: why the previous attempt was rejected; empty the first time
 === packet_task_system
 title: Role of the task author
 about: The one who makes up the “Build the packet” task.
+=== provider_order
+title: An order for “Own provider”
+about: The model invents a client’s site and sends its own solution. The app builds the solution in the engine of the game and accepts the order only when every goal is reached.
+value request: what the player asked for; empty for any subject
+value level: the player’s level
+value known: blocks the player has studied
+value recent: names of recent orders; may be empty
+value problems: why the previous attempt was rejected; empty the first time
+=== provider_order_system
+title: Role of the author of orders in “Own provider”
 === question
 title: Create or fix one task
 value old_task: the task being edited; empty for a new one

@@ -1,0 +1,51 @@
+title: Заказ для «Своего провайдера»
+about: Модель придумывает объект клиента и присылает своё решение. Приложение собирает это решение в движке игры и принимает заказ, только если все цели достигнуты.
+value request: о чём попросил игрок; пусто, если тема любая
+value level: уровень игрока
+value known: блоки, которые игрок уже изучил
+value recent: названия недавних заказов; может быть пусто
+value problems: почему отклонена прошлая попытка; пусто в первый раз
+---
+Invent ONE job: the network of a client that the player builds from nothing. {{#if request}}The player asked for: "{{request}}".{{else}}Choose an unusual client and a real trouble of theirs.{{/if}} Player level: {{level}}.
+{{#if recent}}Do not repeat these jobs: {{recent}}.{{/if}}
+
+WHAT ALREADY STANDS THERE
+- "clients" (and "clients2", "clients3" for the second and third group), each with one jack: line.
+- "internet" with one jack: line. Its speed is 100 Mbit/s * 1.6^(exit_level-1); both directions share it, and without a queue only 80% of it can be used.
+- Traffic of one host, Mbit/s up/down: FLATS 0.2/2.05, OFFICE 0.95/2.35, SERVERS 0.4/4. FLATS and SERVERS have public addresses, OFFICE has private ones and needs NAT.
+
+BLOCKS (type: inlets -> outlets). You may use ONLY these types: {{known}}.
+- PORTS: jacks j1..j6 for cables; inlet tx -> outlet rx. 400 Mbit/s, and every packet crosses it twice.
+- COPY: in -> all. Marks a frame "to all ports".
+- MAC: in -> found, unknown. Chooses the port by the MAC address. "unknown" must lead to COPY, or nothing is ever learned.
+- VLAN: in -> own, foreign. Keeps copies inside a VLAN; give the jacks of groups different numbers, leave the jack of the internet without one.
+- ACL: in -> permit, deny. Rules from top to bottom; what fits none is denied, so end with "permit ANY".
+- ROUTES: in -> route, none, self. Chooses the port by the IP address.
+- NAT: outside, inside -> toInside, toOutside, none.
+- ARP: in -> known, unknown. "unknown" must lead to COPY.
+- REWRITE: in -> ready, expired.
+- CLASSIFIER: in -> urgent, important, normal. Voice is urgent.
+- SCHEDULER: urgent, important, normal -> out, over. Helps only when its "shape" (Mbit/s) is below the usable speed of the exit.
+- QUEUE: in -> out, over. LIMITER: in -> ok, over; cuts each source to "limit" Mbit/s. DROP: in.
+One outlet takes one wire, an inlet takes many. A cable joins a jack of PORTS with "clients.line" or "internet.line".
+
+TWO SCHEMES THAT WORK
+- Switch: ports.rx > mac.in, mac.found > ports.tx, mac.unknown > copy.in, copy.all > ports.tx.
+- Router with NAT for offices: ports.rx > nat.outside, nat.toInside > routes.in, routes.route > nat.inside, nat.toOutside > arp.in, arp.known > rewrite.in, arp.unknown > copy.in, copy.all > ports.tx, rewrite.ready > ports.tx.
+Put ACL, VLAN, LIMITER or CLASSIFIER with SCHEDULER between ports.rx and the next block.
+
+GOALS (choose 1-3 that belong to the story)
+- SERVED: percent of traffic that arrives for every group, 85-96.
+- VOICE_DELAY: milliseconds, 20-60; only with an exit too slow for everything, then do not ask for SERVED.
+- JUNK_BLOCKED: 1. Infected hosts send to port 445, an ACL must deny it.
+- ATTACK_BLOCKED: 1, with "attack" 80-170 Mbit/s from 198.51.100.66 to port 23 of the first group; that group must be FLATS or SERVERS.
+- ONE_ADDRESS: 1. Everybody goes out through NAT. Not for SERVERS.
+- PRIVATE: 1, for two or three groups: nobody gets the frames of the neighbours. Needs VLAN or ROUTES.
+A plain hub (ports.rx > copy.in, copy.all > ports.tx) must NOT be enough. Keep the sum of all traffic under 130 Mbit/s, because PORTS count it twice or more.
+{{#if problems}}
+Your previous attempt was rejected: {{problems}}. Fix this.
+{{/if}}
+- title: 1-4 words, the client, not the technology. text: 1-3 sentences in which the client tells their trouble in their own words, with the numbers and addresses that matter. Do not name the blocks of the solution.
+Reply JSON: {"title":"...","client":"...","text":"...","groups":[{"segment":"OFFICE","hosts":25}],"exit_level":3,"attack":0,"goals":{"SERVED":92,"ONE_ADDRESS":1},"solution":{"blocks":{"ports":"PORTS","nat":"NAT"},"wires":["ports.j1 > clients.line","ports.j2 > internet.line","ports.rx > nat.outside"],"vlans":{"vlan":{"ports.j1":10}},"rules":{"acl":["deny PORT_445","permit ANY"]},"shape":{"scheduler":70},"limit":{"limiter":40}}}
+In "rules" a line is permit or deny and one of ANY, PORT_445, PORT_23, ATTACKER_NET, PRIVATE_SOURCE, VOICE. Leave "vlans", "rules", "shape" and "limit" out when the solution has no such block.
+{{language_rule}}

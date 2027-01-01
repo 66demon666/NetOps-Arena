@@ -1902,6 +1902,7 @@ class NetOpsRepository(
         dao.clearTopicSkills()
         dao.clearLessonProgress()
         dao.clearCareer()
+        dao.clearProvider()
         dao.clearEvidence()
         dao.upsertProfile(EngineerProfileEntity(id = 1, callsign = "NetOps-01"))
     }

@@ -1,0 +1,391 @@
+package com.warfarellen.netops.arena.ui.provider
+
+import androidx.annotation.StringRes
+import com.warfarellen.netops.arena.R
+import com.warfarellen.netops.arena.engine.provider.BlockType
+import com.warfarellen.netops.arena.engine.provider.Branch
+import com.warfarellen.netops.arena.engine.provider.City
+import com.warfarellen.netops.arena.engine.provider.EventKind
+import com.warfarellen.netops.arena.engine.provider.Goal
+import com.warfarellen.netops.arena.engine.provider.Mark
+import com.warfarellen.netops.arena.engine.provider.Order
+import com.warfarellen.netops.arena.engine.provider.PlaceKind
+import com.warfarellen.netops.arena.engine.provider.Problem
+import com.warfarellen.netops.arena.engine.provider.Reason
+import com.warfarellen.netops.arena.engine.provider.Research
+import com.warfarellen.netops.arena.engine.provider.Rule
+import com.warfarellen.netops.arena.engine.provider.Segment
+import com.warfarellen.netops.arena.engine.provider.Traffic
+import com.warfarellen.netops.arena.model.AppText
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** Name of a socket: "port 3" for a jack, a word for the others. */
+internal fun socketTitle(type: BlockType, id: String): String =
+    if (id.startsWith("j") && type == BlockType.PORTS) AppText.get(R.string.provider_socket_jack, id.drop(1))
+    else AppText.get(socketRes(id))
+
+/** Big numbers are cut to three digits: there is little room in a block. */
+internal fun short(v: Double): String = when {
+    abs(v) >= 1_000_000 -> String.format(Locale.getDefault(), "%.1fM", v / 1_000_000)
+    abs(v) >= 10_000 -> String.format(Locale.getDefault(), "%.0fk", v / 1000)
+    abs(v) >= 100 || v == v.roundToInt().toDouble() -> v.roundToInt().toString()
+    abs(v) >= 10 -> String.format(Locale.getDefault(), "%.0f", v)
+    else -> String.format(Locale.getDefault(), "%.1f", v)
+}
+
+internal fun credits(v: Double): String = AppText.get(R.string.provider_credits, short(v))
+internal fun perSecond(v: Double): String = AppText.get(R.string.provider_per_second, credits(v))
+
+internal fun speed(mbps: Double): String = if (mbps >= 1000) AppText.get(R.string.provider_gbps, String.format(Locale.getDefault(), "%.1f", mbps / 1000)) else AppText.get(R.string.provider_mbps, short(mbps))
+
+internal fun orderTitle(o: Order): String = when {
+    o.title.isNotBlank() -> o.title
+    o.site != null -> AppText.get(siteTitle(o.need.toInt()))
+    else -> AppText.get(goalTitle(o.goal!!))
+}
+
+internal fun orderText(o: Order): String = when {
+    o.text.isNotBlank() -> o.text
+    o.site != null -> AppText.get(siteText(o.need.toInt()))
+    else -> AppText.get(goalText(o.goal!!), short(o.need))
+}
+
+/** A goal of a client's site with its number. */
+internal fun siteGoal(goal: Goal, need: Int): String = AppText.get(goalTitle(goal), need)
+
+@StringRes
+private fun siteTitle(n: Int): Int = listOf(R.string.provider_site1, R.string.provider_site2, R.string.provider_site3, R.string.provider_site4, R.string.provider_site5, R.string.provider_site6, R.string.provider_site7).let { it[n.coerceIn(it.indices)] }
+
+@StringRes
+private fun siteText(n: Int): Int = listOf(
+    R.string.provider_site1_text, R.string.provider_site2_text, R.string.provider_site3_text, R.string.provider_site4_text, R.string.provider_site5_text, R.string.provider_site6_text, R.string.provider_site7_text
+).let { it[n.coerceIn(it.indices)] }
+
+@StringRes
+internal fun blockTitle(v: BlockType): Int = when (v) {
+    BlockType.SUBSCRIBERS -> R.string.provider_block_subscribers
+    BlockType.INTERNET -> R.string.provider_block_internet
+    BlockType.PORTS -> R.string.provider_block_ports
+    BlockType.COPY -> R.string.provider_block_copy
+    BlockType.DROP -> R.string.provider_block_drop
+    BlockType.MAC -> R.string.provider_block_mac
+    BlockType.VLAN -> R.string.provider_block_vlan
+    BlockType.QUEUE -> R.string.provider_block_queue
+    BlockType.ROUTES -> R.string.provider_block_routes
+    BlockType.ARP -> R.string.provider_block_arp
+    BlockType.REWRITE -> R.string.provider_block_rewrite
+    BlockType.NAT -> R.string.provider_block_nat
+    BlockType.ACL -> R.string.provider_block_acl
+    BlockType.CPU -> R.string.provider_block_cpu
+    BlockType.CLASSIFIER -> R.string.provider_block_classifier
+    BlockType.SCHEDULER -> R.string.provider_block_scheduler
+    BlockType.LIMITER -> R.string.provider_block_limiter
+    BlockType.ANALYZER -> R.string.provider_block_analyzer
+    BlockType.CACHE -> R.string.provider_block_cache
+    BlockType.CRYPTO -> R.string.provider_block_crypto
+    BlockType.BALANCER -> R.string.provider_block_balancer
+}
+
+@StringRes
+internal fun blockAbout(v: BlockType): Int = when (v) {
+    BlockType.SUBSCRIBERS -> R.string.provider_about_subscribers
+    BlockType.INTERNET -> R.string.provider_about_internet
+    BlockType.PORTS -> R.string.provider_about_ports
+    BlockType.COPY -> R.string.provider_about_copy
+    BlockType.DROP -> R.string.provider_about_drop
+    BlockType.MAC -> R.string.provider_about_mac
+    BlockType.VLAN -> R.string.provider_about_vlan
+    BlockType.QUEUE -> R.string.provider_about_queue
+    BlockType.ROUTES -> R.string.provider_about_routes
+    BlockType.ARP -> R.string.provider_about_arp
+    BlockType.REWRITE -> R.string.provider_about_rewrite
+    BlockType.NAT -> R.string.provider_about_nat
+    BlockType.ACL -> R.string.provider_about_acl
+    BlockType.CPU -> R.string.provider_about_cpu
+    BlockType.CLASSIFIER -> R.string.provider_about_classifier
+    BlockType.SCHEDULER -> R.string.provider_about_scheduler
+    BlockType.LIMITER -> R.string.provider_about_limiter
+    BlockType.ANALYZER -> R.string.provider_about_analyzer
+    BlockType.CACHE -> R.string.provider_about_cache
+    BlockType.CRYPTO -> R.string.provider_about_crypto
+    BlockType.BALANCER -> R.string.provider_about_balancer
+}
+
+@StringRes
+internal fun reasonTitle(v: Reason): Int = when (v) {
+    Reason.NO_WIRE -> R.string.provider_reason_no_wire
+    Reason.OVERLOAD -> R.string.provider_reason_overload
+    Reason.LINE_BUSY -> R.string.provider_reason_line_busy
+    Reason.NO_PORT -> R.string.provider_reason_no_port
+    Reason.OTHER_BOARD -> R.string.provider_reason_other_board
+    Reason.NO_CABLE -> R.string.provider_reason_no_cable
+    Reason.WRONG_VLAN -> R.string.provider_reason_wrong_vlan
+    Reason.TAGGED -> R.string.provider_reason_tagged
+    Reason.WRONG_MAC -> R.string.provider_reason_wrong_mac
+    Reason.UNKNOWN_MAC -> R.string.provider_reason_unknown_mac
+    Reason.NO_ARP -> R.string.provider_reason_no_arp
+    Reason.PRIVATE_SOURCE -> R.string.provider_reason_private_source
+    Reason.TTL -> R.string.provider_reason_ttl
+    Reason.NO_ENTRY -> R.string.provider_reason_no_entry
+    Reason.TABLE_FULL -> R.string.provider_reason_table_full
+    Reason.NOT_ROUTED -> R.string.provider_reason_not_routed
+    Reason.NO_ROUTE -> R.string.provider_reason_no_route
+    Reason.DENIED -> R.string.provider_reason_denied
+    Reason.FOREIGN_VLAN -> R.string.provider_reason_foreign_vlan
+    Reason.OVER_LIMIT -> R.string.provider_reason_over_limit
+    Reason.OVERFLOW -> R.string.provider_reason_overflow
+    Reason.ENCRYPTED -> R.string.provider_reason_encrypted
+    Reason.LOOP -> R.string.provider_reason_loop
+    Reason.TO_DEVICE -> R.string.provider_reason_to_device
+    Reason.NOBODY -> R.string.provider_reason_nobody
+    Reason.NO_EXIT -> R.string.provider_reason_no_exit
+}
+
+@StringRes
+internal fun reasonFix(v: Reason): Int = when (v) {
+    Reason.NO_WIRE -> R.string.provider_fix_no_wire
+    Reason.OVERLOAD -> R.string.provider_fix_overload
+    Reason.LINE_BUSY -> R.string.provider_fix_line_busy
+    Reason.NO_PORT -> R.string.provider_fix_no_port
+    Reason.OTHER_BOARD -> R.string.provider_fix_other_board
+    Reason.NO_CABLE -> R.string.provider_fix_no_cable
+    Reason.WRONG_VLAN -> R.string.provider_fix_wrong_vlan
+    Reason.TAGGED -> R.string.provider_fix_tagged
+    Reason.WRONG_MAC -> R.string.provider_fix_wrong_mac
+    Reason.UNKNOWN_MAC -> R.string.provider_fix_unknown_mac
+    Reason.NO_ARP -> R.string.provider_fix_no_arp
+    Reason.PRIVATE_SOURCE -> R.string.provider_fix_private_source
+    Reason.TTL -> R.string.provider_fix_ttl
+    Reason.NO_ENTRY -> R.string.provider_fix_no_entry
+    Reason.TABLE_FULL -> R.string.provider_fix_table_full
+    Reason.NOT_ROUTED -> R.string.provider_fix_not_routed
+    Reason.NO_ROUTE -> R.string.provider_fix_no_route
+    Reason.DENIED -> R.string.provider_fix_denied
+    Reason.FOREIGN_VLAN -> R.string.provider_fix_foreign_vlan
+    Reason.OVER_LIMIT -> R.string.provider_fix_over_limit
+    Reason.OVERFLOW -> R.string.provider_fix_overflow
+    Reason.ENCRYPTED -> R.string.provider_fix_encrypted
+    Reason.LOOP -> R.string.provider_fix_loop
+    Reason.TO_DEVICE -> R.string.provider_fix_to_device
+    Reason.NOBODY -> R.string.provider_fix_nobody
+    Reason.NO_EXIT -> R.string.provider_fix_no_exit
+}
+
+@StringRes
+internal fun researchTitle(v: Research): Int = when (v) {
+    Research.SWITCHING -> R.string.provider_research_switching
+    Research.VLAN -> R.string.provider_research_vlan
+    Research.LOOP_GUARD -> R.string.provider_research_loop_guard
+    Research.FIBRE -> R.string.provider_research_fibre
+    Research.ROUTING -> R.string.provider_research_routing
+    Research.NAT -> R.string.provider_research_nat
+    Research.DYNAMIC -> R.string.provider_research_dynamic
+    Research.BALANCER -> R.string.provider_research_balancer
+    Research.QUEUES -> R.string.provider_research_queues
+    Research.PRIORITY -> R.string.provider_research_priority
+    Research.LIMITER -> R.string.provider_research_limiter
+    Research.CACHE -> R.string.provider_research_cache
+    Research.ACL -> R.string.provider_research_acl
+    Research.CRYPTO -> R.string.provider_research_crypto
+    Research.PEERING -> R.string.provider_research_peering
+}
+
+@StringRes
+internal fun researchAbout(v: Research): Int = when (v) {
+    Research.SWITCHING -> R.string.provider_what_switching
+    Research.VLAN -> R.string.provider_what_vlan
+    Research.LOOP_GUARD -> R.string.provider_what_loop_guard
+    Research.FIBRE -> R.string.provider_what_fibre
+    Research.ROUTING -> R.string.provider_what_routing
+    Research.NAT -> R.string.provider_what_nat
+    Research.DYNAMIC -> R.string.provider_what_dynamic
+    Research.BALANCER -> R.string.provider_what_balancer
+    Research.QUEUES -> R.string.provider_what_queues
+    Research.PRIORITY -> R.string.provider_what_priority
+    Research.LIMITER -> R.string.provider_what_limiter
+    Research.CACHE -> R.string.provider_what_cache
+    Research.ACL -> R.string.provider_what_acl
+    Research.CRYPTO -> R.string.provider_what_crypto
+    Research.PEERING -> R.string.provider_what_peering
+}
+
+@StringRes
+internal fun branchTitle(v: Branch): Int = when (v) {
+    Branch.SWITCHING -> R.string.provider_branch_switching
+    Branch.ROUTING -> R.string.provider_branch_routing
+    Branch.QUALITY -> R.string.provider_branch_quality
+    Branch.PROTECTION -> R.string.provider_branch_protection
+}
+
+@StringRes
+internal fun goalTitle(v: Goal): Int = when (v) {
+    Goal.CONNECT -> R.string.provider_goal_connect
+    Goal.HOSTS -> R.string.provider_goal_hosts
+    Goal.TRAFFIC -> R.string.provider_goal_traffic
+    Goal.NO_COPIES -> R.string.provider_goal_no_copies
+    Goal.TWO_PLACES -> R.string.provider_goal_two_places
+    Goal.OFFICE -> R.string.provider_goal_office
+    Goal.FEW_ADDRESSES -> R.string.provider_goal_few_addresses
+    Goal.CLEAN_VOICE -> R.string.provider_goal_clean_voice
+    Goal.NO_JUNK -> R.string.provider_goal_no_junk
+    Goal.SECRET -> R.string.provider_goal_secret
+    Goal.RESERVE -> R.string.provider_goal_reserve
+    Goal.CACHED -> R.string.provider_goal_cached
+    Goal.SERVED -> R.string.provider_goal_served
+    Goal.VOICE_DELAY -> R.string.provider_goal_voice_delay
+    Goal.JUNK_BLOCKED -> R.string.provider_goal_junk_blocked
+    Goal.ATTACK_BLOCKED -> R.string.provider_goal_attack_blocked
+    Goal.ONE_ADDRESS -> R.string.provider_goal_one_address
+    Goal.PRIVATE -> R.string.provider_goal_private
+}
+
+@StringRes
+internal fun eventTitle(v: EventKind): Int = when (v) {
+    EventKind.VIRAL -> R.string.provider_event_viral
+    EventKind.ATTACK -> R.string.provider_event_attack
+    EventKind.ATTACK_DEVICE -> R.string.provider_event_attack_device
+    EventKind.CUT -> R.string.provider_event_cut
+}
+
+@StringRes
+internal fun problemText(v: Problem): Int = when (v) {
+    Problem.NO_MONEY -> R.string.provider_problem_no_money
+    Problem.NO_POINTS -> R.string.provider_problem_no_points
+    Problem.NO_SPACE -> R.string.provider_problem_no_space
+    Problem.NOT_STUDIED -> R.string.provider_problem_not_studied
+    Problem.OUTSIDE -> R.string.provider_problem_outside
+    Problem.SAME_WAY -> R.string.provider_problem_same_way
+    Problem.NEEDS_PORTS -> R.string.provider_problem_needs_ports
+    Problem.INSIDE_ONLY -> R.string.provider_problem_inside_only
+    Problem.ONE_LINK -> R.string.provider_problem_one_link
+    Problem.ONE_EXIT -> R.string.provider_problem_one_exit
+    Problem.MAX_LEVEL -> R.string.provider_problem_max_level
+    Problem.OVERLAP -> R.string.provider_problem_overlap
+    Problem.LAST_PLACE -> R.string.provider_problem_last_place
+    Problem.TOO_FEW -> R.string.provider_problem_too_few
+    Problem.CLIENT_LIMIT -> R.string.provider_problem_client_limit
+    Problem.GONE -> R.string.provider_problem_gone
+}
+
+@StringRes
+internal fun placeTitle(v: PlaceKind): Int = when (v) {
+    PlaceKind.CABINET -> R.string.provider_place_cabinet
+    PlaceKind.DISTRICT -> R.string.provider_place_district
+    PlaceKind.DATACENTER -> R.string.provider_place_datacenter
+    PlaceKind.CLIENT -> R.string.provider_place_client
+}
+
+@StringRes
+internal fun placeAbout(v: PlaceKind): Int = when (v) {
+    PlaceKind.CABINET -> R.string.provider_place_about_cabinet
+    PlaceKind.DISTRICT -> R.string.provider_place_about_district
+    PlaceKind.DATACENTER -> R.string.provider_place_about_datacenter
+    PlaceKind.CLIENT -> R.string.provider_place_about_client
+}
+
+@StringRes
+internal fun segmentTitle(v: Segment): Int = when (v) {
+    Segment.FLATS -> R.string.provider_segment_flats
+    Segment.OFFICE -> R.string.provider_segment_office
+    Segment.SERVERS -> R.string.provider_segment_servers
+}
+
+@StringRes
+internal fun trafficTitle(v: Traffic): Int = when (v) {
+    Traffic.WEB -> R.string.provider_traffic_web
+    Traffic.VIDEO -> R.string.provider_traffic_video
+    Traffic.VOICE -> R.string.provider_traffic_voice
+    Traffic.BRANCH -> R.string.provider_traffic_branch
+    Traffic.SERVE -> R.string.provider_traffic_serve
+    Traffic.NOISE -> R.string.provider_traffic_noise
+    Traffic.JUNK -> R.string.provider_traffic_junk
+    Traffic.ATTACK -> R.string.provider_traffic_attack
+}
+
+@StringRes
+internal fun ruleTitle(v: Rule.Match): Int = when (v) {
+    Rule.Match.ANY -> R.string.provider_rule_any
+    Rule.Match.PORT_445 -> R.string.provider_rule_port_445
+    Rule.Match.PORT_23 -> R.string.provider_rule_port_23
+    Rule.Match.ATTACKER_NET -> R.string.provider_rule_attacker_net
+    Rule.Match.PRIVATE_SOURCE -> R.string.provider_rule_private_source
+    Rule.Match.VOICE -> R.string.provider_rule_voice
+}
+
+@StringRes
+internal fun cityTitle(v: City): Int = when (v) {
+    City.HOME -> R.string.provider_city_home
+    City.CAPITAL -> R.string.provider_city_capital
+    City.SUBURB -> R.string.provider_city_suburb
+    City.NORTH -> R.string.provider_city_north
+}
+
+@StringRes
+internal fun cityAbout(v: City): Int = when (v) {
+    City.HOME -> R.string.provider_city_about_home
+    City.CAPITAL -> R.string.provider_city_about_capital
+    City.SUBURB -> R.string.provider_city_about_suburb
+    City.NORTH -> R.string.provider_city_about_north
+}
+
+@StringRes
+internal fun markTitle(v: Mark): Int = when (v) {
+    Mark.URGENT -> R.string.provider_socket_urgent
+    Mark.IMPORTANT -> R.string.provider_socket_important
+    Mark.NORMAL -> R.string.provider_socket_normal
+}
+
+@StringRes
+internal fun goalText(v: Goal): Int = when (v) {
+    Goal.CONNECT -> R.string.provider_goal_text_connect
+    Goal.HOSTS -> R.string.provider_goal_text_hosts
+    Goal.TRAFFIC -> R.string.provider_goal_text_traffic
+    Goal.NO_COPIES -> R.string.provider_goal_text_no_copies
+    Goal.TWO_PLACES -> R.string.provider_goal_text_two_places
+    Goal.OFFICE -> R.string.provider_goal_text_office
+    Goal.FEW_ADDRESSES -> R.string.provider_goal_text_few_addresses
+    Goal.CLEAN_VOICE -> R.string.provider_goal_text_clean_voice
+    Goal.NO_JUNK -> R.string.provider_goal_text_no_junk
+    Goal.SECRET -> R.string.provider_goal_text_secret
+    Goal.RESERVE -> R.string.provider_goal_text_reserve
+    Goal.CACHED -> R.string.provider_goal_text_cached
+    else -> goalTitle(v)
+}
+
+@StringRes
+private fun socketRes(id: String): Int = when (id) {
+    "a" -> R.string.provider_socket_a
+    "all" -> R.string.provider_socket_all
+    "b" -> R.string.provider_socket_b
+    "deny" -> R.string.provider_socket_deny
+    "expired" -> R.string.provider_socket_expired
+    "foreign" -> R.string.provider_socket_foreign
+    "found" -> R.string.provider_socket_found
+    "hit" -> R.string.provider_socket_hit
+    "important" -> R.string.provider_socket_important
+    "in" -> R.string.provider_socket_in
+    "inside" -> R.string.provider_socket_inside
+    "known" -> R.string.provider_socket_known
+    "mirror" -> R.string.provider_socket_mirror
+    "miss" -> R.string.provider_socket_miss
+    "none" -> R.string.provider_socket_none
+    "normal" -> R.string.provider_socket_normal
+    "ok" -> R.string.provider_socket_ok
+    "out" -> R.string.provider_socket_out
+    "outside" -> R.string.provider_socket_outside
+    "over" -> R.string.provider_socket_over
+    "own" -> R.string.provider_socket_own
+    "permit" -> R.string.provider_socket_permit
+    "ready" -> R.string.provider_socket_ready
+    "route" -> R.string.provider_socket_route
+    "rx" -> R.string.provider_socket_rx
+    "self" -> R.string.provider_socket_self
+    "toInside" -> R.string.provider_socket_to_inside
+    "toOutside" -> R.string.provider_socket_to_outside
+    "tx" -> R.string.provider_socket_tx
+    "unknown" -> R.string.provider_socket_unknown
+    "urgent" -> R.string.provider_socket_urgent
+    else -> R.string.provider_socket_line
+}

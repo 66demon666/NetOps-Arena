@@ -180,7 +180,14 @@ object Shape {
     const val HEAD = 46f
     const val ROW = 22f
 
-    fun rows(type: BlockType): Int = maxOf(type.sockets.count { it.way != Way.OUT }, type.sockets.count { it.way == Way.OUT })
+    /** Inlets are on the left and outlets on the right; ports have jacks on both sides. */
+    private fun isLeft(type: BlockType, s: Socket): Boolean = when {
+        type == BlockType.SUBSCRIBERS -> false
+        type == BlockType.PORTS && s.way == Way.LINE -> s.id <= "j3"
+        else -> s.way != Way.OUT
+    }
+
+    fun rows(type: BlockType): Int = type.sockets.partition { isLeft(type, it) }.let { maxOf(it.first.size, it.second.size) }
     fun body(type: BlockType): Float = when (type) {
         BlockType.MAC, BlockType.ARP, BlockType.NAT, BlockType.ACL, BlockType.ROUTES, BlockType.VLAN -> 76f
         BlockType.SCHEDULER, BlockType.CLASSIFIER, BlockType.CPU, BlockType.DROP, BlockType.ANALYZER, BlockType.SUBSCRIBERS -> 62f
@@ -189,11 +196,11 @@ object Shape {
     }
     fun height(type: BlockType): Float = HEAD + body(type) + rows(type) * ROW + 10
 
-    /** Centre of a socket from the left top corner of the block. Jacks and inlets are on the left, outlets on the right. */
+    /** Centre of a socket from the left top corner of the block. */
     fun at(type: BlockType, socket: String): Pair<Float, Float> {
         val s = type.socket(socket) ?: return 0f to 0f
-        val isLeft = s.way != Way.OUT && !(type == BlockType.SUBSCRIBERS)
-        val list = type.sockets.filter { (it.way != Way.OUT && type != BlockType.SUBSCRIBERS) == isLeft }
+        val isLeft = isLeft(type, s)
+        val list = type.sockets.filter { isLeft(type, it) == isLeft }
         return (if (isLeft) 0f else WIDTH) to HEAD + body(type) + list.indexOf(s) * ROW + ROW / 2
     }
 }

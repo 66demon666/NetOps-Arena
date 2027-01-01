@@ -1597,6 +1597,7 @@ class NetOpsViewModel(
                 navigateInShell("lab/lie")
             }
             AiTask.EXPLAIN -> navigateInShell("lab/explain")
+            AiTask.PROVIDER -> navigateInShell("lab/provider")
             AiTask.INTERVIEW -> navigateInShell("lab/interview")
             AiTask.PROTOCOL_TRACE -> {
                 loadStepperTraces()
@@ -4181,6 +4182,33 @@ class NetOpsViewModel(
         val list = packetAiFlow.value.custom.filterNot { it.id == id }
         packetAiFlow.value = packetAiFlow.value.copy(custom = list)
         viewModelScope.launch { aiConfigStore.writeCache(PACKET_SCENARIOS_CACHE, withContext(Dispatchers.Default) { com.warfarellen.netops.arena.model.PacketScenarioCodec.encodeAll(list) }) }
+    }
+
+    // ---------------- Orders of the game "Own provider" ----------------
+
+    val providerAi: StateFlow<com.warfarellen.netops.arena.ui.provider.ProviderAiState> = background.providerAi
+
+    /** Has a model write a job of a client for the network of [game]. It goes on while the player builds. */
+    fun writeProviderOrder(game: com.warfarellen.netops.arena.provider.ProviderGame, request: String) {
+        val config = uiState.value.aiConfig.forActivity(AiActivity.PROVIDER)
+        val world = game.live.value?.world
+        if (!config.isConfigured || world == null || background.providerAi.value.isWriting) return
+        background.providerAi.value = com.warfarellen.netops.arena.ui.provider.ProviderAiState(isWriting = true)
+        val here = stillHere()
+        background.work.start(
+            AiTask.PROVIDER, AppText.get(R.string.provider_title), AppText.get(R.string.provider_order_writing),
+            onStopped = { background.providerAi.update { it.copy(isWriting = false) } }
+        ) {
+            com.warfarellen.netops.arena.data.ai.ProviderAi(engines.ai.llm).order(config, world, request, labLevel())
+                .onSuccess { order ->
+                    game.offer(order)
+                    background.providerAi.value = com.warfarellen.netops.arena.ui.provider.ProviderAiState()
+                    readyUnless(here(this), order.title, "")
+                }.onFailure {
+                    background.providerAi.value = com.warfarellen.netops.arena.ui.provider.ProviderAiState(error = generationError(it))
+                    failed(generationError(it))
+                }
+        }.orRetry { writeProviderOrder(game, request) }
     }
 
     // ---------------- Protocol debugger + AI ----------------
