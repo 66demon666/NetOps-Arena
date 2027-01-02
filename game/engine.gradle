@@ -1,0 +1,8 @@
+// Common to every engine of the game: plain Kotlin without Android, so that its tests take seconds.
+java {
+  sourceCompatibility = JavaVersion.VERSION_11
+  targetCompatibility = JavaVersion.VERSION_11
+}
+kotlin { compilerOptions { jvmTarget = jvmTarget.get().class.fromTarget("11") } }
+// The same name as in the Android modules: one command runs all tests.
+tasks.register("testDebugUnitTest") { dependsOn("test") }
