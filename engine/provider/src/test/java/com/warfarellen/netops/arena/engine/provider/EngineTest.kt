@@ -23,26 +23,34 @@ class EngineTest {
 
     private val lines = listOf("p.a1 > clients.line", "p.u1 > internet.line")
 
-    @Test fun hubDeliversToAFewButLoadsThePortsWithCopies() {
-        val hub = Scheme(mapOf("p" to PORTS, "c" to COPY), lines + listOf("p.rx > c.in", "c.all > p.tx"))
+    private val core = mapOf("p" to PORTS, "m" to MAC)
+    private fun switch(extra: Map<String, BlockType> = emptyMap(), setups: Map<String, Setup> = emptyMap()) = Scheme(core + extra, lines, setups)
+    private val parts = mapOf("p" to PORTS, "r" to ROUTES, "n" to NAT, "a" to ARP, "w" to REWRITE)
+    private fun router(extra: Map<String, BlockType> = emptyMap()) = Scheme(parts + extra, lines)
+    private fun FlowResult.stages(w: World) = success!!.path().mapNotNull { Pipeline.stageOf(w, it.block) }
+
+    @Test fun hubDeliversToAFewButFillsEveryPortWithCopies() {
+        val hub = Scheme(mapOf("p" to PORTS), lines)
         val (_, small) = run(site(SiteGroup(Segment.FLATS, 10)), hub)
         assertTrue(small.share(Traffic.WEB) > 0.97)
-        val (w, big) = run(site(SiteGroup(Segment.FLATS, 60)), hub)
-        assertTrue(big.share(Traffic.WEB) < 0.9)
-        assertEquals(Reason.OVERLOAD, big.reason(Traffic.WEB))
-        val (w2, switch) = run(site(SiteGroup(Segment.FLATS, 60)), switch())
-        assertTrue("${switch.share(Traffic.WEB)}", switch.share(Traffic.WEB) > 0.97)
-        assertTrue("${switch.load.getValue(w2.blocks.first { it.type == UPLINK }.id)} ${big.load.getValue(w.blocks.first { it.type == UPLINK }.id)}", switch.load.getValue(w2.blocks.first { it.type == UPLINK }.id) > 1.5 * big.load.getValue(w.blocks.first { it.type == UPLINK }.id))
+        val (w, big) = run(site(SiteGroup(Segment.FLATS, 70)), hub)
+        assertTrue(dump(w, big), big.share(Traffic.WEB) < 0.9)
+        assertEquals(Reason.PORT_BUSY, big.reason(Traffic.WEB))
+        val (_, good) = run(site(SiteGroup(Segment.FLATS, 70)), switch())
+        assertTrue("${good.share(Traffic.WEB)}", good.share(Traffic.WEB) > 0.97)
     }
 
-    private fun switch(extra: Map<String, BlockType> = emptyMap(), wires: List<String> = emptyList()) = Scheme(
-        mapOf("p" to PORTS, "m" to MAC, "c" to COPY) + extra, lines + listOf("p.rx > m.in", "m.found > p.tx", "m.unknown > c.in", "c.all > p.tx") + wires
-    )
+    @Test fun aPacketGoesThroughTheStepsInOrder() {
+        val (w, r) = run(site(flats), switch(mapOf("v" to VLAN, "l" to ACL, "k" to CLASSIFIER, "s" to SCHEDULER, "x" to LACP)))
+        val way = r.flows.first { it.flow.traffic == Traffic.WEB }.stages(w)
+        assertEquals(listOf(Stage.INTAKE, Stage.PARSE, Stage.PARSE, Stage.SEARCH, Stage.RULES, Stage.MEMORY, Stage.ORDER, Stage.SEND, Stage.INTAKE), way.take(9))
+    }
 
-    @Test fun switchWithoutCopyNeverLearnsAnybody() {
-        val (_, r) = run(site(flats), Scheme(mapOf("p" to PORTS, "m" to MAC), lines + listOf("p.rx > m.in", "m.found > p.tx")))
-        assertEquals(0.0, r.share(Traffic.WEB), 0.01)
-        assertEquals(Reason.UNKNOWN_MAC, r.reason(Traffic.WEB))
+    @Test fun everyPortHasAQueueInTheMemory() {
+        val (w, r) = run(site(flats), Scheme(mapOf("p" to PORTS), lines))
+        val p = w.blocks.first { it.type == PORTS }.id
+        assertTrue(r.queues.values.single().keys.containsAll(setOf("$p:u1")))
+        assertTrue(r.queues.values.single().values.all { it.queues.take(2).all { q -> q.rate == 0.0 } && !it.isSorted })
     }
 
     @Test fun privateAddressesNeedNat() {
@@ -53,44 +61,26 @@ class EngineTest {
         assertTrue(good.share(Traffic.VOICE) > 0.97)
     }
 
-    private fun router(change: (String) -> String? = { it }) = Scheme(
-        mapOf("p" to PORTS, "n" to NAT, "r" to ROUTES, "a" to ARP, "c" to COPY, "w" to REWRITE),
-        (lines + listOf("p.rx > n.outside", "n.toInside > r.in", "r.route > n.inside", "n.toOutside > a.in", "a.known > w.in", "a.unknown > c.in", "c.all > p.tx", "w.ready > p.tx")).mapNotNull(change)
-    )
-
-    @Test fun natBeforeRoutingDoesNotWork() {
-        val (_, r) = run(site(office), Scheme(
-            mapOf("p" to PORTS, "n" to NAT, "r" to ROUTES, "a" to ARP, "c" to COPY, "w" to REWRITE),
-            lines + listOf("p.rx > n.inside", "n.toOutside > r.in", "r.route > a.in", "a.known > w.in", "a.unknown > c.in", "c.all > p.tx", "w.ready > p.tx")
-        ))
-        assertEquals(Reason.NOT_ROUTED, r.reason(Traffic.WEB))
-    }
-
-    @Test fun answersToTheRouterItselfAreLostWhenRoutingComesBeforeNat() {
-        val (_, r) = run(site(office), router { if (it.startsWith("p.rx")) "p.rx > r.in" else if (it.startsWith("n.toInside")) null else it })
-        assertEquals(Reason.TO_DEVICE, r.reason(Traffic.WEB))
-    }
-
     @Test fun routedPacketNeedsNewMacAddresses() {
-        val (_, r) = run(site(office), router { if (it.startsWith("n.toOutside")) "n.toOutside > p.tx" else if (it.startsWith("a.") || it.startsWith("w.")) null else it })
-        assertEquals(Reason.WRONG_MAC, r.reason(Traffic.WEB))
-        val (_, silent) = run(site(office), router { if (it.startsWith("a.unknown")) null else it })
-        assertEquals(Reason.NO_ARP, silent.reason(Traffic.WEB))
+        // The route table brings both blocks with it, so they are taken out by hand.
+        val w = Scheme(parts, lines).build(Orders.sandbox(site(office)), 1)
+        val bare = Provider.remove(w, w.blocks.filter { it.type == ARP || it.type == REWRITE }.map { it.id }.toSet()).world
+        assertEquals(Reason.WRONG_MAC, Engine(bare).run().reason(Traffic.WEB))
+        val silent = Provider.remove(w, w.blocks.filter { it.type == ARP }.map { it.id }.toSet()).world
+        assertEquals(Reason.NO_ARP, Engine(silent).run().reason(Traffic.WEB))
     }
 
     @Test fun neighboursSeeForeignTrafficUntilVlansPartThem() {
         val two = site(SiteGroup(Segment.FLATS, 30), SiteGroup(Segment.FLATS, 30))
-        val hub = Scheme(mapOf("p" to PORTS, "c" to COPY), lines + listOf("p.a13 > clients2.line", "p.rx > c.in", "c.all > p.tx"))
+        val hub = Scheme(mapOf("p" to PORTS), lines + "p.a13 > clients2.line")
         val (w, r) = run(two, hub)
         assertTrue(w.blocks.filter { it.type == SUBSCRIBERS }.all { Service.of(w, r, it).isLeaking })
-        val vlan = Setup(vlans = mapOf("p.a1" to 10, "p.a13" to 20))
-        val (w2, r2) = run(two, hub.copy(blocks = hub.blocks + ("v" to VLAN), wires = lines + listOf("p.a13 > clients2.line", "p.rx > v.in", "v.own > c.in", "c.all > p.tx"), setups = mapOf("v" to vlan)))
+        val (w2, r2) = run(two, hub.copy(blocks = hub.blocks + ("v" to VLAN), setups = mapOf("v" to Setup(vlans = mapOf("p.a1" to 10, "p.a13" to 20)))))
         assertTrue(w2.blocks.filter { it.type == SUBSCRIBERS }.none { Service.of(w2, r2, it).isLeaking })
-        assertTrue("${r2.flows.first().losses.map { it.reason to it.share }}", r2.share(Traffic.WEB) > r.share(Traffic.WEB))
     }
 
     @Test fun listOfRulesWithoutPermitStopsEverything() {
-        fun acl(vararg rules: Rule) = switch(mapOf("l" to ACL), listOf("p.rx > l.in", "l.permit > m.in")).copy(setups = mapOf("l" to Setup(rules = rules.toList())))
+        fun acl(vararg rules: Rule) = switch(mapOf("l" to ACL), mapOf("l" to Setup(rules = rules.toList())))
         val block = Rule(Rule.Match.PORT_445, false)
         val (_, bad) = run(site(flats), acl(block))
         assertEquals(Reason.DENIED, bad.reason(Traffic.WEB))
@@ -101,16 +91,47 @@ class EngineTest {
         assertEquals(0.0, good.share(Traffic.JUNK), 0.01)
     }
 
+    /** What comes from the operator waits at the operator: only a scheduler that lets in a little less brings the queue home. */
     @Test fun priorityKeepsVoiceCleanOnABusyExit() {
         val busy = site(SiteGroup(Segment.FLATS, 110), exit = 2)
         val (_, plain) = run(busy, switch())
-        assertTrue(plain.share(Traffic.VOICE) < 0.95)
-        val (_, r) = run(busy, switch(mapOf("k" to CLASSIFIER, "s" to SCHEDULER), listOf("p.rx > k.in", "k.urgent > s.urgent", "k.important > s.important", "k.normal > s.normal", "s.out > m.in")).copy(setups = mapOf("s" to Setup(shape = 110))))
-        assertTrue("voice ${plain.share(Traffic.VOICE)} -> ${r.share(Traffic.VOICE)}", r.share(Traffic.VOICE) > 0.98)
+        assertTrue(plain.share(Traffic.VOICE) < 0.97)
+        val classes = mapOf("k" to CLASSIFIER, "s" to SCHEDULER)
+        val (_, late) = run(busy, switch(classes))
+        assertTrue("${late.share(Traffic.VOICE)}", late.share(Traffic.VOICE) < 0.97)
+        val (w, r) = run(busy, switch(classes, mapOf("s" to Setup(shape = 145))))
+        assertTrue("voice ${plain.share(Traffic.VOICE)} -> ${r.share(Traffic.VOICE)}\n${dump(w, r)}", r.share(Traffic.VOICE) > 0.98)
+    }
+
+    @Test fun bothDirectionsHaveTheirOwnSpeed() {
+        val (w, r) = run(site(SiteGroup(Segment.FLATS, 20), SiteGroup(Segment.SERVERS, 20), exit = 1), switch().copy(cables = lines + "p.a13 > clients2.line"))
+        val exit = w.blocks.first { it.type == UPLINK }.id
+        assertTrue(dump(w, r), r.load.getValue(exit) > 80 && r.back.getValue(exit) in 30.0..60.0)
+        assertTrue(r.share(Traffic.VIDEO) > 0.95)
+    }
+
+    @Test fun theProcessorHearsItsNeighboursOnlyBehindAGuard() {
+        val s = Orders.sites[7]
+        fun sessions(guard: Setup?): Int {
+            val scheme = if (guard == null) Orders.border else Orders.border.copy(blocks = Orders.border.blocks + ("o" to COPP), setups = mapOf("o" to guard))
+            val w = scheme.build(Orders.sandbox(s), 1).let { it.copy(events = listOf(Event(EventKind.ATTACK_DEVICE, 0, 999, it.devices.single().id, 60.0))) }
+            return Orders.sessions(w, 1, Engine(w).run()).size
+        }
+        assertEquals(0, sessions(null))
+        assertEquals(2, sessions(Setup()))
+        // One small limit for the protocols themselves closes the sessions too.
+        assertEquals(0, sessions(Setup(guard = mapOf(Control.ROUTING to 1, Control.OTHER to 1))))
+    }
+
+    @Test fun twoEqualWaysAreUsedAtOnce() {
+        val s = site(SiteGroup(Segment.FLATS, 40), exit = 1).copy(uplinks = listOf(Peer.METRO, Peer.METRO))
+        fun used(extra: Map<String, BlockType>): List<Double> { val w = Orders.border.copy(blocks = Orders.border.blocks + extra).build(Orders.sandbox(s), 1); val r = Engine(w).run(); return w.blocks.filter { it.type == UPLINK }.map { r.load[it.id] ?: 0.0 } }
+        assertTrue("${used(emptyMap())}", used(emptyMap()).min() < 5)
+        assertTrue("${used(mapOf("e" to BALANCER))}", used(mapOf("e" to BALANCER)).min() > 25)
     }
 
     @Test fun tunnelMustBeOpenedOnTheOtherSide() {
-        val r = run(site(office, office), router().let { it.copy(blocks = it.blocks + ("x" to CRYPTO), wires = it.wires.filter { l -> !l.startsWith("p.rx") } + listOf("p.a13 > clients2.line", "p.rx > x.in", "x.out > n.outside")) }).second
+        val r = run(site(office, office), router(mapOf("x" to CRYPTO)).let { it.copy(cables = lines + "p.a13 > clients2.line") }).second
         assertTrue(r.share(Traffic.BRANCH) > 0.95)
     }
 
@@ -118,7 +139,7 @@ class EngineTest {
         val s = site(flats, exit = 4, attack = 130)
         val (_, plain) = run(s, switch())
         assertTrue("${plain.share(Traffic.ATTACK)}", plain.share(Traffic.ATTACK) > 0.3)
-        val (_, limited) = run(s, switch(mapOf("l" to LIMITER), listOf("p.rx > l.in", "l.ok > m.in")).copy(setups = mapOf("l" to Setup(limit = 30))))
+        val (_, limited) = run(s, switch(mapOf("l" to LIMITER), mapOf("l" to Setup(limit = 30))))
         assertTrue("${limited.share(Traffic.ATTACK)} ${limited.share(Traffic.WEB)}", limited.share(Traffic.ATTACK) < 0.3)
         assertTrue("${limited.share(Traffic.WEB)}", limited.share(Traffic.WEB) > 0.9)
     }
@@ -126,7 +147,7 @@ class EngineTest {
     @Test fun cacheTakesLoadOffTheExit() {
         val s = site(SiteGroup(Segment.FLATS, 60), exit = 2)
         val (w, plain) = run(s, switch())
-        val (w2, r) = run(s, switch(mapOf("h" to CACHE), listOf("p.rx > h.in", "h.miss > m.in", "h.hit > m.in")))
+        val (w2, r) = run(s, switch(mapOf("h" to CACHE)))
         fun exit(x: World, y: Report) = y.load.getValue(x.blocks.first { it.type == UPLINK }.id)
         assertTrue(exit(w2, r) < exit(w, plain) * 0.9)
         assertTrue("${r.share(Traffic.VIDEO)}", r.share(Traffic.VIDEO) > 0.97)

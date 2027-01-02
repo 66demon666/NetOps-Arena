@@ -17,8 +17,8 @@ internal object Migration {
         val devices = mutableListOf<Device>()
         old.places.forEach { p ->
             val (panel, inner) = old.blocks.filter { it.place == p.id }.partition { it.type.isOnPanel }
-            panel.filter { it.type == BlockType.SUBSCRIBERS }.forEach { b -> blocks += b.copy(x = 0f, y = 0f, device = null) }
-            panel.filter { it.type == BlockType.UPLINK }.forEach { b -> blocks += b.copy(x = 0f, y = 0f, device = null, peer = if (p.id in sites) null else Peer.METRO) }
+            panel.filter { it.type == BlockType.SUBSCRIBERS }.forEach { b -> blocks += b.copy(device = null) }
+            panel.filter { it.type == BlockType.UPLINK }.forEach { b -> blocks += b.copy(device = null, peer = if (p.id in sites) null else Peer.METRO) }
             parts(inner, local).forEach { part ->
                 val name = old.devices.firstOrNull { d -> part.any { it.device == d.id } }?.name.orEmpty()
                 val d = Device(id++, name, p.id, 1, if (p.id in sites) Chassis.LARGE else Chassis.entries.firstOrNull { it.slots >= part.size } ?: Chassis.LARGE)
@@ -34,7 +34,7 @@ internal object Migration {
         far.forEach { x ->
             val ends = listOf(x.a, x.b).map { jack ->
                 val place = old.block(jack.block)?.place ?: return@forEach
-                Block(id++, BlockType.TRUNK, place, 0f, 0f) to jack
+                Block(id++, BlockType.TRUNK, place) to jack
             }
             ends.forEach { (trunk, jack) -> blocks += trunk; wires += Wire(id++, jack, End(trunk.id, "line")) }
             wires += x.copy(a = End(ends[0].first.id, "far"), b = End(ends[1].first.id, "far"))
@@ -70,12 +70,11 @@ internal object Migration {
     /** From the first 1.1 beta, where a whole house hung on one jack, to a port for every flat. Whoever was served keeps the service, and the schemes go to the grid. */
     fun toPorts(old: World): World {
         var w = old.copy(
-            money = 1e12, research = Research.entries.toSet(), devices = emptyList(), blocks = old.blocks.map { if (it.type.isOnPanel) it.copy(x = 0f, y = 0f) else it },
+            money = 1e12, research = Research.entries.toSet(), devices = emptyList(),
             orders = old.orders.map { o -> o.site?.let { o.copy(site = it.copy(slots = it.slots + Chassis.LARGE.units)) } ?: o },
             blueprints = old.blueprints.map { b ->
-                val at = Layout.arrange(b.blocks, b.wires)
                 fun jack(ref: String) = ref.substringBefore(':') + ":" + if (ref.last() < '4') "a${ref.last()}" else "u${ref.last() - '3'}"
-                b.copy(blocks = b.blocks.map { Layout.put(it, at).copy(setup = it.setup.copy(vlans = it.setup.vlans.mapKeys { (k, _) -> jack(k) })) })
+                b.copy(blocks = b.blocks.map { it.copy(setup = it.setup.copy(vlans = it.setup.vlans.mapKeys { (k, _) -> jack(k) })) })
             },
             places = old.places.map { p -> p.copy(x = Provider.snap(p.x), y = Provider.snap(p.y), laid = cables(old, p)) }
         )
@@ -122,7 +121,7 @@ internal object Migration {
             var at = if (isShared) 0 else board
             while (Provider.lack(w, block, if (at == 0) board else at) > 0 || done.isEmpty()) {
                 if (at == 0) {
-                    val t = Provider.build(w, if (isShared) BlockType.PON else BlockType.PORTS48, b.device!!, 0f, 0f)
+                    val t = Provider.build(w, if (isShared) BlockType.PON else BlockType.PORTS48, b.device!!)
                     if (t.problem != null) break
                     w = t.world
                     at = w.boards(b.device).last().id
@@ -143,7 +142,6 @@ internal object Migration {
             vlans = b.setup.vlans.entries.mapNotNull { (k, v) -> if (isOldJack(k.substringAfter(':'))) jacks[k]?.let { it to v } else k to v }.toMap(),
             routes = b.setup.routes.entries.mapNotNull { (k, ref) -> if (isOldJack(ref.substringAfter(':'))) jacks[ref]?.let { k to it } else k to ref }.toMap()
         )) })
-        w.devices.forEach { d -> w = Layout.arrange(w, d.id) }
         w.places.forEach { p -> w = Rack.settle(w, p.id) ?: w }
         return w.copy(money = old.money, research = old.research, edits = old.edits)
     }
@@ -158,5 +156,51 @@ internal object Migration {
         return zones.fold(first.copy(laid = first.laid.mapValues { kind })) { now, z ->
             if (z.index in now.laid || need.all { (s, n) -> Area.homes(now, s) >= n } || kind == Cable.DIRECT && Area.metres(p, z) > Area.REACH) now else now.copy(laid = now.laid + (z.index to kind))
         }.laid
+    }
+
+    /** Numbers of the tasks of the stand before there were sixteen of them, by their old number. */
+    private val LESSONS = listOf(0, 1, 2, 3, 5, 6, 8, 9, 10, 11, 14, 12, 13, 15)
+
+    /** From blocks with wires drawn by hand to pipelines: one block of a kind for every step, the best one. The money for the others comes back. */
+    fun toPipeline(old: World): World {
+        var w = old.copy(lessons = old.lessons.mapNotNull { LESSONS.getOrNull(it) }.toSet())
+        val exits = Net(old).exits
+        old.devices.forEach { d ->
+            val isSite = old.isSite(d.place)
+            val (kept, extra) = sort(old.inside(d.id))
+            val blocks = kept.map { b -> if (b.type != BlockType.BGP) b else {
+                // Sessions used to come up by themselves.
+                val own = exits.filter { old.block(it.block.id)?.place == d.place || it.device == d.id }.associate { it.block.id to (b.setup.sessions[it.block.id] ?: Session.of(it.block.peer)) }
+                b.copy(setup = b.setup.copy(sessions = own))
+            } }
+            w = w.copy(money = w.money + if (isSite) 0.0 else extra.sumOf(::priceOf), blocks = w.blocks - old.inside(d.id).toSet() + blocks)
+            Pipeline.builtIn.filter { t -> blocks.none { it.type == t } }.forEach { t -> w = w.copy(blocks = w.blocks + Block(w.nextId, t, d.place, device = d.id), nextId = w.nextId + 1) }
+            w = Pipeline.wire(w, d.id)
+        }
+        val ids = w.blocks.map { it.id }.toSet()
+        return w.copy(
+            wires = w.wires.filter { it.a.block in ids && it.b.block in ids }, troubles = w.troubles.filter { it.block in ids },
+            blueprints = old.blueprints.map { b ->
+                val kept = sort(b.blocks).first
+                val last = b.blocks.maxOfOrNull { it.id } ?: 0
+                b.copy(blocks = kept + Pipeline.builtIn.filter { t -> kept.none { it.type == t } }.mapIndexed { i, t -> Block(last + 1 + i, t, 0) })
+            }
+        )
+    }
+
+    private fun priceOf(b: Block): Double = (0 until b.level).sumOf { b.type.priceAt(it) }
+
+    /** What stays in a pipeline and what is paid back. */
+    private fun sort(blocks: List<Block>): Pair<List<Block>, List<Block>> {
+        val (boards, others) = blocks.partition { it.type.isBoard }
+        val best = others.filter { !it.type.isRetired }.groupBy { it.type }.map { (_, l) -> l.maxBy { it.level } }
+        val types = best.map { it.type }.toSet()
+        fun isUseful(t: BlockType): Boolean = Pipeline.needs(t)?.let { it in types && isUseful(it) } ?: true
+        val kept = boards + best.filter { isUseful(it.type) }.map { b -> when (b.type) {
+            BlockType.SCHEDULER -> b.copy(setup = b.setup.copy(shape = 0))
+            BlockType.COPP -> b.copy(setup = Setup(guard = mapOf(Control.OTHER to b.setup.limit)))
+            else -> b
+        } }
+        return kept to blocks.filter { b -> kept.none { it.id == b.id } }
     }
 }

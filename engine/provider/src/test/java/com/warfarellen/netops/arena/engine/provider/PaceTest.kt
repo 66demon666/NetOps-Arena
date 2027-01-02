@@ -33,16 +33,14 @@ class PaceTest {
                     .firstOrNull { it !in w.research }?.let { buy(Provider.study(w, it), "study $it") }
                 w.places.forEach { p ->
                     if (find(p.id, MAC) == null && Research.SWITCHING in w.research && find(p.id, COPY) != null && w.money > 60) {
-                        val t = Provider.build(w, MAC, w.devices.first { it.place == p.id }.id, 400f, 300f)
+                        val t = Provider.build(w, MAC, w.devices.first { it.place == p.id }.id)
                         if (t.problem != null) return@forEach
                         w = t.world
-                        val ports = find(p.id, PORTS)!!.id; val m = find(p.id, MAC)!!.id; val c = find(p.id, COPY)!!.id
-                        listOf(End(ports, "rx") to End(m, "in"), End(m, "found") to End(ports, "tx"), End(m, "unknown") to End(c, "in")).forEach { (a, b) -> w = Provider.join(w, a, b).world }
                         log.append("${w.time}s mac; ")
                     }
                 }
                 val first = w.places.first().id
-                if (find(first, ANALYZER) == null && w.money > 90) if (buy(Provider.build(w, ANALYZER, w.devices.first { it.place == first }.id, 400f, 500f), "analyzer")) w = Provider.join(w, End(find(first, PORTS)!!.id, "mirror"), End(find(first, ANALYZER)!!.id, "in")).world
+                if (find(first, ANALYZER) == null && w.money > 90) buy(Provider.build(w, ANALYZER, w.devices.first { it.place == first }.id), "analyzer")
             }
             // Ports first: nobody pays while waiting for one. Then cables to more floors.
             w.places.forEach { p ->
@@ -50,8 +48,8 @@ class PaceTest {
                 val lack = Lines.of(w, people)
                 if (lack.waiting >= 1 && w.money > PORTS.price * 1.1) {
                     val d = w.devices.first { it.place == p.id }
-                    val t = if (w.boards(d.id).size < d.size.units) Provider.build(w, PORTS, d.id, 0f, 0f) else Provider.growDevice(w, d.id).let { g -> if (g.problem == null) { if (w.money > PORTS.price + Provider.growPrice(w, d)) Provider.build(g.world, PORTS, d.id, 0f, 0f) else return } else g }
-                    if (t.problem == null) { w = Provider.join(t.world, End(people.id, "line"), End(t.world.blocks.last().id, "a1")).world; log.append("${w.time}s ports; "); return }
+                    val t = if (w.boards(d.id).size < d.size.units) Provider.build(w, PORTS, d.id) else Provider.growDevice(w, d.id).let { g -> if (g.problem == null) { if (w.money > PORTS.price + Provider.growPrice(w, d)) Provider.build(g.world, PORTS, d.id) else return } else g }
+                    if (t.problem == null) { w = Provider.join(t.world, End(people.id, "line"), End(t.world.blocks.last { it.type == PORTS }.id, "a1")).world; log.append("${w.time}s ports; "); return }
                     else if (t.problem == Problem.NO_SPACE) { buy(Provider.upgradePlace(w, p.id), "place+ for rack"); return }
                 }
                 if (lack.wanted > 0.85 * Provider.reachOf(p, people.segment)) Area.zones(p).filter { it.index !in p.laid && Area.metres(p, it) <= Area.REACH }.minByOrNull { Area.price(p, it, Cable.DIRECT) }?.let { z ->

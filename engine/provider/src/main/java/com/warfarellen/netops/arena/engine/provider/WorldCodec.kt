@@ -20,16 +20,16 @@ object WorldCodec {
         put("groups", w.groups.write { g -> JSONObject().put("block", g.block).put("count", g.count).put("mood", g.mood) })
         if (w.lessons.isNotEmpty()) put("lessons", JSONArray(w.lessons.sorted()))
         put("research", JSONArray(w.research.map { it.name }))
-        put("blueprints", w.blueprints.write { b -> JSONObject().put("name", b.name).put("blocks", b.blocks.write(::block)).put("wires", b.wires.write(::wire)) })
+        put("blueprints", w.blueprints.write { b -> JSONObject().put("name", b.name).put("blocks", b.blocks.write(::block)) })
         put("events", w.events.write { e -> JSONObject().put("kind", e.kind.name).put("from", e.from).put("until", e.until).put("target", e.target).put("power", e.power) })
         put("orders", w.orders.write(::order))
         put("troubles", w.troubles.write { t -> JSONObject().put("block", t.block).put("reason", t.reason.name).put("since", t.since).put("edits", t.editsAt) })
         put("meters", JSONArray().also { a -> w.meters.forEach { (id, m) -> a.put(JSONObject().put("block", id).put("samples", JSONArray(m.samples.map { it.toDouble() })).put("leak", m.leakSince).put("closed", m.closedUntil)) } })
     }.toString()
 
-    private const val VERSION = 3
+    private const val VERSION = 4
 
-    /** A game from before subscribers had ports of their own. [decode] converts it, a copy of the text is worth keeping. */
+    /** A game from before devices were pipelines. [decode] converts it, a copy of the text is worth keeping. */
     fun isOld(text: String): Boolean = text.isNotBlank() && runCatching { JSONObject(text).optInt("v", 1) < VERSION }.getOrDefault(false)
 
     /** Null for an empty or broken text. */
@@ -47,7 +47,7 @@ object WorldCodec {
             devices = o.optJSONArray("devices").read { d -> Device(d.getInt("id"), d.optString("name"), d.getInt("place"), d.optInt("unit", 1), d.enum<Chassis>("size") ?: Chassis.SMALL) },
             groups = o.optJSONArray("groups").read { g -> Group(g.getInt("block"), g.getDouble("count"), g.optDouble("mood", 0.7)) },
             research = Research.entries.filter { it.name in known || "PEERING" in known && (it == Research.OWN_AS || it == Research.EXCHANGE) }.toSet(),
-            blueprints = o.optJSONArray("blueprints").read { b -> Blueprint(b.optString("name"), b.optJSONArray("blocks").read(::block), b.optJSONArray("wires").read(::wire)) },
+            blueprints = o.optJSONArray("blueprints").read { b -> Blueprint(b.optString("name"), b.optJSONArray("blocks").read(::block)) },
             events = o.optJSONArray("events").read { e -> e.enum<EventKind>("kind")?.let { Event(it, e.getLong("from"), e.getLong("until"), e.optInt("target"), e.optDouble("power", 1.0)) } },
             orders = o.optJSONArray("orders").read(::order),
             troubles = o.optJSONArray("troubles").read { t -> t.enum<Reason>("reason")?.let { Trouble(t.getInt("block"), it, t.optLong("since"), t.optInt("edits")) } },
@@ -55,19 +55,20 @@ object WorldCodec {
         )
         val version = o.optInt("v", 1)
         val inDevices = if (version < 2) Migration.toDevices(world) else world
-        if (version < 3) Migration.toPorts(inDevices) else inDevices
+        val withPorts = if (version < 3) Migration.toPorts(inDevices) else inDevices
+        if (version < 4) Migration.toPipeline(withPorts) else withPorts
     }.getOrNull()
 
-    private fun block(b: Block) = JSONObject().put("id", b.id).put("type", b.type.name).put("place", b.place).put("x", b.x.toDouble()).put("y", b.y.toDouble()).put("level", b.level).apply {
+    private fun block(b: Block) = JSONObject().put("id", b.id).put("type", b.type.name).put("place", b.place).put("level", b.level).apply {
         b.device?.let { put("device", it) }
         b.segment?.let { put("segment", it.name) }
         b.peer?.let { put("peer", it.name) }
-        if (b.type.isBoard) { put("tx", b.tx.toDouble()); put("ty", b.ty.toDouble()) }
         if (b.dead.isNotEmpty()) put("dead", JSONArray(b.dead.sorted()))
         val s = b.setup
         if (s == Setup()) return@apply
         put("vlans", JSONObject(s.vlans as Map<*, *>)); put("routes", JSONObject(s.routes as Map<*, *>)); put("auto", s.isAuto); put("limit", s.limit); put("shape", s.shape); put("commit", s.commit)
         put("reserve", s.reserve); put("alpha", s.alpha); put("weighted", s.isWeighted); put("off", JSONArray(s.off.sorted()))
+        if (s.guard.isNotEmpty()) put("guard", JSONObject(s.guard.mapKeys { it.key.name } as Map<*, *>))
         if (s.sessions.isNotEmpty()) put("sessions", JSONObject().also { m -> s.sessions.forEach { (id, x) -> m.put("$id", JSONObject().put("pref", x.preference).put("announce", x.announce.name).put("filter", x.isFiltered)) } })
         put("rules", s.rules.write { JSONObject().put("match", it.match.name).put("permit", it.isPermit) })
     }
@@ -80,10 +81,10 @@ object WorldCodec {
             routes = o.optJSONObject("routes")?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } }.orEmpty(),
             isAuto = o.optBoolean("auto"), limit = o.optInt("limit", 50), shape = o.optInt("shape"), commit = o.optInt("commit"),
             sessions = o.optJSONObject("sessions")?.let { m -> m.keys().asSequence().associate { k -> k.toInt() to m.getJSONObject(k).let { Session(it.optInt("pref", 100), it.enum<Session.Announce>("announce") ?: Session.Announce.OWN, it.optBoolean("filter")) } } }.orEmpty(),
-            reserve = o.optInt("reserve", 8), alpha = o.optDouble("alpha", 1.0), isWeighted = o.optBoolean("weighted"), off = o.optJSONArray("off").ints().toSet()
+            reserve = o.optInt("reserve", 8), alpha = o.optDouble("alpha", 1.0), isWeighted = o.optBoolean("weighted"), off = o.optJSONArray("off").ints().toSet(),
+            guard = o.optJSONObject("guard")?.let { m -> Control.entries.filter { m.has(it.name) }.associateWith { m.getInt(it.name) } }.orEmpty()
         )
-        return Block(o.getInt("id"), type, o.optInt("place"), o.getDouble("x").toFloat(), o.getDouble("y").toFloat(), o.optInt("level", 1), setup, if (o.has("device")) o.getInt("device") else null, o.enum<Segment>("segment"), o.enum<Peer>("peer"),
-            o.optDouble("tx", 0.0).toFloat(), o.optDouble("ty", 0.0).toFloat(), o.optJSONArray("dead").ints().toSet())
+        return Block(o.getInt("id"), type, o.optInt("place"), o.optInt("level", 1), setup, if (o.has("device")) o.getInt("device") else null, o.enum<Segment>("segment"), o.enum<Peer>("peer"), o.optJSONArray("dead").ints().toSet())
     }
 
     private fun wire(w: Wire) = JSONObject().put("id", w.id).put("a", "${w.a.block}:${w.a.socket}").put("b", "${w.b.block}:${w.b.socket}").put("link", w.link.name).put("level", w.level).put("broken", w.brokenUntil).apply { if (w.ports.isNotEmpty()) put("ports", JSONArray(w.ports)) }

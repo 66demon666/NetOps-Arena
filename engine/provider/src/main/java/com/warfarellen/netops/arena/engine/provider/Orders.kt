@@ -80,7 +80,7 @@ object Orders {
 
     /** Open sessions with different operators and peers in one point, or in the whole own network. */
     internal fun sessions(world: World, place: Int?, report: Report): Set<Peer> = if (world.blocks.none { it.type == BlockType.BGP }) emptySet() else
-        Net(world).exits.filter { it.session != null && it.fault == null && it.isKnown && world.blocks.none { b -> b.device == it.device && b.type == BlockType.CPU && (report.loss[b.id] ?: 0.0) > 0.3 } && (if (place == null) !world.isSite(it.block.place) else it.block.place == place) }.mapNotNull { it.block.peer }.toSet()
+        Net(world).exits.filter { it.session != null && it.fault == null && it.isKnown && world.blocks.none { b -> b.device == it.device && b.type == BlockType.CPU && report.note(b.id, Engine.DEAF) >= 0.3 } && (if (place == null) !world.isSite(it.block.place) else it.block.place == place) }.mapNotNull { it.block.peer }.toSet()
 
     private fun leaks(world: World, place: Int) = Net(world).leaks.filter { it.block.place == place }
 
@@ -174,7 +174,8 @@ object Orders {
         Site(listOf(SiteGroup(Segment.FLATS, 50)), 3, 11, 1, mapOf(Goal.SERVED to 94, Goal.JUNK_BLOCKED to 1), building = Building.HOUSE),
         Site(listOf(SiteGroup(Segment.OFFICE, 30)), 2, 11, 1, mapOf(Goal.SERVED to 95, Goal.ONE_ADDRESS to 1)),
         Site(listOf(SiteGroup(Segment.OFFICE, 25), SiteGroup(Segment.OFFICE, 25)), 2, 14, 1, mapOf(Goal.SERVED to 90, Goal.JUNK_BLOCKED to 1, Goal.ONE_ADDRESS to 1)),
-        Site(listOf(SiteGroup(Segment.FLATS, 70)), 1, 14, 1, mapOf(Goal.VOICE_DELAY to 30)),
+        // Files of the servers fill the exit, and calls wait behind them.
+        Site(listOf(SiteGroup(Segment.FLATS, 20), SiteGroup(Segment.SERVERS, 24)), 1, 14, 1, mapOf(Goal.SERVED to 80, Goal.VOICE_DELAY to 15)),
         Site(listOf(SiteGroup(Segment.FLATS, 30)), 4, 11, 1, mapOf(Goal.SERVED to 90, Goal.ATTACK_BLOCKED to 1), attack = 160, building = Building.CLUB),
         // Two operators, video past the operator, somebody else's leak to close.
         Site(listOf(SiteGroup(Segment.FLATS, 40)), 2, 14, 1, mapOf(Goal.SERVED to 92, Goal.SESSIONS to 2), uplinks = listOf(Peer.METRO, Peer.LONGHAUL), building = Building.CLINIC),
@@ -184,9 +185,8 @@ object Orders {
 
     /** A border router: everything for the outside goes through the route table, the processor keeps the sessions. */
     val border = Scheme(
-        linkedMapOf("ports" to BlockType.PORTS, "ports2" to BlockType.PORTS, "routes" to BlockType.ROUTES, "arp" to BlockType.ARP, "rewrite" to BlockType.REWRITE, "copy" to BlockType.COPY, "cpu" to BlockType.CPU, "bgp" to BlockType.BGP),
-        listOf("ports.a1 > clients.line", "ports2.a1 > clients.line", "ports.u1 > internet.line", "ports.u2 > internet2.line", "ports.rx > routes.in", "ports2.rx > routes.in", "routes.route > arp.in", "routes.self > cpu.in", "cpu.sessions > bgp.in",
-            "arp.known > rewrite.in", "arp.unknown > copy.in", "copy.all > ports.tx", "rewrite.ready > ports.tx")
+        linkedMapOf("ports" to BlockType.PORTS, "ports2" to BlockType.PORTS, "routes" to BlockType.ROUTES, "arp" to BlockType.ARP, "rewrite" to BlockType.REWRITE, "cpu" to BlockType.CPU, "bgp" to BlockType.BGP),
+        listOf("ports.a1 > clients.line", "ports2.a1 > clients.line", "ports.u1 > internet.line", "ports.u2 > internet2.line")
     )
 
     private val presets: List<Scheme> = listOf(
@@ -231,47 +231,15 @@ object Orders {
         val blocks = mutableListOf<Block>()
         val groups = mutableListOf<Group>()
         site.groups.forEach { g ->
-            blocks += Block(id, BlockType.SUBSCRIBERS, place, 0f, 0f, segment = g.segment)
+            blocks += Block(id, BlockType.SUBSCRIBERS, place, segment = g.segment)
             groups += Group(id, g.hosts.toDouble(), 1.0)
             id++
         }
-        site.uplinks.forEach { peer -> blocks += Block(id++, BlockType.UPLINK, place, 0f, 0f, level = site.exitLevel, peer = peer) }
+        site.uplinks.forEach { peer -> blocks += Block(id++, BlockType.UPLINK, place, level = site.exitLevel, peer = peer) }
         val device = Device(id++, "", place, 1, Chassis.LARGE)
         val events = if (site.attack > 0) listOf(Event(EventKind.ATTACK, 0, Long.MAX_VALUE, blocks.first().id, site.attack.toDouble())) else emptyList()
-        val w = world.copy(blocks = world.blocks + blocks, groups = world.groups + groups, devices = world.devices + device, events = world.events + events, nextId = id)
+        Pipeline.builtIn.forEach { blocks += Block(id++, it, place, device = device.id) }
+        val w = Pipeline.wire(world.copy(blocks = world.blocks + blocks, groups = world.groups + groups, devices = world.devices + device, events = world.events + events, nextId = id), device.id)
         return presets.getOrNull(site.preset - 1)?.build(w, place) ?: w
-    }
-}
-
-/** Size of blocks on the canvas, shared by the rules of placing and by the screen. Everything stands on a grid of [CELL]. */
-object Shape {
-    const val CELL = 20f
-    const val WIDTH = 200f
-    const val HEAD = 40f
-    const val ROW = 20f
-    /** Free columns between two blocks: wires run there. */
-    const val GAP = 60f
-    private const val BOARD = 80f
-
-    private fun sockets(type: BlockType) = type.sockets.filter { it.way != Way.LINE && it.id != "tx" }
-
-    fun rows(type: BlockType): Int = sockets(type).partition { it.way == Way.IN }.let { maxOf(1, it.first.size, it.second.size) }
-    fun body(type: BlockType): Float = when {
-        type.isBoard || type == BlockType.MMU -> BOARD
-        type in listOf(BlockType.MAC, BlockType.ARP, BlockType.NAT, BlockType.ACL, BlockType.ROUTES, BlockType.VLAN) -> 80f
-        type in listOf(BlockType.SCHEDULER, BlockType.CLASSIFIER, BlockType.CPU, BlockType.DROP, BlockType.ANALYZER, BlockType.BGP) -> 60f
-        else -> 40f
-    }
-    fun height(type: BlockType): Float = HEAD + body(type) + rows(type) * ROW
-    /** The half of a board that sends has one inlet. */
-    fun sendHeight(): Float = HEAD + BOARD + ROW
-
-    /** Centre of a socket from the left top corner of the block; "tx" is counted from the corner of the half that sends. */
-    fun at(type: BlockType, socket: String): Pair<Float, Float> {
-        if (socket == "tx") return 0f to HEAD + BOARD + ROW / 2
-        val s = sockets(type).firstOrNull { it.id == socket } ?: return 0f to 0f
-        val isLeft = s.way == Way.IN
-        val list = sockets(type).filter { (it.way == Way.IN) == isLeft }
-        return (if (isLeft) 0f else WIDTH) to HEAD + body(type) + list.indexOf(s) * ROW + ROW / 2
     }
 }

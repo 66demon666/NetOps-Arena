@@ -2,15 +2,23 @@ package com.warfarellen.netops.arena.engine.provider
 
 import com.warfarellen.netops.arena.engine.provider.BlockType.*
 
-/** What a task of the stand measures before and after. */
-enum class Figure { DELIVERED, VOICE, LEAK, JUNK, ADDRESSES, PEERED, ONLINE, SESSIONS }
+/** What a task of the stand measures. Percents, Mbit/s, milliseconds or pieces. */
+enum class Figure { DELIVERED, VOICE, VOICE_WAIT, LEAK, ATTACK, ADDRESSES, PEERED, ONLINE, SESSIONS, PROCESSOR }
+
+/** The figure has to become at least [value], or at most when [isMost]. */
+data class Target(val figure: Figure, val value: Double, val isMost: Boolean = false) {
+    fun isMet(v: Double): Boolean = if (isMost) v <= value + 1e-6 else v >= value - 1e-6
+}
 
 /**
- * A task of the training stand: a small network that loses something, and one thing that heals it. [blocks] are the ones
- * the player may take, [works] those that must be in use at the end: with them the task cannot be passed another way.
+ * A task of the training stand: a small network that loses something. It is done when all figures reach their targets, no
+ * matter how. [answer] is one way to do it, [subject] the block it is about and [stage] the step of the device to look at.
  */
-class Lesson(val site: Site, val blocks: List<BlockType>, val figures: List<Figure>, val answer: Scheme, val works: Set<BlockType> = blocks.toSet(), /** What is set up and where, when nothing has to be built. */ val subject: BlockType? = blocks.firstOrNull(),
-    val points: Int = 8, internal val start: Scheme, /** The device where the work is, when there are two. */ internal val second: Scheme? = null, private val attackOnDevice: Int = 0) {
+class Lesson(val site: Site, val subject: BlockType, val targets: List<Target>, val answer: Scheme, val stage: Stage = Stage.of(subject)!!, val points: Int = 8, internal val start: Scheme,
+    /** The neighbour device, when there are two. */ internal val second: Scheme? = null, private val attackOnDevice: Int = 0, /** This network has an accident all the time. */ private val outage: Peer? = null, /** The device cannot even copy yet. */ private val isBare: Boolean = false) {
+
+    /** Blocks the player has to build. */
+    val blocks: List<BlockType> get() = answer.blocks.filter { (name, type) -> start.blocks[name] != type && type != MMU }.values.distinct()
 
     /** The network of the task before anything has been done. [names] gets the numbers of the blocks. */
     fun world(names: MutableMap<String, Int> = HashMap()): World {
@@ -18,135 +26,142 @@ class Lesson(val site: Site, val blocks: List<BlockType>, val figures: List<Figu
         var w = Orders.sandbox(site)
         val first = w.devices.single().id
         if (second != null) {
-            w = Provider.addDevice(w, PLACE, Chassis.LARGE).world
-            w = second.build(w, PLACE, problems, names, w.devices.last().id)
+            w = Provider.addDevice(w, PLACE, Chassis.LARGE, isEmpty = true).world
+            val own = HashMap<String, Int>()
+            w = second.build(w, PLACE, problems, own, w.devices.last().id)
+            names += own - "mmu" - "copy"
         }
         w = start.build(w, PLACE, problems, names, first)
         check(problems.isEmpty()) { problems.toString() }
-        w.devices.forEach { d -> w = Layout.arrange(w, d.id) }
-        if (attackOnDevice > 0) w = w.copy(events = listOf(Event(EventKind.ATTACK_DEVICE, 0, Long.MAX_VALUE, first, attackOnDevice.toDouble())))
+        if (isBare) w = Pipeline.wire(w.copy(blocks = w.blocks.filter { it.type != COPY }), first).also { names -= "copy" }
+        if (attackOnDevice > 0) w = w.copy(events = w.events + Event(EventKind.ATTACK_DEVICE, 0, Long.MAX_VALUE, first, attackOnDevice.toDouble()))
+        if (outage != null) w = w.copy(events = w.events + Event(EventKind.OUTAGE, 0, Long.MAX_VALUE, outage.ordinal))
         return w.copy(money = 1e6, earned = 1.0, seed = 5, edits = 0)
     }
 
-    /** The device whose scheme the task is about. */
+    /** The device the task is about. */
     fun device(w: World): Int = w.devices.minOf { it.id }
 
-    fun isDone(w: World, r: Report): Boolean = Orders.check(w, r, PLACE, site).values.all { it } && works.all { t -> w.blocks.any { it.type == t && ((r.load[it.id] ?: 0.0) > 0 || t == BGP || t == CPU) && w.wires.any { x -> x.b.block == it.id || it.type.isBoard } } }
+    /** Nothing essential is missing, so the figures already mean something. */
+    fun isComplete(w: World): Boolean = w.devices.all { Pipeline.gaps(w, it.id).isEmpty() }
+
+    fun isDone(w: World, r: Report): Boolean = measure(w, r).let { m -> targets.all { it.isMet(m.getValue(it.figure)) } }
 
     fun solved(problems: MutableList<String> = mutableListOf()): World { val names = HashMap<String, Int>(); return world(names).let { answer.build(it, PLACE, problems, names, device(it)) } }
 
     /** Where packets die: the biggest loss of useful traffic. */
-    fun trouble(r: Report): FlowResult? = r.flows.filter { it.flow.traffic !in setOf(Traffic.NOISE, Traffic.JUNK, Traffic.ATTACK) && it.losses.isNotEmpty() }.maxByOrNull { f -> f.losses.first().share * f.rate }
+    fun trouble(r: Report): FlowResult? = r.flows.filter { it.flow.traffic !in USELESS && it.losses.isNotEmpty() }.maxByOrNull { f -> f.losses.first().share * f.rate }
 
-    fun measure(w: World, r: Report): Map<Figure, Double> = figures.associateWith { f ->
-        val good = r.flows.filter { it.flow.traffic !in setOf(Traffic.NOISE, Traffic.JUNK, Traffic.ATTACK, Traffic.FOREIGN) }
-        when (f) {
+    fun measure(w: World, r: Report): Map<Figure, Double> = targets.associate { it.figure to figure(it.figure, w, r) }
+
+    private fun figure(f: Figure, w: World, r: Report): Double {
+        val good = r.flows.filter { it.flow.traffic !in USELESS }
+        val calls = good.filter { it.flow.traffic == Traffic.VOICE }
+        return when (f) {
             Figure.DELIVERED -> 100 * good.sumOf { it.rate * it.share * portion(r, it) } / good.sumOf { it.rate }.coerceAtLeast(0.001)
-            Figure.VOICE -> 100 * (good.filter { it.flow.traffic == Traffic.VOICE }.minOfOrNull { it.share } ?: 0.0)
+            Figure.VOICE -> 100 * (calls.minOfOrNull { it.share } ?: 0.0)
+            Figure.VOICE_WAIT -> calls.maxOfOrNull { if (it.share > 0) it.delay else 999.0 } ?: 999.0
             Figure.LEAK -> r.leaks.values.sum()
-            Figure.JUNK -> r.flows.filter { it.flow.traffic == Traffic.JUNK || it.flow.traffic == Traffic.ATTACK }.sumOf { it.rate * it.share }
+            Figure.ATTACK -> r.flows.filter { it.flow.traffic == Traffic.ATTACK }.sumOf { it.rate * it.share }
             Figure.ADDRESSES -> r.publicHosts
             Figure.PEERED -> 100 * Orders.offTransit(w, good)
             Figure.ONLINE -> r.lines.values.sumOf { it.served }
             Figure.SESSIONS -> Orders.sessions(w, PLACE, r).size.toDouble()
+            Figure.PROCESSOR -> 100 * (w.blocks.filter { it.type == BlockType.CPU }.maxOfOrNull { r.use(it) } ?: 0.0)
         }
     }
 
     /** People without a port get nothing, though no flow shows it. */
     private fun portion(r: Report, f: FlowResult): Double = r.lines[f.flow.from ?: f.flow.to]?.let { if (it.wanted <= 0) 1.0 else it.served / it.wanted } ?: 1.0
 
-    companion object { const val PLACE = 1 }
+    companion object {
+        const val PLACE = 1
+        private val USELESS = setOf(Traffic.NOISE, Traffic.JUNK, Traffic.ATTACK, Traffic.FOREIGN)
+    }
 }
 
 object Stand {
     private val cables = listOf("p.a1 > clients.line", "p.u1 > internet.line")
-    private val core = linkedMapOf("p" to PORTS, "m" to MAC, "c" to COPY)
-    private val inside = listOf("p.rx > m.in", "m.found > p.tx", "m.unknown > c.in", "c.all > p.tx")
-    private val switch = Scheme(core, cables + inside)
-    private val served = mapOf(Goal.SERVED to 95)
-    private val routing = linkedMapOf("p" to PORTS, "n" to NAT, "r" to ROUTES, "a" to ARP, "w" to REWRITE, "c" to COPY)
-    private val router = Scheme(routing, cables + listOf("p.rx > n.outside", "n.toInside > r.in", "r.route > n.inside", "n.toOutside > a.in", "a.known > w.in", "a.unknown > c.in", "c.all > p.tx", "w.ready > p.tx"))
-    private val border = Scheme(linkedMapOf("p" to PORTS, "r" to ROUTES, "a" to ARP, "w" to REWRITE, "c" to COPY),
-        listOf("p.a1 > clients.line", "p.u1 > internet.line", "p.u2 > internet2.line", "p.rx > r.in", "r.route > a.in", "a.known > w.in", "a.unknown > c.in", "c.all > p.tx", "w.ready > p.tx"))
+    private val switch = Scheme(linkedMapOf("p" to PORTS, "m" to MAC), cables)
+    private val routing = linkedMapOf("p" to PORTS, "r" to ROUTES, "n" to NAT, "a" to ARP, "w" to REWRITE)
+    private val border = Scheme(linkedMapOf("p" to PORTS, "r" to ROUTES, "a" to ARP, "w" to REWRITE, "u" to BlockType.CPU, "b" to BGP), listOf("p.a1 > clients.line", "p.u1 > internet.line", "p.u2 > internet2.line"))
+    private val building = linkedMapOf("p" to PORTS, "p2" to PORTS, "p3" to PORTS, "m" to MAC)
+    private val homes = listOf("p.a1 > clients.line", "p2.a1 > clients.line", "p3.a1 > clients.line")
 
     private fun flats(n: Int) = SiteGroup(Segment.FLATS, n)
     private fun office(n: Int) = SiteGroup(Segment.OFFICE, n)
-    private fun site(vararg groups: SiteGroup, exit: Int = 3, goals: Map<Goal, Int> = served, uplinks: List<Peer?> = listOf(null), building: Building = Building.HOUSE, attack: Int = 0) = Site(groups.toList(), exit, 30, 1, goals, attack, uplinks, building = building)
+    private fun servers(n: Int) = SiteGroup(Segment.SERVERS, n)
+    private fun site(vararg groups: SiteGroup, exit: Int = 3, uplinks: List<Peer?> = listOf(null), building: Building = Building.HOUSE, attack: Int = 0) = Site(groups.toList(), exit, 30, 1, emptyMap(), attack, uplinks, building = building)
+    private fun least(f: Figure, v: Int) = Target(f, v.toDouble())
+    private fun most(f: Figure, v: Double) = Target(f, v, isMost = true)
+    private val delivered = least(Figure.DELIVERED, 95)
 
     /** In the order they are meant to be taken; the number of a task is its place here and the number of its texts. */
     val lessons: List<Lesson> = listOf(
         // 0: light in the first windows.
-        Lesson(site(flats(12)), listOf(PORTS), listOf(Figure.ONLINE, Figure.DELIVERED), start = Scheme(mapOf("c" to COPY), emptyList()),
-            answer = Scheme(mapOf("p" to PORTS), cables + listOf("p.rx > c.in", "c.all > p.tx"))),
-        // 1: everybody hears everybody.
-        Lesson(site(flats(12)), listOf(COPY), listOf(Figure.DELIVERED), start = Scheme(mapOf("p" to PORTS), cables), answer = Scheme(mapOf("c" to COPY), listOf("p.rx > c.in", "c.all > p.tx"))),
+        Lesson(site(flats(12)), PORTS, listOf(least(Figure.ONLINE, 12), delivered), Scheme(mapOf("p" to PORTS), cables), start = Scheme(emptyMap(), emptyList())),
+        // 1: a frame for everybody.
+        Lesson(site(flats(12)), COPY, listOf(delivered), Scheme(mapOf("c" to COPY), emptyList()), start = Scheme(mapOf("p" to PORTS), cables), isBare = true),
         // 2: who is behind which port.
-        Lesson(site(flats(48), exit = 4, goals = served), listOf(MAC), listOf(Figure.DELIVERED),
-            start = Scheme(linkedMapOf("p" to PORTS, "p2" to PORTS, "c" to COPY), cables + listOf("p2.a1 > clients.line", "p.rx > c.in", "p2.rx > c.in", "c.all > p.tx")),
-            answer = Scheme(mapOf("m" to MAC), listOf("p.rx > m.in", "p2.rx > m.in", "m.found > p.tx", "m.unknown > c.in"))),
+        Lesson(site(flats(48), exit = 4), MAC, listOf(delivered), Scheme(mapOf("m" to MAC), emptyList()), start = Scheme(linkedMapOf("p" to PORTS, "p2" to PORTS), cables + "p2.a1 > clients.line")),
         // 3: neighbours do not see each other.
-        Lesson(site(flats(10), flats(10), goals = mapOf(Goal.SERVED to 90, Goal.PRIVATE to 1)), listOf(VLAN), listOf(Figure.LEAK),
-            start = Scheme(linkedMapOf("p" to PORTS, "c" to COPY), cables + listOf("p.a13 > clients2.line", "p.rx > c.in", "c.all > p.tx")),
-            answer = Scheme(mapOf("v" to VLAN), listOf("p.rx > v.in", "v.own > c.in"), mapOf("v" to Setup(vlans = mapOf("p.a1" to 10, "p.a13" to 20))))),
-        // 4: the evening splash.
-        Lesson(site(SiteGroup(Segment.SERVERS, 20), exit = 1, goals = mapOf(Goal.SERVED to 97), building = Building.OFFICE), listOf(MMU), listOf(Figure.DELIVERED), start = switch, answer = Scheme(mapOf("b" to MMU), listOf("m.found > b.in", "b.out > p.tx"))),
-        // 5: a call and a film.
-        Lesson(site(flats(70), exit = 1, goals = mapOf(Goal.VOICE_DELAY to 30)), listOf(CLASSIFIER, SCHEDULER), listOf(Figure.VOICE), points = 12,
-            start = Scheme(linkedMapOf("p" to PORTS, "p2" to PORTS, "p3" to PORTS, "m" to MAC, "c" to COPY), cables + listOf("p2.a1 > clients.line", "p3.a1 > clients.line") + inside + listOf("p2.rx > m.in", "p3.rx > m.in")),
-            answer = Scheme(linkedMapOf("k" to CLASSIFIER, "s" to SCHEDULER), listOf("p.rx > k.in", "p2.rx > k.in", "p3.rx > k.in", "k.urgent > s.urgent", "k.important > s.important", "k.normal > s.normal", "s.out > m.in"), mapOf("s" to Setup(shape = 70)))),
-        // 6: one cable is not enough.
-        Lesson(site(flats(70), exit = 5, goals = mapOf(Goal.SERVED to 97)), listOf(LACP), listOf(Figure.DELIVERED), points = 12,
-            start = Scheme(linkedMapOf("p" to PORTS, "p2" to PORTS, "p3" to PORTS, "m" to MAC, "c" to COPY), listOf("p.a1 > clients.line", "p2.a1 > clients.line", "p3.a1 > clients.line", "p3.a24 > q.a1") + inside + listOf("p2.rx > m.in", "p3.rx > m.in")),
-            second = Scheme(linkedMapOf("q" to PORTS48, "qm" to MAC, "ql" to LACP, "qc" to COPY), listOf("q.u1 > internet.line", "q.rx > qm.in", "qm.found > ql.in", "ql.out > q.tx", "qm.unknown > qc.in", "qc.all > q.tx")),
-            answer = Scheme(mapOf("l" to LACP), listOf("m.found > l.in", "l.out > p.tx", "p3.a23 > q.a2"))),
-        // 7: beyond the house.
-        Lesson(site(office(16), goals = mapOf(Goal.SERVED to 95), building = Building.OFFICE), listOf(ARP, REWRITE), listOf(Figure.DELIVERED), points = 12,
-            start = Scheme(linkedMapOf("p" to PORTS, "n" to NAT, "r" to ROUTES, "c" to COPY), cables + listOf("p.rx > n.outside", "n.toInside > r.in", "r.route > n.inside", "n.toOutside > p.tx", "c.all > p.tx")),
-            answer = Scheme(linkedMapOf("a" to ARP, "w" to REWRITE), listOf("n.toOutside > a.in", "a.known > w.in", "a.unknown > c.in", "w.ready > p.tx"))),
-        // 8: one address for all.
-        Lesson(site(office(16), goals = mapOf(Goal.SERVED to 95, Goal.ONE_ADDRESS to 1), building = Building.OFFICE), listOf(NAT), listOf(Figure.DELIVERED, Figure.ADDRESSES), points = 12,
-            start = Scheme(routing - "n", cables + listOf("p.rx > r.in", "r.route > a.in", "a.known > w.in", "a.unknown > c.in", "c.all > p.tx", "w.ready > p.tx")),
-            answer = Scheme(mapOf("n" to NAT), listOf("p.rx > n.outside", "n.toInside > r.in", "r.route > n.inside", "n.toOutside > a.in"))),
-        // 9: traffic nobody asked for.
-        Lesson(site(flats(20), goals = mapOf(Goal.SERVED to 95, Goal.JUNK_BLOCKED to 1), building = Building.CLUB), listOf(ACL), listOf(Figure.JUNK, Figure.DELIVERED), start = switch,
-            answer = Scheme(mapOf("l" to ACL), listOf("p.rx > l.in", "l.permit > m.in"), mapOf("l" to Setup(rules = listOf(Rule(Rule.Match.PORT_445, false), Rule(Rule.Match.ANY, true)))))),
-        // 10: the processor has choked.
-        Lesson(site(flats(20), goals = mapOf(Goal.SERVED to 90, Goal.SESSIONS to 2), uplinks = listOf(Peer.METRO, Peer.LONGHAUL), building = Building.CLINIC), listOf(COPP), listOf(Figure.SESSIONS, Figure.DELIVERED), points = 12, attackOnDevice = 60,
-            start = Scheme(border.blocks + mapOf("u" to CPU, "b" to BGP), border.wires + listOf("r.self > u.in", "u.sessions > b.in")),
-            answer = Scheme(mapOf("o" to COPP), listOf("r.self > o.in", "o.out > u.in"), mapOf("o" to Setup(limit = 10)))),
-        // 11: two operators.
-        Lesson(site(flats(20), goals = mapOf(Goal.SERVED to 92, Goal.SESSIONS to 2), uplinks = listOf(Peer.METRO, Peer.LONGHAUL), building = Building.CLINIC), listOf(CPU, BGP), listOf(Figure.SESSIONS), points = 12, start = border,
-            answer = Scheme(linkedMapOf("u" to CPU, "b" to BGP), listOf("r.self > u.in", "u.sessions > b.in"))),
-        // 12: films past the operator.
-        Lesson(site(flats(20), goals = mapOf(Goal.SERVED to 92, Goal.PEERED to 90), uplinks = listOf(Peer.METRO, Peer.EXCHANGE), building = Building.SCHOOL), emptyList(), listOf(Figure.PEERED), subject = BGP, points = 12,
-            start = Scheme(border.blocks + mapOf("u" to CPU, "b" to BGP), border.wires + listOf("r.self > u.in", "u.sessions > b.in"), sessions = mapOf("b" to mapOf("internet2" to Session(50, Session.Announce.NOTHING)))),
-            answer = Scheme(emptyMap(), emptyList(), sessions = mapOf("b" to mapOf("internet2" to Session(200, Session.Announce.OWN))))),
-        // 13: 32 flats on one port.
-        Lesson(site(flats(64), exit = 4), listOf(PON), listOf(Figure.ONLINE, Figure.DELIVERED), points = 12, start = switch,
-            answer = Scheme(mapOf("o" to PON), listOf("o.a1 > clients.line")))
+        Lesson(site(flats(10), flats(10)), VLAN, listOf(most(Figure.LEAK, 0.05), delivered), Scheme(mapOf("v" to VLAN), emptyList(), mapOf("v" to Setup(vlans = mapOf("p.a1" to 10, "p.a13" to 20)))),
+            start = switch.copy(cables = cables + "p.a13 > clients2.line")),
+        // 4: a queue that is always full needs a faster port, not memory.
+        Lesson(site(flats(70), exit = 5), MMU, listOf(delivered), Scheme(emptyMap(), listOf("p.u1 > q.a1")), start = Scheme(building, homes + "p3.a24 > q.a1"),
+            second = Scheme(linkedMapOf("q" to PORTS48, "qm" to MAC), listOf("q.u1 > internet.line"))),
+        // 5: a burst that does not fit: the memory is there, but the port may not take it.
+        Lesson(site(servers(23), exit = 1, building = Building.OFFICE), MMU, listOf(least(Figure.DELIVERED, 98)), Scheme(mapOf("mmu" to MMU), emptyList(), mapOf("mmu" to Setup(alpha = 1.0))),
+            start = switch.copy(setups = mapOf("mmu" to Setup(reserve = 2, alpha = 0.02)))),
+        // 6: a call waits behind files.
+        Lesson(site(flats(20), servers(24), exit = 1), SCHEDULER, listOf(least(Figure.VOICE, 99), most(Figure.VOICE_WAIT, 10.0), least(Figure.DELIVERED, 90)), Scheme(linkedMapOf("k" to CLASSIFIER, "s" to SCHEDULER), emptyList()), points = 12,
+            start = Scheme(linkedMapOf("p" to PORTS, "p2" to PORTS, "m" to MAC), cables + "p2.a1 > clients2.line")),
+        // 7: drop a little in time.
+        Lesson(site(flats(20), servers(24), exit = 1), WRED, listOf(least(Figure.VOICE, 99), most(Figure.VOICE_WAIT, 40.0), least(Figure.DELIVERED, 85)), Scheme(linkedMapOf("e" to WRED), emptyList()), points = 12,
+            start = Scheme(linkedMapOf("p" to PORTS, "p2" to PORTS, "m" to MAC), cables + "p2.a1 > clients2.line")),
+        // 8: one cable is not enough and there is no faster port.
+        Lesson(site(flats(70), exit = 5, uplinks = listOf(null, null, null, null)), LACP, listOf(delivered), Scheme(mapOf("l" to LACP), listOf("p3.a23 > q.a2")), points = 12, start = Scheme(building, homes + "p3.a24 > q.a1"),
+            second = Scheme(linkedMapOf("q" to PORTS, "qm" to MAC, "ql" to LACP), listOf("q.u1 > internet.line", "q.u2 > internet2.line", "q.u3 > internet3.line", "q.u4 > internet4.line"))),
+        // 9: beyond the house.
+        Lesson(site(office(16), building = Building.OFFICE), ARP, listOf(delivered), Scheme(linkedMapOf("a" to ARP, "w" to REWRITE), emptyList()), points = 12, start = Scheme(routing - "a" - "w", cables)),
+        // 10: one address for all.
+        Lesson(site(office(16), building = Building.OFFICE), NAT, listOf(delivered, most(Figure.ADDRESSES, 1.0)), Scheme(mapOf("n" to NAT), emptyList()), points = 12, start = Scheme(routing - "n", cables)),
+        // 11: packets nobody asked for.
+        Lesson(site(flats(20), attack = 80, building = Building.CLUB), ACL, listOf(most(Figure.ATTACK, 1.0), delivered), Scheme(mapOf("l" to ACL), emptyList(), mapOf("l" to Setup(rules = listOf(Rule(Rule.Match.PORT_23, false), Rule(Rule.Match.ANY, true))))), start = switch),
+        // 12: the operator is silent, the second one has a cable but no session.
+        Lesson(site(flats(20), uplinks = listOf(Peer.METRO, Peer.LONGHAUL), building = Building.CLINIC), BGP, listOf(delivered), Scheme(mapOf("b" to BGP), emptyList()), points = 12, outage = Peer.METRO,
+            start = border.copy(sessions = mapOf("b" to mapOf("internet2" to null)))),
+        // 13: films past the operator.
+        Lesson(site(flats(20), uplinks = listOf(Peer.METRO, Peer.EXCHANGE), building = Building.SCHOOL), BGP, listOf(least(Figure.PEERED, 90), delivered), Scheme(mapOf("b" to BGP), emptyList(), sessions = mapOf("b" to mapOf("internet2" to Session(200, Session.Announce.OWN)))), points = 12,
+            start = border.copy(sessions = mapOf("b" to mapOf("internet2" to Session(50, Session.Announce.NOTHING))))),
+        // 14: the processor has choked.
+        Lesson(site(flats(20), uplinks = listOf(Peer.METRO, Peer.LONGHAUL), building = Building.CLINIC), COPP, listOf(least(Figure.SESSIONS, 2), most(Figure.PROCESSOR, 60.0), delivered), Scheme(mapOf("o" to COPP), emptyList()), points = 12, start = border, attackOnDevice = 60),
+        // 15: 32 flats on one port.
+        Lesson(site(flats(64), exit = 4), PON, listOf(least(Figure.ONLINE, 64), delivered), Scheme(mapOf("o" to PON), listOf("o.a1 > clients.line")), points = 12, start = switch)
     )
 
     /** The task that teaches the block. */
-    fun about(type: BlockType): Int? = lessons.indexOfFirst { type in it.blocks || it.subject == type }.takeIf { it >= 0 }
+    fun about(type: BlockType): Int? = lessons.indexOfFirst { it.subject == type || type in it.blocks }.takeIf { it >= 0 } ?: when (type) { CLASSIFIER -> 6; ROUTES -> 9; BlockType.CPU -> 14; PORTS48 -> 0; else -> null }
 
     /** Task that a new piece of knowledge opens. */
-    fun about(r: Research): Int? = BlockType.entries.filter { it.research == r }.firstNotNullOfOrNull { about(it) } ?: if (r == Research.EXCHANGE) 12 else null
+    fun about(r: Research): Int? = BlockType.entries.filter { it.research == r && !it.isRetired }.firstNotNullOfOrNull { about(it) } ?: if (r == Research.EXCHANGE) 13 else null
 
     /** The task that shows this loss and its cure. */
     fun about(reason: Reason): Int? = when (reason) {
         Reason.NO_FREE_PORT, Reason.NO_CABLE -> 0
-        Reason.NO_WIRE -> 1
-        Reason.UNKNOWN_MAC, Reason.NO_PORT -> 2
+        Reason.NO_WIRE, Reason.NO_PORT -> 1
+        Reason.UNKNOWN_MAC, Reason.OVERLOAD -> 2
         Reason.WRONG_VLAN, Reason.TAGGED, Reason.FOREIGN_VLAN -> 3
-        Reason.OVERLOAD, Reason.QUEUE_LIMIT -> 4
-        Reason.OVERFLOW, Reason.EARLY_DROP -> 5
-        Reason.PORT_BUSY, Reason.LINE_BUSY -> 6
-        Reason.WRONG_MAC, Reason.NO_ARP, Reason.NO_ROUTE -> 7
-        Reason.PRIVATE_SOURCE, Reason.NOT_ROUTED, Reason.NO_ENTRY, Reason.TABLE_FULL -> 8
-        Reason.DENIED -> 9
-        Reason.OVER_LIMIT, Reason.TO_DEVICE -> 10
-        Reason.NO_SESSION, Reason.OUTAGE, Reason.SESSION_CLOSED, Reason.NO_EXIT -> 11
-        Reason.NO_RETURN, Reason.HIJACKED -> 12
+        Reason.PORT_BUSY -> 4
+        Reason.QUEUE_LIMIT -> 5
+        Reason.OVERFLOW, Reason.LINE_BUSY -> 6
+        Reason.EARLY_DROP -> 7
+        Reason.WRONG_MAC, Reason.NO_ARP, Reason.NO_ROUTE -> 9
+        Reason.PRIVATE_SOURCE, Reason.NOT_ROUTED, Reason.NO_ENTRY, Reason.TABLE_FULL -> 10
+        Reason.DENIED -> 11
+        Reason.NO_SESSION, Reason.OUTAGE, Reason.SESSION_CLOSED, Reason.NO_EXIT -> 12
+        Reason.NO_RETURN, Reason.HIJACKED -> 13
+        Reason.OVER_LIMIT, Reason.TO_DEVICE -> 14
         else -> null
     }
 
@@ -155,10 +170,10 @@ object Stand {
         Reason.NO_FREE_PORT -> listOf(PORTS, PORTS48, PON)
         Reason.UNKNOWN_MAC, Reason.NO_ARP -> listOf(COPY)
         Reason.NO_PORT -> listOf(MAC, COPY)
-        Reason.OVERLOAD -> listOf(MAC, MMU)
-        Reason.PORT_BUSY -> listOf(LACP, AGGREGATION)
-        Reason.LINE_BUSY -> listOf(CACHE, SCHEDULER)
-        Reason.QUEUE_LIMIT, Reason.OVERFLOW -> listOf(MMU, CLASSIFIER, SCHEDULER)
+        Reason.OVERLOAD -> listOf(MAC)
+        Reason.PORT_BUSY -> listOf(MAC, LACP, AGGREGATION, SCHEDULER)
+        Reason.LINE_BUSY -> listOf(SCHEDULER, CACHE)
+        Reason.QUEUE_LIMIT, Reason.OVERFLOW, Reason.EARLY_DROP -> listOf(MMU, WRED, SCHEDULER)
         Reason.WRONG_VLAN, Reason.TAGGED, Reason.FOREIGN_VLAN -> listOf(VLAN)
         Reason.WRONG_MAC -> listOf(ARP, REWRITE)
         Reason.NO_ROUTE -> listOf(ROUTES)

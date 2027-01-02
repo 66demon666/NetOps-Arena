@@ -206,10 +206,10 @@ class Net(val world: World) {
     val exits: List<Exit> by lazy {
         world.blocks.filter { it.type == BlockType.UPLINK || it.type == BlockType.SUBSCRIBERS && it.peer != null }.map { b ->
             val device = border(b.id)
-            val session = device?.let { d -> at(d, BlockType.BGP).firstNotNullOfOrNull { it.setup.sessions[b.id] } ?: Session.of(b.peer) }
+            val session = device?.let { d -> at(d, BlockType.BGP).firstNotNullOfOrNull { it.setup.sessions[b.id] } }
             val needsSession = b.peer != null && b.peer.kind != Peer.Kind.TRANSIT
             val fault = when {
-                !world.isSite(b.place) && b.peer != null && world.events.any { it.kind == EventKind.OUTAGE && it.target == b.peer.ordinal && it.from <= world.time } -> Reason.OUTAGE
+                (!world.isSite(b.place) || world.places.size == 1) && b.peer != null && world.events.any { it.kind == EventKind.OUTAGE && it.target == b.peer.ordinal && it.from <= world.time } -> Reason.OUTAGE
                 (world.meters[b.id]?.closedUntil ?: 0) > world.time -> Reason.SESSION_CLOSED
                 needsSession && session == null -> Reason.NO_SESSION
                 cable(b.id, "line") == null -> Reason.NO_CABLE
@@ -225,12 +225,20 @@ class Net(val world: World) {
      * The way from [device] to another network. [hears] is a router that holds sessions itself, [knowsFar] one that learns from
      * its neighbours over OSPF. Whoever knows preferences follows them, the others take the nearest operator.
      */
-    fun exitFrom(device: Int, d: Dest, hears: Boolean, knowsFar: Boolean): Hop? {
+    fun exitFrom(device: Int, d: Dest, hears: Boolean, knowsFar: Boolean): Hop? = waysFrom(device, d, hears, knowsFar).firstOrNull()
+
+    /** All equally good ways out, the first is the one that is taken without [BlockType.BALANCER]. */
+    fun waysFrom(device: Int, d: Dest, hears: Boolean, knowsFar: Boolean): List<Hop> {
         val isWise = hears || knowsFar
-        return exits.asSequence().filter { it.fault == null && (it.carries(d) || it.isHijacked && d == Dest.REST && isWise) && (isWise || it.kind == Peer.Kind.TRANSIT) }
+        // A session tells that the neighbour is gone; a route written by hand goes on sending into the void.
+        val known = exits.filter { it.session != null }.takeIf { isWise && it.isNotEmpty() } ?: exits
+        val all = known.filter { (it.fault == null || it.fault == Reason.OUTAGE && it.session == null) && (it.carries(d) || it.isHijacked && d == Dest.REST && isWise) && (isWise || it.kind == Peer.Kind.TRANSIT) }
             .mapNotNull { e -> hop(device, "u${e.block.id}")?.takeIf { it.isDirect || knowsFar }?.let { e to it } }
-            // A false route is more exact than the true one, so it wins whatever the preference.
-            .minWithOrNull(compareBy({ (e, _) -> if (!isWise) 0 else if (e.isHijacked && d == Dest.REST) -1000 else -e.preference }, { it.second.cost }, { it.first.block.id }))?.second
+        // A false route is more exact than the true one, so it wins whatever the preference.
+        fun rank(e: Exit) = if (!isWise) 0 else if (e.isHijacked && d == Dest.REST) -1000 else -e.preference
+        val sorted = all.sortedWith(compareBy({ (e, _) -> rank(e) }, { it.second.cost }, { it.first.block.id }))
+        val (first, hop) = sorted.firstOrNull() ?: return emptyList()
+        return sorted.filter { (e, h) -> rank(e) == rank(first) && h.cost == hop.cost }.map { it.second }
     }
 
     /** Any way out through the given jack, for a route written by hand. */

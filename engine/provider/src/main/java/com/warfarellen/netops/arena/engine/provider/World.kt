@@ -5,6 +5,14 @@ data class Rule(val match: Match, val isPermit: Boolean) {
     enum class Match { ANY, PORT_445, PORT_23, ATTACKER_NET, PRIVATE_SOURCE, VOICE }
 }
 
+/** Kinds of packets for the processor of a device. */
+enum class Control {
+    /** BGP and OSPF: without them the sessions fall. */
+    ROUTING, ARP,
+    /** Management, pings and everything strangers send. */
+    OTHER
+}
+
 /** Settings of a block. Each type reads only its own. */
 data class Setup(
     /** VLAN block: number of the VLAN by jack "board:jack". A jack that is not here is a trunk. */
@@ -13,31 +21,33 @@ data class Setup(
     /** Route table: jack "board:jack" by destination, see [Net.key]. */
     val routes: Map<String, String> = emptyMap(),
     val isAuto: Boolean = false,
-    /** Limiter: Mbit/s for one source. Protection of the processor: Mbit/s for all. */
+    /** Limiter: Mbit/s for one source. */
     val limit: Int = 50,
-    /** Queue and scheduler: let out no more than this, Mbit/s, 0 for their own speed. */
+    /** Scheduler: give the subscribers no more than this from other networks, Mbit/s, so that the queue is here and not at the operator. 0 is off. */
     val shape: Int = 0,
     /** Uplink with a tariff: Mbit/s that are paid whether used or not, 0 for the whole port. */
     val commit: Int = 0,
-    /** BGP: agreement with every neighbour by the block its cable comes to. What is not here works by [Session.of]. */
+    /** BGP: agreement with every neighbour by the block its cable comes to. There is no session with a neighbour that is not here. */
     val sessions: Map<Int, Session> = emptyMap(),
     /** MMU: KB of memory every port has for itself, and how much of the free rest one queue may take. */
     val reserve: Int = 8,
     val alpha: Double = 1.0,
     /** Scheduler: shares of 60, 30 and 10 percent instead of strict order. */
     val isWeighted: Boolean = false,
+    /** Protection of the processor: Mbit/s for every kind, see [limitOf]. */
+    val guard: Map<Control, Int> = emptyMap(),
     /** Board: access ports the player has switched off. */
     val off: Set<Int> = emptySet()
-)
+) {
+    fun limitOf(c: Control): Int = guard[c] ?: GUARD
+    companion object { const val GUARD = 5 }
+}
 
 data class Block(
     val id: Int,
     val type: BlockType,
     /** Point of presence the block stands in. */
     val place: Int,
-    /** Left top corner on the canvas of its device, or of its point for what stands on the panel. */
-    val x: Float,
-    val y: Float,
     val level: Int = 1,
     val setup: Setup = Setup(),
     /** Device the block is in, null for what stands in the point itself. */
@@ -45,9 +55,6 @@ data class Block(
     val segment: Segment? = null,
     /** The other network at the end of the cable. Null for the operator of a client, about whom nothing is known. */
     val peer: Peer? = null,
-    /** Board: left top corner of the half that sends. The block itself is the half that receives. */
-    val tx: Float = 0f,
-    val ty: Float = 0f,
     /** Board: burnt ports. */
     val dead: Set<Int> = emptySet()
 ) {
@@ -57,14 +64,12 @@ data class Block(
     val isNative: Boolean get() = type == BlockType.SUBSCRIBERS && peer == null
     /** Access ports that work. */
     fun isAlive(port: Int): Boolean = port !in setup.off && port !in dead
-    /** Speed with the limit the player has set. */
-    val capacity: Double get() = if (setup.shape > 0) minOf(setup.shape.toDouble(), speed) else speed
 }
 
 data class End(val block: Int, val socket: String)
 
 enum class Link {
-    /** Inside a point of presence: a process in a device or a short cable. Costs nothing. */
+    /** Inside a point of presence: a way between blocks of a device or a short cable. Costs nothing. */
     LOCAL,
     /** Rented channel between points: cheap to start, expensive to keep. */
     LEASED,
@@ -127,7 +132,7 @@ enum class Chassis(val slots: Int, val units: Int, val price: Double) { SMALL(6,
 data class Device(val id: Int, val name: String, val place: Int, val unit: Int, val size: Chassis = Chassis.SMALL)
 
 /** A saved scheme that can be built again with one tap. It survives a move to a new city. */
-data class Blueprint(val name: String, val blocks: List<Block>, val wires: List<Wire>) {
+data class Blueprint(val name: String, val blocks: List<Block>) {
     val price: Double get() = blocks.sumOf { b -> (0 until b.level).sumOf { b.type.priceAt(it) } }
 }
 

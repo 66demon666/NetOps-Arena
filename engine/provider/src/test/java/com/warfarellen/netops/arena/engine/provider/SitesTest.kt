@@ -9,21 +9,20 @@ import org.junit.Test
 /** Every job of a client can be done within its limits, and the simplest scheme does not do it. */
 class SitesTest {
     companion object {
-        val hub = Scheme(mapOf("p" to PORTS, "c" to COPY), listOf("p.a1 > clients.line", "p.u1 > internet.line", "p.rx > c.in", "c.all > p.tx"))
-        private val base = listOf("p.a1 > clients.line", "p.u1 > internet.line", "m.found > p.tx", "m.unknown > c.in", "c.all > p.tx")
-        private val core = mapOf("p" to PORTS, "m" to MAC, "c" to COPY)
+        private val cables = listOf("p.a1 > clients.line", "p.u1 > internet.line")
+        val hub = Scheme(mapOf("p" to PORTS), cables)
+        private val core = mapOf("p" to PORTS, "m" to MAC)
         private val noVirus = Setup(rules = listOf(Rule(Rule.Match.PORT_445, false), Rule(Rule.Match.PORT_23, false), Rule(Rule.Match.ANY, true)))
-        private val router = mapOf("p" to PORTS, "n" to NAT, "r" to ROUTES, "a" to ARP, "c" to COPY, "w" to REWRITE)
-        private val routerWires = listOf("p.a1 > clients.line", "p.u1 > internet.line", "n.toInside > r.in", "r.route > n.inside", "n.toOutside > a.in", "a.known > w.in", "a.unknown > c.in", "c.all > p.tx", "w.ready > p.tx")
-        val switch = Scheme(core, base + "p.rx > m.in")
+        private val router = mapOf("p" to PORTS, "r" to ROUTES, "n" to NAT, "a" to ARP, "w" to REWRITE)
+        val switch = Scheme(core, cables)
         val solutions = listOf(
             switch,
-            Scheme(core + ("v" to VLAN), base + listOf("p.a13 > clients2.line", "p.rx > v.in", "v.own > m.in"), mapOf("v" to Setup(vlans = mapOf("p.a1" to 10, "p.a13" to 20)))),
-            Scheme(core + ("l" to ACL), base + listOf("p.rx > l.in", "l.permit > m.in"), mapOf("l" to noVirus)),
-            Scheme(router, routerWires + "p.rx > n.outside"),
-            Scheme(router + ("l" to ACL), routerWires + listOf("p.a13 > clients2.line", "p.rx > l.in", "l.permit > n.outside"), mapOf("l" to noVirus)),
-            Scheme(core + mapOf("k" to CLASSIFIER, "s" to SCHEDULER), base + listOf("p.rx > k.in", "k.urgent > s.urgent", "k.important > s.important", "k.normal > s.normal", "s.out > m.in"), mapOf("s" to Setup(shape = 70))),
-            Scheme(core + ("l" to ACL), base + listOf("p.rx > l.in", "l.permit > m.in"), mapOf("l" to noVirus)),
+            Scheme(core + ("v" to VLAN), cables + "p.a13 > clients2.line", mapOf("v" to Setup(vlans = mapOf("p.a1" to 10, "p.a13" to 20)))),
+            Scheme(core + ("l" to ACL), cables, mapOf("l" to noVirus)),
+            Scheme(router, cables),
+            Scheme(router + ("l" to ACL), cables + "p.a13 > clients2.line", mapOf("l" to noVirus)),
+            Scheme(core + mapOf("k" to CLASSIFIER, "s" to SCHEDULER), cables + "p.a13 > clients2.line"),
+            Scheme(core + ("l" to ACL), cables, mapOf("l" to noVirus)),
             Orders.border, Orders.border, Orders.border
         )
 
@@ -34,7 +33,7 @@ class SitesTest {
             val boards = Solver.boards(site).mapKeys { own(it.key) }
             val lines = Solver.cables(site).filter { "clients" in it }.map(::own)
             val vlans = if (s.setups["v"] == null) emptyMap() else mapOf("v" to Setup(vlans = lines.associate { it.substringBefore(" >") to if ("clients2" in it) 20 else 10 }))
-            return s.copy(blocks = s.blocks + boards, wires = s.wires.filter { "clients" !in it }.flatMap { w -> if (w.startsWith("p.rx ")) boards.keys.map { w.replaceFirst("p", it) } else listOf(w) } + lines, setups = s.setups + vlans)
+            return s.copy(blocks = s.blocks + boards, cables = s.cables.filter { "clients" !in it } + lines, setups = s.setups + vlans)
         }
     }
 
@@ -43,8 +42,8 @@ class SitesTest {
         val problems = mutableListOf<String>()
         val site0 = Orders.sandbox(site)
         // Where a network already stands, the job is to put its settings right.
-        val w = if (site.preset > 0 && scheme == Orders.border) site0.copy(blocks = site0.blocks.map { if (it.type == BGP) it.copy(setup = Setup()) else it })
-            else scheme.build(if (site.preset > 0) site0.copy(blocks = site0.blocks.filter { it.device == null }, wires = emptyList()) else site0, 1, problems)
+        val w = if (site.preset > 0 && scheme == Orders.border) site0.copy(blocks = site0.blocks.map { if (it.type == BGP) it.copy(setup = Setup(sessions = it.setup.sessions.mapValues { s -> s.value.copy(announce = Session.Announce.OWN) })) else it })
+            else scheme.build(if (site.preset > 0) site0.copy(blocks = site0.blocks.filter { it.device == null || it.type in Pipeline.builtIn }, wires = emptyList()) else site0, 1, problems)
         assertEquals(emptyList<String>(), problems)
         val r = Engine(w).run()
         return Orders.check(w, r, 1, site) to dump(w, r)

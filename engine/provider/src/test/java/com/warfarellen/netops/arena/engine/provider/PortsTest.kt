@@ -33,16 +33,16 @@ class PortsTest {
         val before = Money.of(w, Engine(w).run()).income
         // A second board joins by itself and only needs the cable.
         w = Provider.growDevice(w, w.devices.single().id).world
-        val t = Provider.build(w, PORTS, w.devices.single().id, 0f, 0f)
+        val t = Provider.build(w, PORTS, w.devices.single().id)
         assertNull(t.problem)
-        w = Provider.join(t.world, End(w.people().id, "line"), End(t.world.blocks.last().id, "a1")).world
+        w = Provider.join(t.world, End(w.people().id, "line"), End(t.world.blocks.last { it.type == PORTS }.id, "a1")).world
         assertEquals(36.0, Lines.of(w, w.people()).served, 0.01)
         assertTrue(Money.of(w, Engine(w).run()).income > before * 1.3)
     }
 
     @Test fun aBoardNeedsAFront() {
         val w = world()
-        assertEquals(Problem.NO_FRONT, Provider.build(w, PORTS, w.devices.single().id, 0f, 0f).problem)
+        assertEquals(Problem.NO_FRONT, Provider.build(w, PORTS, w.devices.single().id).problem)
     }
 
     @Test fun cablesGoOnlyWhereTheyReach() {
@@ -63,7 +63,7 @@ class PortsTest {
         w = w.count(36.0)
         assertEquals("twisted pair board has nothing to take", 0.0, Lines.of(w, w.people()).served, 0.01)
         w = Provider.growDevice(w, w.devices.single().id).world
-        w = Provider.build(w, PON, w.devices.single().id, 0f, 0f).also { assertNull(it.problem) }.world
+        w = Provider.build(w, PON, w.devices.single().id).also { assertNull(it.problem) }.world
         w = Provider.join(w, End(w.people().id, "line"), End(w.of(PON).id, "a1")).also { assertNull(it.problem) }.world
         assertEquals(2, w.bundles(w.people().id).first { x -> Lines.board(w, x)!!.type == PON }.ports.size)
         assertEquals(36.0, Lines.of(w, w.people()).served, 0.01)
@@ -121,60 +121,43 @@ class PortsTest {
     private val lines = listOf("p.a1 > clients.line", "p.u1 > internet.line")
     private fun run(site: Site, s: Scheme): Pair<World, Report> { val problems = mutableListOf<String>(); val w = SitesTest.wide(site, s).build(Orders.sandbox(site), 1, problems); assertEquals(emptyList<String>(), problems); return w to Engine(w).run() }
     private fun Report.share(t: Traffic) = flows.filter { it.flow.traffic == t }.minOf { it.share }
-    private val core = mapOf("p" to PORTS, "m" to MAC, "c" to COPY)
-    private val plain = Scheme(core, lines + listOf("p.rx > m.in", "m.found > p.tx", "m.unknown > c.in", "c.all > p.tx"))
-    private fun buffered(setup: Setup = Setup()) = Scheme(core + ("b" to MMU), lines + listOf("p.rx > m.in", "m.found > b.in", "b.out > p.tx", "m.unknown > c.in", "c.all > p.tx"), mapOf("b" to setup))
+    private val core = mapOf("p" to PORTS, "m" to MAC)
+    private fun plain(memory: Setup = Setup()) = Scheme(core, lines, mapOf("mmu" to memory))
+    private fun queue(w: World, r: Report) = r.queues.getValue(w.of(MMU).id).getValue("${w.of(PORTS).id}:u1")
 
-    @Test fun aBufferSavesBursts() {
-        val site = Site(listOf(SiteGroup(Segment.FLATS, 70)), 2, 14, 1, mapOf(Goal.SERVED to 90))
-        val (w, without) = run(site, plain)
-        val (w2, with) = run(site, buffered())
-        assertTrue("${dump(w, without)}\n${dump(w2, with)}", with.share(Traffic.VIDEO) > without.share(Traffic.VIDEO))
-        assertTrue(with.queues.isNotEmpty())
-        // A tiny share of the memory: the queue of the exit hits its limit, and the reason is named.
-        val (w3, tiny) = run(site, buffered(Setup(reserve = 1, alpha = 0.02)))
-        assertTrue(dump(w3, tiny), tiny.flows.any { f -> f.losses.any { it.reason == Reason.QUEUE_LIMIT } })
+    /** Servers send 88 of 100 Mbit/s: the port is fast enough, but bursts have to wait somewhere. */
+    private val bursts = Site(listOf(SiteGroup(Segment.SERVERS, 22)), 1, 14, 1, mapOf(Goal.SERVED to 90))
+
+    @Test fun memorySavesBursts() {
+        val (w, good) = run(bursts, plain())
+        assertTrue(dump(w, good), good.share(Traffic.SERVE) > 0.98)
+        val (w2, tiny) = run(bursts, plain(Setup(reserve = 1, alpha = 0.02)))
+        assertEquals(dump(w2, tiny), Reason.QUEUE_LIMIT, tiny.flows.first { it.flow.traffic == Traffic.SERVE }.losses.first().reason)
+        assertTrue(queue(w2, tiny).used < queue(w, good).used)
     }
 
-    @Test fun aBundleOfTwoPortsCarriesMore() {
-        val t = Provider.build(world(), LACP, world().devices.single().id, 0f, 0f)
+    @Test fun noMemoryHelpsAPortThatIsAlwaysTooSlow() {
+        val flood = bursts.copy(groups = listOf(SiteGroup(Segment.SERVERS, 40)))
+        val (w, r) = run(flood, plain())
+        assertEquals(Reason.PORT_BUSY, r.flows.first { it.flow.traffic == Traffic.SERVE }.losses.first().reason)
+        val more = w.copy(blocks = w.blocks.map { if (it.type == MMU) it.copy(level = 6) else it }).let { it to Engine(it).run() }
+        assertEquals(r.share(Traffic.SERVE), more.second.share(Traffic.SERVE), 0.03)
+        // Senders keep the queue full, and everybody waits in it.
+        assertTrue("${queue(w, r).queues[2].delay}", queue(w, r).queues[2].delay > 40)
+    }
+
+    @Test fun whatIsInsideNeedsNoWires() {
+        val w = world()
+        val d = w.devices.single().id
+        assertEquals(Problem.ALREADY, Provider.build(w, MAC, d).problem)
+        assertEquals(Problem.NEEDS_OTHER, Provider.build(w, NAT, d).problem)
+        assertEquals(listOf(ARP, REWRITE), Pipeline.companions(w, ROUTES, d))
+        assertTrue(NAT !in Pipeline.offers(w, d, Stage.SEARCH) && ROUTES in Pipeline.offers(w, d, Stage.SEARCH))
+        val t = Provider.build(Provider.growDevice(Provider.upgradePlace(w, w.places.first().id).world, d).world, ROUTES, d)
         assertNull(t.problem)
-    }
-
-    @Test fun theProcessorIsProtected() {
-        val site = Site(listOf(SiteGroup(Segment.FLATS, 24)), 3, 14, 1, mapOf(Goal.SERVED to 90), attack = 200)
-        val (w, r) = run(site, plain)
-        assertNotNull(dump(w, r), r)
-    }
-
-    @Test fun schemesAreLaidOutWithoutOverlaps() {
-        val site = Orders.sites[7]
-        val w0 = Orders.border.build(Orders.sandbox(site), 1)
-        val d = w0.devices.single().id
-        val w = Layout.arrange(w0, d)
-        val inside = w.inside(d)
-        val boxes = inside.flatMap { b -> listOf(listOf(b.x, b.y, Shape.WIDTH, Shape.height(b.type))) + if (b.type.isBoard) listOf(listOf(b.tx, b.ty, Shape.WIDTH, Shape.sendHeight())) else emptyList() }
-        for (i in boxes.indices) for (j in 0 until i) { val (x, y, a, b) = boxes[i]; val (u, v, c, e) = boxes[j]; assertTrue("$i $j", x >= u + c || u >= x + a || y >= v + e || v >= y + b) }
-        val from = System.nanoTime()
-        val ways = Tracks.of(inside, w.wires)
-        println("route took ${(System.nanoTime() - from) / 1_000_000} ms, ${ways.size} wires")
-        assertEquals(w.wires.count { x -> inside.any { it.id == x.a.block } && inside.any { it.id == x.b.block } }, ways.size)
-        // Every piece runs along the grid and none goes through a block.
-        ways.forEach { way -> way.points.zipWithNext().forEach { (a, b) ->
-            assertTrue(a.first == b.first || a.second == b.second)
-            boxes.forEach { (x, y, width, height) -> assertTrue("wire ${way.wire} $a $b through $x $y", maxOf(a.first, b.first) <= x || minOf(a.first, b.first) >= x + width || maxOf(a.second, b.second) <= y || minOf(a.second, b.second) >= y + height) }
-        } }
-    }
-
-    @Test fun aBlockBehindAnOutletPushesTheSendingHalf() {
-        val lesson = Stand.lessons[1]
-        val w = lesson.world()
-        val board = w.boards(lesson.device(w)).single()
-        val t = Provider.buildAfter(w, BlockType.COPY, End(board.id, "rx"))
-        assertEquals(null, t.problem)
-        val copy = t.world.blocks.last()
-        assertTrue(copy.x >= board.x + Shape.WIDTH)
-        assertTrue("the board sends from the right of the new block", t.world.block(board.id)!!.tx >= copy.x + Shape.WIDTH + Shape.GAP)
-        assertTrue(Math.abs(copy.y - board.y) < 100)
+        assertEquals(Kind.ROUTER to emptySet<BlockType>(), Kind.of(t.world, d))
+        // The memory of the ports cannot be taken out.
+        assertEquals(Problem.GONE, Provider.remove(w, setOf(w.of(MMU).id)).problem)
+        assertEquals(Problem.INSIDE_ONLY, Provider.cut(w, w.wireAt(w.of(MAC).id, "found")!!.id).problem)
     }
 }

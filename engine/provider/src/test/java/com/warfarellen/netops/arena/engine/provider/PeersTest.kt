@@ -11,13 +11,13 @@ class PeersTest {
     private val rich = Provider.newGame(7, 0, "A").copy(money = 1e6, points = 1e5, earned = 100.0, research = Research.entries.toSet())
 
     /** A point with a border router and cables to [peers], the first in jack 4. */
-    private fun border(vararg peers: Peer, w0: World = rich, sessions: Map<String, Session> = emptyMap()): World {
+    private fun border(vararg peers: Peer, w0: World = rich, sessions: Map<String, Session?> = emptyMap()): World {
         val place = w0.places.first().id
         var w = peers.fold(w0) { w, p -> Provider.sign(w, null, p, place).also { assertNull("$p", it.problem) }.world }
         w = Provider.upgradePlace(Provider.upgradePlace(w, place).world, place).world
-        w = Provider.addDevice(w, place, Chassis.LARGE).world
+        w = Provider.addDevice(w, place, Chassis.LARGE, isEmpty = true).world
         val problems = mutableListOf<String>()
-        w = Orders.border.copy(wires = Orders.border.wires.filter { peers.size > 1 || "internet2" !in it }, sessions = mapOf("bgp" to sessions)).build(w, place, problems)
+        w = Orders.border.copy(cables = Orders.border.cables.filter { peers.size > 1 || "internet2" !in it }, sessions = mapOf("bgp" to sessions)).build(w, place, problems)
         assertEquals(emptyList<String>(), problems)
         return w
     }
@@ -33,6 +33,7 @@ class PeersTest {
         assertEquals(Kind.BORDER to emptySet<BlockType>(), Kind.of(w, d))
         val noArp = Provider.remove(w, setOf(w.blocks.first { it.type == ARP }.id)).world
         assertEquals(Kind.BORDER to setOf(ARP), Kind.of(noArp, d))
+        assertEquals(listOf(Pipeline.Gap.Missing(ARP)), Pipeline.gaps(noArp, d))
         assertEquals(Kind.EMPTY, Kind.of(Provider.addDevice(w.copy(places = w.places.map { it.copy(level = 4) }), w.places.first().id, Chassis.SMALL).world.let { it.copy(wires = it.wires) }, 999).first)
     }
 
@@ -43,7 +44,7 @@ class PeersTest {
         assertEquals(listOf(Peer.METRO), r.of(Traffic.WEB, Dest.REST).way(w))
         assertTrue(r.flows.filter { it.flow.traffic == Traffic.WEB || it.flow.traffic == Traffic.VIDEO }.all { it.share > 0.95 })
         // Without sessions the exchange is a dead cable.
-        val plain = Provider.cut(w, w.wireAt(w.blocks.first { it.type == CPU }.id, "sessions")!!.id).world
+        val plain = Provider.set(w, w.blocks.first { it.type == BGP }.id, Setup()).world
         assertEquals(listOf(Peer.METRO), run(plain).of(Traffic.VIDEO).way(plain))
     }
 
@@ -64,6 +65,9 @@ class PeersTest {
         assertTrue(run(w).of(Traffic.WEB).share > 0.95)
         val one = out(border(Peer.METRO))
         assertEquals(0.0, run(one).of(Traffic.WEB).share, 0.01)
+        // Without a session nobody tells that the operator is gone, so the second cable does not help.
+        val deaf = out(border(Peer.METRO, Peer.LONGHAUL)).let { x -> Provider.set(x, x.blocks.first { it.type == BGP }.id, Setup()).world }
+        assertEquals(Reason.OUTAGE, run(deaf).of(Traffic.WEB).losses.first().reason)
         assertEquals(Reason.OUTAGE, run(one.copy(blocks = one.blocks.map { if (it.type == ROUTES) it.copy(setup = Setup(routes = mapOf(Net.INTERNET to "${one.blocks.first { it.type == PORTS }.id}:u1"))) else it })).of(Traffic.WEB).losses.first().reason)
     }
 
@@ -87,7 +91,7 @@ class PeersTest {
         fun world(a: Session.Announce): World {
             var w = Provider.sign(border(Peer.METRO, Peer.LONGHAUL), null, Peer.YARD, rich.places.first().id).world
             w = Provider.join(w, End(w.up(Peer.YARD), "line"), End(w.blocks.first { it.type == PORTS }.id, "u3")).world
-            return Provider.set(w, w.blocks.first { it.type == BGP }.id, Setup(sessions = mapOf(w.up(Peer.YARD) to Session(200, a)))).world
+            return Provider.set(w, w.blocks.first { it.type == BGP }.id, w.blocks.first { it.type == BGP }.setup.let { it.copy(sessions = it.sessions + (w.up(Peer.YARD) to Session(200, a))) }).world
         }
         val w = world(Session.Announce.ALL)
         val r = run(w)

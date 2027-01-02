@@ -16,9 +16,9 @@ enum class Reason {
     NO_WIRE, OVERLOAD, LINE_BUSY, NO_PORT, NO_CABLE, WRONG_VLAN, TAGGED, WRONG_MAC, UNKNOWN_MAC, NO_ARP, PRIVATE_SOURCE, TTL, NO_ENTRY,
     TABLE_FULL, NOT_ROUTED, NO_ROUTE, DENIED, FOREIGN_VLAN, OVER_LIMIT, OVERFLOW, ENCRYPTED, LOOP, TO_DEVICE, NOBODY, NO_EXIT,
     NO_SESSION, SESSION_CLOSED, OUTAGE, HIJACKED, NO_RETURN,
-    /** A port of the own device gets more than it can send. */
+    /** A port of the own device gets more than it can send: no memory helps for long. */
     PORT_BUSY,
-    /** The queue of a port has hit its limit in the MMU. */
+    /** The port is fast enough, but a burst does not fit into its queue in the MMU. */
     QUEUE_LIMIT,
     EARLY_DROP,
     /** Nobody has given the subscribers a port. */
@@ -56,11 +56,8 @@ data class Packet(
     val isStale: Boolean = false,
     val nat: Int? = null,
     val original: String? = null,
-    /** How much of a burst has been kept for it, from 0 to 1: such a packet uses the line after a queue to the end. */
-    val smooth: Double = 0.0,
-    /** MMU it has passed, and MMU whose queue for its port was full. */
-    val buffer: Int? = null,
-    val limitedBy: Int? = null,
+    /** It has waited in the queue for this line already, so the line itself loses nothing more. */
+    val isQueued: Boolean = false,
     /** Crossed a rented channel without encryption. */
     val isExposed: Boolean = false,
     val flood: Int = 0
@@ -108,17 +105,34 @@ class Report(
     val hosts: Map<Int, Double> = emptyMap(),
     /** Mbit/s every cable can carry in one direction. */
     val speeds: Map<Int, Double> = emptyMap(),
-    /** Queues of ports in the memory of every MMU, by "board:jack". */
-    val queues: Map<Int, Map<String, PortQueue>> = emptyMap()
+    /** Queues of ports in the memory of every MMU, by "board:jack", and [SHAPE] for what comes from other networks. */
+    val queues: Map<Int, Map<String, PortQueue>> = emptyMap(),
+    /** Mbit/s of the other direction: what a board sends and what comes from another network. */
+    val back: Map<Int, Double> = emptyMap()
 ) {
-    /** What one port has in the memory, KB. [share] is how much of its bursts fits, [use] how busy the line behind it is. */
-    class PortQueue(val used: Double, val need: Double, val limit: Double, val use: Double, val delay: Double) { val share: Double get() = if (need <= 0) 1.0 else (used / need).coerceIn(0.0, 1.0) }
+    /** One queue of a port. [rate] is what comes, [wanted] what would come if nobody had slowed down, [service] what the line can take from it, Mbit/s; [used] and [limit] are KB of the memory, [delay] is ms. */
+    class Queue(val rate: Double, val wanted: Double, val service: Double, val used: Double, val limit: Double, val delay: Double, val loss: Double) {
+        val use: Double get() = if (service <= 0) (if (rate > 0) 2.0 else 0.0) else rate / service
+        /** More wants to go than the line can ever send. */
+        val isShort: Boolean get() = wanted > service
+    }
+
+    /** Everything that waits for one port. Without a scheduler all packets stand in the last of the three queues, see [Mark]. */
+    class PortQueue(val speed: Double, val queues: List<Queue>, val isSorted: Boolean) {
+        val rate: Double get() = queues.sumOf { it.rate }
+        val used: Double get() = queues.sumOf { it.used }
+        val use: Double get() = if (speed <= 0) 0.0 else rate / speed
+        val loss: Double get() = if (rate <= 0) 0.0 else queues.sumOf { it.rate * it.loss } / rate
+        val isShort: Boolean get() = queues.any { it.isShort }
+    }
+
+    companion object { const val SHAPE = "shape" }
 
     /** How busy a cable is in its heavier direction. */
     fun useOf(wire: Int): Double = (wires[wire]?.max() ?: 0.0) / (speeds[wire] ?: Double.MAX_VALUE)
 
     /** How busy a block is, 1 is the limit. */
-    fun use(block: Block): Double = if (block.speed <= 0) 0.0 else (load[block.id] ?: 0.0) / block.capacity
+    fun use(block: Block): Double = if (block.speed <= 0) 0.0 else (load[block.id] ?: 0.0) / block.speed
     fun note(block: Int, name: String): Double = notes[block]?.get(name) ?: 0.0
     fun of(group: Int): List<FlowResult> = flows.filter { it.flow.from == group || it.flow.to == group }
 }
@@ -134,24 +148,19 @@ class Engine(private val world: World) {
     private val hosts: Map<Int, Double> = net.parties.mapValues { it.value.hosts }
     private val wiresById = world.wires.associateBy { it.id }
     private var queues: Map<Int, Map<String, Report.PortQueue>> = emptyMap()
-    /** Ports a packet has asked an MMU for, by MMU. */
-    private var asked = HashMap<Int, HashMap<String, Double>>()
-    /** Blocks and cables that get more than they can carry even without bursts. */
-    private var jammed: Set<Int> = emptySet()
+    /** Mbit/s of every mark that want to leave through a port, by MMU; the second three are the same without slowing down. */
+    private var asked = HashMap<Int, HashMap<String, DoubleArray>>()
+    /** What every block has got. Both directions of a board and of a cable to another network are counted apart: what a board sends and what comes from outside has the number with a minus. */
     private var load = HashMap<Int, Double>()
-    private var shaped = HashMap<Int, Double>()
-    private var portLoads = HashMap<String, Double>()
-    /** The same of the walk before, for blocks that act on how busy a port is. */
-    private var portLoads0: Map<String, Double> = emptyMap()
-    private var classes = HashMap<Int, DoubleArray>()
     private var wireLoad = HashMap<Int, DoubleArray>()
-    private var wireShaped = HashMap<Int, DoubleArray>()
     private var loadBefore: Map<Int, Double> = emptyMap()
     private var loss: Map<Int, Double> = emptyMap()
-    private var classLoss: Map<Int, DoubleArray> = emptyMap()
     private var wireLoss: Map<Int, DoubleArray> = emptyMap()
     private var delays: Map<Int, Double> = emptyMap()
-    private var classDelays: Map<Int, DoubleArray> = emptyMap()
+    /** Share of the packets of routing protocols that do not reach the processor, by processor. */
+    private var deaf: Map<Int, Double> = emptyMap()
+    private val memories: Map<Int?, Block> = world.blocks.filter { it.type == BlockType.MMU }.associateBy { it.device }
+    private val schedulers: Map<Int?, Block> = world.blocks.filter { it.type == BlockType.SCHEDULER }.associateBy { it.device }
     private var notes = HashMap<Int, HashMap<String, Double>>()
     private var samples = HashMap<Int, LinkedHashMap<String, Packet>>()
     private var leaks = HashMap<Int, Double>()
@@ -166,14 +175,17 @@ class Engine(private val world: World) {
     private var pace = DoubleArray(0)
     /** Share of a flow that got past the jams in the last walk. */
     private var through = DoubleArray(0)
+    /** What has made the sender of a flow slow down: at a lower speed the jam itself is not seen any more. */
+    private var jams = arrayOfNulls<Map<Pair<Reason, Int>, Pair<Double, Step>>>(0)
 
     fun run(flows: List<Flow> = Demand.flows(world, net)): Report {
         var results = emptyList<FlowResult>()
         pace = DoubleArray(flows.size) { 1.0 }
         through = DoubleArray(flows.size) { 1.0 }
+        jams = arrayOfNulls(flows.size)
         fun look() {
-            loadBefore = load; portLoads0 = portLoads; portLoads = HashMap()
-            load = HashMap(); shaped = HashMap(); classes = HashMap(); wireLoad = HashMap(); wireShaped = HashMap()
+            loadBefore = load
+            load = HashMap(); wireLoad = HashMap()
             notes = HashMap(); samples = HashMap(); leaks = HashMap(); publicHosts = 0.0; asked = HashMap()
             results = flows.mapIndexed { i, f -> Walk(f, i).go() }
             settle()
@@ -190,124 +202,132 @@ class Engine(private val world: World) {
         arpHosts.forEach { (b, t) -> note(b, "records", t.values.sum()) }
         // Cables of one LACP bundle carry equal parts.
         net.trunks.forEach { (lead, all) -> wireLoad[lead]?.let { l -> val part = DoubleArray(2) { l[it] / all.size }; all.forEach { wireLoad[it.id] = part } } }
-        return Report(results, load, loss, wireLoad, notes, samples.mapValues { it.value.values.toList() }, leaks, publicHosts, storms.toSet(), net.lines, hosts,
-            world.wires.associate { it.id to net.speed(it) / (net.trunks[it.id]?.size ?: 1) }, queues)
+        fun widest(m: Map<Int, Double>) = m.keys.map { Math.abs(it) }.toSet().associateWith { maxOf(m[it] ?: 0.0, m[-it] ?: 0.0) }
+        return Report(results, widest(load), widest(loss), wireLoad, notes, samples.mapValues { it.value.values.toList() }, leaks, publicHosts, storms.toSet(), net.lines, hosts,
+            world.wires.associate { it.id to net.speed(it) / (net.trunks[it.id]?.size ?: 1) }, queues, load.filterKeys { it < 0 }.mapKeys { -it.key })
     }
 
-    /** Divides the memory of every MMU: a port has its reserve and then not more than alpha of what is still free. */
+    /** Speed of the line behind a port: the port, the channel to another point or the port of another network, whichever is slower. */
+    private fun lineOf(ref: String): Double = lines.getOrPut(ref) {
+        val (wire, to) = ref.split(':').let { net.far(it[0].toInt(), it[1]) } ?: return@getOrPut 1.0
+        val own = net.speed(wire).coerceAtMost(1e6)
+        val far = net.blocks.getValue(to.block)
+        when (far.type) {
+            BlockType.UPLINK -> minOf(own, far.speed)
+            BlockType.TRUNK -> minOf(own, net.far(far.id, if (to.socket == "line") "far" else "line")?.let { net.speed(it.first) } ?: own)
+            else -> own
+        }
+    }
+    private val lines = HashMap<String, Double>()
+
+    /** Divides the line between the queues and the memory of every MMU between the ports: a queue has its reserve and then not more than alpha of what is still free. */
     private fun buffers() {
         queues = asked.mapValues { (id, ports) ->
             val mmu = net.blocks.getValue(id)
+            val order = schedulers[mmu.device]
             val memory = mmu.type.memoryAt(mmu.level)
-            val count = net.boards(mmu.device).sumOf { it.type.access + it.type.fast }
-            val reserve = minOf(mmu.setup.reserve.toDouble(), memory / count)
+            val count = net.boards(mmu.device).sumOf { it.type.access + it.type.fast }.coerceAtLeast(1)
+            val reserve = minOf(mmu.setup.reserve.toDouble(), memory / count / 2)
             val shared = memory - reserve * count
-            val want = ports.mapValues { (ref, rate) ->
-                val (speed, use) = beyond(ref, rate, load)
-                Triple(speed * 125 * BURST * Math.pow(use.coerceAtMost(1.3), 4.0), use, speed)
-            }
+            val speeds = ports.keys.associateWith { if (it == Report.SHAPE) order!!.setup.shape.toDouble() else lineOf(it) }
+            val service = ports.mapValues { (ref, rates) -> divide(speeds.getValue(ref), rates.copyOf(3), order?.setup?.isWeighted == true) }
+            val need = ports.mapValues { (ref, rates) -> DoubleArray(3) { i ->
+                val s = service.getValue(ref)[i]
+                val use = if (s <= 0) 1.3 else (rates[i] / s).coerceAtMost(1.3)
+                if (rates[i] <= 0) 0.0 else s * 125 * (BURST * Math.pow(use, 4.0) + standing(use))
+            } }
             var free = shared
             repeat(30) {
-                val taken = want.values.sumOf { (need) -> (minOf(need, reserve + mmu.setup.alpha * free) - reserve).coerceAtLeast(0.0) }
+                val taken = need.values.sumOf { l -> l.sumOf { (minOf(it, reserve + mmu.setup.alpha * free) - reserve).coerceAtLeast(0.0) } }
                 free = (free + (shared - taken).coerceIn(0.0, shared)) / 2
             }
             val limit = reserve + mmu.setup.alpha * free
             val old = queues[id]
-            want.mapValues { (ref, x) ->
-                val used = minOf(x.first, limit).let { u -> old?.get(ref)?.let { (it.used + u) / 2 } ?: u }
-                Report.PortQueue(used, x.first, limit, x.second, used / (x.third * 125) * 1000)
+            ports.mapValues { (ref, rates) ->
+                val speed = speeds.getValue(ref)
+                Report.PortQueue(speed, List(3) { i ->
+                    val s = service.getValue(ref)[i]
+                    val before = old?.get(ref)?.queues?.get(i)
+                    val used = minOf(need.getValue(ref)[i], limit).let { u -> before?.let { (it.used + u) / 2 } ?: u }
+                    val burst = s * 125 * BURST * Math.pow((if (s <= 0) 1.0 else rates[i] / s).coerceAtMost(1.3), 4.0)
+                    val usable = s * (BURSTY + (1 - BURSTY) * if (burst <= 0) 1.0 else (limit / burst).coerceAtMost(1.0))
+                    val lost = if (rates[i] <= 0) 0.0 else (1 - usable / rates[i]).coerceAtLeast(0.0)
+                    Report.Queue(rates[i], rates[i + 3], s, used, limit, if (s <= 0) 0.0 else used / (s * 125) * 1000, ((before?.loss ?: 0.0) + lost) / 2)
+                }, order != null)
             }
         }
     }
 
-    /** Speed of what stands behind a port, and how busy it is: the port itself, or the slower port of the other network. */
-    private fun beyond(ref: String, rate: Double, loads: Map<Int, Double>): Pair<Double, Double> {
-        val (wire, to) = ref.split(':').let { net.far(it[0].toInt(), it[1]) } ?: return 1.0 to 0.0
-        val own = net.speed(wire).coerceAtMost(1e6)
-        val far = net.blocks.getValue(to.block)
-        val use = rate / own
-        if (far.type != BlockType.UPLINK) return own to use
-        val there = (loads[far.id] ?: 0.0) / far.capacity
-        return if (there > use) far.capacity to there else own to use
+    /** What the line can take from each of the three queues: the first ones before the others, or everybody a share. */
+    private fun divide(speed: Double, rates: DoubleArray, isWeighted: Boolean): DoubleArray {
+        if (!isWeighted) {
+            var left = speed
+            return DoubleArray(3) { i -> left.also { left = (left - rates[i]).coerceAtLeast(0.0) } }
+        }
+        // What one does not take goes to the others.
+        val got = DoubleArray(3)
+        val need = rates.copyOf()
+        repeat(3) {
+            val open = (0..2).filter { need[it] > 0.001 }
+            val all = open.sumOf { WEIGHTS[it] }
+            val rest = speed - got.sum()
+            open.forEach { i -> val n = minOf(need[i], rest * WEIGHTS[i] / all); got[i] += n; need[i] -= n }
+        }
+        return DoubleArray(3) { i -> maxOf(got[i], speed * WEIGHTS[i], speed - got.sum() + got[i]) .let { if (need[i] > 0.001) got[i] else it } }
     }
 
     private fun settle() {
-        storms.forEach { id -> net.blocks[id]?.let { load[id] = (load[id] ?: 0.0) + it.speed * 4 } }
-        fun lossOf(load: Double, shaped: Double, speed: Double): Double {
-            if (load <= 0 || speed <= 0) return 0.0
-            val usable = speed * (BURSTY + (1 - BURSTY) * (shaped / load).coerceIn(0.0, 1.0))
-            return (1 - usable / load).coerceAtLeast(0.0)
+        storms.forEach { id -> net.blocks[id]?.let { b -> listOf(id, -id).forEach { load[it] = (load[it] ?: 0.0) + b.speed * 4 } } }
+        // The processor also works for its own protocols.
+        val newDeaf = HashMap<Int, Double>()
+        val ears = HashMap<Int, Double>()
+        world.blocks.filter { it.type == BlockType.CPU }.forEach { cpu ->
+            val guard = net.at(cpu.device, BlockType.COPP).firstOrNull()
+            val talks = net.at(cpu.device, BlockType.BGP).sumOf { it.setup.sessions.size } + net.at(cpu.device, BlockType.ROUTES).count { it.setup.isAuto }
+            val kinds = mapOf(Control.ROUTING to talks * TALK, Control.ARP to 0.5)
+            kinds.forEach { (c, rate) ->
+                val got = guard?.let { minOf(rate, it.setup.limitOf(c).toDouble()) } ?: rate
+                load.merge(cpu.id, got, Double::plus)
+                note((guard ?: cpu).id, "control:${c.name}", rate)
+                if (guard != null && rate > got) note(guard.id, "cut:${c.name}", rate - got)
+                if (c == Control.ROUTING && rate > 0) ears[cpu.id] = got / rate
+            }
         }
         // A block may be crossed several times, so its losses are brought in by halves: otherwise they swing from pass to pass.
         fun mix(old: Double?, new: Double) = ((old ?: 0.0) + new) / 2
         buffers()
-        val hot = HashSet<Int>()
         val newLoss = HashMap<Int, Double>()
         val newDelays = HashMap<Int, Double>()
         load.forEach { (id, l) ->
-            val b = net.blocks[id] ?: return@forEach
-            if (b.speed > 0 && l > b.capacity) hot += id
-            if (b.type == BlockType.SCHEDULER) return@forEach
-            // A queue keeps bursts, so it can be filled to the end, but a full one makes everybody wait.
-            newLoss[id] = mix(loss[id], lossOf(l, if (b.type == BlockType.QUEUE) l else shaped[id] ?: 0.0, b.capacity))
-            val use = if (b.speed <= 0) 0.0 else (l / b.capacity).coerceAtMost(1.0)
-            newDelays[id] = if (b.type == BlockType.QUEUE) 1 + 90 * Math.pow(use, 5.0) else 0.3 + 5 * use * use * use
-        }
-        val newClassLoss = HashMap<Int, DoubleArray>()
-        val newClassDelays = HashMap<Int, DoubleArray>()
-        classes.forEach { (id, l) ->
-            val speed = net.blocks.getValue(id).capacity
-            var left = speed
-            val lost = DoubleArray(3)
-            val wait = DoubleArray(3)
-            if (net.blocks.getValue(id).setup.isWeighted) {
-                // Everybody has a share; what one does not take goes to the others.
-                val got = DoubleArray(3)
-                val need = l.copyOf()
-                repeat(3) {
-                    val open = (0..2).filter { need[it] > 0.001 }
-                    val all = open.sumOf { WEIGHTS[it] }
-                    val rest = speed - got.sum()
-                    open.forEach { i -> val n = minOf(need[i], rest * WEIGHTS[i] / all); got[i] += n; need[i] -= n }
-                }
-                l.forEachIndexed { i, rate ->
-                    lost[i] = mix(classLoss[id]?.get(i), if (rate <= 0) 0.0 else (1 - got[i] / rate).coerceAtLeast(0.0))
-                    // A class that stays below its share waits only for the packet that is being sent.
-                    val use = (rate / maxOf(speed * WEIGHTS[i], speed - l.sum() + rate)).coerceAtMost(1.0)
-                    wait[i] = 2 + listOf(30.0, 50.0, 120.0)[i] * Math.pow(use, 5.0)
-                }
-            } else l.forEachIndexed { i, rate ->
-                lost[i] = mix(classLoss[id]?.get(i), if (rate <= 0) 0.0 else (1 - left / rate).coerceAtLeast(0.0))
-                val use = ((speed - left + rate) / speed).coerceAtMost(1.0)
-                wait[i] = 0.5 + listOf(4.0, 30.0, 120.0)[i] * Math.pow(use, 5.0)
-                left = (left - rate).coerceAtLeast(0.0)
-            }
-            newClassLoss[id] = lost
-            newClassDelays[id] = wait
-            newLoss[id] = (1 - speed / l.sum().coerceAtLeast(0.001)).coerceAtLeast(0.0)
+            val b = net.blocks[Math.abs(id)] ?: return@forEach
+            if (b.speed <= 0) { newDelays[id] = 0.1; return@forEach }
+            newLoss[id] = mix(loss[id], (1 - b.speed / l.coerceAtLeast(0.001)).coerceAtLeast(0.0))
+            val use = (l / b.speed).coerceAtMost(1.0)
+            // At the operator everybody waits in one queue.
+            newDelays[id] = if (id < 0 && b.type == BlockType.UPLINK) 1000 * (BURST * Math.pow(use, 4.0) + standing(use)) else 0.1 + 2 * use * use * use
         }
         wireLoss = wireLoad.mapNotNull { (id, l) ->
             val speed = wiresById[id]?.let { net.speed(it) }?.takeIf { it < 1e9 } ?: return@mapNotNull null
             if (speed <= 0) return@mapNotNull id to doubleArrayOf(1.0, 1.0)
-            if (l.max() > speed) hot += id
-            id to DoubleArray(2) { i -> mix(wireLoss[id]?.get(i), lossOf(l[i], wireShaped[id]?.get(i) ?: 0.0, speed)) }
+            id to DoubleArray(2) { i -> mix(wireLoss[id]?.get(i), (1 - speed / l[i].coerceAtLeast(0.001)).coerceAtLeast(0.0)) }
         }.toMap()
-        jammed = hot
-        loss = newLoss; delays = newDelays; classLoss = newClassLoss; classDelays = newClassDelays
+        loss = newLoss; delays = newDelays
+        ears.forEach { (id, heard) -> newDeaf[id] = 1 - heard * (1 - (newLoss[id] ?: 0.0)); note(id, DEAF, newDeaf.getValue(id)) }
+        deaf = newDeaf
     }
 
     private fun note(block: Int, name: String, value: Double) { notes.getOrPut(block) { HashMap() }.merge(name, value, Double::plus) }
 
     private fun hasCpu(routes: Block): Boolean {
         val cpu = net.cpu(routes) ?: return false
-        return (loss[cpu.id] ?: 0.0) < 0.3
+        return (deaf[cpu.id] ?: 0.0) < 0.3
     }
 
     /** A request "who has this address" leaves only when the outlet for unknown addresses leads through a copy to the ports. */
     private fun canAsk(arp: Block): Boolean {
         var at = net.far(arp.id, "unknown")?.second?.let { net.blocks[it.block] } ?: return false
         var isCopied = false
-        repeat(5) {
+        repeat(12) {
             if (at.type.isBoard) return isCopied
             if (at.type == BlockType.COPY) isCopied = true
             val out = at.type.sockets.firstOrNull { it.way == Way.OUT && !it.isSide } ?: return false
@@ -339,12 +359,13 @@ class Engine(private val world: World) {
             var steps = 0
             while (queue.isNotEmpty() && steps++ < 12_000) queue.removeFirst().let { if (it.share >= 0.0015 && it.depth < 1200) enter(it) }
             val share = (if (hasReply) arrived else requested).coerceIn(0.0, 1.0)
-            val lost = losses.values.sumOf { it.first }
-            val total = share * speed
             if (isElastic) {
                 val jam = losses.filter { it.key.first in CONGESTION }.values.sumOf { it.first }
                 through[index] = if (share + jam <= 0) 1.0 else share / (share + jam)
             }
+            if (isElastic) losses.filter { it.key.first in CONGESTION && it.value.first > 0.02 }.let { if (it.isNotEmpty()) jams[index] = it else if (speed < 1) jams[index]?.forEach { (k, v) -> losses.putIfAbsent(k, v) } }
+            val lost = losses.values.sumOf { it.first }
+            val total = share * speed
             val scale = if (lost <= 0) 0.0 else ((1 - total) / lost).let { if (speed < 1) it else it.coerceAtMost(1.0) }
             val list = losses.map { (k, v) -> FlowResult.Loss(k.first, k.second, v.first * scale, v.second) }.filter { it.share > 0.001 }.sortedByDescending { it.share }
             return FlowResult(flow, total, success?.delay ?: 0.0, isExposed, list, success)
@@ -374,7 +395,7 @@ class Engine(private val world: World) {
                 val exit = net.exit(flow.via)?.takeIf { it.device != null } ?: return
                 val to = if (exit.kind == Peer.Kind.TRANSIT) Dest.VIDEO else Dest.REST
                 val p = Packet(Net.GATEWAY, Net.routerMac(exit.device!!), Dest.NEIGHBOUR.host, to.host, t.proto, t.port, ttl = 57)
-                return serve(Item(exit.block, "line", p, 1.0, null, null, 0)) { share, step -> leave(exit.block, "line", p, share, step) }
+                return serve(Item(exit.block, "line", p, 1.0, null, null, 0), isBack = true) { share, step -> leave(exit.block, "line", p, share, step, wait = delays[-exit.block.id] ?: 0.0) }
             }
             val target = flow.to ?: return
             val server = if (flow.isDevice) null else net.parties[flow.toLine ?: target]
@@ -385,7 +406,7 @@ class Engine(private val world: World) {
                 return
             }
             val p = Packet(Net.GATEWAY, mac, if (t == Traffic.ATTACK) Net.ATTACKER else flow.dest.host, ip, t.proto, t.port, ttl = 57)
-            serve(Item(exit, "line", p, 1.0, null, null, 0)) { share, step -> leave(exit, "line", p, share, step) }
+            serve(Item(exit, "line", p, 1.0, null, null, 0), isBack = true) { share, step -> leave(exit, "line", p, share, step, wait = delays[-exit.id] ?: 0.0) }
         }
 
         private fun rate(i: Item): Double = (if (i.packet.isReply) flow.down else flow.up) * speed * i.share * if (i.packet.isEncrypted) 1.08 else 1.0
@@ -397,15 +418,13 @@ class Engine(private val world: World) {
 
         private fun lose(i: Item, reason: Reason, share: Double = i.share) = lose(reason, i.block.id, share, Step(i.block.id, null, i.packet, reason, i.step))
 
-        /** Counts the load of the block and lets through what it can carry. */
-        private fun serve(i: Item, weight: Double = 1.0, next: (Double, Step?) -> Unit) {
+        /** Counts the load of the block and lets through what it can carry. [isBack] is the other direction of a board or of a cable to another network. */
+        private fun serve(i: Item, isBack: Boolean = false, next: (Double, Step?) -> Unit) {
             val b = i.block
-            val r = rate(i) * weight
-            load.merge(b.id, r, Double::plus)
-            if (i.packet.smooth > 0) shaped.merge(b.id, r * i.packet.smooth, Double::plus)
-            val lost = loss[b.id] ?: 0.0
-            val limit = i.packet.limitedBy?.takeIf { b.type == BlockType.UPLINK && b.id !in jammed }
-            if (lost > 0.001) { if (limit != null) lose(Reason.QUEUE_LIMIT, limit, i.share * lost, Step(limit, null, i.packet, Reason.QUEUE_LIMIT, i.step)) else lose(i, Reason.OVERLOAD, i.share * lost) }
+            val key = if (isBack) -b.id else b.id
+            load.merge(key, rate(i), Double::plus)
+            val lost = if (i.packet.isQueued) 0.0 else loss[key] ?: 0.0
+            if (lost > 0.001) lose(i, Reason.OVERLOAD, i.share * lost)
             next(i.share * (1 - lost), i.step)
         }
 
@@ -421,20 +440,17 @@ class Engine(private val world: World) {
             val target = net.blocks[to.block] ?: return
             val i = if (wire.a.block == b.id && wire.a.socket == socket.substringBefore(':')) 0 else 1
             val r = (if (p.isReply) flow.down else flow.up) * speed * share * if (p.isEncrypted) 1.08 else 1.0
-            val many = if (p.isForAll && target.type == BlockType.SUBSCRIBERS) spread(wire.id) else 1.0
+            val many = if (p.isForAll) copies(wire) else 1.0
             wireLoad.getOrPut(wire.id) { DoubleArray(2) }[i] += r * many
-            if (p.smooth > 0) wireShaped.getOrPut(wire.id) { DoubleArray(2) }[i] += r * p.smooth
             if (wire.brokenUntil > world.time) { lose(Reason.NO_CABLE, b.id, share, Step(b.id, socket, p, Reason.NO_CABLE, before, step.delay)); return }
-            val lost = wireLoss[wire.id]?.get(i) ?: 0.0
-            if (lost > 0.001) {
-                val (reason, at) = if (p.limitedBy != null && wire.id !in jammed) Reason.QUEUE_LIMIT to p.limitedBy else (if (wire.link == Link.LOCAL) Reason.PORT_BUSY else Reason.LINE_BUSY) to b.id
-                lose(reason, at, share * lost, Step(at, if (at == b.id) socket else null, p, reason, before, step.delay))
-            }
+            val lost = if (p.isQueued) 0.0 else wireLoss[wire.id]?.get(i) ?: 0.0
+            if (lost > 0.001) (if (wire.link == Link.LOCAL) Reason.PORT_BUSY else Reason.LINE_BUSY).let { lose(it, b.id, share * lost, Step(b.id, socket, p, it, before, step.delay)) }
             val q = if (wire.link == Link.LEASED && flow.traffic == Traffic.BRANCH && !p.isEncrypted) p.copy(isExposed = true) else p
             queue += Item(target, to.socket, q, share * (1 - lost), step, cause, depth + 1)
         }
 
-        private fun spread(line: Int) = (1 + (hosts[line] ?: 0.0) / 12).coerceAtMost(12.0)
+        /** A frame for everybody goes to every port of a bundle. */
+        private fun copies(wire: Wire) = wire.ports.size.coerceAtLeast(1).toDouble()
 
         private fun enter(i: Item) {
             val b = i.block
@@ -447,30 +463,27 @@ class Engine(private val world: World) {
                 BlockType.TRUNK -> on(if (i.socket == "line") "far" else "line", p, i.share, i.step)
                 BlockType.BGP -> Unit
                 BlockType.PORTS, BlockType.PORTS48, BlockType.AGGREGATION, BlockType.PON -> if (i.socket == "tx") send(i) else receive(i)
-                BlockType.LACP -> serve(i) { s, step -> on("out", p, s, step) }
-                BlockType.MMU -> serve(i) { s, step -> on("out", p.copy(buffer = b.id), s, step) }
+                BlockType.LACP, BlockType.MMU, BlockType.SCHEDULER -> serve(i) { s, step -> on("out", p, s, step) }
                 BlockType.WRED -> serve(i) { s, step ->
-                    val use = p.outPort?.let { beyond(it, portLoads0[it] ?: 0.0, loadBefore).second } ?: 0.0
-                    val lost = if (!isElastic || p.mark == Mark.URGENT) 0.0 else ((use - 0.7) / 0.3).coerceIn(0.0, 1.0) * 0.12
+                    // The fuller the queue the packet is going to, the more often one is dropped.
+                    val use = memories[b.device]?.let { queues[it.id] }?.let { q -> listOfNotNull(q[p.outPort], q[Report.SHAPE].takeIf { isShaped(b, p) }) }?.maxOfOrNull { it.queues[queueOf(b, p)].use } ?: 0.0
+                    val lost = if (!isElastic || p.mark == Mark.URGENT) 0.0 else ((use - 0.9) / 0.1).coerceIn(0.0, 1.0) * 0.12
                     note(b.id, "early", rate(i) * lost)
                     on("out", p, s * (1 - lost), step)
                     if (lost > 0.001) on("early", p, s * lost, step, Reason.EARLY_DROP)
                 }
                 BlockType.COPP -> {
-                    // All packets for the processor share one limit.
-                    val over = (1 - b.setup.limit / (loadBefore[b.id] ?: 0.0).coerceAtLeast(rate(i)).coerceAtLeast(0.01)).coerceAtLeast(0.0)
+                    // Every kind has a limit of its own, so a flood of one kind does not take the place of the others.
+                    val over = (1 - b.setup.limitOf(Control.OTHER) / (loadBefore[b.id] ?: 0.0).coerceAtLeast(rate(i)).coerceAtLeast(0.01)).coerceAtLeast(0.0)
                     serve(i) { s, step ->
-                        note(b.id, "over", rate(i) * over)
+                        note(b.id, "control:${Control.OTHER.name}", rate(i))
+                        note(b.id, "cut:${Control.OTHER.name}", rate(i) * over)
                         leave(b, "out", p, s * (1 - over), step, i.cause, i.depth)
                         if (over > 0) on("over", p, s * over, step, Reason.OVER_LIMIT)
                     }
                 }
                 BlockType.COPY -> serve(i) { s, step -> on("all", p.copy(isForAll = true, outPort = null), s, step) }
-                BlockType.DROP -> {
-                    note(b.id, "reason:${(i.cause ?: Reason.NO_WIRE).name}", rate(i))
-                    load.merge(b.id, rate(i), Double::plus)
-                    losses.merge((i.cause ?: Reason.NO_WIRE) to b.id, i.share to Step(b.id, null, p, i.cause ?: Reason.NO_WIRE, i.step)) { o, n -> o.first + n.first to o.second }
-                }
+                BlockType.DROP, BlockType.QUEUE, BlockType.BALANCER -> Unit
                 BlockType.MAC -> serve(i) { s, step -> mac(i, s, step) }
                 BlockType.VLAN -> serve(i) { s, step ->
                     val own = p.inPort?.let { b.setup.vlans[it] }
@@ -513,27 +526,11 @@ class Engine(private val world: World) {
                         p.mark != null -> p.mark
                         p.isEncrypted -> Mark.NORMAL
                         flow.traffic == Traffic.VOICE -> Mark.URGENT
-                        flow.traffic == Traffic.BRANCH || flow.traffic == Traffic.SERVE -> Mark.IMPORTANT
+                        flow.traffic == Traffic.BRANCH -> Mark.IMPORTANT
                         else -> Mark.NORMAL
                     }
                     note(b.id, "class:${mark.name}", rate(i))
                     on(mark.name.lowercase(), p.copy(mark = mark), s, step)
-                }
-                BlockType.SCHEDULER -> {
-                    val mark = Mark.entries.first { it.name.lowercase() == i.socket }
-                    val r = rate(i)
-                    load.merge(b.id, r, Double::plus)
-                    classes.getOrPut(b.id) { DoubleArray(3) }[mark.ordinal] += r
-                    note(b.id, "class:${mark.name}", r)
-                    val lost = classLoss[b.id]?.get(mark.ordinal) ?: 0.0
-                    leave(b, "out", p.copy(smooth = 1.0), i.share * (1 - lost), i.step, null, i.depth, classDelays[b.id]?.get(mark.ordinal) ?: 0.0)
-                    if (lost > 0.001) on("over", p, i.share * lost, i.step, Reason.OVERFLOW)
-                }
-                BlockType.QUEUE -> {
-                    load.merge(b.id, rate(i), Double::plus)
-                    val lost = loss[b.id] ?: 0.0
-                    on("out", p.copy(smooth = 1.0), i.share * (1 - lost), i.step)
-                    if (lost > 0.001) on("over", p, i.share * lost, i.step, Reason.OVERFLOW)
                 }
                 BlockType.LIMITER -> serve(i) { s, step ->
                     val over = (1 - b.setup.limit / rate(i).coerceAtLeast(0.01)).coerceAtLeast(0.0)
@@ -566,10 +563,6 @@ class Engine(private val world: World) {
                     if (q.isEncrypted) note(b.id, "secret", rate(i))
                     on("out", q, s, step)
                 }
-                BlockType.BALANCER -> serve(i) { s, step ->
-                    val outs = listOf("a", "b").filter { net.far(b.id, it) != null }.ifEmpty { listOf("a") }
-                    outs.forEach { on(it, p, s / outs.size, step) }
-                }
             }
         }
 
@@ -584,7 +577,7 @@ class Engine(private val world: World) {
                 if (Research.LOOP_GUARD !in world.research) { storms += b.id; lose(i, Reason.LOOP, s) }
                 return@serve
             }
-            val q = p.copy(inPort = "${b.id}:${i.socket}")
+            val q = p.copy(inPort = "${b.id}:${i.socket}", isQueued = false)
             if (net.far(b.id, "mirror") != null) net.far(b.id, "mirror")?.let { (w, to) ->
                 wireLoad.getOrPut(w.id) { DoubleArray(2) }[0] += rate(i)
                 net.blocks[to.block]?.let { if (it.type == BlockType.ANALYZER) { load.merge(it.id, rate(i), Double::plus); note(it.id, "kind:${flow.traffic.name}", rate(i)) } }
@@ -597,7 +590,7 @@ class Engine(private val world: World) {
             val p = i.packet
             fun clean(ref: String): Packet {
                 val own = p.vlanBy?.let { net.blocks[it]?.setup?.vlans?.get(ref) }
-                return p.copy(inPort = null, outPort = null, isForAll = false, vlanBy = null, isRouted = false, nextMac = null, hasArp = false, isLocal = false, buffer = null, limitedBy = null,
+                return p.copy(inPort = null, outPort = null, isForAll = false, vlanBy = null, isRouted = false, nextMac = null, hasArp = false, isLocal = false,
                     vlan = if (own != null && own == p.vlan) null else p.vlan)
             }
             fun isOpen(ref: String): Boolean {
@@ -610,14 +603,13 @@ class Engine(private val world: World) {
                 val boards = net.boards(b.device).ifEmpty { listOf(b) }.associateWith { o -> net.jacks(o.id).filter { "${o.id}:$it" != p.inPort && isOpen("${o.id}:$it") } }
                 val id = if (p.flood != 0) p.flood else nextFlood++
                 floods.add(id to (b.device ?: b.id))
-                if (boards.values.all { it.isEmpty() }) return serve(i) { s, step -> lose(Item(b, i.socket, p, s, step, null, i.depth), Reason.NO_CABLE, s) }
+                if (boards.values.all { it.isEmpty() }) return serve(i, isBack = true) { s, step -> lose(Item(b, i.socket, p, s, step, null, i.depth), Reason.NO_CABLE, s) }
                 boards.filter { it.value.isNotEmpty() }.forEach { (o, jacks) ->
-                    val weight = jacks.sumOf { j -> net.far(o.id, j)?.takeIf { net.blocks[it.second.block]?.type == BlockType.SUBSCRIBERS }?.let { spread(it.first.id) } ?: 1.0 }
-                    serve(Item(o, "tx", p, i.share, i.step, i.cause, i.depth), weight) { s, step ->
+                    serve(Item(o, "tx", p, i.share, i.step, i.cause, i.depth), isBack = true) { s, step ->
                         jacks.forEach { j ->
+                            val ref = "${o.id}:$j"
                             note(o.id, "jack:$j", rate(i))
-                            // Copies for many neighbours load the cable, the packet itself is one.
-                            leave(o, j, clean("${o.id}:$j").copy(flood = id, isForAll = true), s, step, null, i.depth)
+                            enqueue(o, ref, p, s, step, copies(net.far(o.id, j)!!.first)) { s2, ms -> leave(o, j, clean(ref).copy(flood = id, isForAll = true, isQueued = true), s2, step, null, i.depth, ms) }
                         }
                     }
                 }
@@ -625,27 +617,40 @@ class Engine(private val world: World) {
             }
             val out = p.outPort
             val o = out?.substringBefore(':')?.toIntOrNull()?.let { net.blocks[it] }?.takeIf { it.device == b.device } ?: b
-            serve(Item(o, "tx", p, i.share, i.step, i.cause, i.depth)) { s, step ->
+            serve(Item(o, "tx", p, i.share, i.step, i.cause, i.depth), isBack = true) { s, step ->
                 when {
                     out == null -> lose(Item(b, i.socket, p, s, step, null, i.depth), Reason.NO_PORT)
                     !isOpen(out) -> lose(Item(o, i.socket, p, s, step, null, i.depth), Reason.WRONG_VLAN)
                     else -> out.substringAfter(':').let { j ->
                         note(o.id, "jack:$j", rate(i))
-                        portLoads.merge(out, rate(i), Double::plus)
-                        var q = clean(out)
-                        var wait = delays[o.id] ?: 0.0
-                        if (p.buffer != null) {
-                            asked.getOrPut(p.buffer) { HashMap() }.merge(out, rate(i), Double::plus)
-                            queues[p.buffer]?.get(out)?.let { x ->
-                                // A marked packet has a queue of its own on the port and does not wait behind the others.
-                                wait += if (p.mark == Mark.URGENT) minOf(1.0, x.delay) else x.delay
-                                q = q.copy(smooth = maxOf(q.smooth, x.share), limitedBy = p.buffer.takeIf { x.share < 0.97 })
-                            }
-                        }
-                        leave(o, j, q, s, step, null, i.depth, wait)
+                        if (isShaped(o, p)) enqueue(o, Report.SHAPE, p, s, step) { s2, ms -> enqueue(o, out, p, s2, step) { s3, more -> leave(o, j, clean(out).copy(isQueued = true), s3, step, null, i.depth, ms + more) } }
+                        else enqueue(o, out, p, s, step) { s2, ms -> leave(o, j, clean(out).copy(isQueued = true), s2, step, null, i.depth, ms) }
                     }
                 }
             }
+        }
+
+        /** It comes from another network to the subscribers, and the scheduler holds such traffic back. */
+        private fun isShaped(b: Block, p: Packet): Boolean = (schedulers[b.device]?.setup?.shape ?: 0) > 0 && fromOutside(p.inPort) && !fromOutside(p.outPort)
+        private fun fromOutside(ref: String?): Boolean = ref != null && ref.split(':').let { net.far(it[0].toInt(), it[1]) }?.let { net.blocks[it.second.block]?.type == BlockType.UPLINK } == true
+
+        private fun queueOf(b: Block, p: Packet): Int = if (schedulers[b.device] == null) Mark.NORMAL.ordinal else (p.mark ?: Mark.NORMAL).ordinal
+
+        /** The packet stands in the queue [ref] of the memory: what does not fit is lost, the rest goes on after some milliseconds. */
+        private fun enqueue(o: Block, ref: String, p: Packet, share: Double, step: Step?, many: Double = 1.0, next: (Double, Double) -> Unit) {
+            val own = delays[-o.id] ?: 0.0
+            val mmu = memories[o.device] ?: return next(share, own)
+            val k = queueOf(o, p)
+            val r = (if (p.isReply) flow.down else flow.up) * speed * share * if (p.isEncrypted) 1.08 else 1.0
+            asked.getOrPut(mmu.id) { HashMap() }.getOrPut(ref) { DoubleArray(6) }.let { it[k] += r * many; it[k + 3] += r * many / speed }
+            val port = queues[mmu.id]?.get(ref)
+            val q = port?.queues?.get(k)
+            val lost = q?.loss ?: 0.0
+            if (lost > 0.001) {
+                val reason = if (!q!!.isShort) Reason.QUEUE_LIMIT else if (ref != Report.SHAPE && net.blocks[ref.split(':').let { net.far(it[0].toInt(), it[1]) }?.second?.block]?.type == BlockType.TRUNK) Reason.LINE_BUSY else Reason.PORT_BUSY
+                lose(reason, mmu.id, share * lost, Step(mmu.id, ref, p, reason, step, (step?.delay ?: 0.0) + own + q.delay))
+            }
+            next(share * (1 - lost), own + (q?.delay ?: 0.0))
         }
 
         private fun mac(i: Item, s: Double, step: Step?) {
@@ -672,6 +677,7 @@ class Engine(private val world: World) {
             val p = i.packet
             if (p.dstMac == Net.BROADCAST) return
             if (!p.isLocal && p.dstMac != Net.GATEWAY && p.dstMac != Net.routerMac(b.device ?: 0)) {
+                if (net.far(b.id, "bridge") != null) return leave(b, "bridge", p, s, step, null, i.depth)
                 // Flooded copies for others end here quietly.
                 if (!p.isForAll && p.flood == 0) lose(i, Reason.WRONG_MAC, s)
                 return
@@ -681,19 +687,22 @@ class Engine(private val world: World) {
             val isSelf = key == "r${b.device}" || key[0] == 'n' && net.blocks[key.drop(1).toInt()]?.device == b.device
             note(b.id, "route:${if (isSelf) "self" else people?.let { Net.groupKey(it.block.id) } ?: key}", rate(i))
             if (isSelf) return leave(b, "self", p, s, step, Reason.TO_DEVICE, i.depth)
-            val hop = lookup(b, key) ?: return leave(b, "none", p, s, step, Reason.NO_ROUTE, i.depth)
-            leave(b, "route", p.copy(outPort = hop.jack, isForAll = false, isRouted = true, nextMac = hop.mac, hasArp = false, isStale = true, vlan = null, vlanBy = null, flood = 0), s, step, null, i.depth)
+            val hops = lookup(b, key).ifEmpty { return leave(b, "none", p, s, step, Reason.NO_ROUTE, i.depth) }
+            hops.forEach { hop -> leave(b, "route", p.copy(outPort = hop.jack, isForAll = false, isRouted = true, nextMac = hop.mac, hasArp = false, isStale = true, vlan = null, vlanBy = null, flood = 0), s / hops.size, step, null, i.depth) }
         }
 
-        private fun lookup(b: Block, key: String): Net.Hop? {
-            val device = b.device ?: return null
+        private fun lookup(b: Block, key: String): List<Net.Hop> {
+            val device = b.device ?: return emptyList()
             val isAuto = b.setup.isAuto && Research.DYNAMIC in world.research && hasCpu(b)
             if (Net.isOutside(key)) {
-                b.setup.routes[Net.INTERNET]?.let { return net.exitVia(device, it) }
-                return net.exitFrom(device, Net.dest(key), hears = net.speaker(b) != null && hasCpu(b), knowsFar = isAuto)
+                b.setup.routes[Net.INTERNET]?.let { return listOf(net.exitVia(device, it)) }
+                val ways = net.waysFrom(device, Net.dest(key), hears = net.speaker(b) != null && hasCpu(b), knowsFar = isAuto)
+                val split = net.at(device, BlockType.BALANCER).firstOrNull() ?: return ways.take(1)
+                if (ways.size > 1) note(split.id, "ways", 1.0)
+                return ways
             }
-            b.setup.routes[net.party(key)?.let { Net.groupKey(it.block.id) } ?: key]?.let { ref -> return net.hop(device, key, ref) ?: Net.Hop(ref, Net.GATEWAY, 0.0, 0, true) }
-            return net.hop(device, key)?.takeIf { it.isDirect && key[0] != 'n' || isAuto }
+            b.setup.routes[net.party(key)?.let { Net.groupKey(it.block.id) } ?: key]?.let { ref -> return listOf(net.hop(device, key, ref) ?: Net.Hop(ref, Net.GATEWAY, 0.0, 0, true)) }
+            return listOfNotNull(net.hop(device, key)?.takeIf { it.isDirect && key[0] != 'n' || isAuto })
         }
 
         private fun nat(i: Item, s: Double, step: Step?) {
@@ -760,7 +769,7 @@ class Engine(private val world: World) {
                 val way = net.back(exit, dest) ?: return@serve lose(Reason.NO_RETURN, b.id, fresh, Step(b.id, null, p, Reason.NO_RETURN, seen))
                 val from = way.block
                 val back = reply(p, Net.GATEWAY).let { if (from.id == b.id) it else it.copy(dstMac = Net.routerMac(way.device!!)) }
-                serve(Item(from, "line", back, fresh, seen, null, i.depth)) { s2, step2 -> leave(from, "line", back, s2, step2, null, i.depth, (delays[from.id] ?: 0.0) + (from.peer?.delay ?: 0.0)) }
+                serve(Item(from, "line", back, fresh, seen, null, i.depth), isBack = true) { s2, step2 -> leave(from, "line", back, s2, step2, null, i.depth, (delays[-from.id] ?: 0.0) + (from.peer?.delay ?: 0.0)) }
             }
         }
 
@@ -788,13 +797,19 @@ class Engine(private val world: World) {
     }
 
     companion object {
-        /** Traffic comes in bursts: without a queue before it a block uses only this part of its speed. */
+        /** Traffic comes in bursts: a line whose queue keeps none of them is used only so far. */
         const val BURSTY = 0.8
+        /** Share of the packets of routing protocols the processor misses; from 0.3 on the sessions fall. */
+        const val DEAF = "deaf"
         const val NAT_PER_HOST = 2.0
         private val STEPS = doubleArrayOf(0.5, 0.45, 0.4, 0.35, 0.3, 0.25, 0.2, 0.15, 0.1, 0.07, 0.05)
         private val CONGESTION = setOf(Reason.OVERLOAD, Reason.LINE_BUSY, Reason.OVERFLOW, Reason.PORT_BUSY, Reason.QUEUE_LIMIT, Reason.EARLY_DROP)
         /** Seconds of a burst a busy port has to keep. */
         private const val BURST = 0.02
+        /** Seconds of waiting in a line that is full all the time: senders keep the queue full. */
+        private fun standing(use: Double) = 0.06 * Math.pow(((use - 0.9) / 0.1).coerceIn(0.0, 1.0), 2.0)
+        /** Mbit/s of one session of a routing protocol. */
+        private const val TALK = 1.0
         private val WEIGHTS = doubleArrayOf(0.6, 0.3, 0.1)
     }
 }

@@ -31,11 +31,13 @@ enum class BlockType(val sockets: List<Socket>, val speed: Double, val price: Do
     /** One port and one fibre for 32 flats: a splitter in the house shares the light. */
     PON(board(2), 1600.0, 260.0, Research.PON, 8, 1000.0, 2, 10_000.0),
     COPY(listOf(into("in"), out("all")), 800.0, 10.0),
+    /** Only in games saved before 1.1 beta got its pipeline. */
     DROP(listOf(into("in")), 0.0, 5.0),
     MAC(listOf(into("in"), out("found"), side("unknown")), 800.0, 60.0, Research.SWITCHING),
     VLAN(listOf(into("in"), out("own"), side("foreign")), 800.0, 90.0, Research.VLAN),
+    /** Only in old games: every port has its queue in the [MMU] now. */
     QUEUE(listOf(into("in"), out("out"), side("over")), 400.0, 80.0, Research.QUEUES),
-    ROUTES(listOf(into("in"), out("route"), side("none"), side("self")), 600.0, 220.0, Research.ROUTING),
+    ROUTES(listOf(into("in"), out("route"), side("none"), side("self"), side("bridge")), 600.0, 220.0, Research.ROUTING),
     ARP(listOf(into("in"), out("known"), side("unknown")), 800.0, 90.0, Research.ROUTING),
     REWRITE(listOf(into("in"), out("ready"), side("expired")), 800.0, 90.0, Research.ROUTING),
     NAT(listOf(into("outside"), into("inside"), out("toInside"), out("toOutside"), side("none")), 500.0, 300.0, Research.NAT),
@@ -44,20 +46,22 @@ enum class BlockType(val sockets: List<Socket>, val speed: Double, val price: Do
     /** Sessions with other networks. It works behind a processor that the route table feeds. */
     BGP(listOf(into("in")), 0.0, 260.0, Research.OWN_AS),
     CLASSIFIER(listOf(into("in"), out("urgent"), out("important"), out("normal")), 800.0, 140.0, Research.PRIORITY),
-    /** Memory for bursts, shared by all ports of the device. */
-    MMU(listOf(into("in"), out("out")), 1600.0, 120.0, Research.QUEUES),
+    /** Memory with the queues of all ports of the device. Every device has it, its level is the size of the memory. */
+    MMU(listOf(into("in"), out("out")), 0.0, 120.0),
     /** Drops a few packets before the queue is full, so that senders slow down in time. */
-    WRED(listOf(into("in"), out("out"), side("early")), 800.0, 110.0, Research.PRIORITY),
+    WRED(listOf(into("in"), out("out"), side("early")), 0.0, 110.0, Research.QUEUES),
     /** Makes several cables between two devices one wide cable. */
-    LACP(listOf(into("in"), out("out")), 1600.0, 100.0, Research.LACP),
-    /** Lets only so much to the processor. */
-    COPP(listOf(into("in"), out("out"), side("over")), 400.0, 90.0, Research.COPP),
-    SCHEDULER(listOf(into("urgent"), into("important"), into("normal"), out("out"), side("over")), 400.0, 200.0, Research.PRIORITY),
+    LACP(listOf(into("in"), out("out")), 0.0, 100.0, Research.LACP),
+    /** Lets only so much of every kind to the processor, see [Control]. */
+    COPP(listOf(into("in"), out("out"), side("over")), 0.0, 90.0, Research.COPP),
+    /** Three queues on every port instead of one, and who goes first. */
+    SCHEDULER(listOf(into("in"), out("out")), 0.0, 200.0, Research.PRIORITY),
     LIMITER(listOf(into("in"), out("ok"), side("over")), 800.0, 130.0, Research.LIMITER),
     ANALYZER(listOf(into("in")), 100.0, 70.0),
     CACHE(listOf(into("in"), out("miss"), out("hit")), 400.0, 450.0, Research.CACHE),
     CRYPTO(listOf(into("in"), out("out")), 200.0, 350.0, Research.CRYPTO),
-    BALANCER(listOf(into("in"), out("a"), out("b")), 2000.0, 180.0, Research.BALANCER);
+    /** The route table uses all equally good ways at once (ECMP). */
+    BALANCER(emptyList(), 0.0, 180.0, Research.BALANCER);
 
     fun socket(id: String): Socket? = sockets.firstOrNull { it.id == id } ?: when {
         isBoard && id.startsWith("a") && id.drop(1).toIntOrNull()?.let { it in 1..access } == true -> line(id)
@@ -71,11 +75,15 @@ enum class BlockType(val sockets: List<Socket>, val speed: Double, val price: Do
     /** Stands in a point itself: people and the ends of cables from outside. Everything else lives inside a device. */
     val isOnPanel: Boolean get() = this == SUBSCRIBERS || this == UPLINK || this == TRUNK
 
+    /** Not built any more. */
+    val isRetired: Boolean get() = this == DROP || this == QUEUE
+    val isUpgradable: Boolean get() = speed > 0 || this == MMU
+
     /** Speed at [level]; a level adds 60%. */
     fun speedAt(level: Int): Double = speed * Math.pow(1.6, level - 1.0)
 
     /** Price of the step from [level] to the next one; level 0 is the purchase. It grows faster than the speed, so a better scheme beats a faster one. */
-    fun priceAt(level: Int): Double = if (level <= 0) price else price * 0.75 * Math.pow(2.2, level.toDouble())
+    fun priceAt(level: Int): Double = if (level <= 0) (if (this == MMU) 0.0 else price) else price * 0.75 * Math.pow(2.2, level.toDouble())
 
     /** How many records the table of the block holds at [level]. */
     fun recordsAt(level: Int): Int = when (this) {
