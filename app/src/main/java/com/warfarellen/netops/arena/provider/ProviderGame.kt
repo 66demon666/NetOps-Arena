@@ -10,9 +10,12 @@ import com.warfarellen.netops.arena.engine.NetOpsEngines
 import com.warfarellen.netops.arena.engine.provider.Away
 import com.warfarellen.netops.arena.engine.provider.Block
 import com.warfarellen.netops.arena.engine.provider.BlockType
+import com.warfarellen.netops.arena.engine.provider.Cable
 import com.warfarellen.netops.arena.engine.provider.City
 import com.warfarellen.netops.arena.engine.provider.Device
 import com.warfarellen.netops.arena.engine.provider.Engine
+import com.warfarellen.netops.arena.engine.provider.Figure
+import com.warfarellen.netops.arena.engine.provider.Lesson
 import com.warfarellen.netops.arena.engine.provider.Money
 import com.warfarellen.netops.arena.engine.provider.News
 import com.warfarellen.netops.arena.engine.provider.Order
@@ -21,6 +24,7 @@ import com.warfarellen.netops.arena.engine.provider.Provider
 import com.warfarellen.netops.arena.engine.provider.Reason
 import com.warfarellen.netops.arena.engine.provider.Report
 import com.warfarellen.netops.arena.engine.provider.Service
+import com.warfarellen.netops.arena.engine.provider.Stand
 import com.warfarellen.netops.arena.engine.provider.Turn
 import com.warfarellen.netops.arena.engine.provider.Wire
 import com.warfarellen.netops.arena.engine.provider.World
@@ -46,11 +50,18 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** The network and what it does at this moment. */
-class Live(val world: World, val report: Report, val canUndo: Boolean = false, val canRedo: Boolean = false) {
+class Live(val world: World, val report: Report, val canUndo: Boolean = false, val canRedo: Boolean = false, /** The task of the training stand that is on the screen instead of the own network. */ val practice: Practice? = null) {
     val money: Money = Money.of(world, report)
     val services: Map<Int, Service> = world.blocks.filter { it.type == BlockType.SUBSCRIBERS }.associate { it.id to Service.of(world, report, it) }
     /** Blocks that deserve a red mark: most of what somebody misses is lost there. Nothing is wrong yet while the first network is being built. */
     val faults: Set<Int> = if (world.earned <= 0) emptySet() else services.filter { it.value.quality < 0.8 }.map { it.value.worst?.block ?: it.key }.toSet()
+}
+
+/** A task of the stand: first the player looks where packets die, then heals it, then compares. [before] and [after] are its figures. */
+data class Practice(val number: Int, val step: Step, val before: Map<Figure, Double>, val after: Map<Figure, Double> = before, /** Points were given for it now. */ val isNew: Boolean = false, /** The answer was shown. */ val isShown: Boolean = false) {
+    enum class Step { LOOK, HEAL, DONE }
+
+    val lesson: Lesson get() = Stand.lessons[number]
 }
 
 /**
@@ -78,15 +89,18 @@ class ProviderGame(
 
     /** Scheme of the network before and after one change, without people, money and time. */
     private class Edit(val before: Scheme, val after: Scheme, val money: Double)
-    private data class Scheme(val blocks: List<Block>, val wires: List<Wire>, val devices: List<Device>)
-    private fun World.scheme() = Scheme(blocks, wires, devices)
+    private data class Scheme(val blocks: List<Block>, val wires: List<Wire>, val devices: List<Device>, val laid: Map<Int, Pair<Map<Int, Cable>, Boolean>>)
+    private fun World.scheme() = Scheme(blocks, wires, devices, places.associate { it.id to (it.laid to it.isRing) })
 
     private val undo = ArrayDeque<Edit>()
     private val redo = ArrayDeque<Edit>()
     private var savedAt = 0L
+    /** The own network while a task of the stand is open: it stands still and is saved as it was. */
+    private var own: World? = null
 
     /** Opens the saved game or begins a new one, and counts the time the app was closed. */
     suspend fun open() = guarded {
+        if (own != null) return@guarded
         val row = dao.getProvider()
         // The progress was reset while the game stayed in memory: begin anew.
         val known = if (row == null) null else state.value?.world ?: WorldCodec.decode(row.stateJson)
@@ -117,6 +131,12 @@ class ProviderGame(
 
     suspend fun second() = guarded {
         val live = state.value ?: return@guarded
+        live.practice?.let { p ->
+            own = own?.copy(lastWall = now())
+            show(live.world.copy(time = live.world.time + 1), p)
+            if (now() - savedAt > 10_000) save()
+            return@guarded
+        }
         val gone = now() - live.world.lastWall
         // The phone was asleep with the game on the screen: the same rule as for a closed app.
         if (gone > 60_000) { show(Provider.away(live.world, now()).first); return@guarded }
@@ -147,7 +167,8 @@ class ProviderGame(
                 if (undo.size > 60) undo.removeFirst()
                 redo.clear()
             }
-            show(Provider.weather(after))
+            val practice = state.value?.practice
+            if (practice != null) show(after, practice) else show(Provider.weather(after))
             save()
         }
         return result
@@ -162,11 +183,13 @@ class ProviderGame(
         val w = state.value?.world ?: return@guarded
         val e = from.lastOrNull() ?: return@guarded
         val money = w.money + if (isBack) -e.money else e.money
-        if (money < 0) { problemFlow.tryEmit(Problem.NO_MONEY); return@guarded }
+        if (money < 0 && own == null) { problemFlow.tryEmit(Problem.NO_MONEY); return@guarded }
         from.removeLast()
         to.addLast(e)
         val s = if (isBack) e.before else e.after
-        show(Provider.weather(w.copy(money = money, blocks = s.blocks, wires = s.wires, devices = s.devices, edits = w.edits + 1)))
+        val next = w.copy(money = money, blocks = s.blocks, wires = s.wires, devices = s.devices, edits = w.edits + 1, places = w.places.map { p -> s.laid[p.id]?.let { p.copy(laid = it.first, isRing = it.second) } ?: p })
+        val practice = state.value?.practice
+        if (practice != null) show(next, practice) else show(Provider.weather(next))
         save()
     }
 
@@ -174,10 +197,62 @@ class ProviderGame(
 
     suspend fun newCity(city: City) = edit { Provider.newCity(it, city, AppText.get(R.string.provider_first_place)) }
 
+    // ---------------------------------------------------------------- the training stand
+
+    /** Puts a task on the screen. The own network waits. */
+    suspend fun openLesson(number: Int) = guarded {
+        val lesson = Stand.lessons.getOrNull(number) ?: return@guarded
+        if (own == null) own = state.value?.world ?: return@guarded
+        undo.clear(); redo.clear()
+        val w = lesson.world().named()
+        val report = Engine(w).run()
+        state.value = Live(w, report, practice = Practice(number, Practice.Step.LOOK, lesson.measure(w, report)))
+    }
+
+    private fun World.named() = copy(places = places.map { it.copy(name = AppText.get(R.string.provider_stand_short)) })
+
+    /** The player has seen where packets die. */
+    suspend fun lookedAt() = guarded {
+        val live = state.value ?: return@guarded
+        val p = live.practice?.takeIf { it.step == Practice.Step.LOOK } ?: return@guarded
+        state.value = Live(live.world, live.report, live.canUndo, live.canRedo, p.copy(step = Practice.Step.HEAL))
+    }
+
+    /** Shows how the task is done. No points for that. */
+    suspend fun showAnswer() = guarded {
+        val p = state.value?.practice ?: return@guarded
+        undo.clear(); redo.clear()
+        val w = p.lesson.solved().named()
+        show(p.lesson.device(w).let { d -> Provider.arrange(w, d).world }, p.copy(step = Practice.Step.HEAL, isShown = true))
+    }
+
+    suspend fun closeLesson() = guarded {
+        val w = own ?: return@guarded
+        own = null
+        undo.clear(); redo.clear()
+        show(w.copy(lastWall = now()))
+        save()
+    }
+
+    private fun show(world: World, practice: Practice) {
+        val report = Engine(world).run()
+        val after = practice.lesson.measure(world, report)
+        var next = practice.copy(after = after)
+        if (practice.step != Practice.Step.DONE && practice.lesson.isDone(world, report)) {
+            val mine = own
+            next = next.copy(step = Practice.Step.DONE, isNew = !practice.isShown && mine != null && practice.number !in mine.lessons)
+            if (next.isNew && mine != null) own = Provider.passLesson(mine, practice.number)
+        }
+        state.value = Live(world, report, undo.isNotEmpty(), redo.isNotEmpty(), next)
+    }
+
+    /** Tasks that have been done, also while one is open. */
+    fun passed(): Set<Int> = (own ?: state.value?.world)?.lessons.orEmpty()
+
     private fun show(world: World) { state.value = Live(world, Engine(world).run(), undo.isNotEmpty(), redo.isNotEmpty()) }
 
     private suspend fun save() {
-        val w = state.value?.world ?: return
+        val w = own ?: state.value?.world ?: return
         savedAt = now()
         dao.saveProvider(ProviderGameEntity(stateJson = WorldCodec.encode(w), updatedAtMillis = now()))
     }
@@ -190,7 +265,7 @@ class ProviderGame(
     private suspend fun guarded(block: suspend () -> Unit) = withContext(NonCancellable + work) { lock.withLock { block() } }
 
     companion object {
-        /** Row of the database with the game as it was before version 1.1. */
+        /** Row of the database with the game as it was before its format changed. */
         private const val OLD_COPY = 2
 
         fun skillOf(reason: Reason): Skill = when (reason) {

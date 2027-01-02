@@ -8,6 +8,7 @@ object Solver {
     /** The site with an exit that makes the job possible but not trivial, and a scheme that does it. Null when there is none. */
     fun settle(site: Site): Pair<Site, Scheme>? {
         if (site.preset != 0) return null
+        if (boards(site).size > Chassis.LARGE.units) return null
         val (parts, wires) = scheme(site)
         val order = (1..7).sortedBy { Math.abs(it - site.exitLevel) }
         // With a queue in front of the exit its whole speed is used, but the queue has to be the slowest place.
@@ -19,7 +20,7 @@ object Solver {
             val setups = buildMap {
                 if ("rules" in parts) put("rules", Setup(rules = rules))
                 if ("sort" in parts) put("queue", Setup(shape = ((site.uplinks.firstOrNull()?.speedAt(exit) ?: BlockType.UPLINK.speedAt(exit)) * share).toInt()))
-                if ("vlan" in parts) put("vlan", Setup(vlans = site.groups.indices.associate { "ports.j${it + 1}" to (it + 1) * 10 }))
+                if ("vlan" in parts) put("vlan", Setup(vlans = lines(site).flatMapIndexed { i, l -> l.map { it to (i + 1) * 10 } }.toMap()))
             }
             val answer = Scheme(parts, wires, setups)
             if (works(s, answer) && !works(s, hub(site))) return s to answer
@@ -29,16 +30,44 @@ object Solver {
 
     fun works(site: Site, scheme: Scheme): Boolean {
         val problems = mutableListOf<String>()
-        val w = scheme.build(Orders.sandbox(site), 1, problems).let { w -> w.copy(blocks = w.blocks.map { if (it.device == null) it else it.copy(level = site.blockLevel) }) }
+        val w = scheme.build(Orders.sandbox(site), 1, problems).let { w -> w.copy(blocks = w.blocks.map { if (it.device == null || it.type.speed <= 0) it else it.copy(level = site.blockLevel) }) }
         return problems.isEmpty() && Orders.check(w, Engine(w).run(), 1, site).values.all { it }
     }
 
-    private fun cables(site: Site) = site.uplinks.indices.map { "ports.j${it + 4} > internet${if (it == 0) "" else "${it + 1}"}.line" } + (1..site.groups.size).map { "ports.j$it > clients${if (it == 1) "" else "$it"}.line" }
+    /** A port for every desk: boards of 24 as long as they fit into one device, then of 48. */
+    internal fun boards(site: Site): Map<String, BlockType> {
+        val hosts = site.groups.sumOf { it.hosts }
+        val type = if (hosts <= Chassis.LARGE.units * BlockType.PORTS.access) BlockType.PORTS else BlockType.PORTS48
+        return (1..(hosts + type.access - 1) / type.access).associate { (if (it == 1) "ports" else "ports$it") to type }
+    }
 
-    private fun hub(site: Site) = Scheme(mapOf("ports" to BlockType.PORTS, "copy" to BlockType.COPY), cables(site) + listOf("ports.rx > copy.in", "copy.all > ports.tx"))
+    /** Jacks for the bundles of every group, "ports2.a13". */
+    private fun lines(site: Site): List<List<String>> {
+        val boards = boards(site).entries.toList()
+        var used = 0
+        return site.groups.map { g ->
+            var left = g.hosts
+            buildList {
+                while (left > 0) {
+                    val (name, type) = boards.getOrNull(used / boards.first().value.access) ?: break
+                    val port = used % type.access
+                    add("$name.a${port + 1}")
+                    minOf(left, type.access - port).let { left -= it; used += it }
+                }
+            }
+        }
+    }
+
+    internal fun cables(site: Site) = site.uplinks.indices.map { "ports.u${it + 1} > internet${if (it == 0) "" else "${it + 1}"}.line" } +
+        lines(site).flatMapIndexed { i, l -> l.map { "$it > clients${if (i == 0) "" else "${i + 1}"}.line" } }
+
+    /** Every board receives into the same place as the first one. */
+    internal fun all(site: Site, wires: List<String>) = wires.flatMap { w -> if (w.startsWith("ports.rx ")) boards(site).keys.map { w.replaceFirst("ports", it) } else listOf(w) }
+
+    private fun hub(site: Site) = Scheme(boards(site) + ("copy" to BlockType.COPY), all(site, cables(site) + listOf("ports.rx > copy.in", "copy.all > ports.tx")))
 
     private fun scheme(site: Site): Pair<Map<String, BlockType>, List<String>> {
-        val blocks = linkedMapOf("ports" to BlockType.PORTS, "copy" to BlockType.COPY)
+        val blocks = LinkedHashMap(boards(site) + ("copy" to BlockType.COPY))
         val wires = (cables(site) + "copy.all > ports.tx").toMutableList()
         var from = "ports.rx"
         fun through(name: String, type: BlockType, inlet: String, outlet: String) { blocks[name] = type; wires += "$from > $name.$inlet"; from = "$name.$outlet" }
@@ -59,6 +88,6 @@ object Solver {
             blocks["mac"] = BlockType.MAC
             wires += listOf("$from > mac.in", "mac.found > ports.tx", "mac.unknown > copy.in")
         }
-        return blocks to wires
+        return blocks to all(site, wires)
     }
 }

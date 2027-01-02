@@ -21,12 +21,17 @@ enum class Goal(val isSite: Boolean = false) {
     NO_LEAK(true)
 }
 
-data class SiteGroup(val segment: Segment, val hosts: Int)
+/** [name] is how the client calls the department, empty for groups of the built-in jobs. */
+data class SiteGroup(val segment: Segment, val hosts: Int, val name: String = "")
+
+/** What the place of a client looks like: the plan of the floor is drawn from it. */
+enum class Building { HOUSE, OFFICE, SCHOOL, CLINIC, WAREHOUSE, CLUB }
 
 /** The network of a client: who sits there, how fast the exit is and what may be used. The player builds it from nothing. */
 data class Site(val groups: List<SiteGroup>, val exitLevel: Int, val slots: Int, val blockLevel: Int, val goals: Map<Goal, Int>, /** Mbit/s of an attack from the internet on the first group, 0 when there is none. */ val attack: Int = 0,
     /** Cables that already come to the client, null is an operator about whom nothing is known. */ val uplinks: List<Peer?> = listOf(null),
-    /** What already stands there: number of a scheme from [Orders.presets] plus one, 0 for an empty device. */ val preset: Int = 0)
+    /** What already stands there: number of a scheme from [Orders.presets] plus one, 0 for an empty device. */ val preset: Int = 0,
+    val building: Building = Building.OFFICE)
 
 data class Order(
     val id: Int,
@@ -58,12 +63,13 @@ object Orders {
         val good = flows.filter { it.flow.traffic !in setOf(Traffic.NOISE, Traffic.JUNK, Traffic.ATTACK) }
         return site.goals.mapValues { (goal, need) ->
             when (goal) {
-                Goal.SERVED -> good.isNotEmpty() && good.all { it.share * 100 >= need }
+                // A desk without a port is not served at all.
+                Goal.SERVED -> good.isNotEmpty() && groups.all { b -> (report.lines[b.id] ?: Lines.of(world, b)).let { it.served >= it.wanted * 0.99 } } && good.all { it.share * 100 >= need }
                 Goal.VOICE_DELAY -> good.filter { it.flow.traffic == Traffic.VOICE }.let { v -> v.isNotEmpty() && v.all { it.delay <= need && it.share > 0.98 } }
                 Goal.JUNK_BLOCKED -> flows.filter { it.flow.traffic == Traffic.JUNK }.all { it.share < 0.05 }
                 Goal.ATTACK_BLOCKED -> flows.filter { it.flow.traffic == Traffic.ATTACK }.all { it.share < 0.1 }
                 Goal.ONE_ADDRESS -> good.filter { it.flow.to == null }.let { f -> f.isNotEmpty() && f.all { it.success?.path()?.any { s -> s.packet.nat != null } == true } }
-                Goal.SESSIONS -> sessions(world, place).size >= need
+                Goal.SESSIONS -> sessions(world, place, report).size >= need
                 Goal.PEERED -> offTransit(world, flows) * 100 >= need
                 Goal.NO_LEAK -> leaks(world, place).isEmpty()
                 Goal.PRIVATE -> good.any { it.share > 0.5 } && groups.all { (report.leaks[it.id] ?: 0.0) < 0.05 }
@@ -73,13 +79,13 @@ object Orders {
     }
 
     /** Open sessions with different operators and peers in one point, or in the whole own network. */
-    private fun sessions(world: World, place: Int?): Set<Peer> = if (world.blocks.none { it.type == BlockType.BGP }) emptySet() else
-        Net(world).exits.filter { it.session != null && it.fault == null && it.isKnown && (if (place == null) !world.isSite(it.block.place) else it.block.place == place) }.mapNotNull { it.block.peer }.toSet()
+    internal fun sessions(world: World, place: Int?, report: Report): Set<Peer> = if (world.blocks.none { it.type == BlockType.BGP }) emptySet() else
+        Net(world).exits.filter { it.session != null && it.fault == null && it.isKnown && world.blocks.none { b -> b.device == it.device && b.type == BlockType.CPU && (report.loss[b.id] ?: 0.0) > 0.3 } && (if (place == null) !world.isSite(it.block.place) else it.block.place == place) }.mapNotNull { it.block.peer }.toSet()
 
     private fun leaks(world: World, place: Int) = Net(world).leaks.filter { it.block.place == place }
 
     /** Share of the video that arrives past the paid operators. */
-    private fun offTransit(world: World, flows: List<FlowResult>): Double {
+    internal fun offTransit(world: World, flows: List<FlowResult>): Double {
         val video = flows.filter { it.flow.traffic == Traffic.VIDEO && it.flow.from != null }
         val free = video.filter { f -> f.success?.path()?.mapNotNull { world.block(it.block)?.takeIf { b -> b.type == BlockType.UPLINK } }.orEmpty().let { u -> u.isNotEmpty() && u.all { b -> b.peer != null && b.peer.kind != Peer.Kind.TRANSIT } } }
         return if (video.isEmpty()) 0.0 else free.sumOf { it.rate * it.share } / video.sumOf { it.rate }.coerceAtLeast(0.001)
@@ -95,7 +101,7 @@ object Orders {
         fun yes(v: Boolean) = if (v) 1.0 else 0.0
         return when (goal) {
             Goal.CONNECT -> (groups.maxOfOrNull { it.second } ?: 0.0) / 0.8
-            Goal.HOSTS -> good.sumOf { world.group(it.first.id)?.count ?: 0.0 } / need
+            Goal.HOSTS -> good.sumOf { report.lines[it.first.id]?.served ?: 0.0 } / need
             Goal.TRAFFIC -> report.flows.filter { it.flow.traffic !in setOf(Traffic.JUNK, Traffic.ATTACK, Traffic.NOISE) }.sumOf { it.rate * it.share } / need
             Goal.NO_COPIES -> yes(good.isNotEmpty() && world.blocks.any { b -> b.type == BlockType.MAC && report.note(b.id, "records") > 0 && report.note(b.id, "miss") < 0.2 * (report.load[b.id] ?: 0.0) })
             Goal.TWO_PLACES -> good.map { it.first.place }.distinct().size / 2.0
@@ -105,7 +111,7 @@ object Orders {
             Goal.NO_JUNK -> report.flows.filter { it.flow.traffic == Traffic.JUNK }.let { v -> if (v.isEmpty() || good.isEmpty()) 0.0 else v.count { it.share < 0.05 }.toDouble() / v.size }
             Goal.SECRET -> report.flows.filter { it.flow.traffic == Traffic.BRANCH }.let { v -> if (v.isEmpty()) 0.0 else v.count { it.share > 0.9 && !it.isExposed }.toDouble() / v.size }
             Goal.RESERVE -> yes(hasReserve(world))
-            Goal.SECOND_OPERATOR -> sessions(world, null).count { it.kind == Peer.Kind.TRANSIT } / 2.0
+            Goal.SECOND_OPERATOR -> sessions(world, null, report).count { it.kind == Peer.Kind.TRANSIT } / 2.0
             Goal.OFF_TRANSIT -> offTransit(world, report.flows.filter { f -> world.block(f.flow.from ?: 0)?.let { !world.isSite(it.place) } == true }) / need
             Goal.RESELL -> (groups.filter { it.first.segment == Segment.ISP }.maxOfOrNull { it.second } ?: 0.0) / 0.8
             Goal.CACHED -> world.blocks.filter { it.type == BlockType.CACHE }.sumOf { report.note(it.id, "hit") } / need
@@ -126,7 +132,7 @@ object Orders {
 
     /** The next useful goal of the own network, so that an order is also a hint what to build. */
     fun next(world: World, report: Report, taken: Set<Goal>, done: Set<Goal>): Order? {
-        val hosts = world.groups.sumOf { it.count }
+        val hosts = report.lines.entries.filter { (id, _) -> world.block(id)?.let { world.isSite(it.place) } == false }.sumOf { it.value.served }
         val traffic = report.flows.sumOf { it.rate * it.share }
         fun reward(k: Double) = (60 + world.earned * 0.06).coerceAtMost(20_000.0) * k
         fun points(k: Double) = 10 + 8 * k * Math.sqrt(world.ordersDone + 1.0)
@@ -163,23 +169,23 @@ object Orders {
 
     /** Jobs of clients the app knows, from simple to hard. The texts are in the resources under the same number. */
     val sites: List<Site> = listOf(
-        Site(listOf(SiteGroup(Segment.FLATS, 60)), 3, 6, 1, mapOf(Goal.SERVED to 95)),
-        Site(listOf(SiteGroup(Segment.FLATS, 30), SiteGroup(Segment.FLATS, 30)), 3, 8, 1, mapOf(Goal.SERVED to 94, Goal.PRIVATE to 1)),
-        Site(listOf(SiteGroup(Segment.FLATS, 50)), 3, 8, 1, mapOf(Goal.SERVED to 94, Goal.JUNK_BLOCKED to 1)),
-        Site(listOf(SiteGroup(Segment.OFFICE, 30)), 2, 9, 1, mapOf(Goal.SERVED to 95, Goal.ONE_ADDRESS to 1)),
-        Site(listOf(SiteGroup(Segment.OFFICE, 25), SiteGroup(Segment.OFFICE, 25)), 2, 12, 1, mapOf(Goal.SERVED to 90, Goal.JUNK_BLOCKED to 1, Goal.ONE_ADDRESS to 1)),
-        Site(listOf(SiteGroup(Segment.FLATS, 70)), 1, 12, 1, mapOf(Goal.VOICE_DELAY to 30)),
-        Site(listOf(SiteGroup(Segment.FLATS, 30)), 4, 9, 1, mapOf(Goal.SERVED to 90, Goal.ATTACK_BLOCKED to 1), attack = 160),
+        Site(listOf(SiteGroup(Segment.FLATS, 60)), 3, 9, 1, mapOf(Goal.SERVED to 95), building = Building.HOUSE),
+        Site(listOf(SiteGroup(Segment.FLATS, 30), SiteGroup(Segment.FLATS, 30)), 3, 11, 1, mapOf(Goal.SERVED to 94, Goal.PRIVATE to 1), building = Building.HOUSE),
+        Site(listOf(SiteGroup(Segment.FLATS, 50)), 3, 11, 1, mapOf(Goal.SERVED to 94, Goal.JUNK_BLOCKED to 1), building = Building.HOUSE),
+        Site(listOf(SiteGroup(Segment.OFFICE, 30)), 2, 11, 1, mapOf(Goal.SERVED to 95, Goal.ONE_ADDRESS to 1)),
+        Site(listOf(SiteGroup(Segment.OFFICE, 25), SiteGroup(Segment.OFFICE, 25)), 2, 14, 1, mapOf(Goal.SERVED to 90, Goal.JUNK_BLOCKED to 1, Goal.ONE_ADDRESS to 1)),
+        Site(listOf(SiteGroup(Segment.FLATS, 70)), 1, 14, 1, mapOf(Goal.VOICE_DELAY to 30)),
+        Site(listOf(SiteGroup(Segment.FLATS, 30)), 4, 11, 1, mapOf(Goal.SERVED to 90, Goal.ATTACK_BLOCKED to 1), attack = 160, building = Building.CLUB),
         // Two operators, video past the operator, somebody else's leak to close.
-        Site(listOf(SiteGroup(Segment.FLATS, 40)), 2, 12, 1, mapOf(Goal.SERVED to 92, Goal.SESSIONS to 2), uplinks = listOf(Peer.METRO, Peer.LONGHAUL)),
-        Site(listOf(SiteGroup(Segment.FLATS, 60)), 1, 12, 1, mapOf(Goal.SERVED to 92, Goal.PEERED to 90), uplinks = listOf(Peer.METRO, Peer.EXCHANGE)),
-        Site(listOf(SiteGroup(Segment.FLATS, 30)), 2, 12, 1, mapOf(Goal.SERVED to 92, Goal.SESSIONS to 2, Goal.NO_LEAK to 1), uplinks = listOf(Peer.METRO, Peer.LONGHAUL), preset = 1)
+        Site(listOf(SiteGroup(Segment.FLATS, 40)), 2, 14, 1, mapOf(Goal.SERVED to 92, Goal.SESSIONS to 2), uplinks = listOf(Peer.METRO, Peer.LONGHAUL), building = Building.CLINIC),
+        Site(listOf(SiteGroup(Segment.FLATS, 45)), 1, 14, 1, mapOf(Goal.SERVED to 92, Goal.PEERED to 90), uplinks = listOf(Peer.METRO, Peer.EXCHANGE), building = Building.SCHOOL),
+        Site(listOf(SiteGroup(Segment.FLATS, 30)), 2, 14, 1, mapOf(Goal.SERVED to 92, Goal.SESSIONS to 2, Goal.NO_LEAK to 1), uplinks = listOf(Peer.METRO, Peer.LONGHAUL), preset = 1)
     )
 
     /** A border router: everything for the outside goes through the route table, the processor keeps the sessions. */
     val border = Scheme(
-        linkedMapOf("ports" to BlockType.PORTS, "routes" to BlockType.ROUTES, "arp" to BlockType.ARP, "rewrite" to BlockType.REWRITE, "copy" to BlockType.COPY, "cpu" to BlockType.CPU, "bgp" to BlockType.BGP),
-        listOf("ports.j1 > clients.line", "ports.j4 > internet.line", "ports.j5 > internet2.line", "ports.rx > routes.in", "routes.route > arp.in", "routes.self > cpu.in", "cpu.sessions > bgp.in",
+        linkedMapOf("ports" to BlockType.PORTS, "ports2" to BlockType.PORTS, "routes" to BlockType.ROUTES, "arp" to BlockType.ARP, "rewrite" to BlockType.REWRITE, "copy" to BlockType.COPY, "cpu" to BlockType.CPU, "bgp" to BlockType.BGP),
+        listOf("ports.a1 > clients.line", "ports2.a1 > clients.line", "ports.u1 > internet.line", "ports.u2 > internet2.line", "ports.rx > routes.in", "ports2.rx > routes.in", "routes.route > arp.in", "routes.self > cpu.in", "cpu.sessions > bgp.in",
             "arp.known > rewrite.in", "arp.unknown > copy.in", "copy.all > ports.tx", "rewrite.ready > ports.tx")
     )
 
@@ -224,55 +230,48 @@ object Orders {
         var id = world.nextId
         val blocks = mutableListOf<Block>()
         val groups = mutableListOf<Group>()
-        site.groups.forEachIndexed { i, g ->
-            blocks += Block(id, BlockType.SUBSCRIBERS, place, 0f, i * Provider.ROOM, segment = g.segment)
+        site.groups.forEach { g ->
+            blocks += Block(id, BlockType.SUBSCRIBERS, place, 0f, 0f, segment = g.segment)
             groups += Group(id, g.hosts.toDouble(), 1.0)
             id++
         }
-        site.uplinks.forEachIndexed { i, peer -> blocks += Block(id++, BlockType.UPLINK, place, Provider.CROSS, i * Provider.ROOM, level = site.exitLevel, peer = peer) }
-        val device = Device(id++, "", place, 300f, 20f, Chassis.LARGE)
+        site.uplinks.forEach { peer -> blocks += Block(id++, BlockType.UPLINK, place, 0f, 0f, level = site.exitLevel, peer = peer) }
+        val device = Device(id++, "", place, 1, Chassis.LARGE)
         val events = if (site.attack > 0) listOf(Event(EventKind.ATTACK, 0, Long.MAX_VALUE, blocks.first().id, site.attack.toDouble())) else emptyList()
         val w = world.copy(blocks = world.blocks + blocks, groups = world.groups + groups, devices = world.devices + device, events = world.events + events, nextId = id)
         return presets.getOrNull(site.preset - 1)?.build(w, place) ?: w
     }
 }
 
-/** Size of blocks on the canvas, shared by the rules of placing and by the screen. */
+/** Size of blocks on the canvas, shared by the rules of placing and by the screen. Everything stands on a grid of [CELL]. */
 object Shape {
-    const val WIDTH = 190f
-    const val HEAD = 46f
-    const val ROW = 22f
+    const val CELL = 20f
+    const val WIDTH = 200f
+    const val HEAD = 40f
+    const val ROW = 20f
+    /** Free columns between two blocks: wires run there. */
+    const val GAP = 60f
+    private const val BOARD = 80f
 
-    /** A device on the canvas of its point: a front panel with six jacks in a row for every ports block inside. */
-    const val DEVICE = 260f
-    private const val PANEL = 84f
-    const val JACK_ROW = 38f
-    fun deviceHeight(boards: Int): Float = PANEL + maxOf(1, boards) * JACK_ROW + 10
-    fun deviceHeight(w: World, device: Int): Float = deviceHeight(w.inside(device).count { it.type == BlockType.PORTS })
-    /** Centre of a jack on the front panel, from the left top corner of the device. */
-    fun jackAt(board: Int, jack: String): Pair<Float, Float> = 30f + BlockType.JACKS.indexOf(jack) * 40f to PANEL + board * JACK_ROW + JACK_ROW / 2
+    private fun sockets(type: BlockType) = type.sockets.filter { it.way != Way.LINE && it.id != "tx" }
 
-    /** Inlets are on the left and outlets on the right; ports have jacks on both sides. */
-    private fun isLeft(type: BlockType, s: Socket): Boolean = when {
-        type == BlockType.SUBSCRIBERS -> false
-        type == BlockType.PORTS && s.way == Way.LINE -> s.id <= "j3"
-        else -> s.way != Way.OUT
+    fun rows(type: BlockType): Int = sockets(type).partition { it.way == Way.IN }.let { maxOf(1, it.first.size, it.second.size) }
+    fun body(type: BlockType): Float = when {
+        type.isBoard || type == BlockType.MMU -> BOARD
+        type in listOf(BlockType.MAC, BlockType.ARP, BlockType.NAT, BlockType.ACL, BlockType.ROUTES, BlockType.VLAN) -> 80f
+        type in listOf(BlockType.SCHEDULER, BlockType.CLASSIFIER, BlockType.CPU, BlockType.DROP, BlockType.ANALYZER, BlockType.BGP) -> 60f
+        else -> 40f
     }
+    fun height(type: BlockType): Float = HEAD + body(type) + rows(type) * ROW
+    /** The half of a board that sends has one inlet. */
+    fun sendHeight(): Float = HEAD + BOARD + ROW
 
-    fun rows(type: BlockType): Int = if (type == BlockType.TRUNK) 1 else type.sockets.partition { isLeft(type, it) }.let { maxOf(it.first.size, it.second.size) }
-    fun body(type: BlockType): Float = when (type) {
-        BlockType.MAC, BlockType.ARP, BlockType.NAT, BlockType.ACL, BlockType.ROUTES, BlockType.VLAN -> 76f
-        BlockType.SCHEDULER, BlockType.CLASSIFIER, BlockType.CPU, BlockType.DROP, BlockType.ANALYZER, BlockType.SUBSCRIBERS, BlockType.UPLINK, BlockType.TRUNK, BlockType.BGP -> 62f
-        BlockType.PORTS -> 34f
-        else -> 46f
-    }
-    fun height(type: BlockType): Float = HEAD + body(type) + rows(type) * ROW + 10
-
-    /** Centre of a socket from the left top corner of the block. */
+    /** Centre of a socket from the left top corner of the block; "tx" is counted from the corner of the half that sends. */
     fun at(type: BlockType, socket: String): Pair<Float, Float> {
-        val s = type.socket(socket) ?: return 0f to 0f
-        val isLeft = isLeft(type, s)
-        val list = type.sockets.filter { isLeft(type, it) == isLeft }
+        if (socket == "tx") return 0f to HEAD + BOARD + ROW / 2
+        val s = sockets(type).firstOrNull { it.id == socket } ?: return 0f to 0f
+        val isLeft = s.way == Way.IN
+        val list = sockets(type).filter { (it.way == Way.IN) == isLeft }
         return (if (isLeft) 0f else WIDTH) to HEAD + body(type) + list.indexOf(s) * ROW + ROW / 2
     }
 }

@@ -73,7 +73,7 @@ class ProviderGameTest {
         game.open()
         val before = game.live.value!!.world
         val p = before.places.first()
-        game.edit { Provider.addDevice(it, p.id, com.warfarellen.netops.arena.engine.provider.Chassis.SMALL, 0f, 0f) }
+        game.edit { Provider.addDevice(it, p.id, com.warfarellen.netops.arena.engine.provider.Chassis.SMALL) }
         val first = game.live.value!!.world
         game.edit { Provider.build(it, BlockType.PORTS, it.devices.single().id, 0f, 0f) }
         val after = game.live.value!!.world

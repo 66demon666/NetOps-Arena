@@ -90,15 +90,17 @@ private fun Strangers(live: Live, step: Step?, act: PanelActions) {
 }
 
 @Composable
-internal fun PointBuildPanel(live: Live, p: Place, step: Step?, act: PanelActions) {
+internal fun PointBuildPanel(live: Live, p: Place, step: Step?, unit: Int, act: PanelActions) {
     val w = live.world
     val isSite = p.kind == PlaceKind.CLIENT
     Head(stringResource(R.string.provider_build), "${p.name}: " + stringResource(R.string.provider_rack, w.used(p.id), p.units), act.close)
+    if (act.only != null) return Body(stringResource(R.string.provider_stand_no_cases))
+    if (unit > 0) Body(stringResource(R.string.provider_unit_n, unit))
     Label(stringResource(R.string.provider_cases))
     Body(stringResource(R.string.provider_cases_about))
     Chassis.entries.forEach { size ->
         val price = Provider.priceOfDevice(w, p.id, size)
-        Item(stringResource(chassisTitle(size)), stringResource(R.string.provider_case_info, size.slots, size.units), if (price == 0.0) stringResource(R.string.provider_free) else credits(price), "provider_case_${size.name}", isMarked = step?.isCase == true && size == Chassis.SMALL) { act.addCase(size) }
+        Item(stringResource(chassisTitle(size)), stringResource(R.string.provider_case_info, size.slots, size.units), if (price == 0.0) stringResource(R.string.provider_free) else credits(price), "provider_case_${size.name}", isMarked = step?.isCase == true && size == Chassis.SMALL) { act.addCase(size, unit) }
     }
     if (step != null) return
     Catalogue(live, act) { Provider.priceOf(w, it, p.id) }

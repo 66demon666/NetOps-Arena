@@ -10,6 +10,7 @@ import com.warfarellen.netops.arena.engine.provider.City
 import com.warfarellen.netops.arena.engine.provider.Dest
 import com.warfarellen.netops.arena.engine.provider.Device
 import com.warfarellen.netops.arena.engine.provider.EventKind
+import com.warfarellen.netops.arena.engine.provider.Figure
 import com.warfarellen.netops.arena.engine.provider.Flow
 import com.warfarellen.netops.arena.engine.provider.Goal
 import com.warfarellen.netops.arena.engine.provider.Kind
@@ -32,8 +33,10 @@ import kotlin.math.roundToInt
 
 /** Name of a socket: "port 3" for a jack, a word for the others. */
 internal fun socketTitle(type: BlockType, id: String): String =
-    if (id.startsWith("j") && type == BlockType.PORTS) AppText.get(R.string.provider_socket_jack, id.drop(1))
-    else AppText.get(socketRes(id))
+    if (type.isBoard && type.socket(id)?.way == com.warfarellen.netops.arena.engine.provider.Way.LINE) portTitle(id) else AppText.get(socketRes(id))
+
+/** "port 5" or "fast port 2". */
+internal fun portTitle(id: String): String = AppText.get(if (id.startsWith("u")) R.string.provider_port_fast else R.string.provider_socket_jack, id.drop(1))
 
 /** Big numbers are cut to three digits: there is little room in a block. */
 internal fun short(v: Double): String = when {
@@ -83,6 +86,7 @@ internal fun deviceName(w: World, d: Device): String {
 
 internal fun viewTitle(w: World, v: View): String = when (v) {
     View.City -> AppText.get(R.string.provider_city)
+    is View.Around -> w.place(v.id)?.name.orEmpty()
     is View.Point -> w.place(v.id)?.name.orEmpty()
     is View.Inside -> w.device(v.id)?.let { deviceName(w, it) }.orEmpty()
 }
@@ -181,6 +185,13 @@ internal fun blockTitle(v: BlockType): Int = when (v) {
     BlockType.TRUNK -> R.string.provider_block_trunk
     BlockType.BGP -> R.string.provider_block_bgp
     BlockType.PORTS -> R.string.provider_block_ports
+    BlockType.PORTS48 -> R.string.provider_block_ports48
+    BlockType.AGGREGATION -> R.string.provider_block_aggregation
+    BlockType.PON -> R.string.provider_block_pon
+    BlockType.MMU -> R.string.provider_block_mmu
+    BlockType.WRED -> R.string.provider_block_wred
+    BlockType.LACP -> R.string.provider_block_lacp
+    BlockType.COPP -> R.string.provider_block_copp
     BlockType.COPY -> R.string.provider_block_copy
     BlockType.DROP -> R.string.provider_block_drop
     BlockType.MAC -> R.string.provider_block_mac
@@ -208,6 +219,13 @@ internal fun blockAbout(v: BlockType): Int = when (v) {
     BlockType.TRUNK -> R.string.provider_about_trunk
     BlockType.BGP -> R.string.provider_about_bgp
     BlockType.PORTS -> R.string.provider_about_ports
+    BlockType.PORTS48 -> R.string.provider_about_ports48
+    BlockType.AGGREGATION -> R.string.provider_about_aggregation
+    BlockType.PON -> R.string.provider_about_pon
+    BlockType.MMU -> R.string.provider_about_mmu
+    BlockType.WRED -> R.string.provider_about_wred
+    BlockType.LACP -> R.string.provider_about_lacp
+    BlockType.COPP -> R.string.provider_about_copp
     BlockType.COPY -> R.string.provider_about_copy
     BlockType.DROP -> R.string.provider_about_drop
     BlockType.MAC -> R.string.provider_about_mac
@@ -234,7 +252,11 @@ internal fun reasonTitle(v: Reason): Int = when (v) {
     Reason.OVERLOAD -> R.string.provider_reason_overload
     Reason.LINE_BUSY -> R.string.provider_reason_line_busy
     Reason.NO_PORT -> R.string.provider_reason_no_port
-    Reason.OTHER_BOARD -> R.string.provider_reason_other_board
+    Reason.PORT_BUSY -> R.string.provider_reason_port_busy
+    Reason.QUEUE_LIMIT -> R.string.provider_reason_queue_limit
+    Reason.EARLY_DROP -> R.string.provider_reason_early_drop
+    Reason.NO_FREE_PORT -> R.string.provider_reason_no_free_port
+    Reason.DUG -> R.string.provider_reason_dug
     Reason.NO_CABLE -> R.string.provider_reason_no_cable
     Reason.WRONG_VLAN -> R.string.provider_reason_wrong_vlan
     Reason.TAGGED -> R.string.provider_reason_tagged
@@ -269,7 +291,11 @@ internal fun reasonFix(v: Reason): Int = when (v) {
     Reason.OVERLOAD -> R.string.provider_fix_overload
     Reason.LINE_BUSY -> R.string.provider_fix_line_busy
     Reason.NO_PORT -> R.string.provider_fix_no_port
-    Reason.OTHER_BOARD -> R.string.provider_fix_other_board
+    Reason.PORT_BUSY -> R.string.provider_fix_port_busy
+    Reason.QUEUE_LIMIT -> R.string.provider_fix_queue_limit
+    Reason.EARLY_DROP -> R.string.provider_fix_early_drop
+    Reason.NO_FREE_PORT -> R.string.provider_fix_no_free_port
+    Reason.DUG -> R.string.provider_fix_dug
     Reason.NO_CABLE -> R.string.provider_fix_no_cable
     Reason.WRONG_VLAN -> R.string.provider_fix_wrong_vlan
     Reason.TAGGED -> R.string.provider_fix_tagged
@@ -304,6 +330,9 @@ internal fun researchTitle(v: Research): Int = when (v) {
     Research.VLAN -> R.string.provider_research_vlan
     Research.LOOP_GUARD -> R.string.provider_research_loop_guard
     Research.FIBRE -> R.string.provider_research_fibre
+    Research.LACP -> R.string.provider_research_lacp
+    Research.PON -> R.string.provider_research_pon
+    Research.COPP -> R.string.provider_research_copp
     Research.ROUTING -> R.string.provider_research_routing
     Research.NAT -> R.string.provider_research_nat
     Research.DYNAMIC -> R.string.provider_research_dynamic
@@ -326,6 +355,9 @@ internal fun researchAbout(v: Research): Int = when (v) {
     Research.VLAN -> R.string.provider_what_vlan
     Research.LOOP_GUARD -> R.string.provider_what_loop_guard
     Research.FIBRE -> R.string.provider_what_fibre
+    Research.LACP -> R.string.provider_what_lacp
+    Research.PON -> R.string.provider_what_pon
+    Research.COPP -> R.string.provider_what_copp
     Research.ROUTING -> R.string.provider_what_routing
     Research.NAT -> R.string.provider_what_nat
     Research.DYNAMIC -> R.string.provider_what_dynamic
@@ -387,6 +419,8 @@ internal fun eventTitle(v: EventKind): Int = when (v) {
     EventKind.CUT -> R.string.provider_event_cut
     EventKind.OUTAGE -> R.string.provider_event_outage
     EventKind.HIJACK -> R.string.provider_event_hijack
+    EventKind.DIG -> R.string.provider_event_dig
+    EventKind.BURN -> R.string.provider_event_burn
 }
 
 @StringRes
@@ -408,6 +442,14 @@ internal fun problemText(v: Problem): Int = when (v) {
     Problem.TOO_FEW -> R.string.provider_problem_too_few
     Problem.CLIENT_LIMIT -> R.string.provider_problem_client_limit
     Problem.GONE -> R.string.provider_problem_gone
+    Problem.NO_FRONT -> R.string.provider_problem_no_front
+    Problem.NO_PORTS -> R.string.provider_problem_no_ports
+    Problem.FAST_PORT -> R.string.provider_problem_fast_port
+    Problem.NEEDS_SPLITTER -> R.string.provider_problem_needs_splitter
+    Problem.NEEDS_PON -> R.string.provider_problem_needs_pon
+    Problem.TOO_FAR -> R.string.provider_problem_too_far
+    Problem.NOT_REACHED -> R.string.provider_problem_not_reached
+    Problem.NO_CABLES -> R.string.provider_problem_no_cables
 }
 
 @StringRes
@@ -506,6 +548,7 @@ private fun socketRes(id: String): Int = when (id) {
     "all" -> R.string.provider_socket_all
     "b" -> R.string.provider_socket_b
     "far" -> R.string.provider_socket_far
+    "early" -> R.string.provider_socket_early
     "sessions" -> R.string.provider_socket_sessions
     "deny" -> R.string.provider_socket_deny
     "expired" -> R.string.provider_socket_expired
@@ -536,4 +579,31 @@ private fun socketRes(id: String): Int = when (id) {
     "unknown" -> R.string.provider_socket_unknown
     "urgent" -> R.string.provider_socket_urgent
     else -> R.string.provider_socket_line
+}
+
+/** Name of a task of the stand, what is wrong in it, what to do and why it helped. */
+internal fun lessonTitle(n: Int): Int = listOf(R.string.provider_lesson1, R.string.provider_lesson2, R.string.provider_lesson3, R.string.provider_lesson4, R.string.provider_lesson5, R.string.provider_lesson6, R.string.provider_lesson7, R.string.provider_lesson8, R.string.provider_lesson9, R.string.provider_lesson10, R.string.provider_lesson11, R.string.provider_lesson12, R.string.provider_lesson13, R.string.provider_lesson14)[n]
+
+internal fun lessonLook(n: Int): Int = listOf(R.string.provider_lesson1_look, R.string.provider_lesson2_look, R.string.provider_lesson3_look, R.string.provider_lesson4_look, R.string.provider_lesson5_look, R.string.provider_lesson6_look, R.string.provider_lesson7_look, R.string.provider_lesson8_look, R.string.provider_lesson9_look, R.string.provider_lesson10_look, R.string.provider_lesson11_look, R.string.provider_lesson12_look, R.string.provider_lesson13_look, R.string.provider_lesson14_look)[n]
+
+internal fun lessonHeal(n: Int): Int = listOf(R.string.provider_lesson1_heal, R.string.provider_lesson2_heal, R.string.provider_lesson3_heal, R.string.provider_lesson4_heal, R.string.provider_lesson5_heal, R.string.provider_lesson6_heal, R.string.provider_lesson7_heal, R.string.provider_lesson8_heal, R.string.provider_lesson9_heal, R.string.provider_lesson10_heal, R.string.provider_lesson11_heal, R.string.provider_lesson12_heal, R.string.provider_lesson13_heal, R.string.provider_lesson14_heal)[n]
+
+internal fun lessonDone(n: Int): Int = listOf(R.string.provider_lesson1_done, R.string.provider_lesson2_done, R.string.provider_lesson3_done, R.string.provider_lesson4_done, R.string.provider_lesson5_done, R.string.provider_lesson6_done, R.string.provider_lesson7_done, R.string.provider_lesson8_done, R.string.provider_lesson9_done, R.string.provider_lesson10_done, R.string.provider_lesson11_done, R.string.provider_lesson12_done, R.string.provider_lesson13_done, R.string.provider_lesson14_done)[n]
+
+@StringRes
+internal fun figureTitle(f: Figure): Int = when (f) {
+    Figure.DELIVERED -> R.string.provider_figure_delivered
+    Figure.VOICE -> R.string.provider_figure_voice
+    Figure.LEAK -> R.string.provider_figure_leak
+    Figure.JUNK -> R.string.provider_figure_junk
+    Figure.ADDRESSES -> R.string.provider_figure_addresses
+    Figure.PEERED -> R.string.provider_figure_peered
+    Figure.ONLINE -> R.string.provider_figure_online
+    Figure.SESSIONS -> R.string.provider_figure_sessions
+}
+
+internal fun figureValue(f: Figure, v: Double): String = when (f) {
+    Figure.DELIVERED, Figure.VOICE, Figure.PEERED -> "${v.roundToInt()}%"
+    Figure.LEAK, Figure.JUNK -> speed(v)
+    else -> v.roundToInt().toString()
 }

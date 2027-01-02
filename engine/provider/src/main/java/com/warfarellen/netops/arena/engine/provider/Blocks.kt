@@ -9,19 +9,27 @@ data class Socket(val id: String, val way: Way, val isSide: Boolean = false)
 private fun line(id: String) = Socket(id, Way.LINE)
 private fun into(id: String) = Socket(id, Way.IN)
 private fun out(id: String) = Socket(id, Way.OUT)
+private fun board(fast: Int) = (1..fast).map { line("u$it") } + listOf(into("tx"), out("rx"), out("mirror"))
 private fun side(id: String) = Socket(id, Way.OUT, isSide = true)
 
 /**
  * Blocks of the game. [speed] is Mbit/s of the first level, 0 for blocks that do not limit anything; [price] is the price
  * of the first level. Names and explanations are in the resources of the app.
  */
-enum class BlockType(val sockets: List<Socket>, val speed: Double, val price: Double, val research: Research? = null) {
+enum class BlockType(val sockets: List<Socket>, val speed: Double, val price: Double, val research: Research? = null,
+    /** Board: number and speed of access ports "a1", "a2"..., number and speed of fast ports "u1"..., for cables to other devices and networks. */
+    val access: Int = 0, val accessSpeed: Double = 0.0, val fast: Int = 0, val fastSpeed: Double = 0.0) {
     SUBSCRIBERS(listOf(line("line")), 0.0, 0.0),
     /** End of a cable from another network on the cross panel of a point, see [Peer]. Its speed is that of the ordered port. */
     UPLINK(listOf(line("line")), 100.0, 60.0),
     /** End of an own channel to another point. */
     TRUNK(listOf(line("line"), line("far")), 0.0, 0.0),
-    PORTS(listOf(line("j1"), line("j2"), line("j3"), line("j4"), line("j5"), line("j6"), into("tx"), out("rx"), out("mirror")), 400.0, 40.0),
+    PORTS(board(4), 400.0, 40.0, null, 24, 100.0, 4, 1000.0),
+    PORTS48(board(4), 1000.0, 150.0, Research.VLAN, 48, 1000.0, 4, 10_000.0),
+    /** Gathers other devices: every port is fast. */
+    AGGREGATION(board(0), 4000.0, 420.0, Research.FIBRE, 12, 10_000.0),
+    /** One port and one fibre for 32 flats: a splitter in the house shares the light. */
+    PON(board(2), 1600.0, 260.0, Research.PON, 8, 1000.0, 2, 10_000.0),
     COPY(listOf(into("in"), out("all")), 800.0, 10.0),
     DROP(listOf(into("in")), 0.0, 5.0),
     MAC(listOf(into("in"), out("found"), side("unknown")), 800.0, 60.0, Research.SWITCHING),
@@ -36,6 +44,14 @@ enum class BlockType(val sockets: List<Socket>, val speed: Double, val price: Do
     /** Sessions with other networks. It works behind a processor that the route table feeds. */
     BGP(listOf(into("in")), 0.0, 260.0, Research.OWN_AS),
     CLASSIFIER(listOf(into("in"), out("urgent"), out("important"), out("normal")), 800.0, 140.0, Research.PRIORITY),
+    /** Memory for bursts, shared by all ports of the device. */
+    MMU(listOf(into("in"), out("out")), 1600.0, 120.0, Research.QUEUES),
+    /** Drops a few packets before the queue is full, so that senders slow down in time. */
+    WRED(listOf(into("in"), out("out"), side("early")), 800.0, 110.0, Research.PRIORITY),
+    /** Makes several cables between two devices one wide cable. */
+    LACP(listOf(into("in"), out("out")), 1600.0, 100.0, Research.LACP),
+    /** Lets only so much to the processor. */
+    COPP(listOf(into("in"), out("out"), side("over")), 400.0, 90.0, Research.COPP),
     SCHEDULER(listOf(into("urgent"), into("important"), into("normal"), out("out"), side("over")), 400.0, 200.0, Research.PRIORITY),
     LIMITER(listOf(into("in"), out("ok"), side("over")), 800.0, 130.0, Research.LIMITER),
     ANALYZER(listOf(into("in")), 100.0, 70.0),
@@ -43,7 +59,15 @@ enum class BlockType(val sockets: List<Socket>, val speed: Double, val price: Do
     CRYPTO(listOf(into("in"), out("out")), 200.0, 350.0, Research.CRYPTO),
     BALANCER(listOf(into("in"), out("a"), out("b")), 2000.0, 180.0, Research.BALANCER);
 
-    fun socket(id: String): Socket? = sockets.firstOrNull { it.id == id }
+    fun socket(id: String): Socket? = sockets.firstOrNull { it.id == id } ?: when {
+        isBoard && id.startsWith("a") && id.drop(1).toIntOrNull()?.let { it in 1..access } == true -> line(id)
+        this == SUBSCRIBERS && id.startsWith("line:") -> line(id)
+        else -> null
+    }
+    /** A board of ports: the only blocks that are seen on the front panel. */
+    val isBoard: Boolean get() = access > 0
+    /** Lines that many subscribers share come to this board: fibres with a splitter, or switches in the rows of a data centre. */
+    fun takesShared(s: Segment?): Boolean = this == PON && s == Segment.FLATS || this == AGGREGATION && s == Segment.SERVERS
     /** Stands in a point itself: people and the ends of cables from outside. Everything else lives inside a device. */
     val isOnPanel: Boolean get() = this == SUBSCRIBERS || this == UPLINK || this == TRUNK
 
@@ -61,9 +85,11 @@ enum class BlockType(val sockets: List<Socket>, val speed: Double, val price: Do
         else -> 0
     }.let { (it * Math.pow(1.8, level - 1.0)).toInt() }
 
+    /** KB of the memory for bursts at [level]. */
+    fun memoryAt(level: Int): Double = if (this == MMU) 2048 * Math.pow(1.6, level - 1.0) else 0.0
+
     companion object {
         const val MAX_LEVEL = 20
-        val JACKS = PORTS.sockets.filter { it.way == Way.LINE }.map { it.id }
     }
 }
 
@@ -74,7 +100,10 @@ enum class Research(val branch: Branch, val cost: Int, val needs: String? = null
     SWITCHING(Branch.SWITCHING, 15),
     VLAN(Branch.SWITCHING, 60, "SWITCHING"),
     LOOP_GUARD(Branch.SWITCHING, 140, "VLAN"),
+    LACP(Branch.SWITCHING, 110, "VLAN"),
     FIBRE(Branch.SWITCHING, 260, "VLAN"),
+    /** Optical lines with splitters. */
+    PON(Branch.SWITCHING, 200, "VLAN"),
     ROUTING(Branch.ROUTING, 80),
     NAT(Branch.ROUTING, 120, "ROUTING"),
     DYNAMIC(Branch.ROUTING, 300, "NAT"),
@@ -84,6 +113,7 @@ enum class Research(val branch: Branch, val cost: Int, val needs: String? = null
     LIMITER(Branch.QUALITY, 220, "PRIORITY"),
     CACHE(Branch.QUALITY, 380, "LIMITER"),
     ACL(Branch.PROTECTION, 70),
+    COPP(Branch.PROTECTION, 120, "ACL"),
     CRYPTO(Branch.PROTECTION, 280, "ACL"),
     /** An own number and own addresses: a second operator, BGP. */
     OWN_AS(Branch.EXTERNAL, 130, "ROUTING"),

@@ -44,6 +44,20 @@ class PaceTest {
                 val first = w.places.first().id
                 if (find(first, ANALYZER) == null && w.money > 90) if (buy(Provider.build(w, ANALYZER, w.devices.first { it.place == first }.id, 400f, 500f), "analyzer")) w = Provider.join(w, End(find(first, PORTS)!!.id, "mirror"), End(find(first, ANALYZER)!!.id, "in")).world
             }
+            // Ports first: nobody pays while waiting for one. Then cables to more floors.
+            w.places.forEach { p ->
+                val people = w.blocks.first { it.place == p.id && it.type == SUBSCRIBERS }
+                val lack = Lines.of(w, people)
+                if (lack.waiting >= 1 && w.money > PORTS.price * 1.1) {
+                    val d = w.devices.first { it.place == p.id }
+                    val t = if (w.boards(d.id).size < d.size.units) Provider.build(w, PORTS, d.id, 0f, 0f) else Provider.growDevice(w, d.id).let { g -> if (g.problem == null) { if (w.money > PORTS.price + Provider.growPrice(w, d)) Provider.build(g.world, PORTS, d.id, 0f, 0f) else return } else g }
+                    if (t.problem == null) { w = Provider.join(t.world, End(people.id, "line"), End(t.world.blocks.last().id, "a1")).world; log.append("${w.time}s ports; "); return }
+                    else if (t.problem == Problem.NO_SPACE) { buy(Provider.upgradePlace(w, p.id), "place+ for rack"); return }
+                }
+                if (lack.wanted > 0.85 * Provider.reachOf(p, people.segment)) Area.zones(p).filter { it.index !in p.laid && Area.metres(p, it) <= Area.REACH }.minByOrNull { Area.price(p, it, Cable.DIRECT) }?.let { z ->
+                    if (w.money > Area.price(p, z, Cable.DIRECT) + 10 && buy(Provider.lay(w, p.id, z.index, Cable.DIRECT), "floor")) return
+                }
+            }
             // Whoever is overloaded gets faster, otherwise a new point.
             val hot = w.blocks.filter { it.speed > 0 && it.type != ANALYZER && r.use(it) > 0.72 }.maxByOrNull { r.use(it) }
             if (hot != null) { if (w.money > Provider.upgradePrice(w, hot) * 1.1) buy(Provider.upgrade(w, hot.id), "up ${hot.type}"); return }
@@ -74,8 +88,8 @@ class PaceTest {
 
     @Test fun thinkingPaysMoreThanBuyingSpeed() {
         val bots = listOf(Bot("waits", false, false), Bot("speed", false, true), Bot("thinks", true, true))
-        val marks = bots.map { it.play(40) }
-        bots.zip(marks).forEach { (b, m) -> println("${b.name}: $m hosts=${b.w.groups.sumOf { it.count }.toInt()} places=${b.w.places.size} points=${b.w.points.toInt()} orders=${b.w.ordersDone}\n  ${b.log.take(2500)}") }
+        val from = System.nanoTime(); val marks = bots.map { it.play(40) }; println("took ${(System.nanoTime() - from) / 1_000_000} ms")
+        bots.zip(marks).forEach { (b, m) -> println("${b.name}: $m hosts=${b.w.groups.sumOf { it.count }.toInt()} places=${b.w.places.size} points=${b.w.points.toInt()} orders=${b.w.ordersDone}\n  ${b.log.take(3500)}") }
         bots.last().let { println(dump(it.w, Engine(it.w).run())); println("${it.w.groups} ${it.w.money} ${it.w.events} ${it.w.places} ${Money.of(it.w, Engine(it.w).run())}") }
         assertTrue("$marks", marks[1].last() > marks[0].last() * 1.5)
         assertTrue("$marks", marks[2].last() > marks[1].last() * 1.3)

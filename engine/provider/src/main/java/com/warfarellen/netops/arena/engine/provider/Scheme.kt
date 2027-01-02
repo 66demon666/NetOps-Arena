@@ -7,17 +7,16 @@ package com.warfarellen.netops.arena.engine.provider
  */
 data class Scheme(val blocks: Map<String, BlockType>, val wires: List<String>, val setups: Map<String, Setup> = emptyMap(), val sessions: Map<String, Map<String, Session>> = emptyMap()) {
 
-    /** Builds the scheme in the first device of [place]. Everything that cannot be built is explained in [problems] in plain English, for a model. */
-    fun build(world: World, place: Int, problems: MutableList<String> = mutableListOf()): World {
+    /** Builds the scheme in [device] or the first device of [place]. [ids] holds the numbers of blocks that already have names and gets those of the new ones. Everything that cannot be built is explained in [problems] in plain English, for a model. */
+    fun build(world: World, place: Int, problems: MutableList<String> = mutableListOf(), ids: MutableMap<String, Int> = HashMap(), at: Int? = null): World {
         var w = world
-        val ids = HashMap<String, Int>()
         fun name(type: BlockType, name: String) = world.blocks.filter { it.place == place && it.type == type }.forEachIndexed { i, b -> ids[if (i == 0) name else "$name${i + 1}"] = b.id }
         name(BlockType.SUBSCRIBERS, "clients")
         name(BlockType.UPLINK, "internet")
-        if (w.devices.none { it.place == place }) Provider.addDevice(w, place, Chassis.SMALL, 300f, 20f).let { t -> t.problem?.let { problems += "no device can be placed: $it" }; w = t.world }
-        val device = w.devices.firstOrNull { it.place == place }?.id ?: return w
+        if (w.devices.none { it.place == place }) Provider.addDevice(w, place, Chassis.SMALL).let { t -> t.problem?.let { problems += "no device can be placed: $it" }; w = t.world }
+        val device = at ?: w.devices.firstOrNull { it.place == place }?.id ?: return w
         blocks.entries.forEachIndexed { i, (name, type) ->
-            val t = Provider.build(w, type, device, (i % 4) * 230f, (i / 4) * 240f)
+            val t = Provider.build(w, type, device, (i % 4) * 280f, (i / 4) * 260f)
             if (t.problem != null) problems += "block $name cannot be placed: ${t.problem}" else { ids[name] = w.nextId; w = t.world }
         }
         fun end(text: String): End? {

@@ -7,20 +7,27 @@ data class Rule(val match: Match, val isPermit: Boolean) {
 
 /** Settings of a block. Each type reads only its own. */
 data class Setup(
-    /** VLAN block: number of the VLAN by jack "portsBlock:jack". A jack that is not here is a trunk. */
+    /** VLAN block: number of the VLAN by jack "board:jack". A jack that is not here is a trunk. */
     val vlans: Map<String, Int> = emptyMap(),
     val rules: List<Rule> = listOf(Rule(Rule.Match.ANY, true)),
-    /** Route table: jack "portsBlock:jack" by destination, see [Net.key]. */
+    /** Route table: jack "board:jack" by destination, see [Net.key]. */
     val routes: Map<String, String> = emptyMap(),
     val isAuto: Boolean = false,
-    /** Limiter: Mbit/s for one source. */
+    /** Limiter: Mbit/s for one source. Protection of the processor: Mbit/s for all. */
     val limit: Int = 50,
     /** Queue and scheduler: let out no more than this, Mbit/s, 0 for their own speed. */
     val shape: Int = 0,
     /** Uplink with a tariff: Mbit/s that are paid whether used or not, 0 for the whole port. */
     val commit: Int = 0,
     /** BGP: agreement with every neighbour by the block its cable comes to. What is not here works by [Session.of]. */
-    val sessions: Map<Int, Session> = emptyMap()
+    val sessions: Map<Int, Session> = emptyMap(),
+    /** MMU: KB of memory every port has for itself, and how much of the free rest one queue may take. */
+    val reserve: Int = 8,
+    val alpha: Double = 1.0,
+    /** Scheduler: shares of 60, 30 and 10 percent instead of strict order. */
+    val isWeighted: Boolean = false,
+    /** Board: access ports the player has switched off. */
+    val off: Set<Int> = emptySet()
 )
 
 data class Block(
@@ -37,12 +44,19 @@ data class Block(
     val device: Int? = null,
     val segment: Segment? = null,
     /** The other network at the end of the cable. Null for the operator of a client, about whom nothing is known. */
-    val peer: Peer? = null
+    val peer: Peer? = null,
+    /** Board: left top corner of the half that sends. The block itself is the half that receives. */
+    val tx: Float = 0f,
+    val ty: Float = 0f,
+    /** Board: burnt ports. */
+    val dead: Set<Int> = emptySet()
 ) {
     val speed: Double get() = speedAt(level)
     fun speedAt(level: Int): Double = if (type == BlockType.UPLINK && peer != null) peer.speedAt(level) else type.speedAt(level)
     /** People of the point itself, who came with it. A provider that buys from us has signed a contract. */
     val isNative: Boolean get() = type == BlockType.SUBSCRIBERS && peer == null
+    /** Access ports that work. */
+    fun isAlive(port: Int): Boolean = port !in setup.off && port !in dead
     /** Speed with the limit the player has set. */
     val capacity: Double get() = if (setup.shape > 0) minOf(setup.shape.toDouble(), speed) else speed
 }
@@ -58,7 +72,8 @@ enum class Link {
     FIBRE
 }
 
-data class Wire(val id: Int, val a: End, val b: End, val link: Link = Link.LOCAL, val level: Int = 1, /** Second of the game when a cut cable works again. */ val brokenUntil: Long = 0) {
+data class Wire(val id: Int, val a: End, val b: End, val link: Link = Link.LOCAL, val level: Int = 1, /** Second of the game when a cut cable works again. */ val brokenUntil: Long = 0,
+    /** Access ports of the board the cable takes: one for a device, many for a bundle that goes to flats. */ val ports: List<Int> = emptyList()) {
     fun other(block: Int, socket: String): End? = when {
         a.block == block && a.socket == socket -> b
         b.block == block && b.socket == socket -> a
@@ -78,23 +93,24 @@ enum class Segment {
     ISP
 }
 
-enum class PlaceKind(val segments: List<Segment>, /** Room for devices, in units. */ val units: Int, val price: Double, val rent: Double, val market: Int) {
+/** [units] is the height of the rack at every level. */
+enum class PlaceKind(val segments: List<Segment>, val units: List<Int>, val price: Double, val rent: Double) {
     /** A cabinet in a house. */
-    CABINET(listOf(Segment.FLATS), 3, 150.0, 0.25, 40),
-    /** A node of a district. */
-    DISTRICT(listOf(Segment.FLATS, Segment.OFFICE), 6, 900.0, 1.6, 60),
+    CABINET(listOf(Segment.FLATS), listOf(6, 9, 12, 15, 15, 15), 150.0, 0.25),
+    /** A node of a district: private houses and offices. */
+    DISTRICT(listOf(Segment.FLATS, Segment.OFFICE), listOf(18, 24, 30, 36, 42, 42), 900.0, 1.6),
     /** A data centre: servers of clients, cheaper internet. */
-    DATACENTER(listOf(Segment.SERVERS), 10, 3200.0, 6.0, 30),
+    DATACENTER(listOf(Segment.SERVERS), listOf(42, 42, 84, 84, 84, 84), 3200.0, 6.0),
     /** The place of a client who has ordered a job. No rent, its blocks are the client's. */
-    CLIENT(listOf(Segment.OFFICE), 8, 0.0, 0.0, 30)
+    CLIENT(listOf(Segment.OFFICE), listOf(18), 0.0, 0.0)
 }
 
 /** [x] and [y] are the left top corner of the card of the point on the map of the city. */
-data class Place(val id: Int, val kind: PlaceKind, val name: String, val x: Float, val y: Float, val level: Int = 1) {
-    val units: Int get() = kind.units + (level - 1) * maxOf(1, kind.units * 2 / 5)
+data class Place(val id: Int, val kind: PlaceKind, val name: String, val x: Float, val y: Float, val level: Int = 1,
+    /** Floors, streets or rows with a cable, by the number of the [Zone]. */ val laid: Map<Int, Cable> = emptyMap(),
+    /** The lines of a district are closed into a ring: a dug place leaves the other way. */ val isRing: Boolean = false) {
+    val units: Int get() = kind.units[(level - 1).coerceIn(kind.units.indices)]
     val rent: Double get() = kind.rent * Math.pow(1.7, level - 1.0)
-    /** How many subscribers live around. */
-    val market: Int get() = (kind.market * Math.pow(1.7, level - 1.0)).toInt()
     val priceOfNext: Double get() = (if (kind == PlaceKind.CABINET) 260.0 else kind.price * 0.8) * Math.pow(2.0, level - 1.0)
 
     companion object {
@@ -104,18 +120,18 @@ data class Place(val id: Int, val kind: PlaceKind, val name: String, val x: Floa
     }
 }
 
-/** The case of a device: how many blocks fit into it and how many units it takes in the rack. */
+/** The case of a device: how many blocks fit into it and how many units it takes in the rack. Every unit of its front holds one board of ports. */
 enum class Chassis(val slots: Int, val units: Int, val price: Double) { SMALL(6, 1, 30.0), MEDIUM(12, 2, 90.0), LARGE(20, 4, 240.0) }
 
-/** A device in a point. What it does is decided by the blocks inside, see [Kind]. [x] and [y] are on the canvas of the point. */
-data class Device(val id: Int, val name: String, val place: Int, val x: Float, val y: Float, val size: Chassis = Chassis.SMALL)
+/** A device in a rack. What it does is decided by the blocks inside, see [Kind]. [unit] is its lowest unit, counted from 1 at the bottom. */
+data class Device(val id: Int, val name: String, val place: Int, val unit: Int, val size: Chassis = Chassis.SMALL)
 
 /** A saved scheme that can be built again with one tap. It survives a move to a new city. */
 data class Blueprint(val name: String, val blocks: List<Block>, val wires: List<Wire>) {
     val price: Double get() = blocks.sumOf { b -> (0 until b.level).sumOf { b.type.priceAt(it) } }
 }
 
-/** Subscribers of one block: how many there are and how content they are. */
+/** Subscribers of one block: how many have asked for the internet and how content they are. Who has no port yet waits, see [Lines]. */
 data class Group(val block: Int, val count: Double, val mood: Double = 0.7)
 
 /** A breakdown a group suffers from: it becomes a proof of skill when the player repairs it. */
@@ -126,10 +142,14 @@ enum class EventKind {
     /** Another operator has an accident: all its cables are silent. */
     OUTAGE,
     /** A neighbour announces networks that are not its own. Whoever believes it loses their traffic. */
-    HIJACK
+    HIJACK,
+    /** An excavator digs up a street: everybody behind it is cut off. */
+    DIG,
+    /** Lightning burns several ports of a board. */
+    BURN
 }
 
-/** [target] is a block for an attack or a hijack, a device for an attack on it, a wire for a cut and the number of a [Peer] for an outage. */
+/** [target] is a block for an attack or a hijack, a device for an attack on it, a wire for a cut, the number of a [Peer] for an outage, a place for an excavator, which digs in the zone [power]. */
 data class Event(val kind: EventKind, val from: Long, val until: Long, val target: Int = 0, val power: Double = 1.0)
 
 /** Changes the economy of one city. */
@@ -169,6 +189,8 @@ data class World(
     val cities: Int = 1,
     val ordersDone: Int = 0,
     val nextId: Int = 1,
+    /** Tasks of the training stand that have been done, see [Stand]. */
+    val lessons: Set<Int> = emptySet(),
     /** Grows with every change of the scheme made by the player. */
     val edits: Int = 0,
     val seed: Long = 1,
@@ -182,9 +204,14 @@ data class World(
     fun device(id: Int?): Device? = devices.firstOrNull { it.id == id }
     fun inside(device: Int): List<Block> = blocks.filter { it.device == device }
     /** Units of the rack that are taken. */
-    fun used(place: Int): Int = devices.filter { it.place == place }.sumOf { it.size.units }
+    fun used(place: Int): Int = Rack.panels(this, place).size + devices.filter { it.place == place }.sumOf { it.size.units }
+    fun boards(device: Int): List<Block> = blocks.filter { it.device == device && it.type.isBoard }
     fun isSite(place: Int): Boolean = place(place)?.kind == PlaceKind.CLIENT
-    fun wireAt(block: Int, socket: String): Wire? = wires.firstOrNull { it.other(block, socket) != null }
+    fun wireAt(block: Int, socket: String): Wire? = if (socket.startsWith("line:")) wires.firstOrNull { it.id == socket.drop(5).toInt() } else wires.firstOrNull { it.other(block, socket) != null }
+    /** Cables of subscribers: every board they are joined to has a bundle. */
+    fun bundles(block: Int): List<Wire> = wires.filter { it.a == End(block, "line") || it.b == End(block, "line") }
+    /** What is in an access port of a board. */
+    fun wireIn(board: Int, port: Int): Wire? = wires.firstOrNull { port in it.ports && (it.a.block == board || it.b.block == board) }
 
     /** Evening peak: from 0.7 at night to 1.3 in the evening, one day takes ten minutes. */
     val peak: Double get() = 1.0 + 0.3 * Math.sin(2 * Math.PI * (time % DAY) / DAY - Math.PI / 2)

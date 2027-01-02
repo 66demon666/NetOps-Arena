@@ -1,5 +1,8 @@
 package com.warfarellen.netops.arena.engine.provider
 
+/** Subscribers behind one cable: everybody in one bundle goes the same way. [id] is the number of the cable, or of the block while it has none. */
+class Party(val id: Int, val block: Block, val wire: Wire?, val hosts: Double, /** Number among the cables of the block. */ val index: Int)
+
 /**
  * Addresses and ways of the network: who has which address, which device routes, through which jack a place is nearest and
  * what every cable to another network is good for. Built once for one look at the network.
@@ -11,10 +14,31 @@ class Net(val world: World) {
     val subscribers: List<Block> = world.blocks.filter { it.type == BlockType.SUBSCRIBERS }
     private val order: Map<Int, Int> = subscribers.withIndex().associate { (i, b) -> b.id to i + 1 }
     private val byAddress = HashMap<String, String>()
+    val lines: Map<Int, Lines> = subscribers.associate { it.id to Lines.of(world, it) }
+    val parties: Map<Int, Party>
+    /** Cables that LACP has made one, by the cable that stands for all of them. */
+    val trunks: Map<Int, List<Wire>>
+    private val jacks: Map<Int, List<String>>
 
     init {
-        world.wires.forEach { w -> ends[w.a] = w to w.b; ends[w.b] = w to w.a }
-        subscribers.forEach { byAddress[ip(it)] = groupKey(it.id) }
+        // A bundle ends at one block of subscribers together with others, so its end is known by the number of the cable.
+        fun exact(e: End, w: Wire) = if (e.socket == "line" && blocks[e.block]?.type == BlockType.SUBSCRIBERS) End(e.block, "line:${w.id}") else e
+        trunks = bundles()
+        val hidden = trunks.values.flatMap { it.drop(1) }.map { it.id }.toSet()
+        world.wires.forEach { w ->
+            if (w.id in hidden) return@forEach
+            val a = exact(w.a, w)
+            val b = exact(w.b, w)
+            ends[a] = w to b; ends[b] = w to a
+            if (a != w.a) ends.putIfAbsent(w.a, w to b)
+            if (b != w.b) ends.putIfAbsent(w.b, w to a)
+        }
+        jacks = ends.keys.filter { blocks[it.block]?.type?.isBoard == true && (it.socket[0] == 'a' || it.socket[0] == 'u') }.groupBy { it.block }.mapValues { (_, l) -> l.map { it.socket }.sortedWith(compareBy({ it[0] }, { it.drop(1).toInt() })) }
+        parties = subscribers.flatMap { b ->
+            val served = lines.getValue(b.id).byWire.entries.filter { it.value > 0 }.mapIndexed { i, (wire, n) -> Party(wire, b, world.wires.first { it.id == wire }, n, i) }
+            served.ifEmpty { listOf(Party(b.id, b, null, world.group(b.id)?.count ?: 0.0, 0)) }
+        }.associateBy { it.id }
+        parties.values.forEach { byAddress[ip(it)] = groupKey(it.id) }
         world.blocks.forEach { if (it.type == BlockType.NAT) byAddress[natIp(it.id)] = "n${it.id}" }
         world.devices.forEach { byAddress[deviceIp(it.id)] = "r${it.id}" }
     }
@@ -25,18 +49,45 @@ class Net(val world: World) {
     /** A cable that carries something now. */
     fun cable(block: Int, jack: String): Pair<Wire, End>? = far(block, jack)?.takeIf { it.first.brokenUntil <= world.time }
 
-    fun ip(subscribers: Block): String {
-        val n = order.getValue(subscribers.id)
+    /** Jacks of a board with a cable. */
+    fun jacks(board: Int): List<String> = jacks[board].orEmpty()
+    fun boards(device: Int?): List<Block> = byDevice[device].orEmpty().filter { it.type.isBoard }
+
+    /** The address of one of the subscribers of a block. */
+    fun ip(subscribers: Block): String = ip(subscribers, 0)
+    fun ip(p: Party): String = ip(p.block, p.index)
+    private fun ip(b: Block, index: Int): String {
+        val n = order.getValue(b.id)
         val net = n % 250 + 1
-        return when (subscribers.segment) {
-            Segment.OFFICE -> "192.168.$net.10"
-            Segment.SERVERS -> "198.19.$net.10"
+        return when (b.segment) {
+            Segment.OFFICE -> "192.168.$net.${10 + index}"
+            Segment.SERVERS -> "198.19.$net.${10 + index}"
             Segment.ISP -> "192.0.2.${193 + n % 60}"
-            else -> "198.18.$net.10"
+            else -> "198.18.$net.${10 + index}"
         }
     }
 
-    fun mac(subscribers: Int): String = "02:00:0A:00:%02X:10".format(order.getValue(subscribers) % 256)
+    fun mac(p: Party): String = "02:00:0A:%02X:%02X:%02X".format(order.getValue(p.block.id) / 256, order.getValue(p.block.id) % 256, 16 + p.index)
+    fun mac(party: Int): String = mac(parties.getValue(party))
+    /** Subscribers with this key, see [key]. */
+    fun party(key: String): Party? = if (key[0] == 'g') parties[key.drop(1).toInt()] else null
+
+    /** Mbit/s of a cable in one direction: the slower of its two ends, or the speed of the channel. */
+    fun speed(w: Wire): Double = speeds.getOrPut(w.id) { trunks[w.id]?.sumOf { one(it) } ?: one(w) }
+    private val speeds = HashMap<Int, Double>()
+    private fun one(w: Wire): Double = if (w.link != Link.LOCAL) w.speed else minOf(port(w.a, w), port(w.b, w))
+    private fun port(e: End, w: Wire): Double {
+        val b = blocks[e.block]?.takeIf { it.type.isBoard } ?: return Double.MAX_VALUE
+        return when (e.socket[0]) { 'a' -> b.type.accessSpeed * Lines.alive(b, w); 'u' -> b.type.fastSpeed; else -> Double.MAX_VALUE }
+    }
+
+    /** Parallel cables between two devices that both have a working LACP block. */
+    private fun bundles(): Map<Int, List<Wire>> {
+        val able = world.blocks.filter { b -> b.type == BlockType.LACP && world.wires.any { it.b == End(b.id, "in") } }.map { it.device }.toSet()
+        if (able.size < 2) return emptyMap()
+        return world.wires.filter { w -> w.link == Link.LOCAL && listOf(w.a, w.b).all { blocks[it.block]?.type?.isBoard == true && (it.socket[0] == 'u' || it.socket[0] == 'a') && blocks[it.block]?.device in able } }
+            .groupBy { w -> setOf(blocks.getValue(w.a.block).device, blocks.getValue(w.b.block).device) }.values.filter { it.size > 1 }.associateBy { it.first().id }
+    }
 
     /** Where a packet with this address goes: "g12" for subscribers, "n5" for a NAT, "r3" for a device itself, "i:VIDEO" for another network. */
     fun key(ip: String): String = byAddress[ip] ?: outside(Dest.entries.firstOrNull { it.host == ip } ?: Dest.REST)
@@ -52,15 +103,16 @@ class Net(val world: World) {
     /** The cheapest way from [device] to [key], through [via] when it is given. */
     fun hop(device: Int, key: String, via: String? = null): Hop? = hops.getOrPut("$device>$key>$via") { search(device, key, via) }
 
+    /** [block] is the cable for subscribers: a block of them has many. */
     private class Mark(val block: Int, val jack: String, val router: Int?, val cost: Double)
 
     /** What the cable in [jack] leads to. An own channel is a cable between two points, its ends are passed through. */
-    private fun reach(block: Int, jack: String): Pair<Int, Double>? {
+    private fun reach(block: Int, jack: String): Triple<Int, Double, Int>? {
         var cost = 1.0
         var at = cable(block, jack) ?: return null
         repeat(8) {
             val b = blocks[at.second.block] ?: return null
-            if (b.type != BlockType.TRUNK) return b.id to cost
+            if (b.type != BlockType.TRUNK) return Triple(b.id, cost, if (b.type == BlockType.SUBSCRIBERS) at.first.id else b.id)
             at = cable(b.id, if (at.second.socket == "line") "far" else "line") ?: return null
             if (at.first.link != Link.LOCAL) cost += 1000 / at.first.speed
         }
@@ -70,35 +122,38 @@ class Net(val world: World) {
     private fun search(device: Int, key: String, via: String?): Hop? {
         val queue = java.util.PriorityQueue<Mark>(compareBy<Mark> { it.cost }.thenBy { it.jack }.thenBy { it.block })
         val seen = HashSet<Int>()
-        fun spread(ports: Block, mark: Mark?) = BlockType.JACKS.forEach { j ->
+        val people = HashMap<Int, Int>()
+        fun spread(ports: Block, mark: Mark?) = jacks(ports.id).forEach { j ->
             val ref = "${ports.id}:$j"
             if (mark == null && via != null && ref != via) return@forEach
-            val (far, cost) = reach(ports.id, j) ?: return@forEach
+            val (block, cost, far) = reach(ports.id, j) ?: return@forEach
+            if (far != block) people[far] = block
             if (far !in seen) queue += Mark(far, mark?.jack ?: ref, mark?.router, (mark?.cost ?: 0.0) + cost)
         }
-        at(device, BlockType.PORTS).forEach { seen += it.id }
-        at(device, BlockType.PORTS).forEach { spread(it, null) }
+        boards(device).forEach { seen += it.id }
+        boards(device).forEach { spread(it, null) }
         val id = key.drop(1).toIntOrNull()
         while (queue.isNotEmpty()) {
             val m = queue.poll() ?: break
             if (!seen.add(m.block)) continue
-            val b = blocks.getValue(m.block)
+            val b = blocks.getValue(people[m.block] ?: m.block)
             val isThere = when (key[0]) {
-                'g', 'u' -> b.id == id
-                'n' -> b.type == BlockType.PORTS && blocks[id]?.device == b.device
-                'r' -> b.type == BlockType.PORTS && b.device == id
+                'g' -> m.block == id
+                'u' -> b.id == id
+                'n' -> b.type.isBoard && blocks[id]?.device == b.device
+                'r' -> b.type.isBoard && b.device == id
                 else -> false
             }
             if (isThere) return Hop(m.jack, when {
                 m.router != null -> routerMac(m.router)
-                b.type == BlockType.SUBSCRIBERS -> mac(b.id)
-                b.type == BlockType.PORTS -> routerMac(b.device ?: 0)
+                b.type == BlockType.SUBSCRIBERS -> parties[m.block]?.let { mac(it) } ?: GATEWAY
+                b.type.isBoard -> routerMac(b.device ?: 0)
                 else -> GATEWAY
             }, m.cost, b.id, m.router == null)
-            if (b.type != BlockType.PORTS) continue
+            if (!b.type.isBoard) continue
             val next = Mark(b.id, m.jack, m.router ?: b.device?.takeIf { isRouter(it) }, m.cost)
             // Boards of one device work together.
-            at(b.device, BlockType.PORTS).forEach { p -> if (p.id == b.id || seen.add(p.id)) spread(p, next) }
+            boards(b.device).forEach { p -> if (p.id == b.id || seen.add(p.id)) spread(p, next) }
         }
         return null
     }
@@ -117,7 +172,19 @@ class Net(val world: World) {
     /** A route table that gives its own packets to a processor with a BGP block behind it. */
     fun isSpeaker(device: Int): Boolean = at(device, BlockType.ROUTES).any { far(it.id, "in") != null && speaker(it) != null }
 
-    fun speaker(routes: Block): Block? = far(routes.id, "self")?.second?.let { blocks[it.block] }?.takeIf { it.type == BlockType.CPU }
+    /** The processor that gets the packets for the device itself, past a list or a guard in front of it. */
+    fun cpu(routes: Block): Block? {
+        var at = far(routes.id, "self")?.second?.let { blocks[it.block] }
+        repeat(5) {
+            val b = at ?: return null
+            if (b.type == BlockType.CPU) return b
+            val out = b.type.sockets.firstOrNull { it.way == Way.OUT && !it.isSide } ?: return null
+            at = far(b.id, out.id)?.second?.let { blocks[it.block] }
+        }
+        return null
+    }
+
+    fun speaker(routes: Block): Block? = cpu(routes)
         ?.let { far(it.id, "sessions")?.second?.let { e -> blocks[e.block] } }?.takeIf { it.type == BlockType.BGP }
 
     /** The first border router behind a cable, through switches if there are any. */
@@ -128,10 +195,10 @@ class Net(val world: World) {
         while (queue.isNotEmpty()) {
             val b = blocks.getValue(queue.removeFirst())
             val device = b.device ?: continue
-            if (b.type != BlockType.PORTS || !seen.add(device)) continue
+            if (!b.type.isBoard || !seen.add(device)) continue
             if (isSpeaker(device)) return device
             if (isRouter(device)) continue
-            at(device, BlockType.PORTS).forEach { p -> BlockType.JACKS.forEach { j -> reach(p.id, j)?.let { queue += it.first } } }
+            boards(device).forEach { p -> jacks(p.id).forEach { j -> reach(p.id, j)?.let { queue += it.first } } }
         }
         return null
     }

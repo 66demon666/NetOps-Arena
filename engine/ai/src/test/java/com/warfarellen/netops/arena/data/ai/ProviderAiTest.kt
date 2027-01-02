@@ -1,6 +1,7 @@
 package com.warfarellen.netops.arena.data.ai
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.warfarellen.netops.arena.engine.provider.Building
 import com.warfarellen.netops.arena.engine.provider.Goal
 import com.warfarellen.netops.arena.engine.provider.Order
 import com.warfarellen.netops.arena.engine.provider.Peer
@@ -21,7 +22,7 @@ class ProviderAiTest {
     private val world = Provider.newGame(1, 0, "Home").copy(research = Research.entries.toSet())
 
     private fun job(segment: String = "OFFICE", hosts: Int = 25, goals: String = """{"SERVED":92,"ONE_ADDRESS":1}""") =
-        """{"title":"Notary","client":"Anna","text":"We have $hosts computers and only one public address.","groups":[{"segment":"$segment","hosts":$hosts}],"exit_level":3,"goals":$goals}"""
+        """{"title":"Notary","client":"Anna","text":"We have $hosts computers and only one public address.","building":"clinic","groups":[{"segment":"$segment","name":"Archive","hosts":$hosts}],"exit_level":3,"goals":$goals}"""
 
     private fun ask(vararg answers: String, world: World = this.world): Pair<Result<Order>, List<String>> {
         val prompts = mutableListOf<String>()
@@ -38,6 +39,8 @@ class ProviderAiTest {
         assertEquals(mapOf(Goal.SERVED to 92, Goal.ONE_ADDRESS to 1), order.site!!.goals)
         val back = WorldCodec.decode(WorldCodec.encode(Provider.offer(world, order)))
         assertEquals("Notary", back!!.orders.last().title)
+        assertEquals(Building.CLINIC, back.orders.last().site!!.building)
+        assertEquals("Archive", back.orders.last().site!!.groups.single().name)
     }
 
     @Test fun aWrongJobGoesBackWithTheReason() {

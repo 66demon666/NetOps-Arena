@@ -1,5 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
+import com.warfarellen.netops.arena.engine.provider.Building
 import com.warfarellen.netops.arena.engine.provider.Goal
 import com.warfarellen.netops.arena.engine.provider.Order
 import com.warfarellen.netops.arena.engine.provider.Orders
@@ -49,8 +50,10 @@ class ProviderAi(private val complete: suspend (AiConfig, system: String, prompt
 
         fun read(o: JSONObject): Order {
             val goals = o.getJSONObject("goals").let { g -> g.keys().asSequence().mapNotNull { k -> Goal.entries.firstOrNull { it.isSite && it.name == k }?.let { it to if (g.get(k) == true) 1 else g.optInt(k) } }.toMap() }.filterValues { it > 0 }
-            val groups = o.getJSONArray("groups").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.map { g -> SiteGroup(Segment.valueOf(g.getString("segment").trim().uppercase()), g.getInt("hosts")) }
-            val site = Site(groups, o.optInt("exit_level", 2).coerceIn(1, 7), 9, 1, goals, if (Goal.ATTACK_BLOCKED in goals) o.optInt("attack", 0) else 0, Orders.uplinksFor(goals.keys))
+            val groups = o.getJSONArray("groups").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.map { g -> SiteGroup(Segment.valueOf(g.getString("segment").trim().uppercase()), g.getInt("hosts"), g.optString("name").trim().take(24)) }
+            val site = Site(groups, o.optInt("exit_level", 2).coerceIn(1, 7), 9, 1, goals, if (Goal.ATTACK_BLOCKED in goals) o.optInt("attack", 0) else 0, Orders.uplinksFor(goals.keys),
+                // The kind of place only chooses the picture, so an unknown one is no reason to ask again.
+                building = Building.entries.firstOrNull { it.name == o.optString("building").trim().uppercase() } ?: if (groups.any { it.segment == Segment.FLATS }) Building.HOUSE else Building.OFFICE)
             return Order(0, site = site, title = o.getString("title").trim().take(60), text = o.getString("text").trim().take(600), client = o.optString("client").trim().take(60), isAi = true)
         }
 

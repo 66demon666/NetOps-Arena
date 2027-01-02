@@ -10,7 +10,9 @@ value problems: почему отклонена прошлая попытка; �
 Invent ONE job: the network of a client that the player builds from nothing out of blocks (ports, tables, filters). {{#if request}}The player asked for: "{{request}}".{{else}}Choose an unusual client and a real trouble of theirs.{{/if}} Player level: {{level}}.
 {{#if recent}}Do not repeat these jobs: {{recent}}.{{/if}}
 
-GROUPS: 1-3 groups of hosts. Allowed segments: {{segments}}. FLATS are people who watch video and call, OFFICE has private addresses, calls and work with documents, SERVERS answer requests from the internet. Together they may have 30-80 hosts.
+GROUPS: 1-3 groups of hosts. Allowed segments: {{segments}}. FLATS are people who watch video and call, OFFICE has private addresses, calls and work with documents, SERVERS answer requests from the internet. Together they may have 30-80 hosts. Every host takes one port of a switch. Give each group a "name": the department or the kind of rooms, 1-2 words, it is written on the plan of the floor.
+
+BUILDING: the kind of place that is the nearest to the client: HOUSE (people live there), OFFICE, SCHOOL, CLINIC, WAREHOUSE, CLUB (sport, games, events). The game draws the plan itself.
 
 GOALS: choose 1-3 of these and only these: {{goals}}. What they mean:
 - SERVED: percent of traffic that arrives for every group, 85-96. The basic goal.
@@ -30,5 +32,5 @@ Your previous attempt was rejected: {{problems}}. Fix this.
 - client: who is writing, 1-5 words.
 - text: 1-3 sentences in which the client tells their trouble in their own words, with the number of hosts, and for an attack or junk its address and port in figures. The client is not a network engineer: no names of blocks or protocols, and do not mention the speed of the exit, the game chooses it.
 - exit_level: 1 (slow exit) to 5 (fast).
-Reply JSON: {"title":"...","client":"...","text":"...","groups":[{"segment":"FLATS","hosts":40}],"exit_level":2,"attack":0,"goals":{"SERVED":92}}
+Reply JSON: {"title":"...","client":"...","text":"...","building":"HOUSE","groups":[{"segment":"FLATS","name":"...","hosts":40}],"exit_level":2,"attack":0,"goals":{"SERVED":92}}
 {{language_rule}}

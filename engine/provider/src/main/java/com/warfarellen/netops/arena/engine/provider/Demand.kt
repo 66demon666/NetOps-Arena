@@ -31,24 +31,32 @@ object Demand {
         people.forEach { b ->
             val segment = b.segment ?: Segment.FLATS
             val isSite = world.place(b.place)?.kind == PlaceKind.CLIENT
-            val n = world.group(b.id)!!.count * if (isSite) 1.0 else world.peak
+            // Films are watched in the evening, calls are made by day.
+            val evening = if (isSite || segment != Segment.FLATS) 0.0 else (world.peak - 1) * 0.7
+            net.parties.values.filter { it.block.id == b.id }.forEach { party ->
+            val n = party.hosts * if (isSite) 1.0 else world.peak
+            val line = party.id
             needs.getValue(segment).forEach { need ->
-                val up = need.up * n
-                val down = need.down * n * if (need.traffic == Traffic.VIDEO && !isSite) viral else 1.0
+                val up = need.up * n * if (need.traffic == Traffic.VOICE) 1 - evening else 1.0
+                val down = need.down * n * if (need.traffic == Traffic.VIDEO && !isSite) viral * (1 + evening) else if (need.traffic == Traffic.VOICE) 1 - evening else 1.0
                 when (need.traffic) {
                     Traffic.BRANCH -> {
                         val others = offices[b.place.takeIf { isSite }].orEmpty()
-                        if (others.size > 1) add(Flow(need.traffic, b.id, others[(others.indexOf(b) + 1) % others.size].id, up, down))
+                        if (others.size > 1) others[(others.indexOf(b) + 1) % others.size].let { o ->
+                            val far = net.parties.values.filter { it.block.id == o.id }
+                            add(Flow(need.traffic, b.id, o.id, up, down, fromLine = line, toLine = far[party.index % far.size].id))
+                        }
                     }
-                    Traffic.SERVE -> add(Flow(need.traffic, null, b.id, up, down))
-                    else -> add(Flow(need.traffic, b.id, null, up, down, need.dest))
+                    Traffic.SERVE -> add(Flow(need.traffic, null, b.id, up, down, toLine = line))
+                    else -> add(Flow(need.traffic, b.id, null, up, down, need.dest, fromLine = line))
                 }
             }
-            if (segment != Segment.ISP) add(Flow(Traffic.NOISE, b.id, null, NOISE * n, 0.0))
-            junk.getValue(segment).let { if (it > 0) add(Flow(Traffic.JUNK, b.id, null, it * n, 0.0)) }
+            if (segment != Segment.ISP) add(Flow(Traffic.NOISE, b.id, null, NOISE * n, 0.0, fromLine = line))
+            junk.getValue(segment).let { if (it > 0) add(Flow(Traffic.JUNK, b.id, null, it * n, 0.0, fromLine = line)) }
+            }
         }
         world.events.filter { it.from <= world.time }.forEach { e ->
-            if (e.kind == EventKind.ATTACK && people.any { it.id == e.target }) add(Flow(Traffic.ATTACK, null, e.target, e.power, 0.0))
+            if (e.kind == EventKind.ATTACK && people.any { it.id == e.target }) add(Flow(Traffic.ATTACK, null, e.target, e.power, 0.0, toLine = net.parties.values.first { it.block.id == e.target }.id))
             if (e.kind == EventKind.ATTACK_DEVICE && world.device(e.target) != null) add(Flow(Traffic.ATTACK, null, e.target, e.power, 0.0, isDevice = true))
         }
         net.leaks.forEach { add(Flow(Traffic.FOREIGN, null, null, it.block.speed * FOREIGN, 0.0, via = it.block.id)) }
@@ -56,12 +64,15 @@ object Demand {
 }
 
 /** What a group of subscribers gets now. [quality] is from 0 to 1, [income] is money a second. */
-data class Service(val quality: Double, val income: Double, val voiceDelay: Double, val isLeaking: Boolean, val isInfected: Boolean, val isExposed: Boolean, /** The main reason of losses. */ val worst: FlowResult.Loss?) {
+data class Service(val quality: Double, val income: Double, val voiceDelay: Double, val isLeaking: Boolean, val isInfected: Boolean, val isExposed: Boolean, /** The main reason of losses. */ val worst: FlowResult.Loss?, /** Who has a port and who waits. */ val lines: Lines? = null) {
+    /** What everybody who waits for a port would pay. */
+    val missed: Double get() = lines?.let { l -> if (l.served > 0) income / l.served * l.waiting else 0.0 } ?: 0.0
+
     companion object {
         fun of(world: World, report: Report, block: Block): Service {
             val segment = block.segment ?: Segment.FLATS
             val own = report.flows.filter { f -> f.flow.from == block.id || f.flow.from == null && f.flow.to == block.id && !f.flow.isDevice }
-            val n = world.group(block.id)?.count ?: 0.0
+            val lines = report.lines[block.id] ?: Lines.of(world, block)
             val paid = own.mapNotNull { f -> Demand.pay(segment, f.flow).takeIf { it > 0 }?.let { f to it } }
             var sum = 0.0
             var all = 0.0
@@ -71,8 +82,9 @@ data class Service(val quality: Double, val income: Double, val voiceDelay: Doub
                     Traffic.BRANCH -> f.share * if (f.isExposed) 0.4 else 1.0
                     else -> f.share
                 }
-                sum += pay * q
-                all += pay
+                val n = report.hosts[f.flow.line] ?: 0.0
+                sum += pay * q * n
+                all += pay * n
             }
             val rate = own.sumOf { it.rate }.coerceAtLeast(0.01)
             val isLeaking = (report.leaks[block.id] ?: 0.0) > 0.08 * rate + 0.3
@@ -81,9 +93,11 @@ data class Service(val quality: Double, val income: Double, val voiceDelay: Doub
             val isOffice = segment == Segment.OFFICE
             val quality = (if (all <= 0) 0.0 else sum / all) -
                 (if (isLeaking) if (isOffice) 0.25 else 0.1 else 0.0) - (if (isInfected && isOffice) 0.15 else 0.0) - (if (attack > 0.3) 0.2 else 0.0)
-            val worst = paid.flatMap { (f, pay) -> f.losses.map { it to it.share * pay } }.maxByOrNull { it.second }?.first
-            return Service(quality.coerceIn(0.0, 1.0), sum * n * (1 + 0.1 * world.stars) * factor(world.city, segment) * if (isOffice && isInfected) 0.8 else 1.0,
-                own.firstOrNull { it.flow.traffic == Traffic.VOICE }?.delay ?: 0.0, isLeaking, isInfected, own.any { it.isExposed }, worst)
+            val worst = paid.flatMap { (f, pay) -> f.losses.map { it to it.share * pay * (report.hosts[f.flow.line] ?: 0.0) } }.maxByOrNull { it.second }?.first
+            // Who has a cable but no port is not served at all; the first port makes the group a customer.
+            val isOn = lines.served > 0
+            return Service(if (isOn) (quality * (1 - lines.cut)).coerceIn(0.0, 1.0) else 0.0, if (!isOn) 0.0 else sum * (1 + Lines.BONUS * lines.twice / lines.served) * (1 + 0.1 * world.stars) * factor(world.city, segment) * if (isOffice && isInfected) 0.8 else 1.0,
+                own.firstOrNull { it.flow.traffic == Traffic.VOICE }?.delay ?: 0.0, isLeaking, isInfected, own.any { it.isExposed }, worst, lines)
         }
 
         private fun factor(city: City, segment: Segment) = when (segment) { Segment.FLATS -> city.flats; Segment.OFFICE -> city.office; Segment.SERVERS, Segment.ISP -> 1.0 }

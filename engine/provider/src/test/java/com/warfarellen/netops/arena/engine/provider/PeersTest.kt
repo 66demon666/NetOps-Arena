@@ -15,7 +15,7 @@ class PeersTest {
         val place = w0.places.first().id
         var w = peers.fold(w0) { w, p -> Provider.sign(w, null, p, place).also { assertNull("$p", it.problem) }.world }
         w = Provider.upgradePlace(Provider.upgradePlace(w, place).world, place).world
-        w = Provider.addDevice(w, place, Chassis.LARGE, 300f, 0f).world
+        w = Provider.addDevice(w, place, Chassis.LARGE).world
         val problems = mutableListOf<String>()
         w = Orders.border.copy(wires = Orders.border.wires.filter { peers.size > 1 || "internet2" !in it }, sessions = mapOf("bgp" to sessions)).build(w, place, problems)
         assertEquals(emptyList<String>(), problems)
@@ -33,7 +33,7 @@ class PeersTest {
         assertEquals(Kind.BORDER to emptySet<BlockType>(), Kind.of(w, d))
         val noArp = Provider.remove(w, setOf(w.blocks.first { it.type == ARP }.id)).world
         assertEquals(Kind.BORDER to setOf(ARP), Kind.of(noArp, d))
-        assertEquals(Kind.EMPTY, Kind.of(Provider.addDevice(w.copy(places = w.places.map { it.copy(level = 4) }), w.places.first().id, Chassis.SMALL, 0f, 0f).world.let { it.copy(wires = it.wires) }, 999).first)
+        assertEquals(Kind.EMPTY, Kind.of(Provider.addDevice(w.copy(places = w.places.map { it.copy(level = 4) }), w.places.first().id, Chassis.SMALL).world.let { it.copy(wires = it.wires) }, 999).first)
     }
 
     @Test fun traffficGoesPastTheOperatorOnlyWithAnExchange() {
@@ -64,7 +64,7 @@ class PeersTest {
         assertTrue(run(w).of(Traffic.WEB).share > 0.95)
         val one = out(border(Peer.METRO))
         assertEquals(0.0, run(one).of(Traffic.WEB).share, 0.01)
-        assertEquals(Reason.OUTAGE, run(one.copy(blocks = one.blocks.map { if (it.type == ROUTES) it.copy(setup = Setup(routes = mapOf(Net.INTERNET to "${one.blocks.first { it.type == PORTS }.id}:j4"))) else it })).of(Traffic.WEB).losses.first().reason)
+        assertEquals(Reason.OUTAGE, run(one.copy(blocks = one.blocks.map { if (it.type == ROUTES) it.copy(setup = Setup(routes = mapOf(Net.INTERNET to "${one.blocks.first { it.type == PORTS }.id}:u1"))) else it })).of(Traffic.WEB).losses.first().reason)
     }
 
     @Test fun aFalseRouteIsBelievedOnlyWithoutAFilter() {
@@ -86,7 +86,7 @@ class PeersTest {
     @Test fun aCustomerNeedsTheWholeInternetFromUs() {
         fun world(a: Session.Announce): World {
             var w = Provider.sign(border(Peer.METRO, Peer.LONGHAUL), null, Peer.YARD, rich.places.first().id).world
-            w = Provider.join(w, End(w.up(Peer.YARD), "line"), End(w.blocks.first { it.type == PORTS }.id, "j2")).world
+            w = Provider.join(w, End(w.up(Peer.YARD), "line"), End(w.blocks.first { it.type == PORTS }.id, "u3")).world
             return Provider.set(w, w.blocks.first { it.type == BGP }.id, Setup(sessions = mapOf(w.up(Peer.YARD) to Session(200, a)))).world
         }
         val w = world(Session.Announce.ALL)

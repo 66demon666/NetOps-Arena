@@ -29,4 +29,33 @@ class MigrationTest {
         assertEquals(2.32, m.places, 0.01)
         assertTrue(Research.EXCHANGE in w.research)
     }
+
+    /** A save of the first 1.1 beta: a border router with two operators in a house, a switch with VLANs in a district, one in a data centre. */
+    @Test fun aHouseOnOneJackGetsAPortForEveryFlat() {
+        val text = javaClass.classLoader!!.getResource("save-1.1-beta.json")!!.readText()
+        assertTrue(WorldCodec.isOld(text))
+        val w = WorldCodec.decode(text)!!
+        assertEquals(w, WorldCodec.decode(WorldCodec.encode(w)))
+        assertFalse(WorldCodec.isOld(WorldCodec.encode(w)))
+        assertEquals(1234.0, w.money, 0.0)
+        val r = Engine(w).run()
+        w.blocks.filter { it.type == BlockType.SUBSCRIBERS }.forEach { b -> assertEquals("${b.segment} ${w.wires}", 0.0, Lines.of(w, b).waiting, 0.5) }
+        val m = Money.of(w, r)
+        println(dump(w, r)); println(m)
+        assertTrue("income ${m.income}\n${dump(w, r)}", m.income > OLD_INCOME * 0.95)
+        assertEquals(listOf(Kind.BORDER, Kind.MANAGED, Kind.MANAGED), w.devices.map { Kind.of(w, it.id).first })
+        // Everything stands in its rack and on the grid, nothing covers anything.
+        w.places.forEach { p ->
+            assertTrue(w.used(p.id) <= p.units)
+            val units = w.devices.filter { it.place == p.id }.flatMap { d -> (d.unit until d.unit + d.size.units) } + Rack.panels(w, p.id).map { it.unit }
+            assertEquals(units.size, units.distinct().size)
+        }
+        w.devices.forEach { d -> assertTrue(w.boards(d.id).size <= d.size.units); assertTrue(w.inside(d.id).size <= d.size.slots) }
+        assertTrue(w.blocks.all { it.x % Shape.CELL == 0f && it.y % Shape.CELL == 0f })
+        // The saved switch can still be put into a rack.
+        val t = Provider.stamp(w.copy(money = 1e5), w.blueprints.single(), w.places[1].id)
+        assertEquals(null, t.problem)
+    }
+
+    private companion object { const val OLD_INCOME = 15.95 }
 }
