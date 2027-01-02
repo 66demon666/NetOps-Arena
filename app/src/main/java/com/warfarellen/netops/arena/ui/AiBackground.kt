@@ -34,7 +34,6 @@ class AiBackground(val work: AiWork = AiWork(processScope())) {
     internal val topicGen = MutableStateFlow(TopicGenUiState())
     internal val labAi = MutableStateFlow(LabAiUiState())
     internal val packetAi = MutableStateFlow(PacketAiUiState())
-    internal val providerAi = MutableStateFlow(com.warfarellen.netops.arena.ui.provider.ProviderAiState())
     internal val lie = MutableStateFlow(com.warfarellen.netops.arena.ui.duel.LieUiState())
     internal val support = MutableStateFlow(com.warfarellen.netops.arena.ui.duel.DialogUiState(com.warfarellen.netops.arena.model.DialogRole.CLIENT))
     internal val interview = MutableStateFlow(com.warfarellen.netops.arena.ui.duel.DialogUiState(com.warfarellen.netops.arena.model.DialogRole.INTERVIEWER))

@@ -1,0 +1,387 @@
+# Incidents of the real network. "+" is what happens when the fault is mended by hand. Format: docs/game-events.md
+
+=== net_tear
+from: monitor
+urgent: yes
+needs: street
+on: tear
+title: Connection lost: {place}
+text: The whole network stopped answering at once while the power is on. That is what a torn street cable looks like.
++
+  = fame+2, know.cables+2
+  > The cable is spliced and the network is up. People had time to complain, but you answered first.
+* Name a term and apologise in the house chat | hours 1
+  = fame+1
+  > People can wait when they know how long. The cable still has to be mended.
+-
+  = fame-4
+  > Twelve calls without an answer. The cable still lies torn.
+
+=== net_tear_storm
+from: monitor
+urgent: yes
+needs: poles
+on: tear:pole
+title: The wind has torn a cable
+text: There was a storm at night. The cable from the poles lies on the pavement, and {place} has no connection.
++
+  = fame+2, know.cables+2
+  > A new span is up. There is no wind in the ducts, but the rent there is higher.
+* Fence the place off and put up a notice | hours 1
+  = fame+1, know.service+1
+  > Nobody tripped. Now it has to be mended.
+-
+  = fame-4, money-40
+  > A street cleaner removed the "rubbish" with scissors and sent a bill.
+
+=== net_spoiled
+from: city
+needs: cable
+on: spoil
+title: "The video falls apart into squares"
+text: {place}: several people complain at once. Pages open, but calls and films break up. Instruments will show which cable loses packets.
+hours: 10
++
+  = fame+3, know.switching+2
+  > It was a contact. It was made again, and the errors on the port are gone.
+* Ask everybody to restart their routers
+  = fame-2
+  > It helped nobody. Now even the patient ones are calling.
+-
+  = fame-4
+  > Somebody put a note with another provider's number in the lift.
+
+=== net_spoiled_long
+from: monitor
+needs: cable
+on: spoil
+title: Errors grow on a port
+text: The counter of bad frames adds a hundred a minute. Somewhere between two devices the signal goes bad, and this is only the beginning.
+hours: 12
++
+  = know.switching+3
+  > Found before the subscribers noticed. That is what operations are for.
+* Write it down and come back later
+  = debt:bad_cable
+  > There are no fewer errors. There is a line in the log.
+-
+  = fame-2
+  > Twice as many errors, and the phone has started ringing.
+
+=== net_break
+from: monitor
+urgent: yes
+needs: gear
+on: break
+title: A device does not answer: {place}
+text: Monitoring was silent because the device itself was silent. No lights are on.
+hours: 6
++
+  = fame+1, know.switching+2
+  > The device is back. Old hardware warns about itself with heat and age.
+* Call the important clients | hours 1
+  = fame+1, know.service+1
+  > A warned client is half as angry.
+-
+  = fame-5
+  > The clients learned about it before you did and told everybody.
+
+=== net_blackout
+from: monitor
+urgent: yes
+needs: gear
+on: blackout@3
+title: No power in the building: {place}
+text: An excavator hit the mains. They promise light in about three hours. The rack lives as long as its battery holds.
+* Bring a generator | money 90 | hours 2
+  = light, fame+4
+  > The whole district sat in the dark, but with internet on their phones over your Wi-Fi.
+* Wait and answer the calls | hours 1
+  = fame-1
+  > Most people understand it is not your fault.
+-
+  = fame-3
+  > The light is back. Trust takes longer to switch on.
+
+=== net_neighbour
+from: monitor
+urgent: yes
+needs: neighbour
+on: neighbour@4
+title: The operator is down: {place}
+text: Nothing opens at the operator itself. Their support says that "specialists are working on it".
+hours: 4
+* Warn the subscribers | hours 1
+  = fame+2
+  > An honest notice worked better than the silence of the operator.
+* Ask for a discount for the outage | chance talk
+  = money+60, know.service+1
+  > The operator paid back a day.
+  != energy-3
+  !> "Read the contract, clause seven."
+-
+  = fame-4
+  > The subscribers decided the trouble was yours.
+
+=== net_flood
+from: monitor
+urgent: yes
+needs: routed, big
+on: attack:flood@3
+title: Junk traffic pours onto the network
+text: A wave of empty packets has come from outside. The processor of the router answers every one of them, and there is nothing left for subscribers.
+hours: 3
+* Ask the operator to drop the attack on their side | hours 1 | money 40
+  = calm, know.protection+1
+  > The operator sent the stream into nowhere together with one of your addresses.
+* Place a filter and protect the processor
+  = know.protection+2
+  > The scheme is waiting for you. The "Filter" block drops such packets before the table of routes.
+-
+  = fame-4
+  > The attack ended by itself. The aftertaste stayed.
+
+=== net_scan
+from: monitor
+needs: routed
+on: attack:scan@6
+title: Somebody tries your addresses one by one
+text: Thousands of equal requests from one address are in the log. It checks which doors are open.
+* Close the access and change passwords | hours 1
+  = know.protection+2
+  > The scan hit a wall. One password turned out to be "admin", and that is now in the past.
+* Ignore it: everybody gets scanned
+  = debt:open_door
+  > Everybody does get scanned. But not everybody has a door open.
+-
+  = fame-1, debt:open_door
+  > The log overflowed and erased itself.
+
+=== net_open_door
+from: monitor
+urgent: yes
+needs: debt:open_door
+title: A stranger is inside the router
+text: Settings change without you. They came through the very door the scan had found.
+* Cut the access and restore the settings | hours 3
+  = pay:open_door, know.protection+4, fame-2
+  > A night went into checking every line. The door is shut.
+* Pay a specialist | money 120
+  = pay:open_door, know.protection+1
+  > They sent a report of forty pages. The first line is "default password".
+-
+  = pay:open_door, fame-8, money-150
+  > Spam was sent through you. The operator sent a fine.
+
+=== net_bad_cable_back
+from: city
+needs: debt:bad_cable
+on: spoil
+title: The postponed cable is back
+text: {place}: what began with a hundred errors a minute is now visible to everybody.
+hours: 8
++
+  = pay:bad_cable, fame+1, know.cables+2
+  > The cable was replaced. The line in the log is closed at last.
+* Pretend to hear about it for the first time
+  = fame-3, pay:bad_cable
+  > A fitter accidentally showed the log to the client.
+-
+  = fame-5, pay:bad_cable
+  > The client sent a video where nothing loads. The video loaded on the second try.
+
+=== net_rival_sale
+from: city
+needs: subs>20
+on: rival-8
+title: The rival has announced a sale
+text: There is a leaflet in every entrance: "The first month almost free". Some of your subscribers already ask what you offer.
+* Remind them that you answer the phone | hours 1 | chance talk
+  = fame+4
+  > People remembered waiting a week for the rival.
+  != fame-1
+  !> The leaflet is more convincing.
+* Give loyal subscribers a month of discount | money 80
+  = fame+5
+  > Expensive, but hardly anybody left.
+-
+  = subs-3
+  > A few flats have switched.
+
+=== net_rival_fall
+from: city
+needs: subs>15
+title: Half a district of the rival is down
+text: Its subscribers are without internet for the second day. They stand at your office and ask how fast you connect.
+* Connect everybody we have time for | hours 4
+  = subs+6, fame+3
+  > It was a long evening, but these people are yours now.
+* Offer the rival help | hours 2
+  = fame+5, fact:rival_friend
+  > They were surprised but accepted. The whole city discussed who had saved whom.
+-
+  = fame+1
+  > You did nothing, but looked reliable next to them.
+
+=== net_city_dig
+from: city
+needs: street
+title: The city changes pipes where your cable lies
+text: The council has sent a letter: the street will be opened in two days. The cable can be moved in advance.
+* Move the cable before the works | hours 2 | money 70
+  = know.cables+3, fame+1
+  > The excavator passed a metre from the old route.
+* Hope for a careful excavator driver | chance 45
+  = energy+2
+  > The driver really was careful.
+  != tear, fame-2
+  !> The driver was careful exactly until lunch.
+-
+  = tear, fame-2
+  > They found the cable before they found your answer.
+
+=== net_power_bill
+from: self
+needs: gear
+title: The electricity bill is a surprise
+text: The racks heat the air day and night. The owner of the building asks you to pay extra.
+* Pay | money 60
+  = energy+1
+  > The bill is closed.
+* Clean the equipment and tune the fans | hours 3
+  = clean, know.switching+1
+  > A whole bag of dust. It is quieter and colder now.
+-
+  = money-80, fame-1
+  > The bill came again, with a penalty.
+
+=== net_rat
+from: monitor
+needs: cable
+on: spoil
+title: Somebody has gnawed a cable
+text: {place}: losses appeared at night and only in one direction. A rat was seen in the switch room.
+hours: 10
++
+  = know.cables+3
+  > The end of the cable with teeth marks now hangs on the office wall.
+* Let a cat live in the switch room
+  = fame+2, energy+3
+  > The cat has settled in. The cable still has to be mended.
+-
+  = fame-3
+  > The rat has moved on to the next cable.
+
+=== net_inspector
+from: city
+needs: subs>60
+title: An inspection has come
+text: The inspector asks for the network scheme and the log of works, and says it will not take long.
+* Show everything as it is | hours 2 | chance know
+  = fame+4, know.service+2
+  > The labels on the ports were praised. They say this never happens.
+  != money-90
+  !> Two papers were missing. The fine is small but annoying.
+* Ask to come next week | chance talk
+  = later:net_inspector_back@60
+  > The new date was written down with your pen, which left with the inspector.
+  != money-60, fame-1
+  !> The inspector does not like to postpone.
+-
+  = money-150, fame-2
+  > A neighbour opened the door. The report says exactly that.
+
+=== net_inspector_back
+chained: yes
+from: city
+title: The inspector is back
+text: You are remembered, and so is your promise to get ready.
+* Hand over the folder | hours 1
+  = fame+3, know.service+1
+  > The folder was liked. One more was asked for a colleague.
+-
+  = money-180, fame-3
+  > Inspectors do not like to be forgotten.
+
+=== net_blogger
+from: city
+needs: subs>40
+title: A blogger measures the speed of every provider in the city
+text: Tomorrow evening, in the busiest hour, it is your turn. Half the city will watch the video.
+* Check the scheme under the evening load | hours 2
+  = showdown
+  > You did what you could. Then the numbers spoke.
+* Offer the blogger a fast port of their own | chance 50
+  = fame+4
+  > The video was delighted.
+  != fame-7
+  !> The offer was described in the first minute of the video.
+-
+  = showdown
+  > The test showed what there is.
+
+=== net_game_night
+from: city
+needs: subs>30
+title: The whole district plays a new game
+text: An update of ninety gigabytes is out. Downloads have filled the channel, and players write that the ping jumps.
+* Explain how queues work | chance know
+  = fame+3, know.switching+2
+  > The answer went round the chats as an instruction.
+  != fame-1
+  !> "I need ping, not a lecture."
+* Buy more from the operator for a day | money 60
+  = fame+3
+  > By the morning everybody had it, and it became quiet.
+-
+  = fame-3
+  > The loudest complainer was downloading the longest.
+
+=== net_cache_offer
+from: city
+needs: subs>80
+title: A film service offers a server
+text: Their engineer writes that more than half of your traffic is their films. They will help if you place a cache in your network.
+* Work it out together | hours 2
+  = know.routes+4
+  > A scheme and answers to all questions came back. The technology is clearer now.
+* Ask for money for the place | chance talk
+  = money+150
+  > They agreed and were surprised only once.
+  != know.routes+1
+  !> "We shall save you more." That is true.
+-
+  = energy+1
+  > The letter went to the archive together with the savings.
+
+=== net_worker_ladder
+with: worker
+from: worker
+needs: dept:install
+title: A fitter asks for a new ladder
+text: {who} shows the old one: two steps are held by tape.
+* Buy a good one | money 45
+  = mood+10
+  > Work goes faster, and nobody has fallen.
+* Ask to wait until the end of the month
+  = mood-8
+  > The waiting goes on. The attic is now reached on foot.
+-
+  = mood-12
+  > In the evening a photo of the step appeared in the staff chat.
+
+=== net_worker_night
+with: worker
+from: worker
+needs: subs>70
+title: {who} does not want to answer at night
+text: For the third night the support phone rings after two. Nobody sleeps at home any more.
+* Introduce paid night duty | money 60
+  = mood+12
+  > The duty list is on the wall. The night costs money now, but it can be survived.
+* Answer at night yourself
+  = mood+8, energy-12
+  > The most frequent question was "what time is it?".
+-
+  = mood-15
+  > At night the phone lies under a pillow on the office sofa. Nobody admits it.

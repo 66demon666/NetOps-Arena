@@ -1,0 +1,1098 @@
+# What happens to the company. Format: docs/game-events.md
+
+=== life_friend_discount
+from: city
+cast: who/shop = A classmate/a tire shop | A cousin/a pizzeria | A former neighbor/a shoe repair shop | A friend from the sports club/a gym
+title: “You are a friend, do it for free”
+text: {who} is opening {shop} and asks you to “throw in a couple of wires”. About money you hear only: “we will settle up later”.
+* Do it out of friendship | hours 3
+  = fame+2, energy-5
+  > Your friend told all the suppliers and neighbors about you. Did not offer any money.
+* Name a price with a discount | chance 65
+  = money+32, fame+1, know.service+1
+  > You haggled and shook hands. The friendship survived.
+  != fame-1, know.service+1
+  !> “What a businessperson you are.” Someone else got the job.
+* Refuse and recommend another technician
+  = know.service+1
+  > Your friend shrugged. The evening stayed yours.
+-
+  = fame-2
+  > You did not answer. Your friend tells everyone that you have become too proud.
+
+=== life_late_payment
+from: city
+needs: done:1, !fact:prepay
+title: The client has not paid for over a week
+text: {client}: they accepted the work, praised it and disappeared. They answer messages with “next week for sure”.
+* Come and talk calmly | hours 2 | chance 70
+  = money+48, know.service+1
+  > The money was found as soon as you sat down opposite.
+  != energy-4
+  !> The owner “stepped out for five minutes” and did not come back.
+* Turn off what you set up
+  = fame-3, money+48
+  > They paid in an hour. And told people exactly how you got the money.
+* Let it go and take payment in advance from now on
+  = know.service+1, fact:prepay
+  > The lesson was not expensive. The first line of the next contract will be about payment in advance.
+-
+  = fame-1, energy-4
+  > There is no money, and you are the only one left angry.
+
+=== life_bad_review
+from: city
+needs: done:1
+likelier: fame<30
+title: One star out of five
+text: “Came, poked around, it broke in another place.” The review is signed: {client}.
+* Answer politely and come to have a look | hours 2
+  = fame+3, know.service+1
+  > It really had broken in another place, but you fixed that too. There are five stars now.
+* Explain in reply that it is the client’s own fault
+  = fame-3
+  > There is an argument of forty messages under the review now. People read it more willingly than your ad.
+* Pay no attention
+  = fame-1
+  > The review is at the top.
+-
+  = fame-2
+  > Someone added: “I got no answer either.”
+
+=== life_course
+from: self
+cast: what = networking | network security | routing | Wi-Fi
+title: A course on {what} at a discount
+text: Until the end of the day the course costs a third of the price. The program is good, but it will take your evenings for two weeks.
+* Buy it and study | hours 2 | money 40
+  = know.switching+4, energy-6
+  > You knew half of it, but the second half explained the first.
+* Build a test bench from old equipment | hours 3 | chance 70
+  = know.switching+3, energy-3
+  > Two written-off switches and a laptop taught you just as well.
+  != know.switching+1, energy-6
+  !> The switch had been written off for a reason.
+* Not now
+  = energy+4
+  > The discount will of course come back in a week.
+-
+  = energy-1
+  > The email drowned among the others.
+
+=== life_tools
+once: yes
+from: self
+needs: order:taken, !fact:tools
+title: The crimper broke in the middle of a job
+text: A tool from a set for three hundred rubles fell apart in your hands. The cable cannot be made without it.
+* Buy a good set with a tester | money 80
+  = know.switching+1, fact:tools
+  > Connectors now hold at the first try.
+* Take another cheap one | money 8
+  = energy-3, later:life_tools_again@20
+  > It works. For now.
+* Borrow one from someone you know | chance 60
+  = know.service+1
+  > You got it for a week, with a request to bring it back in one piece.
+  != fame-1, energy-4
+  !> They need it on a job of their own. The customer waited until evening.
+-
+  = fame-2
+  > The customer waited for another technician.
+
+=== life_tools_again
+chained: yes
+from: city
+title: A cable you crimped fell off
+text: The client is holding the connector separately from the cable and waiting for an explanation.
+* Rent a good tool and redo it for free | hours 2 | money 16
+  = fame+2, know.switching+1
+  > You redid everything, not only this one. The client noticed.
+* Crimp it again with the same tool | hours 1 | chance 50
+  = fame+1
+  > This time it holds.
+  != fame-3
+  !> It fell off while you were still packing your bag.
+-
+  = fame-3
+  > The client called someone else and showed them your work.
+
+=== life_rival
+from: city
+needs: done:3
+cast: rival/how = a technician/by half | a crew/by a third | a student/to a third | a firm from the next district/almost by half
+title: A competitor cut the price {how}
+text: There is a new ad in the local chat: {rival}, “we will do the same but cheaper”. Two of your clients asked what you have to say to that.
+* Explain what people pay you for | chance 65
+  = fame+2, know.service+1
+  > You showed photos of labeled cables. There were no questions left.
+  != fame-1, know.service+1
+  !> They listened politely but were counting in their heads.
+* Lower the price | money 24
+  = fame+1
+  > The clients stayed. You will work just as much for less money.
+* Get to know the competitor and share the orders | hours 1
+  = offer, know.service+1
+  > Your competitor does not like dealing with diagrams. You already have one such order.
+-
+  = fame-2
+  > The clients drew their own conclusion.
+
+=== life_sick
+likelier: energy<40
+from: self
+cast: what/why = A temperature of 38/Your head is not working | A bad back/You cannot bend down to a socket | A lost voice/There is no way to explain anything by phone
+title: {what}
+text: {why}, and people are waiting on the phone.
+* Stay in bed and warn everyone | hours 4
+  = energy+14, fame-1
+  > Almost everyone answered “get well soon”.
+* Work through it
+  = energy-14, know.switching+1
+  > The day passed in a fog. What you were setting up remains to be found out.
+-
+  = energy-8, fame-2
+  > You slept through both the day and the calls.
+
+=== life_scam
+once: yes
+from: city
+title: A very generous order
+text: A stranger is ready to pay double at once if you transfer six thousand “to the courier for the equipment”.
+* Transfer it: the money will come back with interest | money 48
+  = know.service+1, energy-6
+  > The number no longer answers. There was no courier, of course.
+* Suggest meeting and signing a contract
+  = know.service+1
+  > The stranger disappeared at the word “contract”.
+* Tell about it in the local chat | hours 1
+  = fame+2
+  > Three more people who had got the same message were found. You were thanked.
+-
+  = fame-1
+  > The stranger wrote to someone you know, and you could have warned them.
+
+=== life_flat
+from: city
+cast: where/near = on the microwave/an aquarium | in a metal cabinet/a meter | behind the TV/a wall-sized mirror | under the bathtub/a pipe
+title: A neighbor asks you to look at a router
+text: The internet “comes and goes”. The router is {where}, and next to it is {near}.
+* Move the router and show why | hours 1
+  = money+16, fame+2, know.service+1
+  > The neighbor paid and told the whole building.
+* Advise rebooting it
+  = fame-1
+  > The neighbor reboots it three times a day and thinks of you.
+* Set it up again: channel, password, update | hours 2
+  = money+24, fame+2, know.switching+1
+  > Now it reaches even the balcony.
+-
+  = fame-1
+  > The neighbor called a technician from an ad on a lamppost.
+
+=== life_tax
+once: yes
+from: self
+needs: done:1
+title: It is time to work officially
+text: A client’s transfer came with the note “for the work”, and the bank politely asked what it was.
+* Register as self-employed | hours 2
+  = fact:official, fame+2, know.service+1, money-8
+  > The receipts turned out to be simpler than the rumors about them. Firms started picking up the phone.
+* Ask clients not to write anything in transfers
+  = energy-3, later:life_tax_letter@30
+  > It is quiet so far.
+-
+  = energy-4, later:life_tax_letter@30
+  > The bank got no answer and remembered it.
+
+=== life_tax_letter
+chained: yes
+from: self
+title: A letter from the tax office
+text: They suggest that you explain the money coming to your card. The tone is calm so far.
+* Register and pay for the past | hours 2 | money 48
+  = fact:official, fame+1
+  > Unpleasant, but now you can sleep soundly.
+* Ask for more time | hours 2 | chance 50
+  = know.service+1, later:life_tax_letter@40
+  > The inspector turned out to be human and gave you time.
+  != money-80
+  !> They charged a fine at once.
+-
+  = money-96, energy-6
+  > The account was blocked for a while, and the fine was taken from it.
+
+=== life_word
+from: city
+cast: shop = a fabric shop | a children’s club | a tailor’s workshop | a board game shop | a yoga studio
+likelier: fame>45
+title: “You were recommended to me”
+text: Someone is opening {shop} and asks how much it costs “to make everything work”. What exactly they want, they do not know themselves.
+* Ask ten questions and make a list | hours 1
+  = know.service+1, offer, fame+1
+  > With the list in hand they sent a friend to you too.
+* Name a price by eye | chance 50
+  = money+40, fame+1
+  > You guessed right. You were both lucky.
+  != money-24, fame-1
+  !> You forgot about the second floor. You finished the job at your own expense.
+-
+  = fame-2
+  > They called the next person on the list.
+
+=== walk_in
+from: self
+cast: who = A former cable TV installer | A college graduate | A salesperson from an electronics store | A person with three degrees and no experience
+needs: fame>35
+title: Someone from the street wants to work for you
+text: {who}. Heard about you from a client and came without an invitation. Is ready to start even tomorrow.
+* Have a proper talk | hours 1
+  = candidate, know.service+1
+  > You agreed that they would wait for your decision. The application is in the Team section.
+* Say that you are not looking for people
+  = energy+1
+  > A nod, and off to your competitors.
+-
+  = fame-1
+  > They waited in the corridor and left. Now they tell others how you receive people.
+
+=== team_raise
+from: worker
+with: worker
+likelier: mood<45
+title: {who} asks for a raise
+text: “I have worked out how much I bring in. And how much I get. Let us talk.”
+hours: 8
+* Add a thousand a day
+  = salary+12, mood+12
+  > You shook hands. The salary is higher from tomorrow.
+* A one-time bonus | money 48
+  = mood+5
+  > The bonus was taken with a smile. The talk will most likely be repeated.
+* Explain why it is impossible now | chance talk
+  = mood+2, know.service+1
+  > You showed the figures. The honesty was appreciated.
+  != mood-18
+  !> “I see,” and the door closed louder than usual.
+-
+  = mood-20
+  > The silence was understood as a refusal.
+
+=== team_mistake
+from: worker
+with: worker
+needs: dept:install
+likelier: mood<40
+title: {who} cut someone else’s cable
+text: A whole floor went dark at the client’s. The cable was not labeled, but nobody thought of asking either.
+hours: 4
+* Go and fix it together | hours 2
+  = mood+8, skill+4, fame+1
+  > By evening the floor was working, and the cables had labels.
+* Pay for the damage and talk tomorrow | money 56
+  = mood-2
+  > The client took the money without questions.
+* Take it out of the salary
+  = money+16, mood-26
+  > The money came back, the trust did not.
+-
+  = fame-4, mood-12
+  > The client waited until night and called someone else.
+
+=== team_quarrel
+from: worker
+with: worker
+needs: dept:sales, dept:install
+title: Sales promised, installers cannot do it
+text: The client was sold “tomorrow by lunch”, and there is work for three days. {who} came to you with this.
+hours: 6
+* Gather both sides and agree on rules | hours 2 | chance talk
+  = know.service+2, mood+16
+  > Now only the one who will do the work names the date.
+  != mood-8, energy-5
+  !> Two hours of mutual complaints. Everyone kept their own opinion.
+* Move the date and apologize to the client | hours 1
+  = fame-1, mood+4
+  > The client grumbled and agreed.
+* Let the installers work at night
+  = money+40, mood-26
+  > They made it. Nobody said hello in the morning.
+-
+  = fame-2, mood-10
+  > They did not make it, and the client was the last to know.
+
+=== team_burnout
+from: worker
+with: worker
+needs: mood<45
+title: {who} is falling asleep at the desk
+text: It is the third day of red eyes and mistakes in simple things.
+* Send them to rest for two days | money 16
+  = mood+36
+  > A different person came back.
+* Move them to easier work | hours 1
+  = mood+16
+  > It got quieter, but the tiredness has not gone anywhere.
+* Say that it is hard for everyone
+  = mood-20
+  > Nobody will come to you with this any more.
+-
+  = mood-20
+  > You did not notice. Everyone else did.
+
+=== team_idea
+from: worker
+with: worker
+needs: mood>50
+title: {who} suggests doing it differently
+text: “We set up the same thing by hand every time. Give me a day, and I will make templates.”
+* Give a day | money 24
+  = skill+6, mood+8, know.switching+1
+  > The templates are ready, and a new order starts from the middle.
+* Do it together | hours 3
+  = skill+8, mood+10, know.switching+1
+  > You both learned something new.
+* Not now
+  = mood-5
+  > The idea went into a drawer.
+-
+  = mood-7
+  > There was no answer. Nobody brings ideas any more.
+
+=== team_poached
+from: worker
+with: worker
+needs: skill>58
+title: Competitors are calling: {who}
+text: The offer is serious, and you are told about it honestly.
+hours: 8
+* Offer more
+  = salary+24, mood+10
+  > The answer is “I am staying”. The competitors raised their eyebrows.
+* Talk about what is interesting here | hours 1 | chance talk
+  = mood+14, know.service+1
+  > It turned out it was not about money.
+  != mood-12
+  !> “I will think about it,” and the voice makes it clear how it will end.
+* Wish them good luck
+  = mood-20
+  > The good luck was taken personally.
+-
+  = mood-24
+  > You said nothing, and the competitors called again.
+
+=== sales_bigfish
+from: self
+needs: dept:sales, fame>45
+title: Sales brought in a chain of stores
+text: Eight locations, the same setup, they pay every month. They want a discount and an answer today.
+hours: 6
+* Agree to the discount | hours 1
+  = money+100, fame+1
+  > Small but steady money.
+* Hold the price | chance talk
+  = money+200, fame+2, know.service+1
+  > You haggled and signed at your price.
+  != fame-1
+  !> They went where it was cheaper.
+* Refuse, there are not enough hands
+  = energy+2
+  > Honest but a pity.
+-
+  = fame-2
+  > By evening someone else had signed the contract.
+
+=== life_ladder
+from: city
+cast: place/where = A coffee shop/in the coffee shop | A hairdresser’s/at the hairdresser’s | A bakery/in the bakery | A vet clinic/in the vet clinic
+title: “There is just one cable to run”
+text: {place} is calling. On the spot it turns out that the cable goes under a four-meter ceiling, and the owners’ stepladder has three steps.
+* Rent a proper ladder | hours 2 | money 16
+  = money+32, fame+1, know.switching+1
+  > The cable lies straight and in a duct. The ladder was returned by evening.
+* Run it along the baseboard the long way round | hours 3
+  = money+8, fame+1
+  > It came out twenty meters longer, still far from the hundred-meter limit.
+* Reach it from a chair | chance 45
+  = money+16
+  > It turned out fine. The owner held the chair all this time and prayed.
+  != energy-12, fame-1
+  !> The chair did not hold. Neither did your back.
+-
+  = fame-1
+  > A nephew ran the cable. Now it hangs {where} like a clothesline.
+
+=== life_landlord
+from: city
+cast: owner/what = The owner of the basement/the basement | The manager of the business center/the electrical room | The head of the residents’ association/the attic
+title: {owner} does not let you in
+text: The work has stopped: to run the cable you need to get into {what}. One person has the key and is “against it in principle”.
+* Show the plan and promise to clean up | hours 1 | chance talk
+  = fame+1, know.service+1
+  > You were given a flashlight and shown an old pipe laid for cables.
+  != energy-4, know.service+1
+  !> “Come back with a letter from the owner.” The letter took three days.
+* Pay for access | money 16
+  = know.service+1
+  > The key was found at once.
+* Offer the client a radio bridge instead of a cable | hours 2
+  = know.switching+1, fame+1
+  > Two points look at each other across the yard. In heavy snow the speed drops, and you warned about it.
+-
+  = fame-2
+  > The client arranged it without you and told people who had not helped.
+
+=== life_crimp_order
+from: self
+needs: done:2
+title: One end by 568A, the other by 568B
+text: You are going through yesterday’s cables and see that the ends of one are crimped by different standards. An old device without auto-detection will not work with it.
+* Go and recrimp it before they call | hours 2
+  = fame+1, know.switching+1, know.switching+1
+  > The customer was surprised that the technician came back without being asked. And remembered it.
+* Warn them by phone
+  = know.service+1
+  > “It seems to work.” Almost all ports have Auto-MDIX now.
+* Say nothing | chance 70
+  = energy-1
+  > Nobody noticed.
+  != fame-2
+  !> There was an old cash register there. It did notice.
+-
+  = fame-1, energy-2
+  > You have been thinking about this cable for three evenings.
+
+=== life_client_password
+from: city
+needs: done:1
+title: A client sent the password to everything
+text: {client} drops the administrator’s login and password, the bank and the mail into the chat: “You need it more, so as not to bother me.”
+* Ask them to change it and make a separate account for you | hours 1
+  = fame+2, know.service+1, know.protection+1
+  > The client grumbled until the news about the neighbors whose mail was stolen.
+* Delete the message and pretend you did not see it
+  = energy+1
+  > The password is still the same and lies in three more chats.
+* Save it in your notes, it may be useful | chance 60
+  = energy+2
+  > It was useful once.
+  != fame-3
+  !> The client lost some emails, and the first person they thought of was the one who had the password.
+-
+  = fame-1
+  > The client sent the same thing to another technician.
+
+=== life_old_admin
+from: city
+cast: firm/who = A dental clinic/the doctor | A car service/the mechanic | A children’s center/the director | A business card printer’s/the owner
+title: The former technician left and did not hand over the passwords
+text: {firm}: the network works, but nobody can sign in to the router. The last technician does not pick up the phone, and {who} wants to change the provider.
+* Reset it and set it up again, writing everything down in the client’s notebook | hours 3
+  = money+16, fame+2, know.routes+2, know.switching+1
+  > Half a day without internet and one notebook that will outlive any technician.
+* Find the former technician and come to terms | hours 1 | chance 50
+  = money+8, fame+1, know.service+1
+  > It was just a new phone number. The password came in a minute.
+  != energy-3
+  !> The answer was that the client still owed money, and the call ended.
+* Put your own router in front of the old one | hours 1
+  = money+8, know.switching+1, fame-1
+  > It worked with double NAT. A week later telephony stopped ringing.
+-
+  = fame-1
+  > They still live on the old plan.
+
+=== life_neighbour_channel
+from: city
+cast: house = in a nine-story block | in a new building full of studios | in a dormitory
+title: Twenty networks on one channel
+text: The customer lives {house}. Wi-Fi shows a full signal, but the video stops every minute. All the neighbors use the 2.4 GHz band.
+* Move to 5 GHz and explain about the walls | hours 1
+  = money+8, fame+2, know.switching+1
+  > It flies in the room. The signal is weaker in the kitchen, and you said so in advance.
+* Set channel 1, 6 or 11, whichever is quieter | hours 1
+  = money+8, fame+1, know.switching+1
+  > It became bearable. Until a new neighbor comes.
+* Turn the power up to the maximum
+  = money+8, fame-1
+  > The router can now be heard louder, but it hears the phones just as badly.
+-
+  = fame-1
+  > The customer bought an “antenna with a booster” at the market.
+
+=== life_two_routers
+from: city
+title: “We bought a second router, and everything is gone”
+text: A family put a second router for the far room and connected the two with a cable from LAN to LAN. Now half of the devices get addresses that have no internet.
+* Turn off DHCP on the second one and give it a free address | hours 1
+  = money+8, fame+2, know.service+2
+  > The second router became just an access point. Only one hands out addresses.
+* Move the cable to the WAN port
+  = money+8, fame+1, know.switching+1
+  > There is internet. The printer in the far room is not visible now: there is NAT between the rooms.
+* Advise returning the router to the store
+  = fame-1
+  > They returned it. The far room is silent again.
+-
+  = fame-1
+  > For a week the family rebooted both routers in turn.
+
+=== life_night_call
+from: city
+needs: done:2
+title: “Sorry it is late, but this is urgent”
+text: A message from {client}: the opening is tomorrow at eight, and the payment terminal does not see the network. The voice sounds as if there have already been tears.
+hours: 3
+* Go now at the urgent rate | hours 2
+  = money+24, fame+2, energy-5
+  > A loose connector. Ten minutes of work and gratitude for years.
+* Guide them by phone | chance talk
+  = fame+2, money+8, know.service+1
+  > “Do you see a light? It is off? Push the plug in until it clicks.” It clicked.
+  != fame-1
+  !> They pulled out the cash register’s cable as well. In the morning you had to go and fix both.
+* Come in the morning by seven | hours 1
+  = money+8, fame+1, energy-3
+  > You made it four minutes before the first customer.
+-
+  = fame-3
+  > They opened with a sign “Cash only”.
+
+=== life_grandpa
+from: city
+title: A grandfather with a box and a question
+text: A retired neighbor brought a box: an eight-port switch, a coil of cable and a request “so that my granddaughter can study”. The payment is homemade pies.
+* Do everything in an evening | hours 2
+  = fame+3, energy+3, know.switching+1
+  > Your neighbor had repaired TVs for forty years and crimped the second end alone. Better than you.
+* Take the switch as payment | hours 2
+  = fame+1, know.switching+2, know.switching+1
+  > The switch turned out to be a managed one. Your neighbor did not know that, you told them.
+* Refuse: you are not a charity
+  = fame-1
+  > A nod. By dinner the whole yard knew about it.
+-
+  = fame-1
+  > The box stood at your door for a while and disappeared.
+
+=== life_school_talk
+from: city
+cast: place = A school | A library | A job center
+title: You are invited to talk about your profession
+text: {place} is writing to you: they need a real person who will explain how the internet works. There is no money, but the hall will be full.
+* Come and show with ropes how packets travel | hours 2
+  = fame+2, know.service+2
+  > Three people came up afterwards. One of them turned out to own a store.
+* Send a presentation
+  = fame-1
+  > It was read aloud. Nobody woke up.
+* Refuse: no time
+  = energy+1
+  > The evening passed quietly.
+-
+  = fame-1
+  > Your name stayed on the poster, and there was nobody on the stage.
+
+=== life_exclusive
+from: city
+needs: done:3
+cast: agent = real estate agent | building foreman | cash register dealer | alarm technician
+title: “Let me bring you clients”
+text: A local {agent} is ready to send you everyone who needs a network. For each one they want a tenth.
+* Agree and write down the terms | hours 1
+  = offer, know.service+1, money-8
+  > The first client from them came on the same day.
+* Agree in words | chance 55
+  = offer
+  > It works. While they remember what you agreed on.
+  != fame-2
+  !> They promised people a discount in your name. You were the last to know.
+* Refuse
+  = know.service+1
+  > They found another technician. Now they send people there.
+-
+  = fame-1
+  > They decided that you have enough work.
+
+=== life_neighbour_steals
+from: city
+title: “Someone is on our Wi-Fi”
+text: A client shows you a list of connected devices: it has a TV they do not own. The network password, they say, is “simple, so as not to forget it”.
+* Change the password, turn on WPA3 or WPA2 and turn off WPS | hours 1
+  = money+8, fame+2, know.protection+2
+  > The TV disappeared. The neighbor from upstairs was the first to say hello for the first time.
+* Add a filter by MAC addresses
+  = money+8, fame-1, know.switching+1
+  > It helped for a day. A MAC is faked faster than a password is typed.
+* Hide the network name
+  = money+8, fame-1
+  > The network hid from its owner. The neighbor can see it.
+-
+  = fame-1
+  > The neighbor finished watching the season.
+
+=== life_cheap_cable
+from: self
+needs: !fact:good_cable
+title: A coil of cable at half price
+text: At the market they sell three hundred meters of “copper” for half the usual price. The core is suspiciously light where it is cut: it looks like copper-clad aluminum.
+* Buy real copper | money 40
+  = fame+1, know.switching+1, fact:good_cable
+  > It costs more, but cameras do not go dark over PoE and the wires do not break at bends.
+* Take the cheap coil | money 16
+  = money+8, later:life_cable_back@30
+  > You saved money on two orders.
+* Buy nothing, the leftovers will do
+  = energy+1
+  > The leftovers were only just enough.
+-
+  = energy-1
+  > A competitor bought the coil.
+
+=== life_cable_back
+chained: yes
+from: city
+title: The cameras go dark when it is cold
+text: A client complains: on the cable from that cheap coil the PoE cameras keep rebooting. Aluminum conducts worse, and too little voltage reaches the camera.
+* Replace it with copper at your own expense | hours 3 | money 32
+  = fame+2, know.switching+1
+  > You admitted that you had tried to save. The client appreciated it without showing it.
+* Put an injector closer to the cameras | hours 1 | money 16
+  = fame+1, know.switching+1
+  > The powered line became shorter, the cameras no longer blink.
+* Blame the cameras | chance 40
+  = fame-1
+  > The client bought new cameras. They go dark too, but less often.
+  != fame-4
+  !> Another technician cut the cable open and showed everything.
+-
+  = fame-3, review:1
+  > Someone broke into the store at night. There is no recording.
+
+=== life_favor_back
+from: city
+needs: fame>32
+cast: gift = an old server cabinet | three written-off laptops | a chair from a closed office
+title: You are offered things for free
+text: Someone you know is clearing a room and is ready to give away {gift}. You need to pick it up today.
+* Take it and strip it for parts | hours 2
+  = money+8, know.switching+1, energy-3
+  > Half for work, half for sale.
+* Help to move out the rest | hours 3
+  = fame+2, money+8, energy-5
+  > In a corner there was a business card of the owner of the next warehouse, and it went to you.
+* Refuse, there is nowhere to store it
+  = energy+1
+  > But you can still walk around at home.
+-
+  = fame-1
+  > Everything went to the dump.
+
+=== life_doc_request
+from: city
+needs: done:2
+title: “So what is plugged in where?”
+text: {client} asks for a diagram of what you did. You had drawn it on the router’s box, and the box was thrown away.
+* Come, trace the cables and draw it properly | hours 2
+  = fame+2, know.switching+1, know.switching+1
+  > The sheet hangs inside the cabinet. The next technician will bless you.
+* Sketch it from memory | chance know
+  = fame+1
+  > Your memory did not let you down.
+  != fame-2
+  !> They unplugged the wrong port by your diagram. The cash desk stopped.
+* Say that the diagram costs extra
+  = money+16, fame-1
+  > They paid. And underlined it in the review.
+-
+  = fame-2
+  > An electrician cut off an “extra” cable.
+
+=== life_burnt_evening
+from: self
+needs: energy<55
+title: The third dinner in a row at someone else’s cabinet
+text: Your friends have stopped inviting you: you will not come anyway. Today they invited you once more.
+* Go and turn the phone off
+  = energy+14, fame-1
+  > The world did not collapse. Two people wrote and waited until morning.
+* Go with the phone in your hand
+  = energy+5
+  > You went out to the stairs three times. Your friends were counting.
+* Refuse and go to sleep
+  = energy+9, know.service-1
+  > You slept well. You are looking through the photos of the evening alone.
+-
+  = energy-4
+  > You never answered. Next time they will not invite you.
+
+=== life_rent_tool
+from: city
+needs: fact:tools
+title: Someone asks for your tools “for a couple of hours”
+text: A beginner asks for a crimper and a tester and says they will be back by evening. You remember being just like that.
+* Go along and show how it is done | hours 2
+  = know.service+2, fame+2
+  > Your number was saved under the name “Teacher”.
+* Lend them on a word of honor | chance 60
+  = fame+1
+  > They came back clean and with a chocolate bar.
+  != drop:tools, energy-2
+  !> They came back a week later. The crimper’s jaws are worn.
+* Do not lend them
+  = fame-1
+  > The beginner bought the same ones. It is probably for the best.
+-
+  = fame-1
+  > The beginner waited for an answer and was late for a first order.
+
+=== life_wrong_quote
+from: city
+needs: order:taken
+title: The customer adds “one more little thing”
+text: The job is taken and agreed on, and today they ask you to do cameras, a TV and a printer in the basement “while you are at it”. Not a word about extra pay.
+* Write down a list and price it separately | chance talk
+  = money+40, know.service+1
+  > They paid extra and stopped calling it a little thing.
+  != fame-1, know.service+1
+  !> “We thought it was included.” There was a bad aftertaste.
+* Do everything so as not to quarrel | hours 3
+  = fame+2, energy-4
+  > They love you. Now there will always be little things.
+* Refuse: that is not what was agreed
+  = fame-1
+  > You are right, and everyone felt it.
+-
+  = fame-2
+  > The silence was taken for agreement, and then for deceit.
+
+=== life_dug_cable
+from: city
+needs: done:3
+cast: who/what = Road workers/an excavator | Builders/a hammer drill | Gardeners/a spade | Rodents/teeth
+title: {who} got to your cable
+text: A message from {client}: the connection is gone. The cable was broken by {what}. Your work has nothing to do with it, but you are the one they call.
+* Come and restore it for money | hours 2
+  = money+48, fame+1, know.switching+1
+  > You fixed it and laid it in a corrugated pipe. They will not get to it a second time.
+* Restore it for free since you installed it | hours 2
+  = fame+3, energy-2
+  > Nobody here expected that from a technician.
+* Explain by phone that the warranty does not cover it
+  = fame-1, know.service+1
+  > True, but it did not make the network come back.
+-
+  = fame-2
+  > They called someone else, who twisted the wires together and wrapped them in tape.
+
+=== life_provider_blame
+from: city
+cast: isp = Gorodok | Magistral | DomSvyaz
+title: The provider says it is your fault
+text: The client’s speed is low. The support of {isp} checked “from their side” and advised changing the technician.
+* Connect a laptop straight to the provider’s cable and measure | hours 1
+  = fame+2, know.switching+1, know.routes+1
+  > The speed is the same without the router. The result went to the provider, and they found the fault on their own side.
+* Believe it and set everything up again | hours 3
+  = energy-4, know.switching+1
+  > Everything is set up perfectly. The speed is the same.
+* Quarrel with support | chance 35
+  = fame+1
+  > You got a real engineer who moved the client to another port.
+  != energy-5, fame-1
+  !> Forty minutes of music and “your call is very important to us”.
+-
+  = fame-2
+  > The client followed the provider’s advice.
+
+=== life_dns_joke
+from: city
+cast: site = the bus timetable | the clinic’s site | the school’s site | the delivery page
+title: “There is internet, but sites do not open”
+text: The messenger works, but {site} does not open. Ping to 8.8.8.8 goes through, names are not found.
+* Check with nslookup and set a working DNS | hours 1
+  = money+8, fame+2, know.service+2
+  > The provider’s name server was down. Ten minutes of work if you know where to look.
+* Reinstall the browser | hours 1
+  = money+8, fame-1
+  > The new browser fails to open sites much more beautifully.
+* Say it will pass by itself | chance 50
+  = energy+1
+  > The provider fixed DNS by lunch.
+  != fame-2
+  !> It did not pass. The client learned the word DNS from another technician.
+-
+  = fame-1
+  > For three days the client asked the driver for the timetable.
+
+=== life_camera_public
+from: self
+needs: done:2
+title: Someone’s cameras are visible to the whole internet
+text: You were looking for a router model and came across a live view of a warehouse in your city. The port is forwarded outside, the password is the default one.
+* Find the owner and show it in person | hours 1
+  = fame+2, offer, know.protection+1
+  > The owner turned pale, closed the laptop and asked when you could come.
+* Write anonymously
+  = energy+1
+  > The letter went to spam. The cameras keep broadcasting.
+* Post a picture in the chat as a warning
+  = fame-3
+  > People discussed not the cameras but you: whether you can be let near a network.
+-
+  = energy-2
+  > A week later the warehouse was robbed. You know how they chose the time.
+
+=== life_partner_job
+from: city
+needs: fame>30
+cast: job = the network in a gym | three floors of a hotel | a building materials warehouse
+title: A colleague invites you to a big job
+text: A technician you know is short of hands: {job}. They pay by the day, but they make all the decisions, and they do not label cables.
+* Go for a day | hours 6
+  = money+40, energy-7, know.switching+2
+  > Your hands ache. But you saw how big jobs are done and how they should not be.
+* Go if we label the cables | hours 6 | chance talk
+  = money+40, fame+1, know.service+1, energy-6
+  > “Fine, label them.” Later your labels helped your colleague too.
+  != know.service+1
+  !> “I need an installer, not a philosopher.”
+* Refuse
+  = energy+2
+  > Your colleague managed and tells people that you are busy.
+-
+  = fame-1
+  > Your colleague waited for you on the site until ten.
+
+=== life_warranty
+from: city
+needs: done:3
+cast: thing/how = The router/burned out | The switch/went silent | The power supply/started to smell of burning
+title: {thing} {how} after a month
+text: {client} demands a replacement: you chose the device, the receipt is lost, the store shrugs.
+* Take it to the service center yourself | hours 2
+  = fame+2, know.service+1
+  > They confirmed the warranty by the serial number even without a receipt.
+* Put in your own and take this one | money 24
+  = fame+3
+  > The client is working, and the burnt one is at your place: for connectors.
+* Remind them that they bought it
+  = fame-2
+  > You reminded them. They reminded everyone they know of it.
+-
+  = fame-3, review:2
+  > They bought the device from a competitor. Together with maintenance.
+
+=== life_storm
+from: self
+needs: done:3
+title: There was a thunderstorm at night
+text: The phone has not stopped since morning: ports burned out in three places where the cable ran outside without protection. You cannot make it to everyone.
+hours: 4
+* Visit everyone in turn and warn them about the times | hours 5
+  = money+32, fame+2, energy-6
+  > By evening all three were working. Two got surge protection and a grounded shield.
+* Take the most generous one | hours 2
+  = money+16, fame-1
+  > That client is pleased. The other two saw your car at the house.
+* Put everyone in one chat and help with advice | hours 1 | chance 55
+  = fame+1, know.service+1
+  > Two managed with a spare port until tomorrow.
+  != fame-1
+  !> They quarreled in the chat over whose trouble was more important.
+-
+  = fame-3
+  > The storm has passed, but the hurt feelings stayed.
+
+=== life_static_ip
+from: city
+cast: device = The printer | The cash desk server | The video recorder
+title: {device} disappears every morning
+text: Its address was once typed in by hand, and it falls into the range that DHCP hands out. In the morning someone’s phone gets this address.
+* Exclude the address from the DHCP range | hours 1
+  = money+8, fame+2, know.service+2
+  > The two devices no longer argue over one address.
+* Change the address to the next one | chance 40
+  = money+8, fame+1
+  > Nobody has taken the next address so far.
+  != fame-1, know.switching+1
+  !> Two days later another phone got it.
+* Forbid employees to use phones
+  = fame-2
+  > The problem disappeared together with respect for you.
+-
+  = fame-1
+  > Every morning starts with pulling out the plug.
+
+=== life_school_kid
+from: city
+title: “Make it so that he cannot play at night”
+text: A mother asks you to turn off her son’s internet after ten. The son stands next to her and smiles: he is already sharing it from his phone.
+* Set up a schedule and talk to both | hours 1
+  = money+8, fame+2, know.service+1
+  > They agreed on eleven. The schedule was hardly needed.
+* Only set up a schedule
+  = money+8, know.switching+1
+  > A week later the son showed his mother how to get around it.
+* Show the son how networks work | hours 2
+  = fame+2, know.service+1, energy-1
+  > He dropped the game for the router’s console. The mother is not sure that this is better.
+-
+  = fame-1
+  > At ten in the evening the mother turns off the main switch.
+
+=== life_bank_loan
+once: yes
+from: self
+needs: money<112
+title: The bank approved something you did not ask for
+text: They offer twenty-five thousand “to develop your business”. Thirty-one must be paid back.
+* Take it | hours 1
+  = money+200, later:life_loan_due@60
+  > The money is in the account. The date of repayment is circled in red.
+* Refuse
+  = know.service+1, energy+1
+  > You are still small, but you owe nobody.
+* Ask people you know for less and without interest | chance talk
+  = money+64, fame-1
+  > They helped. And asked you not to hurry.
+  != fame-1
+  !> Everyone suddenly remembered urgent business.
+-
+  = energy-1
+  > The bank calls every day at nine in the morning.
+
+=== life_loan_due
+chained: yes
+from: self
+title: Time to pay the bank back
+text: The date has come: thirty-one thousand by the end of the day.
+hours: 10
+* Pay everything back | money 248
+  = energy+4
+  > The account is closed. You sleep better.
+* Extend it and pay only the interest | money 48
+  = later:life_loan_due@60
+  > The bank did not object. The bank never objects.
+-
+  = money-280, fame-2, energy-5
+  > They took it themselves, with a fine, and called your client.
+
+=== life_app_review
+from: city
+needs: fame>40
+title: They want to write about you
+text: The city site is making a story about technicians you can trust. They ask you to tell about your hardest case.
+* Tell about a mistake and how you fixed it | hours 1
+  = fame+3, know.service+1
+  > Readers remembered not the mistake but that you came back.
+* Tell only about victories | hours 1
+  = fame+1
+  > It came out like an ad. And people scroll past it like an ad.
+* Ask for money for the interview
+  = fame-2
+  > They wrote about a competitor.
+-
+  = fame-1
+  > You are not on the list of technicians.
+
+=== life_data_found
+from: self
+needs: done:3
+title: Someone’s documents on a client’s old disk
+text: You took a computer for disposal, given to you by {client}. It holds passports and contracts for six years.
+* Wipe it with overwriting and send the client a confirmation | hours 1
+  = fame+2, know.protection+2
+  > The client did not know that deleted files can be recovered. Now they do.
+* Smash the disk with a hammer
+  = energy+2, fame+1
+  > Reliable and pleasant.
+* Format it quickly and sell it | chance 70
+  = money+24
+  > The buyer did not look for anything.
+  != fame-5
+  !> The buyer found the passports and called their owners.
+-
+  = fame-1
+  > The disk lies on your desk and waits for someone’s hands.
+
+=== team_birthday
+from: self
+with: worker
+title: {who} has a birthday today
+text: The payroll program remembered it, not you. There is still time before the end of the day.
+* Gather everyone for half an hour | hours 1 | money 8
+  = know.service+1, mood+15
+  > The cake is crooked, the speech is short, and it will be remembered for a long time.
+* Let them go home early
+  = mood+16
+  > The best present for someone who never has time.
+* Congratulate them tomorrow
+  = mood-3
+  > Tomorrow it already sounded like an apology.
+-
+  = mood-6
+  > Only the program sent its congratulations.
+
+=== team_wrong_config
+from: worker
+with: worker
+needs: dept:support
+title: {who} deleted the wrong setting
+text: The client had no telephony for an hour. There was no copy of the settings, they were restored from memory. {who} came and told you about it first.
+* Thank them for honesty and introduce a rule: a copy first | hours 1
+  = mood+10, skill+4, know.service+1, fame-1
+  > The rule hangs over the desk, and it was written by the one who made the mistake.
+* Refund the client for a day | money 24
+  = fame+1, mood+2
+  > The client stayed. Nobody looked into the mistake.
+* Take away the right to change anything
+  = mood-22
+  > There are no more mistakes. No work either: all changes wait for you.
+-
+  = fame-2, mood-12
+  > Next time they will not tell you.
+
+=== team_remote
+from: worker
+with: worker
+title: {who} wants to work from home
+text: “Half of the tasks are done remotely anyway. Two days a week, and I will not spend three hours on the road.”
+* Set up a VPN with a second factor and try it for a month | hours 2
+  = know.protection+2, mood+23
+  > It is quieter at home. Tickets are closed faster.
+* Allow it, open the access as it is | chance 55
+  = mood+19
+  > No stranger has found this port so far.
+  != fame-3, energy-5
+  !> The remote desktop port was found in two days. The evening went on changing passwords.
+* Refuse
+  = mood-11
+  > Three hours a day are now spent on being hurt.
+-
+  = mood-9
+  > They waited a week for an answer. Now they wait for other offers.
+
+=== sales_promise_moon
+from: worker
+with: worker
+needs: dept:sales
+title: {who} promised a client “never to go down”
+text: The contract says “100% availability”. The client signed without looking, and you are reading it for the first time.
+* Call back and correct it to an honest 99.5% | hours 1 | chance talk
+  = fame+1, know.service+1, skill+3
+  > The client did the sums: that is up to two days of downtime a year. Agreed and thanked you for being direct.
+  != fame-1, money-16
+  !> The client asked for a discount for every tenth of a percent.
+* Leave it and hope | chance 45
+  = money+48
+  > A month passed without failures.
+  != money-64, fame-2
+  !> It went down for nine minutes. Under the contract you owe for everything.
+* Break the contract
+  = fame-2, mood-5
+  > But no surprises.
+-
+  = money-32, mood-2
+  > The very first failure cost you a penalty.

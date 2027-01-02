@@ -42,7 +42,7 @@ class TranslationTest {
     @Test
     fun everyStringIsInBothLanguages() {
         val folders = sources.map { File(it, "res") }.filter { it.isDirectory }
-        assertTrue(folders.size >= 8)
+        assertTrue(folders.size >= 7)
         folders.forEach { res ->
             val english = strings(File(res, "values"))
             val russian = strings(File(res, "values-ru"))
@@ -60,7 +60,7 @@ class TranslationTest {
     fun everyContentFileIsInBothLanguages() {
         val pairs = sources.map { File(it, "resources") }.flatMap { it.listFiles().orEmpty().toList() }
             .filter { it.isDirectory && it.name.endsWith("-en") }.map { File(it.path.removeSuffix("-en")) to it }
-        assertEquals(setOf("builtin", "duel", "career"), pairs.map { it.first.name }.toSet())
+        assertEquals(setOf("builtin", "duel"), pairs.map { it.first.name }.toSet())
         pairs.forEach { (russian, english) ->
             assertEquals(russian.list().orEmpty().toSet(), english.list().orEmpty().toSet())
             russian.listFiles().orEmpty().forEach { file ->
@@ -74,6 +74,15 @@ class TranslationTest {
                 expected.zip(actual).forEach { (a, b) -> assertEquals("$translated: lines of ${a.first}", a.second, b.second) }
             }
         }
+    }
+
+    /** The events of the game keep their languages in folders of one parent; their ids and rules are compared by the tests of the game. */
+    @Test
+    fun theEventsOfTheGameAreInBothLanguages() {
+        val events = sources.map { File(it, "resources/game-events") }.single { it.isDirectory }
+        assertEquals(setOf("en", "ru"), events.list().orEmpty().toSet())
+        assertEquals(File(events, "ru").list().orEmpty().toSet(), File(events, "en").list().orEmpty().toSet())
+        File(events, "en").listFiles().orEmpty().forEach { f -> assertTrue("$f has Russian text", f.readLines().none { cyrillic.containsMatchIn(it) }) }
     }
 
     /** Name of a block and the number of its lines with their first marks, so a missing choice or task is noticed. */

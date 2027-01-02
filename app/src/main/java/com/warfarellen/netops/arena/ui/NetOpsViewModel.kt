@@ -617,6 +617,8 @@ class NetOpsViewModel(
                 ?: mode.titleRu
 
             val firstTopoGraph = questions.firstOrNull()?.let(::openingGraph)
+            // The start ends here: once the session is shown it can be closed, and the next start must not be ignored.
+            sessionStart = null
             activeSessionFlow.value = ActiveSessionState(
                 mode = mode,
                 difficulty = chosenDifficulty,
@@ -1597,7 +1599,6 @@ class NetOpsViewModel(
                 navigateInShell("lab/lie")
             }
             AiTask.EXPLAIN -> navigateInShell("lab/explain")
-            AiTask.PROVIDER -> navigateInShell("lab/provider")
             AiTask.INTERVIEW -> navigateInShell("lab/interview")
             AiTask.PROTOCOL_TRACE -> {
                 loadStepperTraces()
@@ -1633,7 +1634,7 @@ class NetOpsViewModel(
         background.openRequest.value = null
         // After a cold start the content is still being loaded.
         uiState.first { it.categories.isNotEmpty() }
-        if (id == com.warfarellen.netops.arena.career.CareerNotifications.OPEN) openCareer() else openWork(id)
+        if (id == com.warfarellen.netops.arena.game.FirmNotifications.OPEN) openCareer() else openWork(id)
     }
 
     private fun openCareer() {
@@ -4034,8 +4035,8 @@ class NetOpsViewModel(
 
     // ---------------- Packet builder + AI ----------------
 
-    /** The company of the career game, when there is one. Set by the activity: tests of the view model have no game. */
-    var gainInCareer: suspend (com.warfarellen.netops.arena.model.Evidence) -> com.warfarellen.netops.arena.engine.career.LogEntry? = { null }
+    /** The company of the game "My company", when there is one. Set by the activity: tests of the view model have no game. */
+    var gainInCareer: suspend (com.warfarellen.netops.arena.model.Evidence) -> String? = { null }
 
 
     val lie = com.warfarellen.netops.arena.ui.duel.LieController(
@@ -4072,19 +4073,12 @@ class NetOpsViewModel(
         }
     )
 
-    /** Talks with the people of the career game. The game itself takes the result, so there is nothing to award here. */
+    /** Talks with the people of the game "My company". The game itself takes the result, so there is nothing to award here. */
     val careerTalk = com.warfarellen.netops.arena.ui.duel.DialogController(
         scope = viewModelScope, state = background.career, work = background.work, store = aiConfigStore,
         ai = com.warfarellen.netops.arena.data.ai.DialogAi(engines.ai.llm), config = { uiState.value.aiConfig },
         stillHere = ::stillHere, onStarted = { id, retry -> id.orRetry(retry) }, award = { _, _, _, _, _ -> null }
     )
-
-    /** Writes the incident the career game waits for right here while the game is open, without waiting for the background service. */
-    fun writeCareerIncident(game: com.warfarellen.netops.arena.career.CareerGame) {
-        viewModelScope.launch {
-            com.warfarellen.netops.arena.career.CareerWriter(game, com.warfarellen.netops.arena.data.ai.CareerAi(engines.ai.llm), { uiState.value.aiConfig.forActivity(AiActivity.CAREER) }).write()
-        }
-    }
 
     private val packetAiFlow = background.packetAi
     val packetAi: StateFlow<com.warfarellen.netops.arena.ui.coach.PacketAiUiState> = packetAiFlow
@@ -4182,33 +4176,6 @@ class NetOpsViewModel(
         val list = packetAiFlow.value.custom.filterNot { it.id == id }
         packetAiFlow.value = packetAiFlow.value.copy(custom = list)
         viewModelScope.launch { aiConfigStore.writeCache(PACKET_SCENARIOS_CACHE, withContext(Dispatchers.Default) { com.warfarellen.netops.arena.model.PacketScenarioCodec.encodeAll(list) }) }
-    }
-
-    // ---------------- Orders of the game "Own provider" ----------------
-
-    val providerAi: StateFlow<com.warfarellen.netops.arena.ui.provider.ProviderAiState> = background.providerAi
-
-    /** Has a model write a job of a client for the network of [game]. It goes on while the player builds. */
-    fun writeProviderOrder(game: com.warfarellen.netops.arena.provider.ProviderGame, request: String) {
-        val config = uiState.value.aiConfig.forActivity(AiActivity.PROVIDER)
-        val world = game.live.value?.world
-        if (!config.isConfigured || world == null || background.providerAi.value.isWriting) return
-        background.providerAi.value = com.warfarellen.netops.arena.ui.provider.ProviderAiState(isWriting = true)
-        val here = stillHere()
-        background.work.start(
-            AiTask.PROVIDER, AppText.get(R.string.provider_title), AppText.get(R.string.provider_order_writing),
-            onStopped = { background.providerAi.update { it.copy(isWriting = false) } }
-        ) {
-            com.warfarellen.netops.arena.data.ai.ProviderAi(engines.ai.llm).order(config, world, request, labLevel())
-                .onSuccess { order ->
-                    game.offer(order)
-                    background.providerAi.value = com.warfarellen.netops.arena.ui.provider.ProviderAiState()
-                    readyUnless(here(this), order.title, "")
-                }.onFailure {
-                    background.providerAi.value = com.warfarellen.netops.arena.ui.provider.ProviderAiState(error = generationError(it))
-                    failed(generationError(it))
-                }
-        }.orRetry { writeProviderOrder(game, request) }
     }
 
     // ---------------- Protocol debugger + AI ----------------
@@ -4589,6 +4556,7 @@ class NetOpsViewModel(
                 topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(topicId, message = AppText.get(R.string.net_ops_view_model_dlya_proverki_net_zadach), isError = true)
                 return@launch
             }
+            courseCheckJob = null
             openStepCheck(topic, step, questions)
         }
     }
@@ -4635,6 +4603,8 @@ class NetOpsViewModel(
         questions: List<ChallengeQuestion>
     ) {
         val firstTopo = questions.first().let(::openingGraph)
+        // Before the check is shown: a check skipped at once has already opened the next step.
+        _openStepKey.value = null
         activeSessionFlow.value = ActiveSessionState(
             mode = GameMode.TRACK_DRILL,
             difficulty = QuizDifficulty.ADAPTIVE,
@@ -4648,7 +4618,6 @@ class NetOpsViewModel(
             courseTopicId = topic.id,
             canSkipCheck = step.canSkip
         )
-        _openStepKey.value = null
     }
 
     /** AI writes the check of a step. The tasks are saved with the step, so a check that was left waiting starts at once later. */

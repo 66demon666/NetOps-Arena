@@ -1,0 +1,522 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="game_parts">
+        <item>Ports</item>
+        <item>MAC table</item>
+        <item>Copies</item>
+        <item>VLAN</item>
+        <item>Routes</item>
+        <item>ARP</item>
+        <item>MAC rewrite</item>
+        <item>NAT</item>
+        <item>Filter</item>
+        <item>Limit</item>
+        <item>Encryption</item>
+        <item>Sorting</item>
+        <item>WRED</item>
+        <item>MMU</item>
+        <item>Scheduler</item>
+        <item>CPU</item>
+        <item>CPU guard</item>
+        <item>BGP</item>
+        <item>OSPF</item>
+        <item>Subscribers</item>
+        <item>Operator</item>
+        <item>Cache</item>
+        <item>Analyzer</item>
+    </string-array>
+    <string-array name="game_parts_about">
+        <item>Cables are plugged in here. A packet comes in through \"arrived\" and leaves through \"sent\".</item>
+        <item>Remembers who sits behind which port. A known address goes to one port, an unknown one goes to the block \"Copies\".</item>
+        <item>Makes a copy of a packet for every port: this is how somebody who is not in the table yet is found.</item>
+        <item>Lets only the chosen networks through and does not let them see each other.</item>
+        <item>The table of routes: decides which neighbour gets the packet. Without a CPU it cannot answer questions about the router itself.</item>
+        <item>Finds the MAC address of the next neighbour. If there is none, it asks through the CPU.</item>
+        <item>Puts new MAC addresses into the packet and lowers the TTL. Packets whose TTL has run out go to the CPU.</item>
+        <item>Hides home addresses behind one public address. Without it operators do not know the way back.</item>
+        <item>Throws away what should not come in: scans, floods, forged addresses.</item>
+        <item>Keeps every subscriber within the plan, so that one of them does not take everything.</item>
+        <item>Encrypts the traffic. A second block like this at the other end decrypts it.</item>
+        <item>Sorts packets into three queues: calls and games, web pages, downloads.</item>
+        <item>Drops a few downloads in advance, so that the queue does not grow to its limit.</item>
+        <item>The shared memory of the device. Packets wait here in queues while the port is busy.</item>
+        <item>Decides which queue the next packet is taken from.</item>
+        <item>The brain of the device: answers questions, keeps ARP and sessions with neighbours. Ordinary traffic does not pass through it.</item>
+        <item>Does not let extra requests bury the processor.</item>
+        <item>Exchanges routes with an operator or an exchange. It needs a CPU, a table of routes and a line to the neighbour.</item>
+        <item>Finds the way between your own routers by itself and goes around a break.</item>
+        <item>People who need the internet. Every flat or workplace takes one port.</item>
+        <item>The one who carries the traffic further. The cable goes into a port, the BGP line goes into the socket \"session\".</item>
+        <item>A server with a copy of popular video: no need to ask the operator for it.</item>
+        <item>An instrument that looks at a copy of the traffic and shows what it is made of.</item>
+    </string-array>
+    <string-array name="game_sockets">
+        <item>arrived</item>
+        <item>sent</item>
+        <item>mirror</item>
+        <item>in</item>
+        <item>known</item>
+        <item>unknown</item>
+        <item>out</item>
+        <item>for myself</item>
+        <item>replies</item>
+        <item>routes</item>
+        <item>TTL is over</item>
+        <item>urgent</item>
+        <item>important</item>
+        <item>ordinary</item>
+        <item>sessions</item>
+        <item>CPU</item>
+        <item>to the neighbour</item>
+        <item>session</item>
+        <item>copy</item>
+    </string-array>
+    <string-array name="game_signals">
+        <item>traffic</item>
+        <item>for the device itself</item>
+        <item>routes</item>
+        <item>a copy of the traffic</item>
+    </string-array>
+    <string-array name="game_gears">
+        <item>Switch 24</item>
+        <item>Switch 48</item>
+        <item>Router</item>
+        <item>Core 10G</item>
+        <item>PON station</item>
+        <item>Cache server</item>
+        <item>Analyzer</item>
+        <item>Patch panel</item>
+        <item>Cable organizer</item>
+        <item>Fibre panel</item>
+        <item>UPS</item>
+        <item>Fans</item>
+        <item>Cabinet</item>
+        <item>Rack</item>
+        <item>1G module</item>
+        <item>10G module</item>
+    </string-array>
+    <string-array name="game_gears_about">
+        <item>24 ports of 1 Gbit/s and 2 slots for modules</item>
+        <item>48 ports of 1 Gbit/s and 4 slots for modules</item>
+        <item>8 ports, 2 slots for modules, much room for blocks</item>
+        <item>24 ports and 8 slots of 10 Gbit/s, knows routes</item>
+        <item>8 ports, each holds 32 flats on one fibre</item>
+        <item>Keeps popular video at your place, traffic to the operator falls</item>
+        <item>Shows what the traffic is made of</item>
+        <item>Cables from the flats come here</item>
+        <item>Hides 48 cords, the cabinet does not overheat</item>
+        <item>Needed where fibre comes in from the street</item>
+        <item>Keeps the cabinet alive when the building has no power</item>
+        <item>Takes 15 degrees away</item>
+        <item>One more node in a large building</item>
+        <item>A place for devices in the data centre</item>
+        <item>One is needed at each end of a street cable</item>
+        <item>The same, but 10 Gbit/s. Fits the core</item>
+    </string-array>
+    <string-array name="game_reels">
+        <item>Copper</item>
+        <item>Shielded</item>
+        <item>Multimode</item>
+        <item>Single-mode</item>
+    </string-array>
+    <string-array name="game_reels_about">
+        <item>up to 90 m, afraid of machines</item>
+        <item>up to 90 m, not afraid of noise</item>
+        <item>up to 400 m, fibre inside a building</item>
+        <item>up to 20 km, fibre for the street</item>
+    </string-array>
+    <string-array name="game_suppliers">
+        <item>Shop in the city</item>
+        <item>Wholesale store</item>
+    </string-array>
+    <string-array name="game_partners">
+        <item>Backbone</item>
+        <item>Far Link</item>
+        <item>Exchange</item>
+        <item>Video service</item>
+        <item>Clouds</item>
+        <item>Rival</item>
+    </string-array>
+    <string-array name="game_partners_about">
+        <item>Knows the whole internet. Lends 64 addresses, the easiest one to begin with.</item>
+        <item>The whole internet too, cheaper per megabit, but dearer every day.</item>
+        <item>Knows only video, clouds and city sites. Meets you in the data centre, BGP is needed.</item>
+        <item>Only video, but without a price for megabits. Data centre and BGP.</item>
+        <item>Only cloud services. Data centre and BGP.</item>
+        <item>City sites and the neighbours in the other network. Data centre and BGP.</item>
+    </string-array>
+    <string-array name="game_kinds">
+        <item>House</item>
+        <item>Cafe</item>
+        <item>School</item>
+        <item>Office</item>
+        <item>Warehouse</item>
+        <item>Plant</item>
+        <item>Data centre</item>
+        <item>Your office</item>
+    </string-array>
+    <string-array name="game_streets">
+        <item>Garden Street</item>
+        <item>Factory Street</item>
+        <item>River Street</item>
+        <item>School Street</item>
+        <item>Station Street</item>
+        <item>Field Street</item>
+        <item>Peace Street</item>
+        <item>North Street</item>
+        <item>Maple Street</item>
+        <item>Post Street</item>
+        <item>Lake Street</item>
+        <item>Quiet Street</item>
+        <item>Forest Street</item>
+        <item>Mill Street</item>
+        <item>Bright Street</item>
+        <item>New Street</item>
+    </string-array>
+    <string-array name="game_techs">
+        <item>VLAN</item>
+        <item>Queues</item>
+        <item>Plan limits</item>
+        <item>Filters</item>
+        <item>Joined links</item>
+        <item>OSPF</item>
+        <item>BGP</item>
+        <item>Sharing between routes</item>
+        <item>Encryption</item>
+        <item>Port mirror</item>
+        <item>Cache</item>
+        <item>PON</item>
+        <item>Own fibre</item>
+        <item>10 gigabit</item>
+    </string-array>
+    <string-array name="game_techs_about">
+        <item>Different networks on one switch. A school cannot be connected without it.</item>
+        <item>Calls and games do not suffer when downloads fill the port.</item>
+        <item>One neighbour no longer takes the whole link.</item>
+        <item>The blocks \"Filter\" and \"CPU guard\" against attacks.</item>
+        <item>Two cables between devices work as one (LACP).</item>
+        <item>Your routers go around a break by themselves. Plants ask for it.</item>
+        <item>Sessions with operators, the exchange, the data centre.</item>
+        <item>The table of routes shares traffic between equal neighbours (ECMP).</item>
+        <item>Nobody can read the drawings of a plant on the way.</item>
+        <item>The analyzer sees what the network is busy with.</item>
+        <item>A server with video stands at your place, the bill of the operator falls.</item>
+        <item>One fibre for 32 flats: cheap for large houses.</item>
+        <item>Your own fitters lay fibre without a contractor, a third cheaper.</item>
+        <item>The core and 10 Gbit/s modules.</item>
+    </string-array>
+    <string-array name="game_fields">
+        <item>Switching</item>
+        <item>Routes</item>
+        <item>Cables</item>
+        <item>Protection</item>
+        <item>Service</item>
+    </string-array>
+    <string-array name="game_uses">
+        <item>Video</item>
+        <item>Clouds</item>
+        <item>Web</item>
+        <item>Games</item>
+        <item>Calls</item>
+        <item>City sites</item>
+    </string-array>
+    <string-array name="game_queues">
+        <item>urgent</item>
+        <item>important</item>
+        <item>ordinary</item>
+    </string-array>
+    <string-array name="game_queues_about">
+        <item>calls and games</item>
+        <item>web pages</item>
+        <item>video and downloads</item>
+    </string-array>
+    <string-array name="game_threats">
+        <item>Scanning</item>
+        <item>Flood</item>
+        <item>Forged addresses</item>
+    </string-array>
+    <string-array name="game_depts">
+        <item>Fitting</item>
+        <item>Support</item>
+        <item>Sales</item>
+        <item>Operations</item>
+    </string-array>
+    <string-array name="game_depts_about">
+        <item>They lay cables and mend breaks. Without them you do everything.</item>
+        <item>They answer calls. If they cannot keep up, subscribers are unhappy.</item>
+        <item>They bring subscribers faster and keep business clients.</item>
+        <item>They clean and mend devices and learn technologies.</item>
+    </string-array>
+    <string-array name="game_works">
+        <item>Lay cables on a floor</item>
+        <item>Lay a cable along the streets</item>
+        <item>Mend a cable</item>
+        <item>Service a device</item>
+        <item>Look for a fault</item>
+    </string-array>
+    <string-array name="game_whys">
+        <item>Not enough money.</item>
+        <item>You have no hours left today. Tomorrow brings new ones.</item>
+        <item>These sockets are different: only the same colour joins.</item>
+        <item>An outlet and an inlet are needed, and these are the same.</item>
+        <item>This is one and the same place.</item>
+        <item>There is no more room here.</item>
+        <item>No free ports.</item>
+        <item>A cable does not fit here.</item>
+        <item>Learn the technology in the lab first.</item>
+        <item>There is such a block here already.</item>
+        <item>This cannot be removed.</item>
+        <item>It does not fit: not enough units in a row.</item>
+        <item>It is not on the shelf. Order it.</item>
+        <item>Too far for such a cable.</item>
+        <item>Put the device into a cabinet first.</item>
+        <item>This thing is in use.</item>
+        <item>A fibre module is needed at each end. Order modules.</item>
+        <item>This is another building.</item>
+        <item>No cables lead to these people yet: lay them on the floors.</item>
+        <item>No way along the streets.</item>
+        <item>The conditions are not met yet.</item>
+        <item>Everybody is busy with something else.</item>
+        <item>They will not give more.</item>
+        <item>No free cable organizer.</item>
+        <item>The company is closed.</item>
+        <item>This is not there any more.</item>
+    </string-array>
+    <string-array name="game_stops">
+        <item>no cable is connected</item>
+        <item>no power or a torn cable</item>
+        <item>the line leads nowhere</item>
+        <item>a block is missing</item>
+        <item>the network is not allowed in the VLAN</item>
+        <item>no way out to an operator</item>
+        <item>the router needs a CPU</item>
+        <item>there is no route</item>
+        <item>not enough addresses: NAT is needed</item>
+        <item>the neighbour does not know this</item>
+        <item>packets go in a circle</item>
+        <item>nobody decrypts it</item>
+        <item>the queue of a port is full</item>
+        <item>a block is too slow</item>
+        <item>the plan of the operator is too small</item>
+        <item>a bad contact in the cable</item>
+        <item>the limit is in the way</item>
+        <item>a long delay</item>
+    </string-array>
+    <string-array name="game_fixes">
+        <item>Connect with a cable</item>
+        <item>Draw the usual scheme</item>
+        <item>Place what is missing</item>
+        <item>Make the block faster</item>
+        <item>Take a larger plan</item>
+        <item>Add a cable</item>
+        <item>Mend the cable</item>
+        <item>Check the cable with instruments</item>
+        <item>Write a route</item>
+        <item>Allow the network in the VLAN</item>
+        <item>Raise the limit</item>
+        <item>Service the device</item>
+        <item>Sign a contract with an operator</item>
+        <item>Order a device</item>
+    </string-array>
+    <string-array name="game_terms">
+        <item>A port for every place</item>
+        <item>Two networks do not see each other</item>
+        <item>A battery for 15 minutes</item>
+        <item>Two cables along different streets</item>
+        <item>The cable is not afraid of machines</item>
+        <item>The traffic is encrypted</item>
+    </string-array>
+    <string-array name="game_goals">
+        <item>Everybody has good internet</item>
+        <item>Calls and games do not lag</item>
+        <item>Everything works without the first operator too</item>
+        <item>Two networks do not see each other</item>
+        <item>The BGP session is open</item>
+        <item>The analyzer sees the traffic</item>
+        <item>The traffic is encrypted on the way</item>
+        <item>The processor does not choke</item>
+    </string-array>
+    <string-array name="game_entries">
+        <item>Subscribers</item>
+        <item>Business clients</item>
+        <item>Orders</item>
+        <item>Help of friends</item>
+        <item>Sold</item>
+        <item>Salaries</item>
+        <item>Operators</item>
+        <item>Rent</item>
+        <item>Electricity</item>
+        <item>Your living costs</item>
+        <item>Works</item>
+        <item>Fines</item>
+        <item>Tax</item>
+        <item>Interest</item>
+        <item>Training</item>
+        <item>Other</item>
+        <item>Purchases</item>
+    </string-array>
+    <string-array name="game_steps">
+        <item>Agree with the first house</item>
+        <item>Install the switch</item>
+        <item>Join the blocks inside</item>
+        <item>Connect the subscribers</item>
+        <item>Find an operator</item>
+        <item>Connect the operator</item>
+        <item>Wait for the first subscriber</item>
+        <item>Lay cables on the floors</item>
+        <item>Do an order</item>
+        <item>Tidy the cords</item>
+        <item>Connect a second building</item>
+        <item>Build a router</item>
+        <item>Hire an employee</item>
+        <item>Learn a technology</item>
+    </string-array>
+    <string-array name="game_steps_about">
+        <item>Open \"Physics\", tap the highlighted house and agree with its people.</item>
+        <item>Open the cabinet of the house and drag the switch from the shelf to a free unit. Or tap the switch, then the unit.</item>
+        <item>Zoom in on the switch in \"Logic\". Pull lines from socket to socket, or press \"+ block\" and \"Usual scheme\".</item>
+        <item>Pull a cable from the house to the switch. Every flat takes one port.</item>
+        <item>Press \"+ block\" and choose an operator. Backbone is fine: it knows the whole internet.</item>
+        <item>Pull a cable from the switch to the operator.</item>
+        <item>The network is ready. If something is in the way, a card with the button \"Solve\" appears at the bottom of \"Logic\".</item>
+        <item>Only two floors have cables. Open the house in \"Physics\", choose a reel and tap a floor.</item>
+        <item>While there are few subscribers, orders help. Open \"Company\" → \"Orders\".</item>
+        <item>Put a cable organizer into the cabinet and press \"Tidy\". Hanging cords heat the cabinet and break.</item>
+        <item>Press \"Whom to connect\" in \"Physics\" and choose the next one.</item>
+        <item>Two buildings need a router with NAT: the addresses of the operator are not enough for all.</item>
+        <item>It is hard to do alone. \"Company\" → \"People\" → \"Advertise\".</item>
+        <item>\"Company\" → \"Technologies\". An experiment on the bench makes learning almost twice as short.</item>
+    </string-array>
+    <string-array name="game_lacks">
+        <item>already known</item>
+        <item>another one is being learned</item>
+        <item>not enough experience</item>
+        <item>another technology first</item>
+        <item>no device on the shelf</item>
+        <item>nobody to learn it</item>
+    </string-array>
+    <string-array name="game_entry_kinds">
+        <item>Decision</item>
+        <item>Left alone</item>
+        <item>Mended</item>
+        <item>Order</item>
+        <item>Note</item>
+    </string-array>
+    <string-array name="game_zones">
+        <item>Floor %1$d</item>
+        <item>Room</item>
+        <item>Staff room, floor %1$d</item>
+        <item>Classes, floor %1$d</item>
+        <item>Section %1$d</item>
+        <item>Hall %1$d</item>
+    </string-array>
+    <string-array name="game_marks">
+        <item>You listened</item>
+        <item>You asked about them</item>
+        <item>You named a fact</item>
+        <item>You gave credit</item>
+        <item>You agreed on a term</item>
+        <item>You made a promise</item>
+        <item>You admitted a mistake</item>
+        <item>You blamed them</item>
+        <item>You threatened</item>
+        <item>You brushed it aside</item>
+    </string-array>
+    <string-array name="game_exercises">
+        <item>Build a switch</item>
+        <item>Who is behind which port</item>
+        <item>Build a router</item>
+        <item>One address is enough for all</item>
+        <item>A spare operator</item>
+        <item>Two networks in one box</item>
+        <item>A call before a download</item>
+        <item>One has taken everything</item>
+        <item>The network is flooded</item>
+        <item>Two cables as one</item>
+        <item>Routes find themselves</item>
+        <item>The first BGP session</item>
+        <item>Share equally</item>
+        <item>Nobody can read it</item>
+        <item>What is inside</item>
+        <item>Video nearby</item>
+        <item>32 flats on a fibre</item>
+        <item>A wide road</item>
+        <item>A cut line</item>
+        <item>The switch does not look for anybody</item>
+        <item>A router without a brain</item>
+        <item>Not enough addresses</item>
+        <item>A foreign network</item>
+        <item>Calls lag</item>
+        <item>Packets go in circles</item>
+        <item>The processor chokes</item>
+        <item>No spare way</item>
+        <item>BGP is silent</item>
+    </string-array>
+    <string-array name="game_exercises_about">
+        <item>The switch is empty. A packet has to enter a port, find its address in the table, wait in the memory and leave through another port.</item>
+        <item>A switch looks for an unknown address with copies to every port. The block \"Copies\" is missing, and the memory leads nowhere.</item>
+        <item>An empty router stands between the house and the operator. Build the way of a packet in it and do not forget the CPU.</item>
+        <item>There are more people than the operator has addresses. NAT hides everybody behind one.</item>
+        <item>There is one operator, and when it fails everybody is offline. Connect a second one and write a route to it.</item>
+        <item>Pupils and the accounts of a school share one switch. Place a VLAN block and allow both networks.</item>
+        <item>Downloads fill the port, and calls break up. Sort the packets into queues and say which goes first.</item>
+        <item>Neighbours download so much that the link is not enough. Limit each of them to the plan.</item>
+        <item>Rubbish from the internet pours onto the processor. Throw it away with a filter before the table of routes.</item>
+        <item>One cable cannot bear the evening. Lay a second one and switch joining on at both ends.</item>
+        <item>Three routers and two ways. Let them tell each other the way themselves.</item>
+        <item>There is a cable to the operator, but no routes. Join BGP to the processor, to the table and to the neighbour.</item>
+        <item>Two operators, but all the traffic goes to one. Share it between them.</item>
+        <item>Drawings go through a foreign network. Encrypt them at one end and decrypt them at the other.</item>
+        <item>The analyzer stands idle. Give it a copy of the traffic from a port.</item>
+        <item>The link is not wide enough, and half of the traffic is the same video. Connect the cache server.</item>
+        <item>Two tall houses and only 8 ports. A PON station shares one fibre between 32 flats.</item>
+        <item>An ordinary cable joins two cores. Replace it with a fast one, in the 10 Gbit/s slots.</item>
+        <item>Everything worked yesterday. Somebody touched the scheme, and now packets do not leave the switch.</item>
+        <item>New computers do not see anybody, though the cables are whole.</item>
+        <item>The router has stopped answering its neighbours. Look at what it lacks.</item>
+        <item>In the morning the first ones to come have internet. The rest get none.</item>
+        <item>The accounts department has moved and is left without a network.</item>
+        <item>Calls break up in the evening, though the sorting block is there already.</item>
+        <item>Sites do not open, and the link is full. Check where the routes point.</item>
+        <item>The network is down, the log shows thousands of requests a second.</item>
+        <item>The second operator is paid for, but when the first one fails everything goes down.</item>
+        <item>The BGP block is there, but there are no routes. Look at what it is joined to.</item>
+    </string-array>
+    <string-array name="game_exercises_hint">
+        <item>Place the blocks: MAC table, copies, MMU.</item>
+        <item>Place \"Copies\" and join the outlet of the MMU to the socket \"sent\".</item>
+        <item>You need routes, ARP, MAC rewrite, NAT, MMU and a CPU.</item>
+        <item>The place for NAT is after the MAC rewrite, before the memory.</item>
+        <item>A cable is not enough: add the second operator to the table of routes.</item>
+        <item>VLAN goes right after the ports. Tick networks 10 and 20 in its settings.</item>
+        <item>Sorting goes before the MMU, the scheduler goes after it.</item>
+        <item>The block \"Limit\" goes after the ports. The plan is 100 Mbit/s.</item>
+        <item>The filter goes after the ports. Tick the flood and the scanning.</item>
+        <item>Joining is switched on in the settings of the ports. It works when it is on at both sides.</item>
+        <item>Place OSPF into all three routers and join it to the CPU and the table.</item>
+        <item>The line \"to the neighbour\" goes into the socket \"session\" of the operator. It does not replace the cable.</item>
+        <item>The table of routes needs both operators and the switch \"share equally\".</item>
+        <item>Two encryption blocks are needed: one in each router.</item>
+        <item>The socket \"mirror\" is at the bottom of the block \"Ports\".</item>
+        <item>The cache is connected to the router with an ordinary cable.</item>
+        <item>Build the station first, then connect both houses to it.</item>
+        <item>Disconnect the old cable. Lead the new one between the same cores and choose 10 Gbit/s.</item>
+        <item>Find the red socket: its line is gone.</item>
+        <item>The MAC table sends strangers to a block that is not there.</item>
+        <item>The table of routes waits for a processor.</item>
+        <item>Home addresses have to be hidden behind a public one.</item>
+        <item>Look at which networks the VLAN lets through.</item>
+        <item>Look at which queue the socket \"urgent\" leads to.</item>
+        <item>The second router sends packets back to the first one.</item>
+        <item>The rubbish has to be thrown away before the processor.</item>
+        <item>The cable to the second operator is there. What is missing in the table of routes?</item>
+        <item>BGP has to be joined to the processor, the table and the neighbour.</item>
+    </string-array>
+    <string-array name="game_grades">
+        <item>Self-taught</item>
+        <item>Technician</item>
+        <item>Engineer</item>
+        <item>Senior engineer</item>
+        <item>Architect</item>
+    </string-array>
+</resources>

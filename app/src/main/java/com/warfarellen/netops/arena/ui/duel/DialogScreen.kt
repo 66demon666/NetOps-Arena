@@ -71,7 +71,7 @@ private class TalkLook(
 private val DialogRole.talkLook: TalkLook get() = when (this) {
     DialogRole.CLIENT -> TalkLook(R.string.support_placeholder, R.string.support_writing, R.string.support_week, R.string.support_close, R.string.support_result)
     DialogRole.INTERVIEWER -> TalkLook(R.string.interview_placeholder, R.string.explain_thinking, R.string.interview_assessing, R.string.interview_finish, R.string.interview_assess)
-    DialogRole.COLLEAGUE -> TalkLook(R.string.career_talk_placeholder, R.string.career_talk_writing, R.string.career_talk_marking, R.string.career_talk_finish, R.string.career_ai_retry)
+    DialogRole.COLLEAGUE -> TalkLook(R.string.talk_placeholder, R.string.talk_writing, R.string.talk_marking, R.string.talk_finish, R.string.talk_retry)
 }
 
 private val DialogRole.look: RoleLook get() = when (this) {
@@ -83,7 +83,7 @@ private val DialogRole.look: RoleLook get() = when (this) {
         R.string.interview_title, Icons.Rounded.Badge, R.string.interview_intro, R.string.interview_total, R.string.interview_way, R.string.interview_no_ai,
         R.string.interview_new_title, R.string.interview_vacancy, R.string.interview_custom, R.string.interview_builtin, R.string.interview_interviewer, R.string.interview_leave_text
     )
-    DialogRole.COLLEAGUE -> error("Belongs to the career game and is not listed here")
+    DialogRole.COLLEAGUE -> error("Belongs to the company game and is not listed here")
 }
 
 private fun InterviewTrack.titleRes() = when (this) {
@@ -223,7 +223,7 @@ private fun Progress(run: DialogRun) {
     )
 }
 
-/** The talk itself, the same for every character and also for the people of the career game. */
+/** The talk itself, the same for every character and also for the people of the game "My company". */
 @Composable
 internal fun DialogTalk(run: DialogRun, state: DialogUiState, controller: DialogController, modifier: Modifier, header: @Composable () -> Unit = {}) {
     val look = run.plan.role.talkLook
@@ -243,13 +243,13 @@ internal fun DialogTalk(run: DialogRun, state: DialogUiState, controller: Dialog
             run.isOver -> if (!state.isFinishing) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (run.ended != null) Text(stringResource(R.string.dialog_ended, run.plan.name()), Modifier.testTag("dialog_ended"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val isFirst = run.plan.role.isFree && state.error == null
-                Button(onClick = controller::finish, modifier = Modifier.fillMaxWidth().testTag("dialog_result_button")) { Text(stringResource(if (isFirst) R.string.career_talk_result else look.finish)) }
+                Button(onClick = controller::finish, modifier = Modifier.fillMaxWidth().testTag("dialog_result_button")) { Text(stringResource(if (isFirst) R.string.talk_result else look.finish)) }
             }
             run.isByChoice && run.isFixing -> TicketOptions(run) { controller.pick(it) }
             run.isByChoice -> ReadyAnswers(run.options.map { it.text }, emptySet(), "dialog_answer") { controller.pick(it) }
             run.plan.role.isFree -> when {
                 run.hasAnswers -> OutlinedButton(onClick = controller::finish, enabled = !state.isReplying, modifier = Modifier.fillMaxWidth().testTag("dialog_finish")) { Text(stringResource(look.stop)) }
-                run.lines.isEmpty() && state.error != null -> TextButton(onClick = { controller.open(run.plan) }) { Text(stringResource(R.string.career_ai_retry)) }
+                run.lines.isEmpty() && state.error != null -> TextButton(onClick = { controller.open(run.plan) }) { Text(stringResource(R.string.talk_retry)) }
             }
             run.isFixing -> OutlinedButton(onClick = controller::finish, enabled = !state.isReplying && run.hasAnswers, modifier = Modifier.fillMaxWidth().testTag("dialog_finish")) { Text(stringResource(look.stop)) }
             else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

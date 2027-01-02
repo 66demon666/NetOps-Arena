@@ -1,6 +1,6 @@
 package com.warfarellen.netops.arena.data.ai
 
-import com.warfarellen.netops.arena.engine.career.Talk
+import com.warfarellen.netops.arena.model.Talk
 import com.warfarellen.netops.arena.model.ClientKind
 import com.warfarellen.netops.arena.model.DialogCodec
 import com.warfarellen.netops.arena.model.DialogGuard

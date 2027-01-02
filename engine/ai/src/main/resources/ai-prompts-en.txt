@@ -130,26 +130,6 @@ value role: position
 value talk: the whole conversation
 value marks: a closed list of marks
 value promise_kinds: kinds of promises
-=== career_turn
-title: New incident
-about: One turn of the world: what changed by itself and which event came to the player. The game checks the actions and throws out the extra ones.
-value player: who the player is now
-value clock: game time
-value day: game day
-value entities: everything there is in the game and the allowed actions
-value secrets: hidden reasons of people’s behavior
-value history: the latest log entries
-value promises: the player’s promises
-value waiting: events already waiting for an answer
-value past: what has already happened and must not repeat
-value debts: postponed problems
-value breakdown: a hidden fault, if one came up
-value subject: what the incident must be about
-value angle: what kind of situation; comes up at random
-value night: it is night now
-value alone: the player has no regular client yet
-value money: how much money the player has
-value offers: job templates, if it is time to offer work
 === category_arbiter
 title: Who is right in a dispute about an answer
 about: Sent when an independent solution differs from the author’s answer.
@@ -202,6 +182,21 @@ value draft: the first review (JSON)
 === design_review_system
 title: Role and rubric of the architect
 value level: the level the diagram is checked against
+=== game_turn
+title: New event of “My company”
+about: The model invents an event for what is going on in the network and the company. The game checks every action and throws out the extra ones.
+value player: who the player is now
+value clock: time of day
+value day: day of the game
+value actions: everything that may happen and change, with limits
+value facts: the company, its network and people in numbers
+value secrets: hidden reasons of people’s behavior
+value history: the latest log entries
+value waiting: events already waiting for an answer
+value past: what has already happened and must not repeat
+value subject: what the event must be about
+value angle: what kind of situation; comes up at random
+value money: how much money the player has
 === horizon
 title: “Horizon of the day” card
 value specialization: the player’s specialization
@@ -480,17 +475,6 @@ value problems: why the previous attempt was rejected; empty the first time
 === packet_task_system
 title: Role of the task author
 about: The one who makes up the “Build the packet” task.
-=== provider_order
-title: An order for “Own provider”
-about: The model invents a client, their trouble and the goals. The app builds a solution in the engine of the game by itself, picks the speed of the exit and accepts the order only when the goals can be reached.
-value request: what the player asked for; empty for any subject
-value level: the player’s level
-value goals: goals for which the player has studied the blocks
-value segments: groups of subscribers the player can handle
-value recent: names of recent orders; may be empty
-value problems: why the previous attempt was rejected; empty the first time
-=== provider_order_system
-title: Role of the author of orders in “Own provider”
 === question
 title: Create or fix one task
 value old_task: the task being edited; empty for a new one

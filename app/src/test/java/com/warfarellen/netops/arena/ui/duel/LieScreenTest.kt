@@ -47,7 +47,7 @@ class LieScreenTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val company = com.warfarellen.netops.arena.engine.career.LogEntry(1, 0, 1, com.warfarellen.netops.arena.engine.career.LogEntry.Kind.INFO, "", shown = listOf(com.warfarellen.netops.arena.engine.career.Shown("Павел", com.warfarellen.netops.arena.engine.career.Stat.TRUST, 5)))
+    private val company = "Моя компания: +1"
     private val jobs = kotlinx.coroutines.SupervisorJob()
 
     /** A write that outlives its test would block the shared store for the next one. */

@@ -30,9 +30,6 @@ import com.warfarellen.netops.arena.data.ai.AiModels
 import com.warfarellen.netops.arena.data.ai.DialogAi
 import com.warfarellen.netops.arena.data.content.BuiltInContent
 import com.warfarellen.netops.arena.data.content.DialogBank
-import com.warfarellen.netops.arena.engine.career.LogEntry
-import com.warfarellen.netops.arena.engine.career.Shown
-import com.warfarellen.netops.arena.engine.career.Stat
 import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.DialogCodec
 import com.warfarellen.netops.arena.model.DialogGuard
@@ -101,7 +98,7 @@ class DialogScreenTest {
             .map { (title, q) -> DialogTopic(title, q, listOf("Первое", "Второе")) }
     )
     private val state = MutableStateFlow(DialogUiState(DialogRole.CLIENT))
-    private val company = LogEntry(1, 0, 1, LogEntry.Kind.INFO, "", shown = listOf(Shown("Павел", Stat.TRUST, 5)))
+    private val company = "Моя компания: +1"
     private val jobs = SupervisorJob()
 
     /** A write that outlives its test would block the shared store for the next one. */

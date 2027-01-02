@@ -1,0 +1,9 @@
+"My company" and "Own provider" are now one game:
+• Logic: blocks and lines on a free canvas, MMU and queues in sight
+• Physics: a city map, buildings, racks and cords
+• Company: people, technologies, price, orders
+• BGP with a session, addresses and a clear reason when it fails
+• harder economy and a rival
+• 28 experiments and broken networks on the bench
+• two styles: Blueprint and Light workshop
+The game starts anew, other progress stays.

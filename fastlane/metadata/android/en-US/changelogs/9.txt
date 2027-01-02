@@ -1,0 +1,1 @@
+“Own provider” now has three schemes: the city, a point and a device. Switches and routers are built inside a case, cables arrive at the cross-connect. The internet comes from other networks: transit, an exchange, peering, customers of your own and BGP. Old games are converted.

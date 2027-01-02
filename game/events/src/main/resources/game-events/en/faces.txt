@@ -1,0 +1,19 @@
+# Who may come for a job: name | who they are | department | what they do not say at once. The order is saved in games: add only at the end.
+Artyom | installer, pulled cable at building sites for three years | INSTALL | Is ashamed to admit not being able to read diagrams: learned only with their hands.
+Dina | technician, left a provider | INSTALL | Left the provider because the boss shouted, and flinches at a harsh tone.
+Gleb | engineer, loves big racks and order | OPERATIONS | Is saving for a company of their own and watches how you run things.
+Kira | student, builds networks in a simulator | OPERATIONS | Exams are coming, and Kira is afraid to ask for days off.
+Ruslan | worked in a bank’s support | SUPPORT | Was fired from the bank for someone else’s mistake and writes everything down so that it does not happen again.
+Vera | answered calls at a clinic | SUPPORT | Is raising a son alone and cannot stay after six.
+Mark | administrator, loves automation | OPERATIONS | Is bored by routine: if given only calls, will start looking for another job.
+Zoya | led a support group at an online store | SUPPORT | Wants to lead, but last time was told they were too soft.
+Ilya | sold windows, knows how to listen | SALES | Does not understand half of the words in contracts and is afraid to say so.
+Nina | knows every director in the city | SALES | The former employer calls Nina back every week.
+Oksana | ran tenders at a construction company | SALES | Promises clients too much when afraid of losing a deal.
+Timur | finished school yesterday, very eager to work | INSTALL | Lied in the application about having experience.
+Lev | built networks at a factory for twenty years | INSTALL | The factory closed, and Lev does not believe this company will live longer than a year.
+Asya | worked night shifts in a data center | OPERATIONS | Is tired of night shifts and still sleeps badly.
+Simon | former electrician, afraid only of heights | INSTALL | Refuses to climb poles and invents reasons instead of admitting it.
+Lada | ran the hotline of an airport | SUPPORT | Cannot stand the word "urgent": heard it a hundred times a day.
+Paul | fresh from the army signal corps | OPERATIONS | Does everything by instruction and is lost when there is none.
+Rose | sold advertising on local radio | SALES | Saves for a studio and records voice-overs at night.

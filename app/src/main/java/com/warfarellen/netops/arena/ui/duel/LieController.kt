@@ -10,7 +10,6 @@ import com.warfarellen.netops.arena.data.ai.CorrectionReview
 import com.warfarellen.netops.arena.data.ai.DisputeReview
 import com.warfarellen.netops.arena.data.ai.LieAi
 import com.warfarellen.netops.arena.data.content.LieBank
-import com.warfarellen.netops.arena.engine.career.LogEntry
 import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.EngineerLevel
 import com.warfarellen.netops.arena.model.Evidence
@@ -47,8 +46,8 @@ data class LieUiState(
     val isDisputing: Boolean = false,
     val runError: String? = null,
     val proof: Evidence? = null,
-    /** What the result has changed in the company of the career game. */
-    val company: LogEntry? = null
+    /** What the result has changed in the company of the game. */
+    val company: String? = null
 ) {
     val tasks: List<LieTask> get() = custom + LieBank.tasks
     val task: LieTask? get() = run?.let { r -> tasks.firstOrNull { it.id == r.taskId } }
@@ -65,7 +64,7 @@ class LieController(
     /** The player is still on the page the request was made from. */
     private val stillHere: () -> (AiWork.Handle) -> Boolean,
     private val onStarted: (id: String, retry: () -> Unit) -> Unit,
-    private val award: suspend (task: LieTask, proof: Evidence?, won: Boolean, seconds: Int) -> LogEntry?,
+    private val award: suspend (task: LieTask, proof: Evidence?, won: Boolean, seconds: Int) -> String?,
     /** Called inside the generation that has made the task with this id. */
     private val onWritten: suspend (id: String) -> Unit = {}
 ) {

@@ -81,7 +81,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.warfarellen.netops.arena.career.CareerGame
+import com.warfarellen.netops.arena.game.Firm
 import com.warfarellen.netops.arena.data.NetOpsRepository
 import com.warfarellen.netops.arena.ui.components.gutter
 import com.warfarellen.netops.arena.data.ai.AiConfigStore
@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openWorkFrom(intent: Intent?) {
-        intent?.getIntExtra(EXTRA_CAREER_EVENT, 0)?.takeIf { it > 0 }?.let { CareerGame.shared(this).eventToOpen.value = it }
+        intent?.getIntExtra(EXTRA_GAME_EVENT, 0)?.takeIf { it > 0 }?.let { Firm.shared(this).toOpen.value = it }
         intent?.getStringExtra(EXTRA_WORK_ID)?.let { background.openRequest.value = it }
     }
 
@@ -175,8 +175,8 @@ class MainActivity : ComponentActivity() {
         /** Id of the background work whose result a notification opens. */
         const val EXTRA_WORK_ID = "work_id"
 
-        /** Event of the career game a notification opens. */
-        const val EXTRA_CAREER_EVENT = "career_event"
+        /** Event of the game a notification opens. */
+        const val EXTRA_GAME_EVENT = "game_event"
     }
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
@@ -204,7 +204,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             )
-            remember(viewModel) { viewModel.gainInCareer = { CareerGame.shared(context).gain(it) }; viewModel }
+            remember(viewModel) { viewModel.gainInCareer = { Firm.shared(context).gain(it) }; viewModel }
             AskForNotifications(viewModel)
             NetOpsApp(viewModel)
         }
@@ -345,7 +345,7 @@ fun NetOpsApp(viewModel: NetOpsViewModel) {
                     onApplySpecializationGuess = viewModel::applySpecializationGuess,
                     careerCard = {
                         val context = LocalContext.current
-                        com.warfarellen.netops.arena.ui.career.CareerProfileCard(remember { CareerGame.shared(context) })
+                        com.warfarellen.netops.arena.ui.game.GameProfileCard(remember { Firm.shared(context) })
                     },
                     skillMap = {
                         com.warfarellen.netops.arena.ui.duel.SkillMapSection(
@@ -997,8 +997,7 @@ private fun NetOpsMainShell(
                 currentRoute == "lab/explain" -> AppText.get(R.string.explain_title)
                 currentRoute == "lab/interview" -> AppText.get(R.string.interview_title)
                 currentRoute == "lab/skills" -> AppText.get(R.string.skills_title)
-                currentRoute == "lab/provider" -> AppText.get(R.string.provider_title)
-                currentRoute == "lab/career" -> AppText.get(R.string.career_title)
+                currentRoute == "lab/career" -> AppText.get(R.string.game_title)
                 currentRoute == "lab/cidr" -> AppText.get(R.string.main_activity_laboratoriya_cidr_kalkulyator)
                 else -> currentTab.label
             }
@@ -1009,7 +1008,7 @@ private fun NetOpsMainShell(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // The network of the game takes the whole screen.
-        val isWhole = currentRoute == "lab/provider"
+        val isWhole = currentRoute == "lab/career"
         val useRail = maxWidth >= 680.dp && !isWhole
 
         Scaffold(
@@ -1157,7 +1156,6 @@ private fun NetOpsMainShell(
                                 onOpenWireLab = { viewModel.openPacketLab() },
                                 onOpenProtocolStepper = { navController.navigate("lab/stepper") },
                                 onOpenPacketBuilder = { navController.navigate("lab/builder") },
-                                onOpenProvider = { navController.navigate("lab/provider") },
                                 onOpenAnatomy = { viewModel.openDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) },
                                 onOpenLie = { navController.navigate("lab/lie") },
                                 onOpenSupport = { navController.navigate("lab/explain") },
@@ -1165,7 +1163,7 @@ private fun NetOpsMainShell(
                                 onOpenSkills = { navController.navigate("lab/skills") },
                                 careerCard = {
                                     val context = LocalContext.current
-                                    com.warfarellen.netops.arena.ui.career.CareerCard(remember { CareerGame.shared(context) }, Modifier.gutter()) { navController.navigate("lab/career") }
+                                    com.warfarellen.netops.arena.ui.game.GameCard(remember { Firm.shared(context) }, Modifier.gutter()) { navController.navigate("lab/career") }
                                 },
                                 onOpenCidr = { navController.navigate("lab/cidr") },
                                 onOpenQuestionBank = viewModel::openQuizManager,
@@ -1234,25 +1232,15 @@ private fun NetOpsMainShell(
                                 onLoadCustom = viewModel::loadPacketScenarios
                             )
                         }
-                        composable("lab/provider") {
-                            val context = LocalContext.current
-                            val game = remember { com.warfarellen.netops.arena.provider.ProviderGame.shared(context) }
-                            com.warfarellen.netops.arena.ui.provider.ProviderScreen(
-                                game = game,
-                                ai = viewModel.providerAi.collectAsStateWithLifecycle().value,
-                                hasAi = uiState.aiConfig.forActivity(com.warfarellen.netops.arena.data.ai.AiActivity.PROVIDER).isConfigured,
-                                onAsk = { viewModel.writeProviderOrder(game, it) },
-                                onExit = { navController.popBackStack() }
-                            )
-                        }
                         composable("lab/career") {
                             val context = LocalContext.current
-                            com.warfarellen.netops.arena.ui.career.CareerScreen(
-                                game = remember { CareerGame.shared(context) },
+                            com.warfarellen.netops.arena.ui.game.GameScreen(
+                                firm = remember { Firm.shared(context) },
                                 talk = viewModel.careerTalk,
-                                onWrite = viewModel::writeCareerIncident,
-                                hasModel = uiState.aiConfig.forActivity(com.warfarellen.netops.arena.data.ai.AiActivity.CAREER).isConfigured,
-                                onOpenMode = { mode -> navController.navigate("lab/" + mode.name.lowercase()) },
+                                isAppDark = uiState.isDarkTheme,
+                                hasAi = uiState.aiConfig.forActivity(com.warfarellen.netops.arena.data.ai.AiActivity.CAREER).isConfigured,
+                                onOpenMode = { mode -> navController.navigate("lab/" + mode.lowercase()) },
+                                onOpenAiSettings = openAiSettings,
                                 onExit = { navController.popBackStack() }
                             )
                         }
