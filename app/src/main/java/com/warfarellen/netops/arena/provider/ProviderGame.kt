@@ -49,6 +49,8 @@ import kotlinx.coroutines.withContext
 class Live(val world: World, val report: Report, val canUndo: Boolean = false, val canRedo: Boolean = false) {
     val money: Money = Money.of(world, report)
     val services: Map<Int, Service> = world.blocks.filter { it.type == BlockType.SUBSCRIBERS }.associate { it.id to Service.of(world, report, it) }
+    /** Blocks that deserve a red mark: most of what somebody misses is lost there. Nothing is wrong yet while the first network is being built. */
+    val faults: Set<Int> = if (world.earned <= 0) emptySet() else services.filter { it.value.quality < 0.8 }.map { it.value.worst?.block ?: it.key }.toSet()
 }
 
 /**
@@ -89,6 +91,8 @@ class ProviderGame(
         // The progress was reset while the game stayed in memory: begin anew.
         val known = if (row == null) null else state.value?.world ?: WorldCodec.decode(row.stateJson)
         if (row == null) { undo.clear(); redo.clear() }
+        // The new version builds a game differently: the old one stays beside it, in case the conversion went wrong.
+        else if (WorldCodec.isOld(row.stateJson)) dao.saveProvider(row.copy(id = OLD_COPY))
         val world = if (known == null) Provider.newGame(now(), now(), AppText.get(R.string.provider_first_place)) else {
             val (w, gain) = Provider.away(known, now())
             if (gain.counted >= 60 && gain.money >= 1) away.value = gain
@@ -136,15 +140,12 @@ class ProviderGame(
             result = t
             t.problem?.let { problemFlow.tryEmit(it); return@guarded }
             val after = t.world
-            if (after.places.map { it.id } != before.places.map { it.id } || after.cities != before.cities) { undo.clear(); redo.clear() }
+            val isOther = after.places.map { it.id } != before.places.map { it.id } || after.groups.map { it.block } != before.groups.map { it.block } || after.cities != before.cities
+            if (isOther) { undo.clear(); redo.clear() }
             else if (after.scheme() != before.scheme()) {
-                // A point that moved carries its blocks along, so older steps would put them back outside.
-                if (after.places.any { p -> before.place(p.id)?.let { it.x != p.x || it.y != p.y } == true }) { undo.clear(); redo.clear() }
-                else {
-                    undo.addLast(Edit(before.scheme(), after.scheme(), after.money - before.money))
-                    if (undo.size > 60) undo.removeFirst()
-                    redo.clear()
-                }
+                undo.addLast(Edit(before.scheme(), after.scheme(), after.money - before.money))
+                if (undo.size > 60) undo.removeFirst()
+                redo.clear()
             }
             show(Provider.weather(after))
             save()
@@ -189,10 +190,14 @@ class ProviderGame(
     private suspend fun guarded(block: suspend () -> Unit) = withContext(NonCancellable + work) { lock.withLock { block() } }
 
     companion object {
+        /** Row of the database with the game as it was before version 1.1. */
+        private const val OLD_COPY = 2
+
         fun skillOf(reason: Reason): Skill = when (reason) {
-            Reason.NO_ROUTE, Reason.NOT_ROUTED, Reason.TTL, Reason.TO_DEVICE, Reason.WRONG_MAC, Reason.NO_EXIT -> Skill.ROUTING
+            Reason.NO_ROUTE, Reason.NOT_ROUTED, Reason.TTL, Reason.TO_DEVICE, Reason.WRONG_MAC, Reason.NO_EXIT,
+            Reason.NO_SESSION, Reason.SESSION_CLOSED, Reason.OUTAGE, Reason.NO_RETURN -> Skill.ROUTING
             Reason.PRIVATE_SOURCE, Reason.NO_ENTRY, Reason.TABLE_FULL -> Skill.ADDRESSING
-            Reason.DENIED, Reason.ENCRYPTED -> Skill.SECURITY
+            Reason.DENIED, Reason.ENCRYPTED, Reason.HIJACKED -> Skill.SECURITY
             else -> Skill.SWITCHING
         }
 

@@ -13,7 +13,7 @@ class PaceTest {
 
         fun start() {
             val p = w.places.first()
-            w = Provider.build(w, INTERNET, p.id, 900f, 100f).world
+            w = Provider.sign(w, null, Peer.METRO, p.id).world
             w = SitesTest.hub.build(w, p.id, problems)
         }
 
@@ -33,7 +33,7 @@ class PaceTest {
                     .firstOrNull { it !in w.research }?.let { buy(Provider.study(w, it), "study $it") }
                 w.places.forEach { p ->
                     if (find(p.id, MAC) == null && Research.SWITCHING in w.research && find(p.id, COPY) != null && w.money > 60) {
-                        val t = Provider.build(w, MAC, p.id, p.x + 400, p.y + 300)
+                        val t = Provider.build(w, MAC, w.devices.first { it.place == p.id }.id, 400f, 300f)
                         if (t.problem != null) return@forEach
                         w = t.world
                         val ports = find(p.id, PORTS)!!.id; val m = find(p.id, MAC)!!.id; val c = find(p.id, COPY)!!.id
@@ -42,18 +42,18 @@ class PaceTest {
                     }
                 }
                 val first = w.places.first().id
-                if (find(first, ANALYZER) == null && w.money > 90) if (buy(Provider.build(w, ANALYZER, first, 400f, 500f), "analyzer")) w = Provider.join(w, End(find(first, PORTS)!!.id, "mirror"), End(find(first, ANALYZER)!!.id, "in")).world
+                if (find(first, ANALYZER) == null && w.money > 90) if (buy(Provider.build(w, ANALYZER, w.devices.first { it.place == first }.id, 400f, 500f), "analyzer")) w = Provider.join(w, End(find(first, PORTS)!!.id, "mirror"), End(find(first, ANALYZER)!!.id, "in")).world
             }
             // Whoever is overloaded gets faster, otherwise a new point.
             val hot = w.blocks.filter { it.speed > 0 && it.type != ANALYZER && r.use(it) > 0.72 }.maxByOrNull { r.use(it) }
             if (hot != null) { if (w.money > Provider.upgradePrice(w, hot) * 1.1) buy(Provider.upgrade(w, hot.id), "up ${hot.type}"); return }
             val full = w.places.firstOrNull { p -> p.level < 3 && w.blocks.filter { it.place == p.id && it.type == SUBSCRIBERS }.all { (w.group(it.id)?.count ?: 0.0) > 0.93 * Provider.marketOf(p, it.segment) } }
-            val cost = Provider.priceOfPlace(w, PlaceKind.CABINET) + 190
+            val cost = Provider.priceOfPlace(w, PlaceKind.CABINET) + 220
             if (full != null && full.priceOfNext < cost) { if (w.money <= full.priceOfNext * 1.1 || buy(Provider.upgradePlace(w, full.id), "place+")) return }
             if (w.places.size < 8 && w.groups.all { it.mood > 0.7 } && w.money > cost) {
-                if (!buy(Provider.openPlace(w, PlaceKind.CABINET, "P", 0f, 1000f), "open")) return
+                if (!buy(Provider.openPlace(w, PlaceKind.CABINET, "P", 0f, 250f), "open")) return
                 val p = w.places.last().id
-                w = Provider.build(w, INTERNET, p, w.places.last().x + 900, w.places.last().y + 100).world
+                w = Provider.sign(w, null, Peer.METRO, p).world
                 w = SitesTest.hub.build(w, p, problems)
             }
         }

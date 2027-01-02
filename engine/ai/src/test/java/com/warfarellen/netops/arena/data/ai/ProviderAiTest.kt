@@ -3,6 +3,7 @@ package com.warfarellen.netops.arena.data.ai
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.warfarellen.netops.arena.engine.provider.Goal
 import com.warfarellen.netops.arena.engine.provider.Order
+import com.warfarellen.netops.arena.engine.provider.Peer
 import com.warfarellen.netops.arena.engine.provider.Provider
 import com.warfarellen.netops.arena.engine.provider.Research
 import com.warfarellen.netops.arena.engine.provider.World
@@ -56,5 +57,14 @@ class ProviderAiTest {
         val fresh = world.copy(research = emptySet())
         assertEquals(listOf(Goal.SERVED), ProviderAi.goals(fresh))
         assertTrue("ONE_ADDRESS is not allowed" in ask(job(), world = fresh).second[1])
+    }
+
+    @Test fun jobsWithOtherNetworksBringTheirCables() {
+        val goals = ProviderAi.goals(world)
+        assertTrue(Goal.SESSIONS in goals && Goal.PEERED in goals)
+        assertTrue("a leak needs a network that already exists", Goal.NO_LEAK !in goals)
+        assertEquals(listOf(Peer.METRO, Peer.LONGHAUL), ask(job(goals = """{"SERVED":90,"SESSIONS":2}""")).first.getOrThrow().site!!.uplinks)
+        assertEquals(listOf(Peer.METRO, Peer.EXCHANGE), ask(job("FLATS", 40, """{"PEERED":85}""")).first.getOrThrow().site!!.uplinks)
+        assertTrue("go only with" in ask(job(goals = """{"SESSIONS":2,"VOICE_DELAY":40}""")).second[1])
     }
 }

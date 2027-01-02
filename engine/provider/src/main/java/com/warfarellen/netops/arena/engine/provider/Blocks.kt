@@ -17,7 +17,10 @@ private fun side(id: String) = Socket(id, Way.OUT, isSide = true)
  */
 enum class BlockType(val sockets: List<Socket>, val speed: Double, val price: Double, val research: Research? = null) {
     SUBSCRIBERS(listOf(line("line")), 0.0, 0.0),
-    INTERNET(listOf(line("line")), 100.0, 60.0),
+    /** End of a cable from another network on the cross panel of a point, see [Peer]. Its speed is that of the ordered port. */
+    UPLINK(listOf(line("line")), 100.0, 60.0),
+    /** End of an own channel to another point. */
+    TRUNK(listOf(line("line"), line("far")), 0.0, 0.0),
     PORTS(listOf(line("j1"), line("j2"), line("j3"), line("j4"), line("j5"), line("j6"), into("tx"), out("rx"), out("mirror")), 400.0, 40.0),
     COPY(listOf(into("in"), out("all")), 800.0, 10.0),
     DROP(listOf(into("in")), 0.0, 5.0),
@@ -29,7 +32,9 @@ enum class BlockType(val sockets: List<Socket>, val speed: Double, val price: Do
     REWRITE(listOf(into("in"), out("ready"), side("expired")), 800.0, 90.0, Research.ROUTING),
     NAT(listOf(into("outside"), into("inside"), out("toInside"), out("toOutside"), side("none")), 500.0, 300.0, Research.NAT),
     ACL(listOf(into("in"), out("permit"), side("deny")), 600.0, 160.0, Research.ACL),
-    CPU(listOf(into("in")), 20.0, 150.0, Research.ROUTING),
+    CPU(listOf(into("in"), out("sessions")), 20.0, 150.0, Research.ROUTING),
+    /** Sessions with other networks. It works behind a processor that the route table feeds. */
+    BGP(listOf(into("in")), 0.0, 260.0, Research.OWN_AS),
     CLASSIFIER(listOf(into("in"), out("urgent"), out("important"), out("normal")), 800.0, 140.0, Research.PRIORITY),
     SCHEDULER(listOf(into("urgent"), into("important"), into("normal"), out("out"), side("over")), 400.0, 200.0, Research.PRIORITY),
     LIMITER(listOf(into("in"), out("ok"), side("over")), 800.0, 130.0, Research.LIMITER),
@@ -39,7 +44,8 @@ enum class BlockType(val sockets: List<Socket>, val speed: Double, val price: Do
     BALANCER(listOf(into("in"), out("a"), out("b")), 2000.0, 180.0, Research.BALANCER);
 
     fun socket(id: String): Socket? = sockets.firstOrNull { it.id == id }
-    val isOwnedByPlace: Boolean get() = this == SUBSCRIBERS
+    /** Stands in a point itself: people and the ends of cables from outside. Everything else lives inside a device. */
+    val isOnPanel: Boolean get() = this == SUBSCRIBERS || this == UPLINK || this == TRUNK
 
     /** Speed at [level]; a level adds 60%. */
     fun speedAt(level: Int): Double = speed * Math.pow(1.6, level - 1.0)
@@ -61,7 +67,7 @@ enum class BlockType(val sockets: List<Socket>, val speed: Double, val price: Do
     }
 }
 
-enum class Branch { SWITCHING, ROUTING, QUALITY, PROTECTION }
+enum class Branch { SWITCHING, ROUTING, EXTERNAL, QUALITY, PROTECTION }
 
 /** What the player can find out. Every branch can be taken at once, inside a branch a step needs the one before it. */
 enum class Research(val branch: Branch, val cost: Int, val needs: String? = null) {
@@ -79,7 +85,11 @@ enum class Research(val branch: Branch, val cost: Int, val needs: String? = null
     CACHE(Branch.QUALITY, 380, "LIMITER"),
     ACL(Branch.PROTECTION, 70),
     CRYPTO(Branch.PROTECTION, 280, "ACL"),
-    PEERING(Branch.PROTECTION, 500, "CRYPTO");
+    /** An own number and own addresses: a second operator, BGP. */
+    OWN_AS(Branch.EXTERNAL, 130, "ROUTING"),
+    EXCHANGE(Branch.EXTERNAL, 220, "OWN_AS"),
+    PRIVATE_PEERING(Branch.EXTERNAL, 340, "EXCHANGE"),
+    RESALE(Branch.EXTERNAL, 420, "EXCHANGE");
 
     val before: Research? get() = needs?.let { valueOf(it) }
 }

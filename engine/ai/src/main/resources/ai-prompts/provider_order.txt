@@ -19,6 +19,9 @@ GOALS: choose 1-3 of these and only these: {{goals}}. What they mean:
 - ATTACK_BLOCKED: 1. Somebody at 198.51.100.66 floods port 23 of the first group; give "attack" 80-170 Mbit/s. The first group must be FLATS or SERVERS.
 - ONE_ADDRESS: 1. Everybody goes out through one public address. Not for SERVERS.
 - PRIVATE: 1. Two or three groups must not see the traffic of each other.
+- SESSIONS: 2. The client has cables of two operators and wants both to work, so that an accident of one does not stop the work.
+- PEERED: 80-95, percent of video. Video fills the paid channel, and the client already has a cable to an exchange where many networks meet. Needs FLATS or OFFICE.
+SESSIONS and PEERED go only with SERVED, JUNK_BLOCKED and ONE_ADDRESS, and never together.
 The trouble in the text and the goals must be the same thing: no goal without a reason in the text, no promise in the text without a goal.
 {{#if problems}}
 Your previous attempt was rejected: {{problems}}. Fix this.

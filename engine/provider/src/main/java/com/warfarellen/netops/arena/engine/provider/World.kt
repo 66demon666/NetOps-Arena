@@ -16,7 +16,11 @@ data class Setup(
     /** Limiter: Mbit/s for one source. */
     val limit: Int = 50,
     /** Queue and scheduler: let out no more than this, Mbit/s, 0 for their own speed. */
-    val shape: Int = 0
+    val shape: Int = 0,
+    /** Uplink with a tariff: Mbit/s that are paid whether used or not, 0 for the whole port. */
+    val commit: Int = 0,
+    /** BGP: agreement with every neighbour by the block its cable comes to. What is not here works by [Session.of]. */
+    val sessions: Map<Int, Session> = emptyMap()
 )
 
 data class Block(
@@ -24,16 +28,21 @@ data class Block(
     val type: BlockType,
     /** Point of presence the block stands in. */
     val place: Int,
-    /** Left top corner on the canvas. */
+    /** Left top corner on the canvas of its device, or of its point for what stands on the panel. */
     val x: Float,
     val y: Float,
     val level: Int = 1,
     val setup: Setup = Setup(),
-    /** Own device the block is folded into. */
+    /** Device the block is in, null for what stands in the point itself. */
     val device: Int? = null,
-    val segment: Segment? = null
+    val segment: Segment? = null,
+    /** The other network at the end of the cable. Null for the operator of a client, about whom nothing is known. */
+    val peer: Peer? = null
 ) {
-    val speed: Double get() = type.speedAt(level)
+    val speed: Double get() = speedAt(level)
+    fun speedAt(level: Int): Double = if (type == BlockType.UPLINK && peer != null) peer.speedAt(level) else type.speedAt(level)
+    /** People of the point itself, who came with it. A provider that buys from us has signed a contract. */
+    val isNative: Boolean get() = type == BlockType.SUBSCRIBERS && peer == null
     /** Speed with the limit the player has set. */
     val capacity: Double get() = if (setup.shape > 0) minOf(setup.shape.toDouble(), speed) else speed
 }
@@ -63,39 +72,43 @@ data class Wire(val id: Int, val a: End, val b: End, val link: Link = Link.LOCAL
     }
 }
 
-enum class Segment { FLATS, OFFICE, SERVERS }
-
-enum class PlaceKind(val segments: List<Segment>, val slots: Int, val price: Double, val rent: Double, val market: Int) {
-    /** A cabinet in a house. */
-    CABINET(listOf(Segment.FLATS), 10, 150.0, 0.25, 40),
-    /** A node of a district. */
-    DISTRICT(listOf(Segment.FLATS, Segment.OFFICE), 18, 900.0, 1.6, 60),
-    /** A data centre: servers of clients, cheaper internet. */
-    DATACENTER(listOf(Segment.SERVERS), 26, 3200.0, 6.0, 30),
-    /** The place of a client who has ordered a job. No rent, its blocks are the client's. */
-    CLIENT(listOf(Segment.OFFICE), 14, 0.0, 0.0, 30)
+enum class Segment {
+    FLATS, OFFICE, SERVERS,
+    /** A small provider that gets the whole internet from us. */
+    ISP
 }
 
+enum class PlaceKind(val segments: List<Segment>, /** Room for devices, in units. */ val units: Int, val price: Double, val rent: Double, val market: Int) {
+    /** A cabinet in a house. */
+    CABINET(listOf(Segment.FLATS), 3, 150.0, 0.25, 40),
+    /** A node of a district. */
+    DISTRICT(listOf(Segment.FLATS, Segment.OFFICE), 6, 900.0, 1.6, 60),
+    /** A data centre: servers of clients, cheaper internet. */
+    DATACENTER(listOf(Segment.SERVERS), 10, 3200.0, 6.0, 30),
+    /** The place of a client who has ordered a job. No rent, its blocks are the client's. */
+    CLIENT(listOf(Segment.OFFICE), 8, 0.0, 0.0, 30)
+}
+
+/** [x] and [y] are the left top corner of the card of the point on the map of the city. */
 data class Place(val id: Int, val kind: PlaceKind, val name: String, val x: Float, val y: Float, val level: Int = 1) {
-    val slots: Int get() = kind.slots + (level - 1) * (kind.slots * 2 / 5)
+    val units: Int get() = kind.units + (level - 1) * maxOf(1, kind.units * 2 / 5)
     val rent: Double get() = kind.rent * Math.pow(1.7, level - 1.0)
     /** How many subscribers live around. */
     val market: Int get() = (kind.market * Math.pow(1.7, level - 1.0)).toInt()
     val priceOfNext: Double get() = (if (kind == PlaceKind.CABINET) 260.0 else kind.price * 0.8) * Math.pow(2.0, level - 1.0)
-    val width: Float get() = WIDTH + (level - 1) * 130f
-    val height: Float get() = HEIGHT + (level - 1) * 100f
-
-    fun holds(px: Float, py: Float): Boolean = px >= x && py >= y && px <= x + width && py <= y + height
 
     companion object {
-        const val WIDTH = 1180f
-        const val HEIGHT = 760f
+        const val WIDTH = 220f
+        const val HEIGHT = 132f
         const val MAX_LEVEL = 6
     }
 }
 
-/** An own device: several blocks drawn as one. */
-data class Device(val id: Int, val name: String, val place: Int, val x: Float, val y: Float)
+/** The case of a device: how many blocks fit into it and how many units it takes in the rack. */
+enum class Chassis(val slots: Int, val units: Int, val price: Double) { SMALL(6, 1, 30.0), MEDIUM(12, 2, 90.0), LARGE(20, 4, 240.0) }
+
+/** A device in a point. What it does is decided by the blocks inside, see [Kind]. [x] and [y] are on the canvas of the point. */
+data class Device(val id: Int, val name: String, val place: Int, val x: Float, val y: Float, val size: Chassis = Chassis.SMALL)
 
 /** A saved scheme that can be built again with one tap. It survives a move to a new city. */
 data class Blueprint(val name: String, val blocks: List<Block>, val wires: List<Wire>) {
@@ -108,9 +121,15 @@ data class Group(val block: Int, val count: Double, val mood: Double = 0.7)
 /** A breakdown a group suffers from: it becomes a proof of skill when the player repairs it. */
 data class Trouble(val block: Int, val reason: Reason, val since: Long, val editsAt: Int)
 
-enum class EventKind { VIRAL, ATTACK, ATTACK_DEVICE, CUT }
+enum class EventKind {
+    VIRAL, ATTACK, ATTACK_DEVICE, CUT,
+    /** Another operator has an accident: all its cables are silent. */
+    OUTAGE,
+    /** A neighbour announces networks that are not its own. Whoever believes it loses their traffic. */
+    HIJACK
+}
 
-/** [target] is a block for an attack and a wire for a cut. */
+/** [target] is a block for an attack or a hijack, a device for an attack on it, a wire for a cut and the number of a [Peer] for an outage. */
 data class Event(val kind: EventKind, val from: Long, val until: Long, val target: Int = 0, val power: Double = 1.0)
 
 /** Changes the economy of one city. */
@@ -142,6 +161,8 @@ data class World(
     val events: List<Event> = emptyList(),
     val orders: List<Order> = emptyList(),
     val troubles: List<Trouble> = emptyList(),
+    /** What the other networks have counted, by the block of the cable. */
+    val meters: Map<Int, Meter> = emptyMap(),
     val city: City = City.HOME,
     /** Stars of earlier cities: 10% more income for each. */
     val stars: Int = 0,
@@ -158,7 +179,11 @@ data class World(
     fun place(id: Int): Place? = places.firstOrNull { it.id == id }
     fun group(block: Int): Group? = groups.firstOrNull { it.block == block }
     fun has(r: Research?): Boolean = r == null || r in research
-    fun used(place: Int): Int = blocks.count { it.place == place && !it.type.isOwnedByPlace }
+    fun device(id: Int?): Device? = devices.firstOrNull { it.id == id }
+    fun inside(device: Int): List<Block> = blocks.filter { it.device == device }
+    /** Units of the rack that are taken. */
+    fun used(place: Int): Int = devices.filter { it.place == place }.sumOf { it.size.units }
+    fun isSite(place: Int): Boolean = place(place)?.kind == PlaceKind.CLIENT
     fun wireAt(block: Int, socket: String): Wire? = wires.firstOrNull { it.other(block, socket) != null }
 
     /** Evening peak: from 0.7 at night to 1.3 in the evening, one day takes ten minutes. */

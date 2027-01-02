@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -17,7 +18,11 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.warfarellen.netops.arena.data.local.NetOpsDatabase
 import com.warfarellen.netops.arena.engine.provider.BlockType
+import com.warfarellen.netops.arena.engine.provider.Chassis
 import com.warfarellen.netops.arena.engine.provider.End
+import com.warfarellen.netops.arena.engine.provider.Link
+import com.warfarellen.netops.arena.engine.provider.Orders
+import com.warfarellen.netops.arena.engine.provider.Peer
 import com.warfarellen.netops.arena.engine.provider.PlaceKind
 import com.warfarellen.netops.arena.engine.provider.Provider
 import com.warfarellen.netops.arena.engine.provider.Research
@@ -70,25 +75,16 @@ class ProviderScreenTest {
         File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun follow(w0: World): World {
-        var w = w0
-        var n = 0
-        while (true) {
-            val s = firstStep(w)?.takeIf { it.build != null || it.from != null } ?: return w
-            val p = w.places.first()
-            w = (s.build?.let { Provider.build(w, it, p.id, p.x + 300 + 230 * (n % 3), p.y + 120 + 210 * (n / 3)) } ?: Provider.join(w, s.from!!, s.to!!)).world
-            n++
-        }
-    }
+    private fun follow(w0: World): World = generateSequence(w0) { w -> firstStep(w)?.takeIf { !it.isDone }?.let { doStep(w, it).world } }.last()
 
     @Test fun aNewBlockComesIntoView() {
-        val w = Provider.newGame(1, 0, "A").copy(money = 1e6, research = Research.entries.toSet())
-        val p = w.places.first()
-        val camera = Camera().apply { width = 360f; height = 780f; fit(Board(w).bounds(), Camera.READABLE) }
-        listOf(p.x + 300 to p.y + 100, p.x + p.width - 200 to p.y + p.height - 200).fold(w) { now, (x, y) ->
-            val next = Provider.build(now, BlockType.PORTS, p.id, x, y).world
+        val w = Provider.newGame(1, 0, "A").copy(money = 1e6, research = Research.entries.toSet()).let { it to it.places.first().id }.let { (w, place) -> Provider.addDevice(w.copy(places = w.places.map { it.copy(level = 3) }), place, Chassis.LARGE, 0f, 0f).world }
+        val inside = View.Inside(w.devices.single().id)
+        val camera = Camera().apply { width = 360f; height = 780f; fit(Board(w, inside).bounds(), Camera.READABLE) }
+        listOf(0f to 0f, 1500f to 900f).fold(w) { now, (x, y) ->
+            val next = Provider.build(now, BlockType.PORTS, inside.id, x, y).world
             val block = next.blocks.last()
-            camera.reveal(Board(next), block.id)
+            camera.reveal(Board(next, inside), block.id)
             assertTrue(camera.zoom >= Camera.READABLE)
             assertTrue((block.x - camera.x) * camera.zoom in 0f..360f - 190 * camera.zoom)
             assertTrue((block.y - camera.y) * camera.zoom in 100f..780f)
@@ -102,42 +98,51 @@ class ProviderScreenTest {
     @Test fun theFirstNetworkIsBuiltByTaps() {
         show()
         rule.onNodeWithTag("provider_step").assertIsDisplayed()
-        shot("1-start")
+        shot("01-start")
         var n = 0
         while (true) {
             val w = world
-            val step = firstStep(w)?.takeIf { it.build != null || it.from != null } ?: break
-            if (step.build != null) {
-                tap("provider_build")
-                rule.onNodeWithTag("provider_build_${step.build!!.name}").performScrollTo().performClick()
-                rule.waitUntil(5000) { world.blocks.size > w.blocks.size }
-                // The panel closes a moment after the block is there.
-                rule.waitUntil(5000) { rule.onAllNodesWithTag("provider_panel").fetchSemanticsNodes().isEmpty() }
-            } else {
-                tap("provider_fit")
-                listOf(step.from!!, step.to!!).forEach { tapSocket(it) }
-                rule.waitUntil(5000) { world.wires.size > w.wires.size }
+            val step = firstStep(w)?.takeIf { !it.isDone } ?: break
+            if (rule.onAllNodesWithTag("provider_step_go").fetchSemanticsNodes().isNotEmpty()) tap("provider_step_go")
+            when {
+                step.peer != null -> { tap("provider_build"); scrollTap("provider_peer_${step.peer!!.name}"); shot("02-contract"); scrollTap("provider_sign_${w.places.first().id}") }
+                step.isCase -> { shot("03-point"); tap("provider_build"); scrollTap("provider_case_SMALL") }
+                step.build != null -> { tap("provider_build"); scrollTap("provider_build_${step.build!!.name}") }
+                else -> { tap("provider_fit"); listOf(step.from!!, step.to!!).forEach { tapSocket(it, step.view) } }
             }
+            rule.waitUntil(5000) { world.edits > w.edits }
+            // The panel closes a moment after the change is there.
+            rule.waitUntil(5000) { rule.onAllNodesWithTag("provider_panel").fetchSemanticsNodes().isEmpty() }
             rule.waitForIdle()
+            shot("04-after-$n")
             if (++n > 40) error("the guide does not end")
         }
         rule.waitUntil(5000) { game.live.value!!.money.net > 0 }
         tap("provider_fit")
-        shot("2-first-network")
+        shot("05-first-network")
+        // From the inside of a device up to the map.
+        tap("provider_level_0"); tap("provider_fit")
+        shot("06-city")
     }
 
-    private fun tapSocket(end: End, dy: Float = 0f, aim: Camera.() -> Unit = { fit(Board(world).bounds()) }) {
-        val s = Board(world).spots.getValue(end)
-        val cam = Camera().apply { width = rule.activity.window.decorView.width / 2f; height = rule.activity.window.decorView.height / 2f; aim() }
-        rule.onNodeWithTag("provider_canvas").performTouchInput { click(Offset((s.x - cam.x) * cam.zoom * 2, (s.y + dy - cam.y) * cam.zoom * 2)) }
+    private fun scrollTap(tag: String) { rule.onNodeWithTag(tag).performScrollTo().performClick(); rule.waitForIdle() }
+
+    private fun tapAt(x: Float, y: Float, view: View, isDouble: Boolean = false, aim: Camera.() -> Unit = {}) {
+        val cam = Camera().apply { width = rule.activity.window.decorView.width / 2f; height = rule.activity.window.decorView.height / 2f; top = 176f; fit(Board(world, view).bounds()); aim() }
+        val at = Offset((x - cam.x) * cam.zoom * 2, (y - cam.y) * cam.zoom * 2)
+        rule.onNodeWithTag("provider_canvas").performTouchInput { if (isDouble) doubleClick(at) else click(at) }
+        rule.mainClock.advanceTimeBy(400)
         rule.waitForIdle()
     }
+
+    private fun tapSocket(end: End, view: View, dy: Float = 0f) = Board(world, view).spots.getValue(end).let { tapAt(it.x, it.y + dy, view) }
+    private fun tapNode(key: String, view: View, isDouble: Boolean = false) = Board(world, view).nodes.first { it.key == key }.let { tapAt(it.x + 60, it.y + 50, view, isDouble) }
 
     private fun rich(w: World) = follow(w).copy(money = 1e6, points = 5e4, research = Research.entries.toSet())
 
     @Test fun panelsOpen() {
         show(hasAi = true, prepare = ::rich)
-        listOf("build", "places", "schemes", "research", "orders").forEach { tap("provider_$it"); rule.onNodeWithTag("provider_panel").assertIsDisplayed(); shot("panel-$it"); rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
+        listOf("build", "places", "joints", "research", "orders").forEach { tap("provider_$it"); rule.onNodeWithTag("provider_panel").assertIsDisplayed(); shot("panel-$it"); rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
         tap("provider_money"); rule.onNodeWithTag("provider_panel").assertIsDisplayed(); shot("panel-money")
     }
 
@@ -151,25 +156,49 @@ class ProviderScreenTest {
 
     @Test fun aSecondPointOpensFromThePanel() {
         show(prepare = ::rich)
-        tap("provider_places")
+        tap("provider_build")
         rule.onNodeWithTag("provider_open_${PlaceKind.DISTRICT.name}").performScrollTo().performClick()
         rule.waitUntil(5000) { world.places.size == 2 }
         rule.waitForIdle()
         shot("3-two-points")
     }
 
-    @Test fun aPacketIsFollowedFromTheBlock() {
+    @Test fun aDoubleTapDivesAndAPacketIsFollowedThroughAllLevels() {
         show(prepare = ::rich)
+        val place = world.places.first().id
+        val point = View.Point(place)
         tap("provider_fit")
-        tapSocket(End(world.blocks.first { it.type == BlockType.SUBSCRIBERS }.id, "line"), dy = -60f)
+        tapNode("p$place", View.City, isDouble = true)
+        tap("provider_fit")
+        rule.onNodeWithTag("provider_level_1").assertIsDisplayed()
+        tapNode("b${world.blocks.first { it.type == BlockType.SUBSCRIBERS }.id}", point)
         rule.onNodeWithTag("provider_panel").assertIsDisplayed()
-        shot("6-block")
-        rule.onNodeWithTag("provider_flow_WEB").performScrollTo().performClick()
+        shot("10-people")
+        scrollTap("provider_flow_VIDEO_VIDEO")
         rule.onNodeWithTag("provider_step_0").performScrollTo().assertIsDisplayed()
-        shot("7-trace")
+        shot("11-trace")
+        // The third step is inside the device: touching it opens the device, the list stays.
+        scrollTap("provider_step_2")
+        rule.onNodeWithTag("provider_level_2").assertIsDisplayed()
+        rule.onNodeWithTag("provider_panel").assertIsDisplayed()
+        shot("12-trace-inside")
     }
 
-    @Test fun theSiteOfAClientStandsBesideTheNetwork() {
+    @Test fun backGoesOneLevelUp() {
+        show(prepare = ::rich)
+        tap("provider_places"); scrollTap("provider_go_${world.places.first().id}")
+        tap("provider_fit"); tapNode("d${world.devices.first().id}", View.Point(world.places.first().id))
+        shot("13-device-panel")
+        scrollTap("provider_dive")
+        rule.onNodeWithTag("provider_level_2").assertIsDisplayed()
+        shot("14-inside")
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithTag("provider_level_2").fetchSemanticsNodes().isEmpty())
+        tap("provider_exit")
+        assertTrue(rule.onAllNodesWithTag("provider_level_1").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun theSiteOfAClientOpensItself() {
         show { rich(it).let { w -> Provider.offer(w, com.warfarellen.netops.arena.engine.provider.Order(0, site = com.warfarellen.netops.arena.engine.provider.Orders.sites[0], money = 100.0, points = 10.0)) } }
         tap("provider_orders")
         shot("8-orders")
@@ -179,48 +208,70 @@ class ProviderScreenTest {
         shot("9-site")
     }
 
-    @Test fun severalBlocksBecomeAnOwnDevice() {
-        show(prepare = ::rich)
-        tap("provider_select")
-        world.blocks.filter { it.type == BlockType.PORTS || it.type == BlockType.COPY }.forEach { tapSocket(End(it.id, if (it.type == BlockType.PORTS) "rx" else "in")) }
-        shot("10-select")
-        // Robolectric never comes to rest with a text field in a dialog, so the name is not typed here.
-        runBlocking { game.edit { w -> Provider.fold(w, w.blocks.filter { it.type == BlockType.PORTS || it.type == BlockType.COPY }.map { it.id }.toSet(), "Hub") } }
-        tap("provider_select_done")
-        rule.waitUntil(5000) { world.devices.size == 1 }
-        rule.waitForIdle()
-        tap("provider_fit")
-        shot("11-device")
-        assertTrue(game.live.value!!.money.net > 0)
+    /** Two points, a border router with two operators and an exchange in the first. */
+    private fun big(w0: World): World {
+        var w = Provider.openPlace(rich(w0), PlaceKind.DISTRICT, "Узел Северный", 0f, 300f).world
+        val (a, b) = w.places.map { it.id }
+        w = Provider.channel(w, a, b, Link.LEASED).world
+        w = Provider.upgradePlace(Provider.upgradePlace(w, a).world, a).world
+        listOf(Peer.LONGHAUL, Peer.EXCHANGE).forEach { w = Provider.sign(w, null, it, a).world }
+        w = Provider.addDevice(w.copy(devices = emptyList(), blocks = w.blocks.filter { it.device == null }, wires = w.wires.filter { it.link == Link.LEASED }), a, Chassis.LARGE, 300f, 0f).world
+        w = Orders.border.build(w, a)
+        val ports = w.blocks.first { it.type == BlockType.PORTS }.id
+        w = Provider.join(w, End(w.blocks.first { it.peer == Peer.EXCHANGE }.id, "line"), End(ports, "j6")).world
+        return Provider.join(w, End(w.blocks.first { it.type == BlockType.TRUNK }.id, "line"), End(ports, "j2")).world
     }
 
-    @Test fun twoPointsAreJoinedByALine() {
-        show { w -> Provider.openPlace(rich(w), PlaceKind.DISTRICT, "B", 0f, 900f).world.let { x -> val p = x.places.last(); Provider.build(x, BlockType.PORTS, p.id, p.x + 300, p.y + 100).world } }
+    @Test fun sessionsAndContractsAreSetFromThePanels() {
+        show(hasAi = true, prepare = ::big)
+        tap("provider_fit"); shot("20-big-city")
+        tap("provider_joints"); shot("21-joints")
+        val metro = world.blocks.first { it.peer == Peer.METRO }.id
+        scrollTap("provider_joint_$metro"); shot("22-contract")
+        tap("provider_panel_close"); tap("provider_fit"); shot("23-big-point")
+        val router = world.devices.single().id
+        tapNode("d$router", View.Point(world.places.first().id), isDouble = true)
+        tap("provider_fit"); shot("24-border")
+        tapNode("b${world.blocks.first { it.type == BlockType.BGP }.id}", View.Inside(router))
+        scrollTap("provider_announce_${metro}_ALL")
+        rule.waitUntil(5000) { world.blocks.first { it.type == BlockType.BGP }.setup.sessions[metro]?.announce == com.warfarellen.netops.arena.engine.provider.Session.Announce.ALL }
+        rule.waitForIdle(); shot("25-bgp")
+    }
+
+    @Test fun twoPointsAreJoinedOnTheMap() {
+        show { w -> Provider.openPlace(rich(w), PlaceKind.DISTRICT, "B", 0f, 300f).world }
         tap("provider_fit")
-        val (a, b) = world.blocks.filter { it.type == BlockType.PORTS }
-        listOf(a to "j5", b to "j1").forEach { (block, jack) ->
-            tap("provider_places")
-            rule.onNodeWithTag("provider_go_${block.place}").performScrollTo().performClick()
-            rule.waitForIdle()
-            tapSocket(End(block.id, jack)) { bottom = height * 0.52f; fit(Board(world).bounds(block.place), Camera.READABLE) }
-        }
-        shot("12-link")
+        world.places.forEach { tapSocket(Board.spotOf(it.id), View.City) }
+        shot("26-link")
         rule.onNodeWithTag("provider_link_LEASED").performClick()
-        rule.waitUntil(5000) { world.wires.any { it.link == com.warfarellen.netops.arena.engine.provider.Link.LEASED } }
+        rule.waitUntil(5000) { world.wires.any { it.link == Link.LEASED } }
         rule.waitForIdle()
-        shot("13-backbone")
+        shot("27-backbone")
+        assertEquals(2, world.blocks.count { it.type == BlockType.TRUNK })
+    }
+
+    @Test fun aDeviceGoesToTheCatalogueAndBack() {
+        show(prepare = ::rich)
+        tap("provider_places"); scrollTap("provider_go_${world.places.first().id}")
+        tap("provider_fit"); tapNode("d${world.devices.first().id}", View.Point(world.places.first().id))
+        scrollTap("provider_to_catalogue")
+        rule.waitUntil(5000) { world.blueprints.size == 1 }
+        tap("provider_panel_close"); tap("provider_build"); shot("28-point-build")
+        scrollTap("provider_stamp_0")
+        rule.waitUntil(5000) { world.devices.size == 2 }
+        rule.waitForIdle(); tap("provider_fit"); shot("29-two-devices")
     }
 
     @Test @Config(qualifiers = "ru-w850dp-h392dp-xhdpi")
     fun landscape() {
         show(prepare = ::rich)
-        tap("provider_bottleneck"); shot("4-landscape")
+        tap("provider_places"); scrollTap("provider_go_${world.places.first().id}"); tap("provider_fit"); shot("30-landscape")
         assertTrue(world.blocks.any { it.type == BlockType.PORTS })
     }
 
     @Test @Config(sdk = [33], qualifiers = "en-w392dp-h850dp-xhdpi")
     fun english() {
         show(hasAi = true, prepare = ::rich)
-        tap("provider_research"); shot("5-english")
+        tap("provider_research"); shot("31-english"); tap("provider_panel_close"); tap("provider_joints"); shot("32-english")
     }
 }

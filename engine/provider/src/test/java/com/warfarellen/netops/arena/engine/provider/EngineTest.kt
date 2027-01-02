@@ -32,7 +32,7 @@ class EngineTest {
         assertEquals(Reason.OVERLOAD, big.reason(Traffic.WEB))
         val (w2, switch) = run(site(SiteGroup(Segment.FLATS, 60)), switch())
         assertTrue("${switch.share(Traffic.WEB)}", switch.share(Traffic.WEB) > 0.97)
-        assertTrue(switch.load.getValue(w2.blocks.first { it.type == INTERNET }.id) > 2 * big.load.getValue(w.blocks.first { it.type == INTERNET }.id))
+        assertTrue(switch.load.getValue(w2.blocks.first { it.type == UPLINK }.id) > 2 * big.load.getValue(w.blocks.first { it.type == UPLINK }.id))
     }
 
     private fun switch(extra: Map<String, BlockType> = emptyMap(), wires: List<String> = emptyList()) = Scheme(
@@ -127,7 +127,7 @@ class EngineTest {
         val s = site(SiteGroup(Segment.FLATS, 60), exit = 2)
         val (w, plain) = run(s, switch())
         val (w2, r) = run(s, switch(mapOf("h" to CACHE), listOf("p.rx > h.in", "h.miss > m.in", "h.hit > m.in")))
-        fun exit(x: World, y: Report) = y.load.getValue(x.blocks.first { it.type == INTERNET }.id)
+        fun exit(x: World, y: Report) = y.load.getValue(x.blocks.first { it.type == UPLINK }.id)
         assertTrue(exit(w2, r) < exit(w, plain) * 0.9)
         assertTrue("${r.share(Traffic.VIDEO)}", r.share(Traffic.VIDEO) > 0.97)
     }

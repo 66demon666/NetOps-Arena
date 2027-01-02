@@ -38,9 +38,9 @@ class ProviderAi(private val complete: suspend (AiConfig, system: String, prompt
 
     companion object {
         /** Goals whose blocks the player has studied. The first network of all needs only a MAC table. */
-        fun goals(world: World): List<Goal> = Goal.entries.filter { g -> g.isSite && (Orders.needs(Site(listOf(SiteGroup(Segment.FLATS, 30), SiteGroup(Segment.FLATS, 30)), 1, 9, 1, mapOf(g to 1))) - Research.SWITCHING).all { it in world.research } }
+        fun goals(world: World): List<Goal> = Goal.entries.filter { g -> g.isSite && g != Goal.NO_LEAK && (Orders.needs(Site(listOf(SiteGroup(Segment.FLATS, 30), SiteGroup(Segment.FLATS, 30)), 1, 9, 1, mapOf(g to 1), uplinks = Orders.uplinksFor(setOf(g)))) - Research.SWITCHING).all { it in world.research } }
 
-        fun segments(world: World): List<Segment> = Segment.entries.filter { it != Segment.OFFICE || Research.NAT in world.research }
+        fun segments(world: World): List<Segment> = Segment.entries.filter { it != Segment.ISP && (it != Segment.OFFICE || Research.NAT in world.research) }
 
         fun prompt(world: World, request: String, level: String, problems: List<String>): String = AiPrompt.PROVIDER_ORDER.text(
             "request" to request.trim(), "level" to level, "goals" to goals(world).joinToString(), "segments" to segments(world).joinToString(),
@@ -50,7 +50,7 @@ class ProviderAi(private val complete: suspend (AiConfig, system: String, prompt
         fun read(o: JSONObject): Order {
             val goals = o.getJSONObject("goals").let { g -> g.keys().asSequence().mapNotNull { k -> Goal.entries.firstOrNull { it.isSite && it.name == k }?.let { it to if (g.get(k) == true) 1 else g.optInt(k) } }.toMap() }.filterValues { it > 0 }
             val groups = o.getJSONArray("groups").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.map { g -> SiteGroup(Segment.valueOf(g.getString("segment").trim().uppercase()), g.getInt("hosts")) }
-            val site = Site(groups, o.optInt("exit_level", 2).coerceIn(1, 7), 9, 1, goals, if (Goal.ATTACK_BLOCKED in goals) o.optInt("attack", 0) else 0)
+            val site = Site(groups, o.optInt("exit_level", 2).coerceIn(1, 7), 9, 1, goals, if (Goal.ATTACK_BLOCKED in goals) o.optInt("attack", 0) else 0, Orders.uplinksFor(goals.keys))
             return Order(0, site = site, title = o.getString("title").trim().take(60), text = o.getString("text").trim().take(600), client = o.optString("client").trim().take(60), isAi = true)
         }
 
@@ -68,6 +68,10 @@ class ProviderAi(private val complete: suspend (AiConfig, system: String, prompt
             if (Goal.ONE_ADDRESS in site.goals && site.groups.any { it.segment == Segment.SERVERS }) add("ONE_ADDRESS is not for SERVERS")
             if (site.goals[Goal.SERVED]?.let { it !in 50..98 } == true) add("SERVED must be 85-96")
             if (site.goals[Goal.VOICE_DELAY]?.let { it !in 10..80 } == true) add("VOICE_DELAY must be 20-60")
+            if (site.goals[Goal.SESSIONS]?.let { it != 2 } == true) add("SESSIONS must be 2")
+            if (site.goals[Goal.PEERED]?.let { it !in 50..95 } == true) add("PEERED must be 70-95")
+            if (Goal.PEERED in site.goals && site.groups.all { it.segment == Segment.SERVERS }) add("PEERED needs people who watch video: FLATS or OFFICE")
+            if (listOf(Goal.SESSIONS, Goal.PEERED).any { it in site.goals } && listOf(Goal.VOICE_DELAY, Goal.PRIVATE, Goal.ATTACK_BLOCKED).any { it in site.goals }) add("SESSIONS and PEERED go only with SERVED, JUNK_BLOCKED and ONE_ADDRESS")
             if (isEmpty()) (Orders.needs(site) - world.research - Research.SWITCHING).takeIf { it.isNotEmpty() }?.let { add("the player has not studied ${it.joinToString()} yet, choose other goals or segments") }
             if (Goal.VOICE_DELAY in site.goals && (Goal.SERVED in site.goals || Goal.ATTACK_BLOCKED in site.goals)) add("VOICE_DELAY does not go with SERVED or ATTACK_BLOCKED")
         }

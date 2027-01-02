@@ -6,13 +6,16 @@ enum class Traffic(val proto: String, val port: Int) {
     NOISE("ARP", 0),
     /** What infected computers send out. */
     JUNK("TCP", 445),
-    ATTACK("TCP", 23)
+    ATTACK("TCP", 23),
+    /** Traffic of other networks that goes through us because we have announced too much. */
+    FOREIGN("TCP", 443)
 }
 
 /** Why a packet did not arrive. */
 enum class Reason {
     NO_WIRE, OVERLOAD, LINE_BUSY, NO_PORT, OTHER_BOARD, NO_CABLE, WRONG_VLAN, TAGGED, WRONG_MAC, UNKNOWN_MAC, NO_ARP, PRIVATE_SOURCE, TTL, NO_ENTRY,
-    TABLE_FULL, NOT_ROUTED, NO_ROUTE, DENIED, FOREIGN_VLAN, OVER_LIMIT, OVERFLOW, ENCRYPTED, LOOP, TO_DEVICE, NOBODY, NO_EXIT
+    TABLE_FULL, NOT_ROUTED, NO_ROUTE, DENIED, FOREIGN_VLAN, OVER_LIMIT, OVERFLOW, ENCRYPTED, LOOP, TO_DEVICE, NOBODY, NO_EXIT,
+    NO_SESSION, SESSION_CLOSED, OUTAGE, HIJACKED, NO_RETURN
 }
 
 enum class Mark { URGENT, IMPORTANT, NORMAL }
@@ -50,8 +53,8 @@ data class Packet(
     val flood: Int = 0
 )
 
-/** [from] and [to] are blocks of subscribers, null is the internet. */
-data class Flow(val traffic: Traffic, val from: Int?, val to: Int?, val up: Double, val down: Double, val isDevice: Boolean = false)
+/** [from] and [to] are blocks of subscribers, null is another network, which one says [dest]. [via] is the cable through which foreign traffic comes. */
+data class Flow(val traffic: Traffic, val from: Int?, val to: Int?, val up: Double, val down: Double, val dest: Dest = Dest.REST, /** [to] is a device itself. */ val isDevice: Boolean = false, val via: Int? = null)
 
 /** One step of a packet: what the block [block] let out through [socket], or why it ended there. */
 class Step(val block: Int, val socket: String?, val packet: Packet, val reason: Reason?, val before: Step?, val delay: Double = before?.delay ?: 0.0) {
@@ -124,7 +127,7 @@ class Engine(private val world: World) {
     /** Share of a flow that got past the jams in the last walk. */
     private var through = DoubleArray(0)
 
-    fun run(flows: List<Flow> = Demand.flows(world)): Report {
+    fun run(flows: List<Flow> = Demand.flows(world, net)): Report {
         var results = emptyList<FlowResult>()
         pace = DoubleArray(flows.size) { 1.0 }
         through = DoubleArray(flows.size) { 1.0 }
@@ -224,6 +227,8 @@ class Engine(private val world: World) {
         private val losses = LinkedHashMap<Pair<Reason, Int>, Pair<Double, Step>>()
         private val floods = HashSet<Pair<Int, Int>>()
         private var nextFlood = 1
+        /** Somebody else's packet: our NAT leaves it alone. */
+        private val isTransit = flow.traffic == Traffic.FOREIGN || net.blocks[flow.from]?.segment == Segment.ISP
         private val hasReply = flow.down > 0 && flow.traffic != Traffic.NOISE && flow.traffic != Traffic.JUNK && flow.traffic != Traffic.ATTACK
 
         fun go(): FlowResult {
@@ -249,20 +254,31 @@ class Engine(private val world: World) {
                 val ip = when {
                     t == Traffic.NOISE -> "255.255.255.255"
                     flow.to != null -> net.ip(net.blocks.getValue(flow.to))
-                    else -> Net.INTERNET_HOST
+                    else -> flow.dest.host
+                }
+                if (from.peer != null) net.exit(from.id)?.let { e ->
+                    val fault = e.fault ?: Reason.NO_RETURN.takeIf { e.session?.announce != Session.Announce.ALL }
+                    if (fault != null) return lose(fault, from.id, 1.0, Step(from.id, null, Packet(net.mac(from.id), "", net.ip(from), ip, t.proto, t.port), fault, null))
                 }
                 val p = Packet(net.mac(from.id), if (t == Traffic.NOISE) Net.BROADCAST else Net.GATEWAY, net.ip(from), ip, t.proto, t.port)
                 leave(from, "line", p, 1.0, null)
                 return
             }
+            if (flow.via != null) {
+                // The neighbour believes that the way to the rest of the world lies through us.
+                val exit = net.exit(flow.via)?.takeIf { it.device != null } ?: return
+                val to = if (exit.kind == Peer.Kind.TRANSIT) Dest.VIDEO else Dest.REST
+                val p = Packet(Net.GATEWAY, Net.routerMac(exit.device!!), Dest.NEIGHBOUR.host, to.host, t.proto, t.port, ttl = 57)
+                return serve(Item(exit.block, "line", p, 1.0, null, null, 0)) { share, step -> leave(exit.block, "line", p, share, step) }
+            }
             val target = flow.to ?: return
             val key = if (flow.isDevice) "r$target" else Net.groupKey(target)
             val ip = if (flow.isDevice) Net.deviceIp(target) else net.ip(net.blocks.getValue(target))
-            val (exit, mac) = net.entry(key) ?: run {
-                lose(Reason.NO_EXIT, target, 1.0, Step(target, null, Packet(Net.GATEWAY, "", Net.INTERNET_HOST, ip, t.proto, t.port), Reason.NO_EXIT, null))
+            val (exit, mac) = net.entry(key, flow.dest) ?: run {
+                lose(Reason.NO_EXIT, target, 1.0, Step(target, null, Packet(Net.GATEWAY, "", flow.dest.host, ip, t.proto, t.port), Reason.NO_EXIT, null))
                 return
             }
-            val p = Packet(Net.GATEWAY, mac, if (t == Traffic.ATTACK) Net.ATTACKER else Net.INTERNET_HOST, ip, t.proto, t.port, ttl = 57)
+            val p = Packet(Net.GATEWAY, mac, if (t == Traffic.ATTACK) Net.ATTACKER else flow.dest.host, ip, t.proto, t.port, ttl = 57)
             serve(Item(exit, "line", p, 1.0, null, null, 0)) { share, step -> leave(exit, "line", p, share, step) }
         }
 
@@ -317,7 +333,9 @@ class Engine(private val world: World) {
             fun on(socket: String, packet: Packet, share: Double, step: Step?, cause: Reason? = null) = leave(b, socket, packet, share, step, cause, i.depth)
             when (b.type) {
                 BlockType.SUBSCRIBERS -> toSubscribers(i)
-                BlockType.INTERNET -> toInternet(i)
+                BlockType.UPLINK -> toOutside(i)
+                BlockType.TRUNK -> on(if (i.socket == "line") "far" else "line", p, i.share, i.step)
+                BlockType.BGP -> Unit
                 BlockType.PORTS -> if (i.socket == "tx") send(i) else receive(i)
                 BlockType.COPY -> serve(i) { s, step -> on("all", p.copy(isForAll = true, outPort = null), s, step) }
                 BlockType.DROP -> {
@@ -329,7 +347,7 @@ class Engine(private val world: World) {
                 BlockType.VLAN -> serve(i) { s, step ->
                     val own = p.inPort?.let { b.setup.vlans[it] }
                     val isForeign = if (own != null) p.vlan != null && p.vlan != own
-                        else p.vlan != null && p.vlan !in b.setup.vlans.values && net.at(b.place, BlockType.PORTS).sumOf { ports -> BlockType.JACKS.count { net.far(ports.id, it) != null && "${ports.id}:$it" !in b.setup.vlans } } < 2
+                        else p.vlan != null && p.vlan !in b.setup.vlans.values && net.at(b.device, BlockType.PORTS).sumOf { ports -> BlockType.JACKS.count { net.far(ports.id, it) != null && "${ports.id}:$it" !in b.setup.vlans } } < 2
                     val q = p.copy(vlan = own ?: p.vlan, vlanBy = b.id)
                     note(b.id, "vlan:${q.vlan ?: 0}", rate(i))
                     if (isForeign) on("foreign", q, s, step, Reason.FOREIGN_VLAN) else on("own", q, s, step)
@@ -350,7 +368,7 @@ class Engine(private val world: World) {
                         p.nextMac == null -> on("ready", p, s, step)
                         !p.hasArp -> lose(Item(b, i.socket, p, s, step, null, i.depth), Reason.NO_ARP)
                         else -> on("ready", p.copy(
-                            srcMac = if (net.key(p.dstIp)[0] == 'g' && p.nextMac == net.mac(net.key(p.dstIp).drop(1).toInt())) Net.GATEWAY else Net.routerMac(b.place),
+                            srcMac = if (net.key(p.dstIp)[0] == 'g' && p.nextMac == net.mac(net.key(p.dstIp).drop(1).toInt())) Net.GATEWAY else Net.routerMac(b.device ?: 0),
                             dstMac = p.nextMac, ttl = p.ttl - 1, isStale = false, nextMac = null
                         ), s, step)
                     }
@@ -397,7 +415,7 @@ class Engine(private val world: World) {
                 }
                 BlockType.ANALYZER -> load.merge(b.id, rate(i), Double::plus)
                 BlockType.CACHE -> serve(i) { s, step ->
-                    val hit = if (p.isReply || p.isEncrypted || net.key(p.dstIp) != Net.INTERNET) 0.0 else when (flow.traffic) {
+                    val hit = if (p.isReply || p.isEncrypted || isTransit || !Net.isOutside(net.key(p.dstIp))) 0.0 else when (flow.traffic) {
                         Traffic.VIDEO -> 0.65 - 0.4 / b.level
                         Traffic.WEB -> 0.3 - 0.2 / b.level
                         else -> 0.0
@@ -512,13 +530,13 @@ class Engine(private val world: World) {
             val b = i.block
             val p = i.packet
             if (p.dstMac == Net.BROADCAST) return
-            if (!p.isLocal && p.dstMac != Net.GATEWAY && p.dstMac != Net.routerMac(b.place)) {
+            if (!p.isLocal && p.dstMac != Net.GATEWAY && p.dstMac != Net.routerMac(b.device ?: 0)) {
                 // Flooded copies for others end here quietly.
                 if (!p.isForAll && p.flood == 0) lose(i, Reason.WRONG_MAC, s)
                 return
             }
             val key = net.key(p.dstIp)
-            val isSelf = key == "r${b.place}" || key[0] == 'n' && net.blocks[key.drop(1).toInt()]?.place == b.place
+            val isSelf = key == "r${b.device}" || key[0] == 'n' && net.blocks[key.drop(1).toInt()]?.device == b.device
             note(b.id, "route:${if (isSelf) "self" else key}", rate(i))
             if (isSelf) return leave(b, "self", p, s, step, Reason.TO_DEVICE, i.depth)
             val hop = lookup(b, key) ?: return leave(b, "none", p, s, step, Reason.NO_ROUTE, i.depth)
@@ -526,10 +544,14 @@ class Engine(private val world: World) {
         }
 
         private fun lookup(b: Block, key: String): Net.Hop? {
-            b.setup.routes[key]?.let { ref -> return net.hop(b.place, key, ref) ?: Net.Hop(ref, Net.GATEWAY, 0.0, 0) }
-            val hop = net.hop(b.place, key) ?: return null
-            val isNear = hop.target == hop.jack.split(':').let { net.cable(it[0].toInt(), it[1]) }?.second?.block && key[0] != 'n'
-            return hop.takeIf { isNear || b.setup.isAuto && Research.DYNAMIC in world.research && hasCpu(b) }
+            val device = b.device ?: return null
+            val isAuto = b.setup.isAuto && Research.DYNAMIC in world.research && hasCpu(b)
+            if (Net.isOutside(key)) {
+                b.setup.routes[Net.INTERNET]?.let { return net.exitVia(device, it) }
+                return net.exitFrom(device, Net.dest(key), hears = net.speaker(b) != null && hasCpu(b), knowsFar = isAuto)
+            }
+            b.setup.routes[key]?.let { ref -> return net.hop(device, key, ref) ?: Net.Hop(ref, Net.GATEWAY, 0.0, 0, true) }
+            return net.hop(device, key)?.takeIf { it.isDirect && key[0] != 'n' || isAuto }
         }
 
         private fun nat(i: Item, s: Double, step: Step?) {
@@ -542,7 +564,7 @@ class Engine(private val world: World) {
                 return leave(b, "toInside", p.copy(dstIp = p.original, nat = null, original = null), s, step, null, i.depth)
             }
             val isServer = flow.to != null && flow.from == null
-            if (net.key(p.dstIp) != Net.INTERNET || isServer || p.nat != null) return leave(b, "toOutside", p, s, step, null, i.depth)
+            if (!Net.isOutside(net.key(p.dstIp)) || isServer || isTransit || p.nat != null) return leave(b, "toOutside", p, s, step, null, i.depth)
             if (!p.isRouted) return leave(b, "none", p, s, step, Reason.NOT_ROUTED, i.depth)
             val table = natHosts.getOrPut(b.id) { HashMap() }
             flow.from?.let { table[it] = hosts[it] ?: 0.0 }
@@ -571,24 +593,32 @@ class Engine(private val world: World) {
             isExposed = isExposed || i.packet.isExposed
         }
 
-        private fun toInternet(i: Item) {
+        private fun toOutside(i: Item) {
             val b = i.block
             val p = i.packet
             if (p.dstMac == Net.BROADCAST) return serve(i) { _, _ -> }
-            val isForNet = net.key(p.dstIp) == Net.INTERNET
+            val key = net.key(p.dstIp)
+            val isForNet = Net.isOutside(key)
             if (p.isStale && isForNet) return lose(i, Reason.WRONG_MAC)
             if (p.dstMac != Net.GATEWAY) { if (p.flood == 0 && !p.isForAll) lose(i, Reason.WRONG_MAC); return }
             if (!isForNet) return lose(i, Reason.NO_ROUTE)
+            val exit = net.exit(b.id) ?: return
+            exit.fault?.let { return lose(i, it) }
+            val dest = Net.dest(key)
+            if (!exit.carries(dest)) return lose(i, if (exit.isHijacked) Reason.HIJACKED else Reason.NO_ROUTE)
             if (p.isEncrypted) return lose(i, Reason.ENCRYPTED)
             if (Net.isPrivate(p.srcIp)) return lose(i, Reason.PRIVATE_SOURCE)
             serve(i) { s, step ->
                 if (p.isReply) { arrived += s; done(i, step, s); return@serve }
                 val fresh = s.coerceAtMost((1 - requested).coerceAtLeast(0.0))
                 requested += fresh
-                if (p.nat == null && flow.traffic == Traffic.WEB) publicHosts += fresh * (hosts[flow.from] ?: 0.0)
+                if (p.nat == null && flow.traffic == Traffic.WEB && flow.dest == Dest.REST && !isTransit) publicHosts += fresh * (hosts[flow.from] ?: 0.0)
                 if (!hasReply) return@serve done(i, step, fresh)
-                val back = reply(p, Net.GATEWAY)
-                serve(Item(b, "line", back, fresh, Step(b.id, null, p, null, step), null, i.depth)) { s2, step2 -> leave(b, "line", back, s2, step2, null, i.depth) }
+                val seen = Step(b.id, null, p, null, step)
+                val way = net.back(exit, dest) ?: return@serve lose(Reason.NO_RETURN, b.id, fresh, Step(b.id, null, p, Reason.NO_RETURN, seen))
+                val from = way.block
+                val back = reply(p, Net.GATEWAY).let { if (from.id == b.id) it else it.copy(dstMac = Net.routerMac(way.device!!)) }
+                serve(Item(from, "line", back, fresh, seen, null, i.depth)) { s2, step2 -> leave(from, "line", back, s2, step2, null, i.depth, (delays[from.id] ?: 0.0) + (from.peer?.delay ?: 0.0)) }
             }
         }
 

@@ -2,7 +2,7 @@ package com.warfarellen.netops.arena.engine.provider
 
 /** What an order asks for. The goals of the own network come first, then the goals of a client's site. */
 enum class Goal(val isSite: Boolean = false) {
-    CONNECT, HOSTS, TRAFFIC, NO_COPIES, TWO_PLACES, OFFICE, FEW_ADDRESSES, CLEAN_VOICE, NO_JUNK, SECRET, RESERVE, CACHED,
+    CONNECT, HOSTS, TRAFFIC, NO_COPIES, TWO_PLACES, OFFICE, FEW_ADDRESSES, CLEAN_VOICE, NO_JUNK, SECRET, RESERVE, CACHED, SECOND_OPERATOR, OFF_TRANSIT, RESELL,
     /** Percent of the traffic of every group that must arrive. */
     SERVED(true),
     /** Milliseconds a voice packet may wait on its way. */
@@ -12,13 +12,21 @@ enum class Goal(val isSite: Boolean = false) {
     /** Everybody goes out through one public address. */
     ONE_ADDRESS(true),
     /** Nobody gets the traffic of the neighbours. */
-    PRIVATE(true)
+    PRIVATE(true),
+    /** Number of other networks with which a session is open. */
+    SESSIONS(true),
+    /** Percent of video that comes past the operators who take money for it. */
+    PEERED(true),
+    /** Nobody is told about networks that are not ours to offer. */
+    NO_LEAK(true)
 }
 
 data class SiteGroup(val segment: Segment, val hosts: Int)
 
 /** The network of a client: who sits there, how fast the exit is and what may be used. The player builds it from nothing. */
-data class Site(val groups: List<SiteGroup>, val exitLevel: Int, val slots: Int, val blockLevel: Int, val goals: Map<Goal, Int>, /** Mbit/s of an attack from the internet on the first group, 0 when there is none. */ val attack: Int = 0)
+data class Site(val groups: List<SiteGroup>, val exitLevel: Int, val slots: Int, val blockLevel: Int, val goals: Map<Goal, Int>, /** Mbit/s of an attack from the internet on the first group, 0 when there is none. */ val attack: Int = 0,
+    /** Cables that already come to the client, null is an operator about whom nothing is known. */ val uplinks: List<Peer?> = listOf(null),
+    /** What already stands there: number of a scheme from [Orders.presets] plus one, 0 for an empty device. */ val preset: Int = 0)
 
 data class Order(
     val id: Int,
@@ -55,10 +63,26 @@ object Orders {
                 Goal.JUNK_BLOCKED -> flows.filter { it.flow.traffic == Traffic.JUNK }.all { it.share < 0.05 }
                 Goal.ATTACK_BLOCKED -> flows.filter { it.flow.traffic == Traffic.ATTACK }.all { it.share < 0.1 }
                 Goal.ONE_ADDRESS -> good.filter { it.flow.to == null }.let { f -> f.isNotEmpty() && f.all { it.success?.path()?.any { s -> s.packet.nat != null } == true } }
+                Goal.SESSIONS -> sessions(world, place).size >= need
+                Goal.PEERED -> offTransit(world, flows) * 100 >= need
+                Goal.NO_LEAK -> leaks(world, place).isEmpty()
                 Goal.PRIVATE -> good.any { it.share > 0.5 } && groups.all { (report.leaks[it.id] ?: 0.0) < 0.05 }
                 else -> true
             }
         }
+    }
+
+    /** Open sessions with different operators and peers in one point, or in the whole own network. */
+    private fun sessions(world: World, place: Int?): Set<Peer> = if (world.blocks.none { it.type == BlockType.BGP }) emptySet() else
+        Net(world).exits.filter { it.session != null && it.fault == null && it.isKnown && (if (place == null) !world.isSite(it.block.place) else it.block.place == place) }.mapNotNull { it.block.peer }.toSet()
+
+    private fun leaks(world: World, place: Int) = Net(world).leaks.filter { it.block.place == place }
+
+    /** Share of the video that arrives past the paid operators. */
+    private fun offTransit(world: World, flows: List<FlowResult>): Double {
+        val video = flows.filter { it.flow.traffic == Traffic.VIDEO && it.flow.from != null }
+        val free = video.filter { f -> f.success?.path()?.mapNotNull { world.block(it.block)?.takeIf { b -> b.type == BlockType.UPLINK } }.orEmpty().let { u -> u.isNotEmpty() && u.all { b -> b.peer != null && b.peer.kind != Peer.Kind.TRANSIT } } }
+        return if (video.isEmpty()) 0.0 else free.sumOf { it.rate * it.share } / video.sumOf { it.rate }.coerceAtLeast(0.001)
     }
 
     private fun served(world: World, report: Report): List<Pair<Block, Double>> = world.blocks
@@ -81,6 +105,9 @@ object Orders {
             Goal.NO_JUNK -> report.flows.filter { it.flow.traffic == Traffic.JUNK }.let { v -> if (v.isEmpty() || good.isEmpty()) 0.0 else v.count { it.share < 0.05 }.toDouble() / v.size }
             Goal.SECRET -> report.flows.filter { it.flow.traffic == Traffic.BRANCH }.let { v -> if (v.isEmpty()) 0.0 else v.count { it.share > 0.9 && !it.isExposed }.toDouble() / v.size }
             Goal.RESERVE -> yes(hasReserve(world))
+            Goal.SECOND_OPERATOR -> sessions(world, null).count { it.kind == Peer.Kind.TRANSIT } / 2.0
+            Goal.OFF_TRANSIT -> offTransit(world, report.flows.filter { f -> world.block(f.flow.from ?: 0)?.let { !world.isSite(it.place) } == true }) / need
+            Goal.RESELL -> (groups.filter { it.first.segment == Segment.ISP }.maxOfOrNull { it.second } ?: 0.0) / 0.8
             Goal.CACHED -> world.blocks.filter { it.type == BlockType.CACHE }.sumOf { report.note(it.id, "hit") } / need
             else -> 0.0
         }.coerceIn(0.0, 1.0)
@@ -117,6 +144,9 @@ object Orders {
             isNew(Goal.SECRET) && Research.CRYPTO in world.research && report.flows.any { it.flow.traffic == Traffic.BRANCH } -> Goal.SECRET to 2.0
             isNew(Goal.CACHED) && Research.CACHE in world.research -> Goal.CACHED to 1.5
             isNew(Goal.RESERVE) && Research.DYNAMIC in world.research -> Goal.RESERVE to 3.0
+            isNew(Goal.SECOND_OPERATOR) && Research.OWN_AS in world.research -> Goal.SECOND_OPERATOR to 2.0
+            isNew(Goal.OFF_TRANSIT) && Research.EXCHANGE in world.research -> Goal.OFF_TRANSIT to 2.5
+            isNew(Goal.RESELL) && Research.RESALE in world.research -> Goal.RESELL to 2.5
             Goal.HOSTS !in taken -> Goal.HOSTS to 1.0
             Goal.TRAFFIC !in taken -> Goal.TRAFFIC to 1.0
             else -> return null
@@ -125,6 +155,7 @@ object Orders {
             Goal.HOSTS -> Math.ceil((hosts * 1.35).coerceAtLeast(30.0) / 5) * 5
             Goal.TRAFFIC -> Math.ceil((traffic * 1.4).coerceAtLeast(50.0) / 10) * 10
             Goal.CACHED -> Math.ceil((traffic * 0.15).coerceAtLeast(10.0) / 5) * 5
+            Goal.OFF_TRANSIT -> 0.8
             else -> 1.0
         }
         return Order(0, goal = goal.first, need = need, money = Math.round(reward(goal.second) / 5) * 5.0, points = Math.round(points(goal.second)).toDouble())
@@ -138,11 +169,36 @@ object Orders {
         Site(listOf(SiteGroup(Segment.OFFICE, 30)), 2, 9, 1, mapOf(Goal.SERVED to 95, Goal.ONE_ADDRESS to 1)),
         Site(listOf(SiteGroup(Segment.OFFICE, 25), SiteGroup(Segment.OFFICE, 25)), 2, 12, 1, mapOf(Goal.SERVED to 90, Goal.JUNK_BLOCKED to 1, Goal.ONE_ADDRESS to 1)),
         Site(listOf(SiteGroup(Segment.FLATS, 70)), 1, 12, 1, mapOf(Goal.VOICE_DELAY to 30)),
-        Site(listOf(SiteGroup(Segment.FLATS, 30)), 4, 9, 1, mapOf(Goal.SERVED to 90, Goal.ATTACK_BLOCKED to 1), attack = 160)
+        Site(listOf(SiteGroup(Segment.FLATS, 30)), 4, 9, 1, mapOf(Goal.SERVED to 90, Goal.ATTACK_BLOCKED to 1), attack = 160),
+        // Two operators, video past the operator, somebody else's leak to close.
+        Site(listOf(SiteGroup(Segment.FLATS, 40)), 2, 12, 1, mapOf(Goal.SERVED to 92, Goal.SESSIONS to 2), uplinks = listOf(Peer.METRO, Peer.LONGHAUL)),
+        Site(listOf(SiteGroup(Segment.FLATS, 60)), 1, 12, 1, mapOf(Goal.SERVED to 92, Goal.PEERED to 90), uplinks = listOf(Peer.METRO, Peer.EXCHANGE)),
+        Site(listOf(SiteGroup(Segment.FLATS, 30)), 2, 12, 1, mapOf(Goal.SERVED to 92, Goal.SESSIONS to 2, Goal.NO_LEAK to 1), uplinks = listOf(Peer.METRO, Peer.LONGHAUL), preset = 1)
     )
 
+    /** A border router: everything for the outside goes through the route table, the processor keeps the sessions. */
+    val border = Scheme(
+        linkedMapOf("ports" to BlockType.PORTS, "routes" to BlockType.ROUTES, "arp" to BlockType.ARP, "rewrite" to BlockType.REWRITE, "copy" to BlockType.COPY, "cpu" to BlockType.CPU, "bgp" to BlockType.BGP),
+        listOf("ports.j1 > clients.line", "ports.j4 > internet.line", "ports.j5 > internet2.line", "ports.rx > routes.in", "routes.route > arp.in", "routes.self > cpu.in", "cpu.sessions > bgp.in",
+            "arp.known > rewrite.in", "arp.unknown > copy.in", "copy.all > ports.tx", "rewrite.ready > ports.tx")
+    )
+
+    private val presets: List<Scheme> = listOf(
+        border.copy(sessions = mapOf("bgp" to mapOf("internet" to Session(100, Session.Announce.ALL), "internet2" to Session(100, Session.Announce.ALL))))
+    )
+
+    /** Sites that cannot be built without sessions with other networks. */
+    fun isBorder(site: Site): Boolean = listOf(Goal.SESSIONS, Goal.PEERED, Goal.NO_LEAK).any { it in site.goals }
+
     /** Private addresses need NAT; a request from the internet finds a server behind a VLAN only through a route. */
-    fun isRouted(site: Site): Boolean = Goal.ONE_ADDRESS in site.goals || site.groups.any { it.segment == Segment.OFFICE } || Goal.PRIVATE in site.goals && site.groups.any { it.segment == Segment.SERVERS }
+    fun isRouted(site: Site): Boolean = isBorder(site) || Goal.ONE_ADDRESS in site.goals || site.groups.any { it.segment == Segment.OFFICE } || Goal.PRIVATE in site.goals && site.groups.any { it.segment == Segment.SERVERS }
+
+    /** The cables a client must have for these goals: a second operator, or an exchange that brings the video. */
+    fun uplinksFor(goals: Set<Goal>): List<Peer?> = when {
+        Goal.PEERED in goals -> listOf(Peer.METRO, Peer.EXCHANGE)
+        Goal.SESSIONS in goals -> listOf(Peer.METRO, Peer.LONGHAUL)
+        else -> listOf(null)
+    }
 
     /** What block types a site needs knowledge of. */
     fun needs(site: Site): Set<Research> = buildSet {
@@ -150,6 +206,8 @@ object Orders {
         if (Goal.PRIVATE in site.goals && site.groups.size > 1 && !isRouted(site)) add(Research.VLAN)
         if (Goal.JUNK_BLOCKED in site.goals || Goal.ATTACK_BLOCKED in site.goals) add(Research.ACL)
         if (isRouted(site)) { add(Research.ROUTING); add(Research.NAT) }
+        if (isBorder(site)) add(Research.OWN_AS)
+        if (Peer.EXCHANGE in site.uplinks) add(Research.EXCHANGE)
         if (Goal.VOICE_DELAY in site.goals) { add(Research.QUEUES); add(Research.PRIORITY) }
     }
 
@@ -160,20 +218,22 @@ object Orders {
         return w
     }
 
-    /** Puts the subscribers and the exit of the client into the place. */
+    /** Puts the subscribers and the cables of the client into the place, and an empty case for the work. */
     fun furnish(world: World, place: Int, site: Site): World {
-        val p = world.place(place) ?: return world
+        if (world.place(place) == null) return world
         var id = world.nextId
         val blocks = mutableListOf<Block>()
         val groups = mutableListOf<Group>()
         site.groups.forEachIndexed { i, g ->
-            blocks += Block(id, BlockType.SUBSCRIBERS, place, p.x + 24, p.y + 70 + i * 190, segment = g.segment)
+            blocks += Block(id, BlockType.SUBSCRIBERS, place, 0f, i * Provider.ROOM, segment = g.segment)
             groups += Group(id, g.hosts.toDouble(), 1.0)
             id++
         }
-        blocks += Block(id++, BlockType.INTERNET, place, p.x + p.width - Shape.WIDTH - 24, p.y + 70, level = site.exitLevel)
+        site.uplinks.forEachIndexed { i, peer -> blocks += Block(id++, BlockType.UPLINK, place, Provider.CROSS, i * Provider.ROOM, level = site.exitLevel, peer = peer) }
+        val device = Device(id++, "", place, 300f, 20f, Chassis.LARGE)
         val events = if (site.attack > 0) listOf(Event(EventKind.ATTACK, 0, Long.MAX_VALUE, blocks.first().id, site.attack.toDouble())) else emptyList()
-        return world.copy(blocks = world.blocks + blocks, groups = world.groups + groups, events = world.events + events, nextId = id)
+        val w = world.copy(blocks = world.blocks + blocks, groups = world.groups + groups, devices = world.devices + device, events = world.events + events, nextId = id)
+        return presets.getOrNull(site.preset - 1)?.build(w, place) ?: w
     }
 }
 
@@ -183,6 +243,15 @@ object Shape {
     const val HEAD = 46f
     const val ROW = 22f
 
+    /** A device on the canvas of its point: a front panel with six jacks in a row for every ports block inside. */
+    const val DEVICE = 260f
+    private const val PANEL = 84f
+    const val JACK_ROW = 38f
+    fun deviceHeight(boards: Int): Float = PANEL + maxOf(1, boards) * JACK_ROW + 10
+    fun deviceHeight(w: World, device: Int): Float = deviceHeight(w.inside(device).count { it.type == BlockType.PORTS })
+    /** Centre of a jack on the front panel, from the left top corner of the device. */
+    fun jackAt(board: Int, jack: String): Pair<Float, Float> = 30f + BlockType.JACKS.indexOf(jack) * 40f to PANEL + board * JACK_ROW + JACK_ROW / 2
+
     /** Inlets are on the left and outlets on the right; ports have jacks on both sides. */
     private fun isLeft(type: BlockType, s: Socket): Boolean = when {
         type == BlockType.SUBSCRIBERS -> false
@@ -190,10 +259,10 @@ object Shape {
         else -> s.way != Way.OUT
     }
 
-    fun rows(type: BlockType): Int = type.sockets.partition { isLeft(type, it) }.let { maxOf(it.first.size, it.second.size) }
+    fun rows(type: BlockType): Int = if (type == BlockType.TRUNK) 1 else type.sockets.partition { isLeft(type, it) }.let { maxOf(it.first.size, it.second.size) }
     fun body(type: BlockType): Float = when (type) {
         BlockType.MAC, BlockType.ARP, BlockType.NAT, BlockType.ACL, BlockType.ROUTES, BlockType.VLAN -> 76f
-        BlockType.SCHEDULER, BlockType.CLASSIFIER, BlockType.CPU, BlockType.DROP, BlockType.ANALYZER, BlockType.SUBSCRIBERS -> 62f
+        BlockType.SCHEDULER, BlockType.CLASSIFIER, BlockType.CPU, BlockType.DROP, BlockType.ANALYZER, BlockType.SUBSCRIBERS, BlockType.UPLINK, BlockType.TRUNK, BlockType.BGP -> 62f
         BlockType.PORTS -> 34f
         else -> 46f
     }

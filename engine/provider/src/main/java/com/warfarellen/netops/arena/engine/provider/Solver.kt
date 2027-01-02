@@ -7,6 +7,7 @@ package com.warfarellen.netops.arena.engine.provider
 object Solver {
     /** The site with an exit that makes the job possible but not trivial, and a scheme that does it. Null when there is none. */
     fun settle(site: Site): Pair<Site, Scheme>? {
+        if (site.preset != 0) return null
         val (parts, wires) = scheme(site)
         val order = (1..7).sortedBy { Math.abs(it - site.exitLevel) }
         // With a queue in front of the exit its whole speed is used, but the queue has to be the slowest place.
@@ -17,28 +18,28 @@ object Solver {
             val rules = listOf(Rule(Rule.Match.PORT_445, false), Rule(Rule.Match.PORT_23, false), Rule(Rule.Match.ANY, true))
             val setups = buildMap {
                 if ("rules" in parts) put("rules", Setup(rules = rules))
-                if ("sort" in parts) put("queue", Setup(shape = (BlockType.INTERNET.speedAt(exit) * share).toInt()))
+                if ("sort" in parts) put("queue", Setup(shape = ((site.uplinks.firstOrNull()?.speedAt(exit) ?: BlockType.UPLINK.speedAt(exit)) * share).toInt()))
                 if ("vlan" in parts) put("vlan", Setup(vlans = site.groups.indices.associate { "ports.j${it + 1}" to (it + 1) * 10 }))
             }
             val answer = Scheme(parts, wires, setups)
-            if (works(s, answer) && !works(s, hub(site.groups.size))) return s to answer
+            if (works(s, answer) && !works(s, hub(site))) return s to answer
         }
         return null
     }
 
     fun works(site: Site, scheme: Scheme): Boolean {
         val problems = mutableListOf<String>()
-        val w = scheme.build(Orders.sandbox(site), 1, problems).let { w -> w.copy(blocks = w.blocks.map { if (it.type.isOwnedByPlace || it.type == BlockType.INTERNET) it else it.copy(level = site.blockLevel) }) }
+        val w = scheme.build(Orders.sandbox(site), 1, problems).let { w -> w.copy(blocks = w.blocks.map { if (it.device == null) it else it.copy(level = site.blockLevel) }) }
         return problems.isEmpty() && Orders.check(w, Engine(w).run(), 1, site).values.all { it }
     }
 
-    private fun cables(groups: Int) = listOf("ports.j4 > internet.line") + (1..groups).map { "ports.j$it > clients${if (it == 1) "" else "$it"}.line" }
+    private fun cables(site: Site) = site.uplinks.indices.map { "ports.j${it + 4} > internet${if (it == 0) "" else "${it + 1}"}.line" } + (1..site.groups.size).map { "ports.j$it > clients${if (it == 1) "" else "$it"}.line" }
 
-    private fun hub(groups: Int) = Scheme(mapOf("ports" to BlockType.PORTS, "copy" to BlockType.COPY), cables(groups) + listOf("ports.rx > copy.in", "copy.all > ports.tx"))
+    private fun hub(site: Site) = Scheme(mapOf("ports" to BlockType.PORTS, "copy" to BlockType.COPY), cables(site) + listOf("ports.rx > copy.in", "copy.all > ports.tx"))
 
     private fun scheme(site: Site): Pair<Map<String, BlockType>, List<String>> {
         val blocks = linkedMapOf("ports" to BlockType.PORTS, "copy" to BlockType.COPY)
-        val wires = (cables(site.groups.size) + "copy.all > ports.tx").toMutableList()
+        val wires = (cables(site) + "copy.all > ports.tx").toMutableList()
         var from = "ports.rx"
         fun through(name: String, type: BlockType, inlet: String, outlet: String) { blocks[name] = type; wires += "$from > $name.$inlet"; from = "$name.$outlet" }
         val isRouted = Orders.isRouted(site)
@@ -53,6 +54,7 @@ object Solver {
         if (isRouted) {
             blocks += mapOf("nat" to BlockType.NAT, "routes" to BlockType.ROUTES, "arp" to BlockType.ARP, "rewrite" to BlockType.REWRITE)
             wires += listOf("$from > nat.outside", "nat.toInside > routes.in", "routes.route > nat.inside", "nat.toOutside > arp.in", "arp.known > rewrite.in", "arp.unknown > copy.in", "rewrite.ready > ports.tx")
+            if (Orders.isBorder(site)) { blocks += mapOf("cpu" to BlockType.CPU, "bgp" to BlockType.BGP); wires += listOf("routes.self > cpu.in", "cpu.sessions > bgp.in") }
         } else {
             blocks["mac"] = BlockType.MAC
             wires += listOf("$from > mac.in", "mac.found > ports.tx", "mac.unknown > copy.in")

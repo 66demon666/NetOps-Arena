@@ -4,12 +4,19 @@ import kotlin.random.Random
 
 /** Why an action of the player cannot be done. */
 enum class Problem {
-    NO_MONEY, NO_POINTS, NO_SPACE, NOT_STUDIED, OUTSIDE, SAME_WAY, NEEDS_PORTS, INSIDE_ONLY, ONE_LINK, ONE_EXIT, MAX_LEVEL, OVERLAP, LAST_PLACE, TOO_FEW, CLIENT_LIMIT, GONE
+    NO_MONEY, NO_POINTS,
+    /** No units left in the rack of the point. */
+    NO_SPACE,
+    /** The case of the device is full. */
+    FULL,
+    NOT_STUDIED, OUTSIDE, SAME_WAY, NEEDS_PORTS, INSIDE_ONLY, ONE_LINK, MAX_LEVEL, OVERLAP, LAST_PLACE, TOO_FEW, CLIENT_LIMIT,
+    /** A private peer does not see enough traffic with us yet. */
+    LITTLE_TRAFFIC, GONE
 }
 
 /** Something the player should hear about. */
 data class News(val kind: Kind, val block: Int = 0, val reason: Reason? = null, val event: Event? = null, val order: Order? = null) {
-    enum class Kind { EVENT, EVENT_OVER, ORDER_DONE, FIXED, LEAVING, BROKE }
+    enum class Kind { EVENT, EVENT_OVER, ORDER_DONE, FIXED, LEAVING, BROKE, SESSION_CLOSED }
 }
 
 data class Turn(val world: World, val problem: Problem? = null, val news: List<News> = emptyList())
@@ -37,28 +44,28 @@ object Provider {
 
     private fun addPlace(world: World, p: Place): World {
         var id = world.nextId + 1
-        val blocks = p.kind.segments.mapIndexed { i, s -> Block(id + i, BlockType.SUBSCRIBERS, p.id, p.x + 30, p.y + 80 + i * 190, segment = s) }
+        val blocks = p.kind.segments.mapIndexed { i, s -> Block(id + i, BlockType.SUBSCRIBERS, p.id, 0f, i * ROOM, segment = s) }
         id += blocks.size
         val groups = blocks.map { Group(it.id, marketOf(p, it.segment) * if (world.places.isEmpty()) 0.3 else 0.25) }
         return world.copy(places = world.places + p, blocks = world.blocks + blocks, groups = world.groups + groups, nextId = id)
     }
 
-    fun marketOf(p: Place, s: Segment?): Double = p.market * if (s == Segment.OFFICE) 0.6 else 1.0
+    fun marketOf(p: Place, s: Segment?): Double = if (s == Segment.ISP) ISP_MARKET else p.market * if (s == Segment.OFFICE) 0.6 else 1.0
 
-    private fun overlaps(w: World, p: Place) = w.places.any { o -> o.id != p.id && p.x < o.x + o.width + GAP && o.x < p.x + p.width + GAP && p.y < o.y + o.height + GAP && o.y < p.y + p.height + GAP }
+    private fun overlaps(w: World, p: Place): Boolean {
+        fun isNear(x: Float, y: Float) = p.x < x + Place.WIDTH + GAP && x < p.x + Place.WIDTH + GAP && p.y < y + Place.HEIGHT + GAP && y < p.y + Place.HEIGHT + GAP
+        return w.places.any { it.id != p.id && isNear(it.x, it.y) } || Peer.entries.any { isNear(it.x, it.y) }
+    }
 
     /** The next point of a kind costs more than the one before, as good floors in a city end. */
     fun priceOfPlace(w: World, kind: PlaceKind): Double = kind.price * Math.pow(1.35, w.places.count { it.kind == kind }.toDouble() - if (kind == PlaceKind.CABINET) 1 else 0) * w.city.rent
 
-    /** The nearest spot that is free now and leaves the points around room to grow. */
-    private fun freeSpot(world: World, p: Place): Place {
-        fun roomy(x: Place) = if (x.kind == PlaceKind.CLIENT) x else x.copy(level = maxOf(x.level, ROOMY))
-        val w = world.copy(places = world.places.map(::roomy))
-        fun overlaps(w: World, x: Place) = this.overlaps(w, roomy(x))
+    /** The nearest spot of the map that is free. */
+    fun freeSpot(w: World, p: Place): Place {
         if (!overlaps(w, p)) return p
-        for (r in 1..40) for (dy in -r..r) for (dx in -r..r) {
+        for (r in 1..60) for (dy in -r..r) for (dx in -r..r) {
             if (maxOf(Math.abs(dx), Math.abs(dy)) != r) continue
-            val q = p.copy(x = p.x + dx * 340f, y = p.y + dy * 260f)
+            val q = p.copy(x = p.x + dx * 85f, y = p.y + dy * 65f)
             if (!overlaps(w, q)) return q
         }
         return p
@@ -74,13 +81,15 @@ object Provider {
     fun closePlace(w: World, place: Int): Turn {
         if (w.place(place) == null) return no(w, Problem.GONE)
         if (w.places.count { it.kind != PlaceKind.CLIENT } <= 1 && !isSite(w, place)) return no(w, Problem.LAST_PLACE)
-        val own = w.blocks.filter { it.place == place }
-        val ids = own.map { it.id }.toSet()
-        val back = if (isSite(w, place)) 0.0 else own.sumOf { refundOf(it) }
+        val ids = withFarEnds(w, w.blocks.filter { it.place == place }.map { it.id }.toSet())
+        val devices = w.devices.filter { it.place == place }
+        val wires = w.wires.filter { it.a.block in ids || it.b.block in ids }
+        val targets = ids + devices.map { it.id } + wires.map { it.id }
+        val back = if (isSite(w, place)) 0.0 else w.blocks.filter { it.id in ids }.sumOf { refundOf(it) } + devices.sumOf { refundOf(it) }
         return Turn(w.copy(
-            money = w.money + back, places = w.places.filter { it.id != place }, blocks = w.blocks - own.toSet(), groups = w.groups.filter { it.block !in ids },
-            wires = w.wires.filter { it.a.block !in ids && it.b.block !in ids }, devices = w.devices.filter { it.place != place }, troubles = w.troubles.filter { it.block !in ids },
-            events = w.events.filter { it.target !in ids && it.target != place }, orders = w.orders.mapNotNull { o -> if (o.place != place) o else null }
+            money = w.money + back, places = w.places.filter { it.id != place }, blocks = w.blocks.filter { it.id !in ids }, groups = w.groups.filter { it.block !in ids },
+            wires = w.wires - wires.toSet(), devices = w.devices - devices.toSet(), meters = w.meters - ids, troubles = w.troubles.filter { it.block !in ids },
+            events = w.events.filter { it.kind == EventKind.OUTAGE || it.target !in targets }, orders = w.orders.mapNotNull { o -> if (o.place != place) o else null }
         ).edited())
     }
 
@@ -88,86 +97,147 @@ object Provider {
         val p = w.place(place) ?: return no(w, Problem.GONE)
         if (p.level >= Place.MAX_LEVEL || p.kind == PlaceKind.CLIENT) return no(w, Problem.MAX_LEVEL)
         if (w.money < p.priceOfNext) return no(w, Problem.NO_MONEY)
-        val q = p.copy(level = p.level + 1)
-        if (overlaps(w, q)) return no(w, Problem.OVERLAP)
-        return Turn(w.copy(money = w.money - p.priceOfNext, places = w.places.map { if (it.id == place) q else it }))
+        return Turn(w.copy(money = w.money - p.priceOfNext, places = w.places.map { if (it.id == place) it.copy(level = it.level + 1) else it }))
     }
 
-    /** Moves the point with everything in it. */
     fun movePlace(w: World, place: Int, x: Float, y: Float): Turn {
         val p = w.place(place) ?: return no(w, Problem.GONE)
-        val q = p.copy(x = x, y = y)
+        val q = p.copy(x = x.coerceIn(-EDGE, EDGE), y = y.coerceIn(-EDGE, EDGE))
         if (overlaps(w, q)) return no(w, Problem.OVERLAP)
-        val dx = x - p.x
-        val dy = y - p.y
-        return Turn(w.copy(
-            places = w.places.map { if (it.id == place) q else it }, blocks = w.blocks.map { if (it.place == place) it.copy(x = it.x + dx, y = it.y + dy) else it },
-            devices = w.devices.map { if (it.place == place) it.copy(x = it.x + dx, y = it.y + dy) else it }
-        ))
+        return Turn(w.copy(places = w.places.map { if (it.id == place) q else it }))
     }
 
     fun renamePlace(w: World, place: Int, name: String): Turn = Turn(w.copy(places = w.places.map { if (it.id == place) it.copy(name = name.trim().take(40).ifEmpty { it.name }) else it }))
 
-    // ---------------------------------------------------------------- blocks
+    // ---------------------------------------------------------------- what stands on a canvas
 
-    private fun refundOf(b: Block) = (0 until b.level).sumOf { b.type.priceAt(it) } * REFUND
+    /** Price of the level after [level]; 0 is the first purchase. */
+    private fun priceAt(b: Block, level: Int): Double = b.peer?.priceAt(level) ?: b.type.priceAt(level)
+    private fun refundOf(b: Block) = (0 until b.level).sumOf { priceAt(b, it) } * REFUND
 
     fun refund(w: World, b: Block): Double = if (isSite(w, b.place)) 0.0 else refundOf(b)
 
-    /** Keeps a block inside its point. */
-    private fun clamp(p: Place, x: Float, y: Float, height: Float): Pair<Float, Float> =
-        x.coerceIn(p.x + 8, maxOf(p.x + 8, p.x + p.width - Shape.WIDTH - 8)) to y.coerceIn(p.y + 52, maxOf(p.y + 52, p.y + p.height - height - 8))
+    private fun isFree(x: Float, y: Float, width: Float, height: Float, others: List<Box>) =
+        others.none { o -> x < o.x + o.width + 14 && o.x < x + width + 14 && y < o.y + o.height + 14 && o.y < y + height + 14 }
 
-    /** A spot near ([x], [y]) in the point that no block covers. */
-    fun spot(w: World, place: Int, type: BlockType, x: Float, y: Float): Pair<Float, Float> {
-        val p = w.place(place) ?: return x to y
-        val h = Shape.height(type)
-        val others = w.blocks.filter { it.place == place && it.device == null }
-        fun isFree(c: Pair<Float, Float>) = others.none { o -> c.first < o.x + Shape.WIDTH + 12 && o.x < c.first + Shape.WIDTH + 12 && c.second < o.y + Shape.height(o.type) + 12 && o.y < c.second + h + 12 }
-        val start = clamp(p, x, y, h)
-        if (isFree(start)) return start
-        return (0..14).flatMap { i -> (0..10).map { j -> clamp(p, p.x + 20 + i * 80, p.y + 60 + j * 60, h) } }.filter(::isFree)
-            .minByOrNull { Math.hypot((it.first - start.first).toDouble(), (it.second - start.second).toDouble()) } ?: start
+    /** The spot nearest to ([x], [y]) that nothing covers. */
+    private fun spot(others: List<Box>, width: Float, height: Float, x: Float, y: Float): Pair<Float, Float> {
+        val cx = x.coerceIn(-EDGE, EDGE)
+        val cy = y.coerceIn(-EDGE, EDGE)
+        if (isFree(cx, cy, width, height, others)) return cx to cy
+        for (r in 1..80) {
+            val ring = (-r..r).flatMap { dy -> (-r..r).mapNotNull { dx -> if (maxOf(Math.abs(dx), Math.abs(dy)) == r) cx + dx * 40f to cy + dy * 40f else null } }
+            ring.filter { isFree(it.first, it.second, width, height, others) }.minByOrNull { Math.hypot((it.first - cx).toDouble(), (it.second - cy).toDouble()) }?.let { return it }
+        }
+        return cx to cy
     }
 
-    fun build(w: World, type: BlockType, place: Int, x: Float, y: Float): Turn {
+    private class Box(val x: Float, val y: Float, val width: Float, val height: Float)
+    private fun box(b: Block) = Box(b.x, b.y, Shape.WIDTH, Shape.height(b.type))
+
+    /** Everything on the canvas of a point: people, ends of cables from outside and devices. */
+    private fun panel(w: World, place: Int, except: Int = 0): List<Box> = w.blocks.filter { it.place == place && it.device == null && it.id != except }.map(::box) +
+        w.devices.filter { it.place == place && it.id != except }.map { Box(it.x, it.y, Shape.DEVICE, Shape.deviceHeight(w, it.id)) }
+
+    /** A free spot for a block inside [device]. */
+    fun spot(w: World, device: Int, type: BlockType, x: Float, y: Float): Pair<Float, Float> = spot(w.inside(device).map(::box), Shape.WIDTH, Shape.height(type), x, y)
+
+    /** Both ends of a channel go together. */
+    private fun withFarEnds(w: World, ids: Set<Int>): Set<Int> =
+        ids + w.wires.filter { it.link != Link.LOCAL && (it.a.block in ids || it.b.block in ids) }.flatMap { listOf(it.a.block, it.b.block) }
+
+    // ---------------------------------------------------------------- devices
+
+    /** The small case costs nothing for the very first device. */
+    fun priceOfDevice(w: World, place: Int, size: Chassis): Double = when {
+        isSite(w, place) -> 0.0
+        w.devices.none { !isSite(w, it.place) } -> size.price - Chassis.SMALL.price
+        else -> size.price
+    }
+
+    private fun refundOf(d: Device) = (d.size.price - Chassis.SMALL.price) * REFUND
+    /** What comes back for a device with everything in it. */
+    fun refund(w: World, d: Device): Double = if (isSite(w, d.place)) 0.0 else refundOf(d) + w.inside(d.id).sumOf { refundOf(it) }
+
+    fun addDevice(w: World, place: Int, size: Chassis, x: Float, y: Float, name: String = ""): Turn {
         val p = w.place(place) ?: return no(w, Problem.OUTSIDE)
-        if (type.isOwnedByPlace || type == BlockType.INTERNET && isSite(w, place)) return no(w, Problem.CLIENT_LIMIT)
-        if (!w.has(type.research) && !isSite(w, place)) return no(w, Problem.NOT_STUDIED)
-        if (w.used(place) >= slotsOf(w, p)) return no(w, Problem.NO_SPACE)
-        val price = if (isSite(w, place)) 0.0 else type.priceAt(0)
+        if (w.used(place) + size.units > p.units) return no(w, Problem.NO_SPACE)
+        val price = priceOfDevice(w, place, size)
         if (w.money < price) return no(w, Problem.NO_MONEY)
-        val (bx, by) = spot(w, place, type, x, y)
-        return Turn(w.copy(money = w.money - price, blocks = w.blocks + Block(w.nextId, type, place, bx, by), nextId = w.nextId + 1).edited())
+        val (dx, dy) = spot(panel(w, place), Shape.DEVICE, Shape.deviceHeight(1), x, y)
+        return Turn(w.copy(money = w.money - price, devices = w.devices + Device(w.nextId, name, place, dx, dy, size), nextId = w.nextId + 1).edited())
     }
 
-    fun slotsOf(w: World, p: Place): Int = if (p.kind == PlaceKind.CLIENT) w.orders.firstOrNull { it.place == p.id }?.site?.slots?.plus(1) ?: p.slots else p.slots
+    fun growPrice(w: World, d: Device): Double = if (isSite(w, d.place)) 0.0 else Chassis.entries.getOrNull(d.size.ordinal + 1)?.let { it.price - d.size.price } ?: 0.0
 
-    fun move(w: World, positions: Map<Int, Pair<Float, Float>>): Turn = Turn(w.copy(blocks = w.blocks.map { b ->
-        val to = positions[b.id] ?: return@map b
-        val p = w.place(b.place) ?: return@map b
-        clamp(p, to.first, to.second, Shape.height(b.type)).let { b.copy(x = it.first, y = it.second) }
-    }))
+    /** Moves everything into a bigger case. */
+    fun growDevice(w: World, device: Int): Turn {
+        val d = w.device(device) ?: return no(w, Problem.GONE)
+        val next = Chassis.entries.getOrNull(d.size.ordinal + 1) ?: return no(w, Problem.MAX_LEVEL)
+        if (w.used(d.place) + next.units - d.size.units > w.place(d.place)!!.units) return no(w, Problem.NO_SPACE)
+        val price = growPrice(w, d)
+        if (w.money < price) return no(w, Problem.NO_MONEY)
+        return Turn(w.copy(money = w.money - price, devices = w.devices.map { if (it.id == device) it.copy(size = next) else it }).edited())
+    }
 
-    fun remove(w: World, ids: Set<Int>): Turn {
-        val gone = w.blocks.filter { it.id in ids && !it.type.isOwnedByPlace && !(it.type == BlockType.INTERNET && isSite(w, it.place)) }
-        if (gone.isEmpty()) return no(w, Problem.GONE)
-        val set = gone.map { it.id }.toSet()
-        val blocks = w.blocks.filter { it.id !in set }
+    fun removeDevice(w: World, device: Int): Turn {
+        val d = w.device(device) ?: return no(w, Problem.GONE)
+        val ids = w.inside(device).map { it.id }.toSet()
         return Turn(w.copy(
-            money = w.money + gone.sumOf { refund(w, it) }, blocks = blocks, wires = w.wires.filter { it.a.block !in set && it.b.block !in set },
-            devices = w.devices.filter { d -> blocks.any { it.device == d.id } }
+            money = w.money + refund(w, d), devices = w.devices - d, blocks = w.blocks.filter { it.id !in ids }, wires = w.wires.filter { it.a.block !in ids && it.b.block !in ids },
+            events = w.events.filter { it.kind != EventKind.ATTACK_DEVICE || it.target != device }
         ).edited())
     }
 
-    fun upgradePrice(w: World, b: Block): Double = if (isSite(w, b.place)) 0.0 else b.type.priceAt(b.level)
+    fun renameDevice(w: World, device: Int, name: String): Turn = Turn(w.copy(devices = w.devices.map { if (it.id == device) it.copy(name = name.trim().take(40)) else it }))
+
+    fun moveDevice(w: World, device: Int, x: Float, y: Float): Turn =
+        Turn(w.copy(devices = w.devices.map { if (it.id == device) it.copy(x = x.coerceIn(-EDGE, EDGE), y = y.coerceIn(-EDGE, EDGE)) else it }))
+
+    // ---------------------------------------------------------------- blocks
+
+    /** Blocks that still fit into the device. A client limits the whole job, not one case. */
+    fun room(w: World, d: Device): Int {
+        val own = d.size.slots - w.inside(d.id).size
+        val limit = w.orders.firstOrNull { it.place == d.place }?.site?.slots ?: return own
+        return minOf(own, limit - w.blocks.count { it.place == d.place && it.device != null })
+    }
+
+    fun build(w: World, type: BlockType, device: Int, x: Float, y: Float): Turn {
+        val d = w.device(device) ?: return no(w, Problem.OUTSIDE)
+        if (type.isOnPanel) return no(w, Problem.OUTSIDE)
+        if (!w.has(type.research) && !isSite(w, d.place)) return no(w, Problem.NOT_STUDIED)
+        if (room(w, d) <= 0) return no(w, Problem.FULL)
+        val price = if (isSite(w, d.place)) 0.0 else type.priceAt(0)
+        if (w.money < price) return no(w, Problem.NO_MONEY)
+        val (bx, by) = spot(w, device, type, x, y)
+        return Turn(w.copy(money = w.money - price, blocks = w.blocks + Block(w.nextId, type, d.place, bx, by, device = device), nextId = w.nextId + 1).edited())
+    }
+
+    fun move(w: World, positions: Map<Int, Pair<Float, Float>>): Turn = Turn(w.copy(blocks = w.blocks.map { b ->
+        positions[b.id]?.let { b.copy(x = it.first.coerceIn(-EDGE, EDGE), y = it.second.coerceIn(-EDGE, EDGE)) } ?: b
+    }))
+
+    /** Takes away blocks, contracts with other networks and channels. People of a point and what belongs to a client stay. */
+    fun remove(w: World, ids: Set<Int>): Turn {
+        val all = withFarEnds(w, ids.filter { w.block(it)?.type == BlockType.TRUNK }.toSet()) + ids
+        val gone = w.blocks.filter { it.id in all && !it.isNative && !(it.type == BlockType.UPLINK && isSite(w, it.place)) }
+        if (gone.isEmpty()) return no(w, Problem.GONE)
+        val set = gone.map { it.id }.toSet()
+        return Turn(w.copy(
+            money = w.money + gone.sumOf { refund(w, it) }, blocks = w.blocks.filter { it.id !in set }, wires = w.wires.filter { it.a.block !in set && it.b.block !in set },
+            groups = w.groups.filter { it.block !in set }, meters = w.meters - set, troubles = w.troubles.filter { it.block !in set }
+        ).edited())
+    }
+
+    fun upgradePrice(w: World, b: Block): Double = if (isSite(w, b.place)) 0.0 else priceAt(b, b.level)
 
     fun upgrade(w: World, id: Int): Turn {
         val b = w.block(id) ?: return no(w, Problem.GONE)
         if (b.type.speed <= 0 || b.level >= BlockType.MAX_LEVEL) return no(w, Problem.MAX_LEVEL)
         if (isSite(w, b.place)) {
             val limit = w.orders.firstOrNull { it.place == b.place }?.site?.blockLevel ?: 1
-            if (b.type == BlockType.INTERNET || b.level >= limit) return no(w, Problem.CLIENT_LIMIT)
+            if (b.type == BlockType.UPLINK || b.level >= limit) return no(w, Problem.CLIENT_LIMIT)
         }
         val price = upgradePrice(w, b)
         if (w.money < price) return no(w, Problem.NO_MONEY)
@@ -175,6 +245,40 @@ object Provider {
     }
 
     fun set(w: World, id: Int, setup: Setup): Turn = Turn(w.copy(blocks = w.blocks.map { if (it.id == id) it.copy(setup = setup) else it }).edited())
+
+    // ---------------------------------------------------------------- cables from outside
+
+    /** Signs a contract with another network: its cable comes to the cross panel of [place]. */
+    fun sign(w: World, report: Report?, peer: Peer, place: Int): Turn {
+        Peers.refuses(w, report, peer, place)?.let { return no(w, it) }
+        val isCustomer = peer.kind == Peer.Kind.CUSTOMER
+        val type = if (isCustomer) BlockType.SUBSCRIBERS else BlockType.UPLINK
+        val (x, y) = spot(panel(w, place), Shape.WIDTH, Shape.height(type), if (isCustomer) 0f else CROSS, 0f)
+        val b = Block(w.nextId, type, place, x, y, segment = if (isCustomer) Segment.ISP else null, peer = peer)
+        return Turn(w.copy(money = w.money - peer.price, blocks = w.blocks + b, groups = if (isCustomer) w.groups + Group(b.id, 60.0) else w.groups, nextId = w.nextId + 1).edited())
+    }
+
+    /** Orders a channel between two points: its ends come to the cross panels of both. */
+    fun channel(w: World, a: Int, b: Int, link: Link): Turn {
+        if (a == b || w.place(a) == null || w.place(b) == null) return no(w, Problem.SAME_WAY)
+        if (isSite(w, a) || isSite(w, b)) return no(w, Problem.CLIENT_LIMIT)
+        if (link == Link.FIBRE && Research.FIBRE !in w.research) return no(w, Problem.NOT_STUDIED)
+        val price = Money.linkPrice(w, a, b, link)
+        if (w.money < price) return no(w, Problem.NO_MONEY)
+        var id = w.nextId
+        val ends = listOf(a, b).map { p -> spot(panel(w, p), Shape.WIDTH, Shape.height(BlockType.TRUNK), CROSS, 0f).let { Block(id++, BlockType.TRUNK, p, it.first, it.second) } }
+        val wire = Wire(id++, End(ends[0].id, "far"), End(ends[1].id, "far"), link)
+        return Turn(w.copy(money = w.money - price, blocks = w.blocks + ends, wires = w.wires + wire, nextId = id).edited())
+    }
+
+    fun upgradeWirePrice(w: World, x: Wire): Double = Money.linkPrice(w, w.block(x.a.block)?.place ?: 0, w.block(x.b.block)?.place ?: 0, x.link, x.level + 1)
+
+    fun upgradeWire(w: World, wire: Int): Turn {
+        val x = w.wires.firstOrNull { it.id == wire && it.link != Link.LOCAL } ?: return no(w, Problem.GONE)
+        val price = upgradeWirePrice(w, x)
+        if (w.money < price) return no(w, Problem.NO_MONEY)
+        return Turn(w.copy(money = w.money - price, wires = w.wires.map { if (it.id == wire) it.copy(level = it.level + 1) else it }).edited())
+    }
 
     // ---------------------------------------------------------------- wires
 
@@ -186,76 +290,40 @@ object Provider {
         val t = y.type.socket(b.socket) ?: return Problem.GONE
         if (x.id == y.id) return Problem.SAME_WAY
         if (s.way == Way.LINE || t.way == Way.LINE) {
-            if (s.way != t.way) return Problem.SAME_WAY
+            if (s.way != t.way || x.device != null && x.device == y.device) return Problem.SAME_WAY
             if (x.type != BlockType.PORTS && y.type != BlockType.PORTS) return Problem.NEEDS_PORTS
-            if (x.place != y.place && (x.type != BlockType.PORTS || y.type != BlockType.PORTS)) return Problem.INSIDE_ONLY
-            if (x.place != y.place && (isSite(w, x.place) || isSite(w, y.place))) return Problem.INSIDE_ONLY
-            return null
+            return if (x.place != y.place || s.id == "far" || t.id == "far") Problem.INSIDE_ONLY else null
         }
         if (s.way == t.way) return Problem.SAME_WAY
-        return if (x.place != y.place) Problem.INSIDE_ONLY else null
+        return if (x.device != y.device) Problem.INSIDE_ONLY else null
     }
 
-    /** Joins two sockets in any order. A wire that stood in an outlet or a jack gives way. [link] is for a cable between two points. */
-    fun join(w: World, from: End, to: End, link: Link = Link.LEASED): Turn {
+    /** Joins two sockets in any order. A wire that stood in an outlet or a jack gives way. */
+    fun join(w: World, from: End, to: End): Turn {
         fits(w, from, to)?.let { return no(w, it) }
-        val x = w.block(from.block)!!
-        val y = w.block(to.block)!!
-        val isLine = x.type.socket(from.socket)!!.way == Way.LINE
-        val (a, b) = if (isLine || x.type.socket(from.socket)!!.way == Way.OUT) from to to else to to from
-        val isFar = x.place != y.place
-        val kind = if (!isFar) Link.LOCAL else link.takeIf { it != Link.LOCAL } ?: Link.LEASED
-        if (kind == Link.FIBRE && Research.FIBRE !in w.research) return no(w, Problem.NOT_STUDIED)
-        val price = Money.linkPrice(w, x.place, y.place, kind)
-        if (w.money < price) return no(w, Problem.NO_MONEY)
+        val way = w.block(from.block)!!.type.socket(from.socket)!!.way
+        val isLine = way == Way.LINE
+        val (a, b) = if (isLine || way == Way.OUT) from to to else to to from
         val stays = w.wires.filter { o -> if (isLine) listOf(a, b).none { o.a == it || o.b == it } else o.a != a }
-        return Turn(w.copy(money = w.money - price, wires = stays + Wire(w.nextId, a, b, kind), nextId = w.nextId + 1).edited())
+        return Turn(w.copy(wires = stays + Wire(w.nextId, a, b), nextId = w.nextId + 1).edited())
     }
 
-    fun cut(w: World, wire: Int): Turn = Turn(w.copy(wires = w.wires.filter { it.id != wire }).edited())
-
-    fun upgradeWirePrice(w: World, x: Wire): Double = Money.linkPrice(w, w.block(x.a.block)?.place ?: 0, w.block(x.b.block)?.place ?: 0, x.link, x.level + 1)
-
-    fun upgradeWire(w: World, wire: Int): Turn {
-        val x = w.wires.firstOrNull { it.id == wire && it.link != Link.LOCAL } ?: return no(w, Problem.GONE)
-        val price = upgradeWirePrice(w, x)
-        if (w.money < price) return no(w, Problem.NO_MONEY)
-        return Turn(w.copy(money = w.money - price, wires = w.wires.map { if (it.id == wire) it.copy(level = it.level + 1) else it }).edited())
+    /** Takes a wire out. A channel is given up as a whole, with its ends. */
+    fun cut(w: World, wire: Int): Turn {
+        val x = w.wires.firstOrNull { it.id == wire } ?: return no(w, Problem.GONE)
+        return if (x.link == Link.LOCAL) Turn(w.copy(wires = w.wires - x).edited()) else remove(w, setOf(x.a.block, x.b.block))
     }
 
-    // ---------------------------------------------------------------- own devices and saved schemes
+    // ---------------------------------------------------------------- the catalogue
 
-    /** Folds blocks of one point into an own device. */
-    fun fold(w: World, ids: Set<Int>, name: String): Turn {
-        val own = w.blocks.filter { it.id in ids && !it.type.isOwnedByPlace && it.type != BlockType.INTERNET }
-        if (own.size < 2) return no(w, Problem.TOO_FEW)
-        val place = own.first().place
-        if (own.any { it.place != place }) return no(w, Problem.INSIDE_ONLY)
-        val set = own.map { it.id }.toSet()
-        val d = Device(w.nextId, name, place, own.minOf { it.x }, own.minOf { it.y })
-        val blocks = w.blocks.map { if (it.id in set) it.copy(device = d.id) else it }
-        return Turn(w.copy(devices = w.devices.filter { o -> blocks.any { it.device == o.id } } + d, blocks = blocks, nextId = w.nextId + 1))
-    }
-
-    fun unfold(w: World, device: Int): Turn = Turn(w.copy(devices = w.devices.filter { it.id != device }, blocks = w.blocks.map { if (it.device == device) it.copy(device = null) else it }))
-
-    fun renameDevice(w: World, device: Int, name: String): Turn = Turn(w.copy(devices = w.devices.map { if (it.id == device) it.copy(name = name.trim().take(40).ifEmpty { it.name }) else it }))
-
-    fun moveDevice(w: World, device: Int, x: Float, y: Float): Turn {
-        val d = w.devices.firstOrNull { it.id == device } ?: return no(w, Problem.GONE)
-        val p = w.place(d.place) ?: return no(w, Problem.GONE)
-        val (nx, ny) = clamp(p, x, y, 120f)
-        return Turn(w.copy(devices = w.devices.map { if (it.id == device) it.copy(x = nx, y = ny) else it }))
-    }
-
-    /** The blocks with the wires between them, without subscribers and links to the outside. Settings that name jacks are kept: the jacks are inside. */
+    /** The blocks with the wires between them. Settings that name what is outside are not kept. */
     private fun schemeOf(w: World, ids: Set<Int>, name: String): Blueprint? {
-        val own = w.blocks.filter { it.id in ids && !it.type.isOwnedByPlace && it.type != BlockType.INTERNET }
-        if (own.isEmpty() || own.any { it.place != own.first().place }) return null
+        val own = w.blocks.filter { it.id in ids && it.device != null }
+        if (own.isEmpty() || own.any { it.device != own.first().device }) return null
         val set = own.map { it.id }.toSet()
         val x = own.minOf { it.x }
         val y = own.minOf { it.y }
-        return Blueprint(name, own.map { it.copy(x = it.x - x, y = it.y - y, place = 0, device = null, setup = it.setup.copy(routes = emptyMap())) }, w.wires.filter { it.a.block in set && it.b.block in set && it.link == Link.LOCAL })
+        return Blueprint(name, own.map { it.copy(x = it.x - x, y = it.y - y, place = 0, device = null, setup = it.setup.copy(routes = emptyMap(), sessions = emptyMap())) }, w.wires.filter { it.a.block in set && it.b.block in set })
     }
 
     fun save(w: World, ids: Set<Int>, name: String): Turn {
@@ -265,26 +333,51 @@ object Provider {
 
     fun forget(w: World, name: String): Turn = Turn(w.copy(blueprints = w.blueprints.filter { it.name != name }))
 
-    fun copyOf(w: World, ids: Set<Int>, place: Int, x: Float, y: Float): Turn = schemeOf(w, ids, "")?.let { stamp(w, it, place, x, y, isFolded = false) } ?: no(w, Problem.TOO_FEW)
+    fun copyOf(w: World, ids: Set<Int>, x: Float, y: Float): Turn {
+        val device = w.blocks.firstOrNull { it.id in ids }?.device ?: return no(w, Problem.TOO_FEW)
+        return schemeOf(w, ids, "")?.let { insert(w, it, device, x, y) } ?: no(w, Problem.TOO_FEW)
+    }
 
-    /** Builds a saved scheme with all its wires. */
-    fun stamp(w: World, scheme: Blueprint, place: Int, x: Float, y: Float, isFolded: Boolean): Turn {
-        val p = w.place(place) ?: return no(w, Problem.OUTSIDE)
-        if (!isSite(w, place) && scheme.blocks.any { !w.has(it.type.research) }) return no(w, Problem.NOT_STUDIED)
-        if (w.used(place) + scheme.blocks.size > slotsOf(w, p)) return no(w, Problem.NO_SPACE)
-        val price = if (isSite(w, place)) 0.0 else scheme.price
+    /** The same device once more, in the same point. */
+    fun copyDevice(w: World, device: Int): Turn {
+        val d = w.device(device) ?: return no(w, Problem.GONE)
+        val scheme = schemeOf(w, w.inside(device).map { it.id }.toSet(), d.name) ?: return addDevice(w, d.place, d.size, d.x + 60, d.y + 60, d.name)
+        return stamp(w, scheme, d.place, d.x + 60, d.y + 60, d.size)
+    }
+
+    /** The smallest case the scheme fits into, null when none is big enough. */
+    fun caseFor(scheme: Blueprint): Chassis? = Chassis.entries.firstOrNull { it.slots >= scheme.blocks.size }
+
+    fun priceOf(w: World, scheme: Blueprint, place: Int): Double = if (isSite(w, place)) 0.0 else scheme.price + priceOfDevice(w, place, caseFor(scheme) ?: Chassis.LARGE)
+
+    /** Puts a saved device into a point: the case with all blocks and wires. */
+    fun stamp(w: World, scheme: Blueprint, place: Int, x: Float, y: Float, size: Chassis = caseFor(scheme) ?: Chassis.LARGE): Turn {
+        val case = addDevice(w, place, size, x, y, scheme.name)
+        if (case.problem != null) return case
+        val t = insert(case.world, scheme, case.world.devices.last().id, 0f, 0f)
+        return if (t.problem != null) no(w, t.problem) else t
+    }
+
+    /** Builds the blocks of a saved scheme inside a device. */
+    fun insert(w: World, scheme: Blueprint, device: Int, x: Float, y: Float): Turn {
+        val d = w.device(device) ?: return no(w, Problem.OUTSIDE)
+        val isSite = isSite(w, d.place)
+        if (!isSite && scheme.blocks.any { !w.has(it.type.research) }) return no(w, Problem.NOT_STUDIED)
+        if (scheme.blocks.size > room(w, d)) return no(w, Problem.FULL)
+        val price = if (isSite) 0.0 else scheme.price
         if (w.money < price) return no(w, Problem.NO_MONEY)
-        val limit = if (isSite(w, place)) w.orders.firstOrNull { it.place == place }?.site?.blockLevel ?: 1 else Int.MAX_VALUE
+        val limit = if (isSite) w.orders.firstOrNull { it.place == d.place }?.site?.blockLevel ?: 1 else Int.MAX_VALUE
+        // The scheme keeps its shape, so a spot is looked for all of it at once.
+        val (sx, sy) = spot(w.inside(device).map(::box), scheme.blocks.maxOf { it.x } + Shape.WIDTH, scheme.blocks.maxOf { it.y + Shape.height(it.type) }, x, y)
         var id = w.nextId
         val ids = scheme.blocks.associate { it.id to id++ }
         fun jack(ref: String) = ids[ref.substringBefore(':').toIntOrNull()]?.let { "$it:${ref.substringAfter(':')}" }
         val blocks = scheme.blocks.map { b ->
-            val (bx, by) = clamp(p, x + b.x, y + b.y, Shape.height(b.type))
-            b.copy(id = ids.getValue(b.id), place = place, x = bx, y = by, level = b.level.coerceAtMost(limit), setup = b.setup.copy(vlans = b.setup.vlans.mapNotNull { (k, v) -> jack(k)?.let { it to v } }.toMap()))
+            b.copy(id = ids.getValue(b.id), place = d.place, device = device, x = sx + b.x, y = sy + b.y, level = b.level.coerceAtMost(limit),
+                setup = b.setup.copy(vlans = b.setup.vlans.mapNotNull { (k, v) -> jack(k)?.let { it to v } }.toMap()))
         }
         val wires = scheme.wires.map { Wire(id++, it.a.copy(block = ids.getValue(it.a.block)), it.b.copy(block = ids.getValue(it.b.block))) }
-        val next = w.copy(money = w.money - price, blocks = w.blocks + blocks, wires = w.wires + wires, nextId = id).edited()
-        return if (isFolded && blocks.size > 1) fold(next, blocks.map { it.id }.toSet(), scheme.name) else Turn(next)
+        return Turn(w.copy(money = w.money - price, blocks = w.blocks + blocks, wires = w.wires + wires, nextId = id).edited())
     }
 
     // ---------------------------------------------------------------- research, orders, city
@@ -340,7 +433,7 @@ object Provider {
             val (b, s) = services.entries.firstOrNull { it.key.id == g.block } ?: return@map g
             if (b.place in sites || w.earned <= 0 && s.quality < 0.5) return@map g
             val market = marketOf(w.place(b.place) ?: return@map g, b.segment)
-            val patience = if (b.segment == Segment.FLATS) 0.03 else 0.06
+            val patience = if (b.segment == Segment.FLATS || b.segment == Segment.ISP) 0.03 else 0.06
             val mood = (g.mood + (s.quality - g.mood) * patience).coerceIn(0.0, 1.0)
             val count = when {
                 mood > 0.7 -> g.count + market * 0.006 * (mood - 0.6) / 0.4
@@ -376,9 +469,30 @@ object Provider {
             money = (w.money + money.net).coerceAtLeast(0.0), earned = w.earned + money.income
         )
         if (w.money > 0 && next.money <= 0.0 && money.net < 0) news += News(News.Kind.BROKE)
+        next = meters(next, report, news)
         next = orders(next, report, news)
         next = events(next, news)
         return Turn(next, null, news)
+    }
+
+    /** What the other networks count: traffic for the bill, and leaks, which they do not bear for long. */
+    private fun meters(w: World, report: Report, news: MutableList<News>): World {
+        val uplinks = w.blocks.filter { it.peer != null && !isSite(w, it.place) }
+        val hasLeak = w.blocks.any { b -> b.type == BlockType.BGP && b.setup.sessions.values.any { it.announce == Session.Announce.ALL } }
+        val isStep = w.time % Meter.STEP == 0L
+        if (!isStep && !hasLeak && w.meters.values.none { it.leakSince > 0 }) return w
+        val leaks = if (hasLeak) Net(w).leaks.map { it.block.id }.toSet() else emptySet()
+        return w.copy(meters = uplinks.mapNotNull { b ->
+            var m = w.meters[b.id] ?: Meter()
+            if (isStep && b.type == BlockType.UPLINK) m = m.copy(samples = (m.samples + (report.load[b.id] ?: 0.0).coerceAtMost(b.speed).toFloat()).takeLast(Meter.SIZE))
+            m = when {
+                b.id !in leaks -> m.copy(leakSince = 0)
+                m.leakSince == 0L -> m.copy(leakSince = w.time)
+                w.time - m.leakSince >= Meter.PATIENCE -> { news += News(News.Kind.SESSION_CLOSED, b.id); m.copy(leakSince = 0, closedUntil = w.time + Meter.CLOSED) }
+                else -> m
+            }
+            if (m == Meter()) null else b.id to m
+        }.toMap())
     }
 
     private fun orders(w: World, report: Report, news: MutableList<News>): World {
@@ -423,23 +537,29 @@ object Provider {
         if (w.time % 60 != 0L || w.earned < 1500 || going.any { it.until != Long.MAX_VALUE }) return next
         val random = random(w)
         if (random.nextInt(100) >= 22) return next
-        val groups = w.blocks.filter { it.type == BlockType.SUBSCRIBERS && w.place(it.place)?.kind != PlaceKind.CLIENT && (w.group(it.id)?.mood ?: 0.0) > 0.6 }
-        val exits = w.blocks.filter { it.type == BlockType.INTERNET && w.place(it.place)?.kind != PlaceKind.CLIENT }
-        val routers = w.blocks.filter { it.type == BlockType.ROUTES && w.place(it.place)?.kind != PlaceKind.CLIENT }
+        val groups = w.blocks.filter { it.isNative && !isSite(w, it.place) && (w.group(it.id)?.mood ?: 0.0) > 0.6 }
+        val exits = w.blocks.filter { it.type == BlockType.UPLINK && it.peer != null && !isSite(w, it.place) }
+        val open = exits.filter { Dest.REST in it.peer!!.carries }
+        val closed = if (w.blocks.any { it.type == BlockType.BGP }) Net(w).exits.filter { it.session != null && it.fault == null && it.block.type == BlockType.UPLINK && !it.carries(Dest.REST) && !isSite(w, it.block.place) } else emptyList()
+        val routers = w.blocks.filter { it.type == BlockType.ROUTES && it.device != null && !isSite(w, it.place) }
         val links = w.wires.filter { it.link != Link.LOCAL }
         val kinds = buildList {
             add(EventKind.VIRAL)
-            if (w.earned > 4000 && groups.any { it.segment != Segment.OFFICE } && exits.isNotEmpty()) add(EventKind.ATTACK)
+            if (w.earned > 4000 && groups.any { it.segment != Segment.OFFICE } && open.isNotEmpty()) add(EventKind.ATTACK)
             if (w.earned > 9000 && routers.isNotEmpty()) add(EventKind.ATTACK_DEVICE)
             if (w.earned > 9000 && links.isNotEmpty()) add(EventKind.CUT)
+            if (w.earned > 8000 && exits.isNotEmpty()) add(EventKind.OUTAGE)
+            if (w.earned > 9000 && closed.isNotEmpty()) add(EventKind.HIJACK)
         }
         // The warning comes first, the trouble half a minute later.
         val from = w.time + 30
         val event = when (kinds.random(random)) {
             EventKind.VIRAL -> Event(EventKind.VIRAL, from, from + 90)
-            EventKind.ATTACK -> Event(EventKind.ATTACK, from, from + 75, groups.filter { it.segment != Segment.OFFICE }.random(random).id, exits.maxOf { it.speed } * 0.7)
-            EventKind.ATTACK_DEVICE -> Event(EventKind.ATTACK_DEVICE, from, from + 75, routers.random(random).place, 60.0)
+            EventKind.ATTACK -> Event(EventKind.ATTACK, from, from + 75, groups.filter { it.segment != Segment.OFFICE }.random(random).id, open.maxOf { it.speed } * 0.7)
+            EventKind.ATTACK_DEVICE -> Event(EventKind.ATTACK_DEVICE, from, from + 75, routers.random(random).device!!, 60.0)
             EventKind.CUT -> links.random(random).let { Event(EventKind.CUT, from, from + if (it.link == Link.FIBRE) 90 else 50, it.id) }
+            EventKind.OUTAGE -> Event(EventKind.OUTAGE, from, from + 45, exits.map { it.peer!! }.distinct().random(random).ordinal)
+            EventKind.HIJACK -> Event(EventKind.HIJACK, from, from + 60, closed.random(random).block.id)
         }
         news += News(News.Kind.EVENT, event = event)
         next = next.copy(events = next.events + event)
@@ -459,13 +579,19 @@ object Provider {
         val counted = seconds.coerceAtMost(AWAY_LIMIT)
         if (seconds < 5) return w.copy(lastWall = if (seconds > 0) wall else w.lastWall) to Away(seconds, 0, 0.0, 0.0)
         val quarter = World.DAY / 4
-        val calm = w.copy(events = w.events.filter { it.until == Long.MAX_VALUE }, time = w.time - w.time % World.DAY + quarter, wires = w.wires.map { it.copy(brokenUntil = 0) })
+        val calm = w.copy(events = w.events.filter { it.until == Long.MAX_VALUE }, time = w.time - w.time % World.DAY + quarter, meters = w.meters.mapValues { it.value.copy(closedUntil = 0) }, wires = w.wires.map { it.copy(brokenUntil = 0) })
         val report = Engine(calm).run()
         val money = (Money.of(calm, report).net * counted * 0.5).coerceAtLeast(0.0)
         val points = calm.blocks.filter { it.type == BlockType.ANALYZER }.sumOf { 0.028 * Math.sqrt((report.load[it.id] ?: 0.0).coerceAtMost(it.speed)) } * counted * 0.25
         return w.copy(money = w.money + money, earned = w.earned + money, points = w.points + points, lastWall = wall) to Away(seconds, counted, money, points)
     }
 
-    private const val GAP = 140f
-    private const val ROOMY = 4
+    private const val GAP = 60f
+    /** How far from the middle of a canvas something may stand. */
+    const val EDGE = 6000f
+    /** Where the cross panel of a point begins: cables from outside come here. */
+    const val CROSS = 640f
+    /** Height between two cards that stand under each other. */
+    const val ROOM = 190f
+    private const val ISP_MARKET = 250.0
 }

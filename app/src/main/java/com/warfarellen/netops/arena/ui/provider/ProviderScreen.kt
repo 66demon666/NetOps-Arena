@@ -28,7 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AddBox
 import androidx.compose.material.icons.rounded.Apartment
-import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.HighlightAlt
 import androidx.compose.material.icons.rounded.Science
@@ -59,7 +59,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -72,26 +74,32 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.data.ai.AiActivity
 import com.warfarellen.netops.arena.engine.provider.BlockType
+import com.warfarellen.netops.arena.engine.provider.Chassis
+import com.warfarellen.netops.arena.engine.provider.Dest
 import com.warfarellen.netops.arena.engine.provider.End
 import com.warfarellen.netops.arena.engine.provider.Event
 import com.warfarellen.netops.arena.engine.provider.FlowResult
-import com.warfarellen.netops.arena.engine.provider.Link
 import com.warfarellen.netops.arena.engine.provider.News
 import com.warfarellen.netops.arena.engine.provider.Order
+import com.warfarellen.netops.arena.engine.provider.Peer
 import com.warfarellen.netops.arena.engine.provider.PlaceKind
 import com.warfarellen.netops.arena.engine.provider.Provider
 import com.warfarellen.netops.arena.engine.provider.Traffic
+import com.warfarellen.netops.arena.engine.provider.Turn
+import com.warfarellen.netops.arena.engine.provider.Way
+import com.warfarellen.netops.arena.engine.provider.World
 import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.provider.Live
 import com.warfarellen.netops.arena.provider.ProviderGame
 import com.warfarellen.netops.arena.ui.components.AiModeButton
 import com.warfarellen.netops.arena.ui.components.LoadingPage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private sealed interface Panel {
+internal sealed interface Panel {
     data object Build : Panel
     data object Places : Panel
-    data object Schemes : Panel
+    data object Joints : Panel
     data object ResearchTree : Panel
     data object OrderList : Panel
     data object MoneyFlow : Panel
@@ -99,8 +107,10 @@ private sealed interface Panel {
     data class OfDevice(val id: Int) : Panel
     data class OfWire(val id: Int) : Panel
     data class OfPlace(val id: Int) : Panel
+    /** Another network, with the point the cable should come to when it is already chosen. */
+    data class OfPeer(val peer: Peer, val place: Int? = null) : Panel
     /** A flow is looked up again every second: its figures change, its ends do not. */
-    data class OfFlow(val traffic: Traffic, val from: Int?, val to: Int?) : Panel
+    data class OfFlow(val traffic: Traffic, val from: Int?, val to: Int?, val dest: Dest) : Panel
 }
 
 /** The game "Own provider": the network on a big canvas, everything else lies over it. */
@@ -119,78 +129,146 @@ private fun ProviderContent(game: ProviderGame, live: Live, ai: ProviderAiState,
     val scope = rememberCoroutineScope()
     val res = LocalContext.current.resources
     val snack = remember { SnackbarHostState() }
+    var viewKey by rememberSaveable { mutableStateOf(View.City.key) }
+    // A finished job takes its point away while the player still looks into it.
+    val view = View.of(viewKey).alive(w)
     val camera = rememberSaveable(saver = Camera.Saver) { Camera() }
-    val board = remember(w.blocks, w.wires, w.devices, w.places) { Board(w) }
+    camera.turnTo(view.key)
+    val board = remember(w.blocks, w.wires, w.devices, w.places, view) { Board(w, view) }
     var panel by remember { mutableStateOf<Panel?>(null) }
     var from by remember { mutableStateOf<End?>(null) }
     var isSelecting by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Set<Int>>(emptySet()) }
-    var link by remember { mutableStateOf<Pair<End, End>?>(null) }
-    var naming by remember { mutableStateOf<Pair<Set<Int>, Boolean>?>(null) }
+    var link by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var naming by remember { mutableStateOf<Set<Int>?>(null) }
     val away by game.away.collectAsStateWithLifecycle()
     val step = firstStep(w)
+    // Once everything is joined the guide only waits, and nothing is held back any more.
+    val task = step?.takeIf { !it.isDone }
+    var noticesHeight by remember { mutableStateOf(0) }
     var isWide by remember { mutableStateOf(false) }
 
     fun say(text: String) { scope.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar(text, duration = SnackbarDuration.Short) } }
     LaunchedEffect(game) { game.problems.collect { snack.currentSnackbarData?.dismiss(); launch { snack.showSnackbar(res.getString(problemText(it))) } } }
     LaunchedEffect(game) { game.news.collect { n -> newsText(n)?.let { text -> launch { snack.showSnackbar(text, duration = SnackbarDuration.Short) } } } }
 
-    fun close() { panel = null; from = null }
     fun cover(isOpen: Boolean) {
-        camera.top = if (isWide) 20f else 130f
+        camera.top = if (isWide) 150f else 176f
         camera.bottom = if (isOpen && !isWide) camera.height * 0.52f else 64f
         camera.right = if (isOpen && isWide) 380f else 56f
     }
-    // The network may have changed since this frame was drawn: a new point is looked for in the newest one.
-    fun goTo(block: Int) { cover(true); game.live.value?.world?.let { Board(it).node(block) }?.let { camera.lookAt(it.x + it.width / 2, it.y + it.height / 2, maxOf(camera.zoom, 0.8f)) } }
-    fun goToPlace(id: Int, isOpen: Boolean = panel != null) { cover(isOpen); game.live.value?.world?.let { Board(it) }?.let { b -> if (b.world.place(id) != null) camera.fit(b.bounds(id), Camera.READABLE) } }
-    fun nearest() = board.placeNear(camera.x + camera.width / 2 / camera.zoom, camera.y + camera.height / 2 / camera.zoom)
+    /** Opens another scheme. What was marked on the old one means nothing there. */
+    fun open(v: View, next: Panel? = null) {
+        if (v.key != viewKey) { from = null; isSelecting = false; picked = emptySet() }
+        viewKey = v.key
+        panel = next
+        cover(next != null)
+    }
+    fun close() { panel = null; from = null }
+    // The network may have changed since this frame was drawn: what has just been built is looked for in the newest one.
+    fun look(block: Int, next: Panel?) {
+        val now = game.live.value?.world ?: return
+        val b = now.block(block) ?: return
+        open(View.of(b), next)
+        camera.turnTo(View.of(b).key)
+        Board(now, View.of(b)).node(block)?.let { camera.lookAt(it.x + it.width / 2, it.y + it.height / 2, maxOf(camera.zoom, 0.8f)); camera.isPlaced = true }
+    }
     fun join(a: End, b: End) {
         from = null
-        val x = w.block(a.block)?.place
-        val y = w.block(b.block)?.place
-        if (x != y && Provider.fits(w, a, b) == null) link = a to b else scope.launch { game.edit { Provider.join(it, a, b) } }
+        val places = listOfNotNull(Board.placeOf(a), Board.placeOf(b))
+        val peer = Board.peerOf(a) ?: Board.peerOf(b)
+        when {
+            places.size == 2 -> link = places[0] to places[1]
+            peer != null -> panel = Panel.OfPeer(peer, places.firstOrNull())
+            else -> scope.launch { game.edit { Provider.join(it, a, b) } }
+        }
     }
-    fun find(p: Panel.OfFlow): FlowResult? = live.report.flows.firstOrNull { it.flow.traffic == p.traffic && it.flow.from == p.from && it.flow.to == p.to && !it.flow.isDevice }
+    fun find(p: Panel.OfFlow): FlowResult? = live.report.flows.firstOrNull { it.flow.traffic == p.traffic && it.flow.from == p.from && it.flow.to == p.to && it.flow.dest == p.dest && !it.flow.isDevice && it.flow.via == null }
+    /** The middle of what the player sees. */
+    fun middle(width: Float, height: Float): Pair<Float, Float> = camera.x + (camera.width - camera.right) / 2 / camera.zoom - width / 2 to camera.y + (camera.top + camera.height * 0.48f) / 2 / camera.zoom - height / 2
+    /** Shows what an action has just put on the scheme. */
+    fun show(t: Turn?, block: (World) -> Int?) {
+        if (t == null || t.problem != null) return
+        if (!isWide) panel = null
+        cover(panel != null)
+        block(t.world)?.let { camera.reveal(Board(t.world, view), it) }
+    }
     fun build(type: BlockType) {
-        val p = nearest() ?: return
-        // In the middle of what the player sees, or in the point they look at from afar.
-        // The first blocks go into one column beside the people, so that the whole network fits on a phone.
-        val guided = if (step?.build != type) null else when (type) { BlockType.PORTS -> 70f; BlockType.COPY -> 300f; else -> 450f }
-        val x = if (guided != null) p.x + 290 else camera.x + camera.width / 2 / camera.zoom - 95
-        val y = if (guided != null) p.y + guided else camera.y + camera.height * 0.35f / camera.zoom - 60
+        val device = (view as? View.Inside)?.id ?: return
+        // The first blocks go under each other, so that the whole device fits on a phone.
+        val (x, y) = if (task?.build == type) 0f to if (type == BlockType.PORTS) 0f else 240f else middle(190f, 160f)
         scope.launch {
-            val t = game.edit { Provider.build(it, type, p.id, if (p.holds(x, y)) x else p.x + p.width / 2 - 95, if (p.holds(x, y)) y else p.y + p.height / 2 - 60) } ?: return@launch
-            if (t.problem == null) t.world.blocks.last().let { b -> if (!isWide) panel = null; cover(isWide); camera.reveal(Board(t.world), b.id); if (step == null) picked = setOf(b.id) }
+            val t = game.edit { Provider.build(it, type, device, x, y) }
+            show(t) { it.blocks.last().id }
+            if (t?.problem == null && task == null) picked = setOfNotNull(t?.world?.blocks?.last()?.id)
+        }
+    }
+    fun addCase(size: Chassis) {
+        val place = (view as? View.Point)?.id ?: return
+        val (x, y) = if (task != null) 250f to 0f else middle(260f, 130f)
+        scope.launch {
+            val t = game.edit { Provider.addDevice(it, place, size, x, y) }
+            // An empty case asks to be filled, so it opens at once for a beginner.
+            if (t?.problem == null) t?.world?.devices?.last()?.let { d -> if (task != null) open(View.Inside(d.id)) else open(view, Panel.OfDevice(d.id)) }
+        }
+    }
+    fun stamp(index: Int) {
+        val (x, y) = middle(260f, 130f)
+        scope.launch {
+            val t = game.edit { now ->
+                val scheme = now.blueprints.getOrNull(index)
+                when {
+                    scheme == null -> Turn(now)
+                    view is View.Point -> Provider.stamp(now, scheme, view.id, x, y)
+                    view is View.Inside -> Provider.insert(now, scheme, view.id, x, y)
+                    else -> Turn(now)
+                }
+            }
+            show(t) { it.blocks.lastOrNull()?.id }
         }
     }
     val actions = PanelActions(
-        edit = { op -> game.launch(op) }, build = ::build, showBlock = { id -> panel = Panel.OfBlock(id); goTo(id) }, showPlace = { id -> panel = Panel.OfPlace(id); goToPlace(id, true) },
-        showResearch = { panel = Panel.ResearchTree }, trace = { f -> panel = Panel.OfFlow(f.flow.traffic, f.flow.from, f.flow.to) }, close = ::close
+        edit = { op -> game.launch(op) }, build = ::build, addCase = ::addCase, stamp = ::stamp, open = { open(it) }, panel = { panel = it; cover(it != null) },
+        showBlock = { look(it, Panel.OfBlock(it)) }, look = { look(it, panel) }, showPlace = { open(View.Point(it)) }, channel = { a, b -> link = a to b },
+        save = { ids, name -> game.launch { Provider.save(it, ids, name) }; say(res.getString(R.string.provider_scheme_saved, name)) },
+        trace = { f -> panel = Panel.OfFlow(f.flow.traffic, f.flow.from, f.flow.to, f.flow.dest) }, close = ::close
     )
-    BackHandler(enabled = panel != null || from != null || isSelecting) { if (from != null) from = null else if (panel != null) panel = null else { isSelecting = false; picked = emptySet() } }
+    val up = view.up(w)
+    BackHandler(enabled = panel != null || from != null || isSelecting || up != null) {
+        if (from != null) from = null else if (panel != null) panel = null else if (isSelecting) { isSelecting = false; picked = emptySet() } else up?.let { open(it) }
+    }
 
     // What the panel is about may have gone: a removed block, a finished job.
     val shown = when (val p = panel) {
         is Panel.OfBlock -> p.takeIf { w.block(p.id) != null }
-        is Panel.OfDevice -> p.takeIf { w.devices.any { it.id == p.id } }
+        is Panel.OfDevice -> p.takeIf { w.device(p.id) != null }
         is Panel.OfWire -> p.takeIf { w.wires.any { it.id == p.id } }
         is Panel.OfPlace -> p.takeIf { w.place(p.id) != null }
         is Panel.OfFlow -> p.takeIf { find(p) != null }
         else -> p
     }
     val path = (shown as? Panel.OfFlow)?.let { find(it)?.trace?.path() }.orEmpty()
+    val isHere = step?.view == view
     val marks = Marks(
-        blocks = picked + setOfNotNull((shown as? Panel.OfBlock)?.id) + ((shown as? Panel.OfDevice)?.let { d -> w.blocks.filter { it.device == d.id }.map { it.id } }.orEmpty()),
-        wire = (shown as? Panel.OfWire)?.id, place = (shown as? Panel.OfPlace)?.id, from = from,
-        hints = if (from == null) setOfNotNull(step?.from, step?.to) else setOfNotNull(step?.to),
+        blocks = picked + setOfNotNull((shown as? Panel.OfBlock)?.id), wire = (shown as? Panel.OfWire)?.id,
+        card = when (shown) { is Panel.OfDevice -> "d${shown.id}"; is Panel.OfPlace -> "p${shown.id}"; is Panel.OfPeer -> shown.peer.name; else -> null },
+        hint = if (isHere) step?.peer?.name else when (val v = step?.view) { is View.Point -> "p${v.id}".takeIf { view == View.City }; is View.Inside -> "d${v.id}".takeIf { view is View.Point }; else -> null },
+        faults = live.faults, from = from, hints = if (!isHere) emptySet() else if (from == null) setOfNotNull(step?.from, step?.to) else setOfNotNull(step?.to),
         path = path.map { it.block }.distinct(),
         pathWires = path.mapNotNull { s -> s.socket?.let { w.wireAt(s.block, it)?.id } }.toSet(), lostAt = path.lastOrNull()?.takeIf { it.reason != null }?.block, isSelecting = isSelecting
     )
+    /** A jack seen from inside leads out: to whatever the cable goes, or to the point where a cable can be put in. */
+    fun outside(jack: End) {
+        val far = neighbour(w, jack)
+        if (far?.device != null) open(View.Inside(far.device!!)) else if (far != null) look(far.id, Panel.OfBlock(far.id))
+        else { look(jack.block, null); w.block(jack.block)?.let { open(View.Point(it.place)) }; from = jack; say(res.getString(R.string.provider_cable_outside)) }
+    }
     val onTap: (Hit) -> Unit = { hit ->
         val start = from
         when {
+            hit is Hit.OnFault -> look(hit.block, Panel.OfBlock(hit.block))
             hit is Hit.OnSpot && !isSelecting -> when {
+                view is View.Inside && hit.spot.socket?.way == Way.LINE -> outside(hit.spot.end)
                 start == null -> { from = hit.spot.end; panel = null }
                 start == hit.spot.end -> from = null
                 else -> if (fits(board, start, hit.spot.end)) join(start, hit.spot.end) else from = hit.spot.end
@@ -199,63 +277,79 @@ private fun ProviderContent(game: ProviderGame, live: Live, ai: ProviderAiState,
                 val ids = (hit as? Hit.OnNode)?.node?.ids ?: setOf((hit as Hit.OnSpot).spot.end.block)
                 picked = if (picked.containsAll(ids)) picked - ids else picked + ids
             }
-            hit is Hit.OnNode -> { from = null; picked = emptySet(); panel = hit.node.device?.let { Panel.OfDevice(it.id) } ?: Panel.OfBlock(hit.node.block!!.id) }
-            hit is Hit.OnWire -> { from = null; panel = Panel.OfWire(hit.wire.id) }
-            hit is Hit.OnHeader -> if (camera.isFar) goToPlace(hit.place.id) else { from = null; panel = Panel.OfPlace(hit.place.id) }
+            hit is Hit.OnNode -> {
+                val n = hit.node
+                // While a line is being led, the whole card of the map is its end.
+                val end = n.spots.singleOrNull()?.end?.takeIf { start != null && it.block < 0 && fits(board, start, it) }
+                // A second touch of the chosen card opens it, however slow it was.
+                if (end != null) join(start!!, end) else if (n.door != null && shown != null && n.key == marks.card) open(n.door!!) else {
+                    from = null; picked = emptySet()
+                    panel = n.device?.let { Panel.OfDevice(it.id) } ?: n.place?.let { Panel.OfPlace(it.id) } ?: n.peer?.let { Panel.OfPeer(it) } ?: Panel.OfBlock(n.block!!.id)
+                }
+            }
+            hit is Hit.OnLine -> { from = null; panel = hit.line.wire?.let { Panel.OfWire(it.id) } ?: Panel.OfBlock(hit.line.cable!!.id) }
             else -> { close(); if (!isSelecting) picked = emptySet() }
         }
+    }
+
+    // The card a panel tells about must not hide under that panel.
+    LaunchedEffect(shown, view.key) {
+        cover(shown != null)
+        val n = when (shown) { is Panel.OfBlock -> board.node(shown.id); null -> null; else -> marks.card?.let { key -> board.nodes.firstOrNull { it.key == key } } }
+        if (n == null || !camera.isPlaced) return@LaunchedEffect
+        // The card must not run away from under a second quick tap.
+        delay(350)
+        camera.uncover(n)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().testTag("provider_screen")) {
         isWide = maxWidth > maxHeight
         val panelHeight = maxHeight * 0.52f
         ProviderCanvas(live, board, camera, marks, CanvasActions(
-            onTap, ::join,
-            onMove = { to, device -> game.launch { world -> if (device != null) to.values.first().let { Provider.moveDevice(world, device, it.first, it.second) } else Provider.move(world, to) } },
-            onMovePlace = { id, x, y -> game.launch { Provider.movePlace(it, id, x, y) } }
+            onTap, onDive = { open(it) }, ::join, onMove = { to -> game.launch { Provider.move(it, to) } },
+            onMoveCard = { n, x, y -> game.launch { world -> n.device?.let { Provider.moveDevice(world, it.id, x, y) } ?: Provider.movePlace(world, n.place!!.id, x, y) } }
         ), Modifier.fillMaxSize())
 
-        Column(Modifier.align(Alignment.TopStart).fillMaxWidth(if (isWide) 0.6f else 1f).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            StatusBar(live, onExit, onMoney = { panel = Panel.MoneyFlow }, onPoints = { panel = Panel.ResearchTree })
-            Notices(live, step, from, onCancel = { from = null })
+        Column(Modifier.align(Alignment.TopStart).fillMaxWidth(if (isWide) 0.6f else 1f).onSizeChanged { noticesHeight = it.height }.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            StatusBar(live, onBack = { if (up != null) open(up) else onExit() }, onMoney = { panel = Panel.MoneyFlow }, onPoints = { panel = Panel.ResearchTree })
+            Crumbs(w, view) { open(it) }
+            Notices(live, step, view, from, onCancel = { from = null }, onGo = { open(it) })
         }
         if (shown == null || !isWide) Tools(live, board, camera, isSelecting, isPanelOpen = shown != null,
-            Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = if (isWide) 8.dp else 132.dp),
+            Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = if (isWide) 8.dp else with(LocalDensity.current) { noticesHeight.toDp() }.coerceAtLeast(176.dp)),
             onFit = { cover(shown != null); camera.fit(board.bounds()) },
             onBottleneck = {
-                val hot = w.blocks.filter { it.speed > 0 && it.type != BlockType.ANALYZER }.maxByOrNull { live.report.use(it) }?.takeIf { live.report.use(it) > 0.75 }?.id
-                    ?: live.services.filter { it.value.quality < 0.8 }.minByOrNull { it.value.quality }?.let { it.value.worst?.block ?: it.key }
-                if (hot == null) say(res.getString(R.string.provider_no_bottleneck)) else { goTo(hot); panel = Panel.OfBlock(hot) }
+                val hot = live.faults.firstOrNull() ?: w.blocks.filter { it.speed > 0 && it.type != BlockType.ANALYZER }.maxByOrNull { live.report.use(it) }?.takeIf { live.report.use(it) > 0.75 }?.id
+                if (hot == null) say(res.getString(R.string.provider_no_bottleneck)) else look(hot, Panel.OfBlock(hot))
             },
-            onSelect = { isSelecting = !isSelecting; picked = emptySet(); panel = null; from = null },
+            onSelect = if (view !is View.Inside) null else { { isSelecting = !isSelecting; picked = emptySet(); panel = null; from = null } },
             onUndo = { scope.launch { game.undo() } }, onRedo = { scope.launch { game.redo() } })
 
+        val body: @Composable ColumnScope.(Panel) -> Unit = { PanelBody(game, live, it, view, ai, hasAi, task, actions, camera, ::find, onAsk) }
         Column(Modifier.align(if (isWide) Alignment.BottomStart else Alignment.BottomCenter).fillMaxWidth().padding(end = if (isWide && shown != null) 380.dp else 0.dp)) {
             SnackbarHost(snack, Modifier.padding(horizontal = 8.dp))
             if (isSelecting) SelectionBar(
-                picked.size, onCopy = {
-                    val first = picked.firstOrNull()?.let { w.block(it) }
-                    val place = nearest()
-                    if (first != null && place != null) game.launch { Provider.copyOf(it, picked, place.id, if (first.place == place.id) first.x + 60 else place.x + 60, if (first.place == place.id) first.y + 60 else place.y + 80) }
-                },
+                picked.size, onCopy = { w.blocks.filter { it.id in picked }.let { b -> if (b.isNotEmpty()) game.launch { Provider.copyOf(it, picked, b.minOf { it.x } + 60, b.minOf { it.y } + 60) } } },
                 onDelete = { val ids = picked; picked = emptySet(); game.launch { Provider.remove(it, ids) } },
-                onFold = { naming = picked to true }, onSave = { naming = picked to false }, onDone = { isSelecting = false; picked = emptySet() }
+                onSave = { naming = picked }, onDone = { isSelecting = false; picked = emptySet() }
             )
-            if (shown != null && !isWide) PanelBox(Modifier.fillMaxWidth().heightIn(max = panelHeight)) { PanelBody(game, live, shown, ai, hasAi, step, nearest(), actions, ::find, onAsk, { goToPlace(it) }, { ids -> isSelecting = true; picked = ids; panel = null }, { ids, name -> game.launch { Provider.save(it, ids, name) }; say(res.getString(R.string.provider_scheme_saved, name)) }, { panel = it }) }
-            else BottomBar(live, step, { panel = it })
+            if (shown != null && !isWide) PanelBox(Modifier.fillMaxWidth().heightIn(max = panelHeight)) { body(shown) }
+            else BottomBar(live, if (isHere) step else null) { panel = it; cover(true) }
         }
-        if (shown != null && isWide) PanelBox(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(380.dp)) { PanelBody(game, live, shown, ai, hasAi, step, nearest(), actions, ::find, onAsk, { goToPlace(it) }, { ids -> isSelecting = true; picked = ids; panel = null }, { ids, name -> game.launch { Provider.save(it, ids, name) }; say(res.getString(R.string.provider_scheme_saved, name)) }, { panel = it }) }
+        if (shown != null && isWide) PanelBox(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(380.dp)) { body(shown) }
     }
 
     link?.let { (a, b) ->
-        val x = w.block(a.block)?.place
-        val y = w.block(b.block)?.place
-        if (x != null && y != null) LinkDialog(live, x, y, { link = null }) { kind: Link -> scope.launch { game.edit { Provider.join(it, a, b, kind) } } }
+        if (w.place(a) != null && w.place(b) != null) LinkDialog(live, a, b, { link = null }) { kind ->
+            scope.launch {
+                val t = game.edit { Provider.channel(it, a, b, kind) }
+                if (t?.problem == null) say(res.getString(R.string.provider_channel_ready))
+            }
+        }
     }
-    naming?.let { (ids, isFold) ->
-        NameDialog(stringResource(if (isFold) R.string.provider_fold else R.string.provider_save_scheme), stringResource(R.string.provider_scheme_name, w.blueprints.size + w.devices.size + 1), { naming = null }) { name ->
-            game.launch { if (isFold) Provider.fold(it, ids, name) else Provider.save(it, ids, name) }
-            if (!isFold) say(res.getString(R.string.provider_scheme_saved, name))
+    naming?.let { ids ->
+        NameDialog(stringResource(R.string.provider_save_scheme), stringResource(R.string.provider_scheme_name, w.blueprints.size + 1), { naming = null }) { name ->
+            actions.save(ids, name)
             isSelecting = false
             picked = emptySet()
         }
@@ -274,6 +368,7 @@ private fun newsText(n: News): String? = when (n.kind) {
     News.Kind.FIXED -> n.reason?.let { AppText.get(R.string.provider_news_fixed, AppText.get(reasonTitle(it))) }
     News.Kind.LEAVING -> AppText.get(R.string.provider_news_leaving, n.reason?.let { AppText.get(reasonTitle(it)) } ?: "")
     News.Kind.BROKE -> AppText.get(R.string.provider_news_broke)
+    News.Kind.SESSION_CLOSED -> AppText.get(R.string.provider_news_session_closed)
     News.Kind.EVENT_OVER -> n.event?.let { AppText.get(R.string.provider_event_over, AppText.get(eventTitle(it.kind))) }
     // An event stands in the line under the money from the warning to its end.
     News.Kind.EVENT -> null
@@ -286,44 +381,66 @@ private fun PanelBox(modifier: Modifier, content: @Composable ColumnScope.() -> 
 
 @Composable
 private fun PanelBody(
-    game: ProviderGame, live: Live, panel: Panel, ai: ProviderAiState, hasAi: Boolean, step: Step?, near: com.warfarellen.netops.arena.engine.provider.Place?, act: PanelActions, find: (Panel.OfFlow) -> FlowResult?,
-    onAsk: (String) -> Unit, goToPlace: (Int) -> Unit, onSelect: (Set<Int>) -> Unit, onSave: (Set<Int>, String) -> Unit, onPanel: (Panel?) -> Unit
+    game: ProviderGame, live: Live, panel: Panel, view: View, ai: ProviderAiState, hasAi: Boolean, step: Step?, act: PanelActions, camera: Camera, find: (Panel.OfFlow) -> FlowResult?, onAsk: (String) -> Unit
 ) {
     val w = live.world
     val scope = rememberCoroutineScope()
     when (panel) {
-        Panel.Build -> BuildPanel(live, step?.build, act, near)
-        Panel.Places -> {
-            val name = stringResource(R.string.provider_new_place)
-            PlacesPanel(live, act) { kind ->
-                scope.launch {
-                    val title = AppText.get(placeTitle(kind))
-                    val t = game.edit { Provider.openPlace(it, kind, String.format(name, title, it.places.size + 1), near?.x ?: 0f, (near?.y ?: 0f) + 400) }
-                    if (t != null && t.problem == null) { onPanel(null); t.world.places.last().let { p -> goToPlaceOf(p.id, goToPlace) } }
+        Panel.Build -> when (view) {
+            View.City -> {
+                val name = stringResource(R.string.provider_new_place)
+                CityBuildPanel(live, step, act) { kind ->
+                    scope.launch {
+                        val title = AppText.get(placeTitle(kind))
+                        val t = game.edit { Provider.openPlace(it, kind, String.format(name, title, it.places.size + 1), camera.x + camera.width / 2 / camera.zoom - 110, camera.y + camera.height * 0.3f / camera.zoom) }
+                        if (t != null && t.problem == null) t.world.places.last().let { p -> act.panel(Panel.OfPlace(p.id)); camera.fit(Board(t.world).bounds(), Camera.READABLE) }
+                    }
                 }
             }
+            is View.Point -> PointBuildPanel(live, w.place(view.id)!!, step, act)
+            is View.Inside -> BuildPanel(live, w.device(view.id)!!, step?.build, act)
         }
-        Panel.Schemes -> SchemesPanel(live, act) { i -> near?.let { p -> game.launch { world -> world.blueprints.getOrNull(i)?.let { Provider.stamp(world, it, p.id, p.x + 240, p.y + 80, isFolded = false) } ?: com.warfarellen.netops.arena.engine.provider.Turn(world) }; onPanel(null) } }
+        Panel.Places -> PlacesPanel(live, act)
+        Panel.Joints -> JointsPanel(live, act)
         Panel.ResearchTree -> ResearchPanel(live, act)
         Panel.OrderList -> {
             OrdersPanel(live, ai, hasAi, act, onTake = { o: Order ->
                 scope.launch {
-                    val t = game.edit { Provider.take(it, o.id, orderTitle(o), near?.x ?: 0f, (near?.y ?: 0f) + 400) }
-                    if (t != null && t.problem == null) { onPanel(null); t.world.places.lastOrNull { it.kind == PlaceKind.CLIENT }?.let { goToPlaceOf(it.id, goToPlace) } }
+                    val t = game.edit { Provider.take(it, o.id, orderTitle(o), 0f, 260f) }
+                    if (t != null && t.problem == null) t.world.places.lastOrNull { it.kind == PlaceKind.CLIENT }?.let { act.showPlace(it.id) }
                 }
-            }, onGo = { onPanel(null); goToPlace(it) }, onAsk = onAsk)
+            }, onGo = act.showPlace, onAsk = onAsk)
             if (hasAi) AiModeButton(AiActivity.PROVIDER)
         }
-        Panel.MoneyFlow -> MoneyPanel(live, act) { city -> onPanel(null); scope.launch { game.newCity(city) } }
+        Panel.MoneyFlow -> MoneyPanel(live, act) { city -> act.panel(null); scope.launch { game.newCity(city) } }
         is Panel.OfBlock -> w.block(panel.id)?.let { BlockPanel(live, it, act) }
-        is Panel.OfDevice -> DevicePanel(live, panel.id, act, onSave)
+        is Panel.OfDevice -> DevicePanel(live, panel.id, act)
         is Panel.OfWire -> w.wires.firstOrNull { it.id == panel.id }?.let { WirePanel(live, it, act) }
-        is Panel.OfPlace -> w.place(panel.id)?.let { p -> PlacePanel(live, p, act) { onSelect(w.blocks.filter { it.place == p.id && !it.type.isOwnedByPlace }.map { it.id }.toSet()) } }
+        is Panel.OfPlace -> w.place(panel.id)?.let { PlacePanel(live, it, act) }
+        is Panel.OfPeer -> PeerPanel(live, panel.peer, panel.place, act)
         is Panel.OfFlow -> find(panel)?.let { TracePanel(live, it, act) }
     }
 }
 
-private fun goToPlaceOf(id: Int, go: (Int) -> Unit) = go(id)
+/** Where the open scheme is: every level above can be touched. */
+@Composable
+private fun Crumbs(w: World, view: View, onOpen: (View) -> Unit) {
+    val levels = generateSequence(view) { it.up(w) }.toList().asReversed()
+    val scroll = rememberScrollState()
+    // The name of the open scheme is seen whole, the levels above can be scrolled to.
+    LaunchedEffect(view.key, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)) {
+        Row(Modifier.horizontalScroll(scroll).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            levels.forEachIndexed { i, v ->
+                if (i > 0) Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val isLast = i == levels.lastIndex
+                TextButton(onClick = { if (!isLast) onOpen(v) }, modifier = Modifier.testTag("provider_level_$i")) {
+                    Text(viewTitle(w, v), style = MaterialTheme.typography.labelLarge, maxLines = 1, color = if (isLast) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun Chip(onClick: () -> Unit, tag: String, content: @Composable () -> Unit) = Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f), modifier = Modifier.heightIn(min = 40.dp).testTag(tag)) {
@@ -331,8 +448,8 @@ private fun Chip(onClick: () -> Unit, tag: String, content: @Composable () -> Un
 }
 
 @Composable
-private fun StatusBar(live: Live, onExit: () -> Unit, onMoney: () -> Unit, onPoints: () -> Unit) = Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    Surface(onClick = onExit, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f), modifier = Modifier.size(40.dp).testTag("provider_exit")) {
+private fun StatusBar(live: Live, onBack: () -> Unit, onMoney: () -> Unit, onPoints: () -> Unit) = Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Surface(onClick = onBack, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f), modifier = Modifier.size(40.dp).testTag("provider_exit")) {
         Box(contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.provider_back), Modifier.size(20.dp)) }
     }
     val net = live.money.net
@@ -349,7 +466,7 @@ private fun StatusBar(live: Live, onExit: () -> Unit, onMoney: () -> Unit, onPoi
 
 /** One line under the money: what to do first, a wire being led, an event, or the job of a client. */
 @Composable
-private fun Notices(live: Live, step: Step?, from: End?, onCancel: () -> Unit) {
+private fun Notices(live: Live, step: Step?, view: View, from: End?, onCancel: () -> Unit, onGo: (View) -> Unit) {
     val w = live.world
     val event: Event? = w.events.firstOrNull { it.until != Long.MAX_VALUE }
     val site = w.orders.firstOrNull { it.place != null }
@@ -364,7 +481,12 @@ private fun Notices(live: Live, step: Step?, from: End?, onCancel: () -> Unit) {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.provider_cancel)) }
             }
         }
-        step != null -> Line(MaterialTheme.colorScheme.primaryContainer) { Text(stringResource(step.text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("provider_step")) }
+        step != null -> Line(MaterialTheme.colorScheme.primaryContainer) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(step.text), Modifier.weight(1f, fill = false).testTag("provider_step"), style = MaterialTheme.typography.bodyMedium)
+                if (step.view != view) TextButton(onClick = { onGo(step.view) }, modifier = Modifier.testTag("provider_step_go")) { Text(stringResource(R.string.provider_go)) }
+            }
+        }
         site != null -> Line(MaterialTheme.colorScheme.surfaceContainerHigh) { Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { Text(orderTitle(site), style = MaterialTheme.typography.labelLarge); OrderGoals(live, site) } }
     }
 }
@@ -375,13 +497,13 @@ private fun Line(color: Color, content: @Composable () -> Unit) = Surface(shape 
 @Composable
 private fun Tools(
     live: Live, board: Board, camera: Camera, isSelecting: Boolean, isPanelOpen: Boolean, modifier: Modifier,
-    onFit: () -> Unit, onBottleneck: () -> Unit, onSelect: () -> Unit, onUndo: () -> Unit, onRedo: () -> Unit
+    onFit: () -> Unit, onBottleneck: () -> Unit, onSelect: (() -> Unit)?, onUndo: () -> Unit, onRedo: () -> Unit
 ) = Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    if (!isPanelOpen) MiniMap(live, board, camera, Modifier.size(104.dp, 76.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)))
+    if (!isPanelOpen) MiniMap(board, camera, live.faults, Modifier.size(104.dp, 76.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)))
     Tool(Icons.Rounded.Speed, R.string.provider_bottleneck, "provider_bottleneck", onClick = onBottleneck)
     Tool(Icons.Rounded.FitScreen, R.string.provider_fit, "provider_fit", onClick = onFit)
     if (isPanelOpen) return@Column
-    Tool(Icons.Rounded.HighlightAlt, R.string.provider_select, "provider_select", isOn = isSelecting, onClick = onSelect)
+    if (onSelect != null) Tool(Icons.Rounded.HighlightAlt, R.string.provider_select, "provider_select", isOn = isSelecting, onClick = onSelect)
     Tool(Icons.AutoMirrored.Rounded.Undo, R.string.provider_undo, "provider_undo", isEnabled = live.canUndo, onClick = onUndo)
     if (live.canRedo) Tool(Icons.AutoMirrored.Rounded.Redo, R.string.provider_redo, "provider_redo", onClick = onRedo)
 }
@@ -396,9 +518,9 @@ private fun Tool(icon: ImageVector, title: Int, tag: String, isOn: Boolean = fal
 private fun BottomBar(live: Live, step: Step?, onPanel: (Panel) -> Unit) = Surface(color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.97f)) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
         val w = live.world
-        BarItem(Icons.Rounded.AddBox, R.string.provider_build, "provider_build", isMarked = step?.build != null) { onPanel(Panel.Build) }
+        BarItem(Icons.Rounded.AddBox, R.string.provider_build, "provider_build", isMarked = step != null && (step.build != null || step.isCase || step.peer != null)) { onPanel(Panel.Build) }
         BarItem(Icons.Rounded.Apartment, R.string.provider_places, "provider_places") { onPanel(Panel.Places) }
-        BarItem(Icons.Rounded.Dashboard, R.string.provider_schemes, "provider_schemes") { onPanel(Panel.Schemes) }
+        BarItem(Icons.Rounded.Hub, R.string.provider_joints, "provider_joints") { onPanel(Panel.Joints) }
         val canStudy = com.warfarellen.netops.arena.engine.provider.Research.entries.any { r -> r !in w.research && w.points >= r.cost && r.before?.let { it in w.research } != false }
         BarItem(Icons.Rounded.Science, R.string.provider_research, "provider_research", isMarked = canStudy && step == null) { onPanel(Panel.ResearchTree) }
         BarItem(Icons.AutoMirrored.Rounded.Assignment, R.string.provider_orders, "provider_orders", count = w.orders.size) { onPanel(Panel.OrderList) }
@@ -414,14 +536,13 @@ private fun BarItem(icon: ImageVector, title: Int, tag: String, isMarked: Boolea
 }
 
 @Composable
-private fun SelectionBar(count: Int, onCopy: () -> Unit, onDelete: () -> Unit, onFold: () -> Unit, onSave: () -> Unit, onDone: () -> Unit) = Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+private fun SelectionBar(count: Int, onCopy: () -> Unit, onDelete: () -> Unit, onSave: () -> Unit, onDone: () -> Unit) = Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
     Column(Modifier.fillMaxWidth().padding(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.provider_selected, count), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             TextButton(onClick = onDone, modifier = Modifier.testTag("provider_select_done")) { Text(stringResource(R.string.provider_done)) }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onFold, enabled = count > 1, modifier = Modifier.testTag("provider_fold")) { Text(stringResource(R.string.provider_fold)) }
             OutlinedButton(onClick = onSave, enabled = count > 0, modifier = Modifier.testTag("provider_save")) { Text(stringResource(R.string.provider_save_scheme)) }
             OutlinedButton(onClick = onCopy, enabled = count > 0) { Text(stringResource(R.string.provider_copy_blocks)) }
             OutlinedButton(onClick = onDelete, enabled = count > 0) { Text(stringResource(R.string.provider_delete)) }

@@ -26,7 +26,7 @@ class ProviderTest {
     private fun world(w: World = rich, scheme: Scheme = SitesTest.switch): World {
         val problems = mutableListOf<String>()
         val place = w.places.first().id
-        val withExit = Provider.build(w, INTERNET, place, 900f, 100f).world
+        val withExit = Provider.sign(w, null, Peer.METRO, place).world
         return scheme.build(withExit, place, problems).also { assertEquals(emptyList<String>(), problems) }
     }
 
@@ -58,7 +58,7 @@ class ProviderTest {
         val m = w.of(MAC).id
         assertEquals(Problem.SAME_WAY, Provider.join(w, End(p, "rx"), End(m, "found")).problem)
         assertEquals(Problem.SAME_WAY, Provider.join(w, End(p, "j4"), End(m, "in")).problem)
-        assertEquals(Problem.NEEDS_PORTS, Provider.join(w, End(w.of(SUBSCRIBERS).id, "line"), End(w.of(INTERNET).id, "line")).problem)
+        assertEquals(Problem.NEEDS_PORTS, Provider.join(w, End(w.of(SUBSCRIBERS).id, "line"), End(w.of(UPLINK).id, "line")).problem)
         // The other way round is the same wire, and an outlet keeps one wire.
         val again = Provider.join(w, End(m, "in"), End(p, "rx"))
         assertNull(again.problem)
@@ -67,45 +67,53 @@ class ProviderTest {
 
     @Test fun twoPointsNeedABackbone() {
         var w = world()
-        w = Provider.openPlace(w, PlaceKind.CABINET, "B", 1500f, 0f).world
+        w = Provider.openPlace(w, PlaceKind.CABINET, "B", 380f, 0f).world
         val b = w.places.last()
         w = Scheme(mapOf("p" to PORTS, "m" to MAC, "c" to COPY), listOf("p.j1 > clients.line", "p.rx > m.in", "m.found > p.tx", "m.unknown > c.in", "c.all > p.tx")).build(w, b.id)
         val near = w.blocks.first { it.type == PORTS }.id
         val far = w.blocks.last { it.type == PORTS }.id
+        fun channel(w: World, jack: String): World {
+            val c = Provider.channel(w, w.places.first().id, b.id, Link.LEASED).world
+            val (x, y) = c.blocks.takeLast(2).map { it.id }
+            return Provider.join(Provider.join(c, End(near, jack), End(x, "line")).world, End(y, "line"), End(far, jack)).world
+        }
         val money = w.money
-        w = Provider.join(w, End(near, "j6"), End(far, "j6"), Link.LEASED).world
+        w = channel(w, "j6")
         assertTrue(w.money < money)
         val r = Engine(w).run()
         assertTrue(dump(w, r), w.blocks.filter { it.type == SUBSCRIBERS }.all { Service.of(w, r, it).quality > 0.9 })
         assertTrue(Money.of(w, r).links > 0)
         // A second link makes a ring: frames for everybody go round until the protection is studied.
-        val ring = Provider.join(w, End(near, "j5"), End(far, "j5"), Link.LEASED).world
+        val ring = channel(w, "j5")
         assertTrue(Engine(ring.copy(research = ring.research - Research.LOOP_GUARD)).run().storms.isNotEmpty())
         assertTrue(Engine(ring).run().storms.isEmpty())
         // And it keeps both points working when one cable is cut.
         assertTrue(Orders.hasReserve(ring))
         assertTrue(!Orders.hasReserve(w))
+        // Whoever gives up a channel gives up both ends.
+        assertEquals(w.blocks.size, Provider.cut(ring, ring.wires.last { it.link == Link.LEASED }.id).world.blocks.size)
     }
 
     @Test fun savedSchemeIsBuiltAgainWithItsWires() {
         var w = world()
         val ids = w.blocks.filter { it.type in setOf(PORTS, MAC, COPY) }.map { it.id }.toSet()
         w = Provider.save(w, ids, "S").world
-        w = Provider.openPlace(w, PlaceKind.CABINET, "B", 1500f, 0f).world
+        w = Provider.openPlace(w, PlaceKind.CABINET, "B", 380f, 0f).world
         val before = w
-        w = Provider.stamp(w, w.blueprints.single(), w.places.last().id, 1600f, 100f, isFolded = true).world
+        w = Provider.stamp(w, w.blueprints.single(), w.places.last().id, 300f, 0f).world
         assertEquals(before.blocks.size + 3, w.blocks.size)
         assertEquals(before.wires.size + 4, w.wires.size)
-        assertEquals(1, w.devices.size)
-        assertEquals(before.money - before.blueprints.single().price, w.money, 0.01)
-        assertEquals(0, Provider.unfold(w, w.devices.single().id).world.devices.size)
+        assertEquals(2, w.devices.size)
+        assertEquals(before.money - before.blueprints.single().price - Chassis.SMALL.price, w.money, 0.01)
+        assertEquals(Kind.SWITCH to emptySet<BlockType>(), Kind.of(w, w.devices.last().id))
     }
 
     @Test fun saveAndReadGiveTheSameGame() {
         var w = world(scheme = SitesTest.solutions[1].copy(wires = SitesTest.solutions[1].wires.filter { "clients2" !in it })).play(70)
         w = Provider.save(w, w.blocks.map { it.id }.toSet(), "S").world
-        w = w.copy(events = listOf(Event(EventKind.CUT, 1, 2, 3)), troubles = listOf(Trouble(1, Reason.NO_ARP, 4, 5)))
-        w = Provider.offer(w, Order(0, Orders.sites[4], money = 5.0, title = "T", isAi = true))
+        w = w.copy(events = listOf(Event(EventKind.CUT, 1, 2, 3)), troubles = listOf(Trouble(1, Reason.NO_ARP, 4, 5)), meters = mapOf(4 to Meter(listOf(1f, 2.5f), 3, 4)))
+        w = Provider.set(w, w.of(UPLINK).id, Setup(commit = 40, sessions = mapOf(3 to Session(50, Session.Announce.ALL, true)))).world
+        w = Provider.offer(w, Order(0, Orders.sites[9], money = 5.0, title = "T", isAi = true))
         assertEquals(w, WorldCodec.decode(WorldCodec.encode(w)))
         assertNull(WorldCodec.decode("")); assertNull(WorldCodec.decode("{"))
     }
@@ -161,11 +169,20 @@ class ProviderTest {
         assertTrue(Research.VLAN !in next.research)
     }
 
-    @Test fun blocksStayInsideTheirPoint() {
+    @Test fun aCaseAndARackHaveTheirLimits() {
         val w = world()
-        val p = w.places.first()
-        val moved = Provider.move(w, mapOf(w.of(MAC).id to (99_999f to -99_999f))).world.of(MAC)
-        assertTrue(p.holds(moved.x, moved.y))
-        assertEquals(Problem.NO_SPACE, (0..40).fold(Turn(w)) { t, _ -> if (t.problem != null) t else Provider.build(t.world, COPY, p.id, 100f, 100f) }.problem)
+        val d = w.devices.single()
+        fun fill(w: World, type: BlockType) = generateSequence(Turn(w)) { t -> if (t.problem != null) null else Provider.build(t.world, type, d.id, 0f, 0f) }.take(30).last()
+        val full = fill(w, COPY)
+        assertEquals(Problem.FULL, full.problem)
+        assertEquals(Chassis.SMALL.slots, full.world.inside(d.id).size)
+        // Nothing covers anything.
+        full.world.inside(d.id).let { b -> assertEquals(b.size, b.map { it.x to it.y }.distinct().size) }
+        val bigger = Provider.growDevice(full.world, d.id).world
+        assertEquals(Chassis.MEDIUM, bigger.device(d.id)!!.size)
+        assertNull(Provider.build(bigger, COPY, d.id, 0f, 0f).problem)
+        val rack = Provider.addDevice(bigger, d.place, Chassis.SMALL, 0f, 0f).world
+        assertEquals(Problem.NO_SPACE, Provider.addDevice(rack, d.place, Chassis.SMALL, 0f, 0f).problem)
+        assertEquals(Problem.NO_SPACE, Provider.growDevice(rack, d.id).problem)
     }
 }

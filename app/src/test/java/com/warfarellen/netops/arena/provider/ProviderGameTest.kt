@@ -9,6 +9,7 @@ import com.warfarellen.netops.arena.engine.provider.End
 import com.warfarellen.netops.arena.engine.provider.Problem
 import com.warfarellen.netops.arena.engine.provider.Provider
 import com.warfarellen.netops.arena.model.AppText
+import com.warfarellen.netops.arena.ui.provider.doStep
 import com.warfarellen.netops.arena.ui.provider.firstStep
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -39,9 +40,8 @@ class ProviderGameTest {
         var n = 0
         while (true) {
             val w = live.value!!.world
-            val step = firstStep(w)?.takeIf { it.build != null || it.from != null } ?: return n
-            val p = w.places.first()
-            val t = step.build?.let { type -> edit { Provider.build(it, type, p.id, p.x + 300 + n * 20, p.y + 200) } } ?: edit { Provider.join(it, step.from!!, step.to!!) }
+            val step = firstStep(w)?.takeIf { !it.isDone } ?: return n
+            val t = edit { doStep(it, step) }
             assertNull("step $n", t!!.problem)
             if (++n > 40) error("the guide does not end")
         }
@@ -73,11 +73,13 @@ class ProviderGameTest {
         game.open()
         val before = game.live.value!!.world
         val p = before.places.first()
-        game.edit { Provider.build(it, BlockType.PORTS, p.id, p.x + 300, p.y + 200) }
+        game.edit { Provider.addDevice(it, p.id, com.warfarellen.netops.arena.engine.provider.Chassis.SMALL, 0f, 0f) }
+        val first = game.live.value!!.world
+        game.edit { Provider.build(it, BlockType.PORTS, it.devices.single().id, 0f, 0f) }
         val after = game.live.value!!.world
         assertTrue(after.money < before.money)
         game.undo()
-        assertEquals(before.blocks, game.live.value!!.world.blocks)
+        assertEquals(first.blocks, game.live.value!!.world.blocks)
         assertEquals(before.money, game.live.value!!.world.money, 0.001)
         game.redo()
         assertEquals(after.blocks, game.live.value!!.world.blocks)
@@ -92,6 +94,16 @@ class ProviderGameTest {
         assertNotNull(t!!.problem)
         assertTrue(t.problem is Problem)
         assertEquals(w, game.live.value!!.world)
+    }
+
+    @Test fun aGameOfTheOldVersionIsConvertedAndKept() = runBlocking {
+        val old = javaClass.classLoader!!.getResource("old-save.json")!!.readText()
+        db.netOpsDao().saveProvider(com.warfarellen.netops.arena.data.local.ProviderGameEntity(stateJson = old, updatedAtMillis = clock))
+        val game = game()
+        game.open()
+        assertEquals(2, game.live.value!!.world.devices.size)
+        db.query("SELECT stateJson FROM provider_games WHERE id = 2", null).use { c -> assertTrue(c.moveToFirst()); assertEquals(old, c.getString(0)) }
+        assertTrue(!com.warfarellen.netops.arena.engine.provider.WorldCodec.isOld(db.netOpsDao().getProvider()!!.stateJson))
     }
 
     @Test fun aResetBeginsAnew() = runBlocking {
