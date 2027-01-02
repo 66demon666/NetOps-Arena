@@ -146,12 +146,12 @@ internal fun Push(text: String, modifier: Modifier = Modifier, kind: PushKind = 
 
 /** One of several, the chosen one is filled. */
 @Composable
-internal fun Pill(text: String, isOn: Boolean, modifier: Modifier = Modifier, isEnabled: Boolean = true, onClick: () -> Unit) {
+internal fun Pill(text: String, isOn: Boolean, modifier: Modifier = Modifier, isEnabled: Boolean = true, size: Int = 13, onClick: () -> Unit) {
     val s = skin
     Box(
         modifier.heightIn(min = 48.dp).clip(s.shape).background(if (isOn) s.pick else s.card).border(1.dp, if (isOn) s.onPick.copy(alpha = 0.5f) else s.line, s.shape).semantics { selected = isOn }
             .clickable(isEnabled, role = Role.Button, onClick = onClick).padding(PaddingValues(horizontal = 12.dp, vertical = 8.dp)), Alignment.Center
-    ) { Text(text, style = s.text(13, if (isOn) FontWeight.Bold else FontWeight.Medium, if (isOn) s.onPick else if (isEnabled) s.ink else s.sub), textAlign = TextAlign.Center) }
+    ) { Text(text, style = s.text(size, if (isOn) FontWeight.Bold else FontWeight.Medium, if (isOn) s.onPick else if (isEnabled) s.ink else s.sub), textAlign = TextAlign.Center) }
 }
 
 @Composable internal fun Title(text: String, modifier: Modifier = Modifier) = Text(text, modifier, style = skin.text(16, FontWeight.Bold))

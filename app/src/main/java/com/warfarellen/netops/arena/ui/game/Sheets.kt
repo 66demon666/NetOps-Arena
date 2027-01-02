@@ -57,7 +57,7 @@ internal fun SheetBox(title: String, sub: String? = null, tag: String, onClose: 
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = most).background(s.bar).border(1.dp, s.line).clickable(remember { MutableInteractionSource() }, null) {}.testTag(tag).padding(14.dp), Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Title(title); if (sub != null) Small(sub) }
-            Pill("✕", false, Modifier.testTag("game_sheet_close"), onClick = onClose)
+            Pill("✕", false, Modifier.testTag("game_sheet_close"), size = 20, onClick = onClose)
         }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { content() }
     }

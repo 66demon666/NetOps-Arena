@@ -148,7 +148,7 @@
     <string name="game_unmount">Снять</string>
     <string name="game_condition">Износ: осталось</string>
     <string name="game_ports_used">Порты: %1$d из %2$d</string>
-    <string name="game_device_empty">Пусто. Поставьте блоки: кнопка «+ блок».</string>
+    <string name="game_device_empty">Пусто: нужны блоки</string>
     <string name="game_waits">ждёт</string>
     <string name="game_queues_empty">Очереди появятся, когда пойдёт трафик.</string>
     <string name="game_name">Имя</string>

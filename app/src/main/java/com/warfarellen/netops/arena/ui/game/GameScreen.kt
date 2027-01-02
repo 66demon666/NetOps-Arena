@@ -171,8 +171,9 @@ private fun Tabs(live: Live, desk: Desk) {
         Tab.entries.forEach { t ->
             val isOn = t == desk.tab
             val count = if (t == Tab.COMPANY) g.events.open.size + g.people.candidates.size + (if (Exam.isReady(g.people)) 1 else 0) else 0
-            Box(Modifier.weight(1f).heightIn(min = 52.dp).background(if (isOn) s.pick else s.bar, s.shape).then(if (isOn && s.isDraft) Modifier else Modifier).clickable(role = Role.Tab) { desk.turnTo(t, g) }.testTag("game_tab_${t.name}"), Alignment.Center) {
-                Text(stringResource(listOf(R.string.game_tab_logic, R.string.game_tab_physics, R.string.game_tab_company)[t.ordinal]) + if (count > 0) " · $count" else "", style = s.text(13, FontWeight.Bold, if (isOn) s.onPick else s.sub), textAlign = TextAlign.Center)
+            Box(Modifier.weight(1f).heightIn(min = 52.dp).background(if (isOn) s.pick else s.bar, s.shape).clickable(role = Role.Tab) { desk.turnTo(t, g) }.testTag("game_tab_${t.name}"), Alignment.Center) {
+                Text(stringResource(listOf(R.string.game_tab_logic, R.string.game_tab_physics, R.string.game_tab_company)[t.ordinal]), style = s.text(13, FontWeight.Bold, if (isOn) s.onPick else s.sub), textAlign = TextAlign.Center)
+                if (count > 0) Text("$count", Modifier.align(Alignment.TopEnd).padding(2.dp).background(s.bad, androidx.compose.foundation.shape.CircleShape).padding(horizontal = 6.dp, vertical = 1.dp), style = s.text(12, FontWeight.Bold, s.card))
             }
         }
         when (desk.tab) {

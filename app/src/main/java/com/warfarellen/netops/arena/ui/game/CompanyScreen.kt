@@ -290,9 +290,13 @@ private fun MoneyPage(firm: Firm, live: Live, modifier: Modifier) {
         item { Panel(Modifier.testTag("game_waterfall")) {
             Title(stringResource(R.string.game_money_day)); Small(stringResource(R.string.game_money_day_text))
             val lines = (rate + (Entry.OPERATORS to -g.peering.deals.sumOf { it.bill }) + (Entry.TAX to -rate.filterKeys { it == Entry.HOMES || it == Entry.BUSINESS }.values.sum() * Ledger.TAX)).filterValues { kotlin.math.abs(it) >= 0.05 }.toSortedMap()
-            var at = 0.0; val most = maxOf(1.0, lines.filterKeys { it.isIncome }.values.sum(), -lines.filterKeys { !it.isIncome }.values.sum())
-            lines.forEach { (x, v) -> val from = at; at += v; Waterfall(Words.entries[x.ordinal], v, from, at, most) }
-            val wear = live.look.facts.wear; if (wear >= 0.05) { Waterfall(stringResource(R.string.game_wear), -wear, at, at - wear, most); at -= wear }
+            val wear = live.look.facts.wear
+            // The way goes below zero when a company loses money, so the scale holds both sides.
+            val stops = lines.values.runningFold(0.0) { a, b -> a + b }.let { it + (it.last() - wear) }
+            val low = stops.min(); val high = maxOf(stops.max(), low + 1)
+            var at = 0.0
+            lines.forEach { (x, v) -> val from = at; at += v; Waterfall(Words.entries[x.ordinal], v, from, at, low, high) }
+            if (wear >= 0.05) { Waterfall(stringResource(R.string.game_wear), -wear, at, at - wear, low, high); at -= wear }
             Fact(stringResource(R.string.game_left_over), Words.signed(at), if (at >= 0) Tone.GOOD else Tone.BAD)
         } }
         if (e.today.isNotEmpty()) item { Panel { Title(stringResource(R.string.game_money_today)); e.today.toSortedMap().forEach { (x, v) -> if (kotlin.math.abs(v) >= 0.5) Fact(Words.entries[x.ordinal], Words.signed(v), if (v > 0) Tone.GOOD else Tone.PLAIN) } } }
@@ -312,11 +316,11 @@ private fun MoneyPage(firm: Firm, live: Live, modifier: Modifier) {
 
 /** One step of the way from income to what is left. */
 @Composable
-private fun Waterfall(name: String, value: Double, from: Double, to: Double, most: Double) {
+private fun Waterfall(name: String, value: Double, from: Double, to: Double, low: Double, high: Double) {
     val s = skin
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Small(name, Modifier.weight(0.34f), Tone.PLAIN)
-        Canvas(Modifier.weight(0.4f).heightExact(14f)) { val a = (minOf(from, to) / most).coerceIn(0.0, 1.0).toFloat(); val b = (maxOf(from, to) / most).coerceIn(0.0, 1.0).toFloat(); drawRect(if (s.isDraft) s.bar else s.grid, size = size); drawRect(if (value >= 0) s.good else s.bad, Offset(a * size.width, 0f), Size(((b - a) * size.width).coerceAtLeast(2f), size.height)) }
+        Canvas(Modifier.weight(0.4f).heightExact(14f)) { val at = { v: Double -> ((v - low) / (high - low)).toFloat() }; val a = at(minOf(from, to)); val b = at(maxOf(from, to)); drawRect(if (s.isDraft) s.bar else s.grid, size = size); drawRect(if (value >= 0) s.good else s.bad, Offset(a * size.width, 0f), Size(((b - a) * size.width).coerceAtLeast(2f), size.height)); if (low < 0) drawLine(s.ink, Offset(at(0.0) * size.width, 0f), Offset(at(0.0) * size.width, size.height), density) }
         Text(Words.signed(value), Modifier.weight(0.26f), style = s.text(12, FontWeight.Bold), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }

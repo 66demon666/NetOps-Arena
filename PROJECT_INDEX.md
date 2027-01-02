@@ -6,7 +6,7 @@ Quick architectural guide and component map for navigating modules, engines, con
 
 ## 1. Module Architecture & Dependency Graph
 
-Gradle workspace defines **8 modules** (`settings.gradle.kts`):
+Gradle workspace defines **17 modules** (`settings.gradle.kts`):
 
 ```
 :app
@@ -16,15 +16,15 @@ Gradle workspace defines **8 modules** (`settings.gradle.kts`):
  ├── :engine:topology      ──► :core:model
  ├── :engine:anatomy       ──► :core:model
  ├── :engine:visualization ──► :core:model, :engine:topology, :engine:anatomy
- ├── :engine:provider      (no dependencies)
- └── :engine:ai            ──► :core:model, :engine:topology, :engine:anatomy, :engine:provider
+ ├── :engine:ai            ──► :core:model, :engine:topology, :engine:anatomy
+ └── :game:conductor       ──► every other :game:* engine, and each of them ──► only :game:core
 ```
 
 - **`:core:model`** — Pure domain models (`ChallengeQuestion`, `ChallengeType`, `NetworkDomain`, `TopicNode`, `TopologyGraph`, `TopologyDeviceConfig`, `SubnetCalculation`, `ProtocolBlueprint`, etc.). Zero Android UI/DB dependencies.
 - **`:engine:subnet`** — IPv4 CIDR calculation, subnet summarization, and procedural `SUBNET_BLITZ` challenge generation.
 - **`:engine:topology`** — 2D network topology mutations, device config editing, greenfield/brownfield architectural verification (`minNodeCountByType`, `requireAllNodesConnected`, `maxPathCost`, wildcard `TYPE:FIREWALL` chokepoints, `ANY:`/`ALL:` device config selectors), auto-layout, and JSON codec (`exportJson`, `exportObjectiveObject`, `buildTopologyChallengePromptTemplate`).
 - **`:engine:anatomy`** — Internal L2 switch / L3 router / MLS hardware pipeline models (including `sw_lacp_hash`, `mls_vxlan_encap`), step-by-step packet traversal simulation, JSON codecs (`AnatomyJsonCodec`, `ProtocolLabCodec`), and packet header dissection (`TAP_FIELD`, `DECODE_HEX`, `FLIP_BITS`).
-- **`:engine:provider`** — The game "Own provider": blocks and sockets (`Blocks.kt`), the world with points and devices (`World.kt`), the kind of a device by its blocks (`Kind.kt`), other networks, contracts and BGP sessions (`Peers.kt`), a flow engine with a sample packet per flow (`Flows.kt`), money and subscribers (`Demand.kt`, `Provider.kt`), orders and a solver that proves AI orders can be done (`Orders.kt`, `Solver.kt`), JSON (`WorldCodec.kt`), what lies around a point, patch panels and the rack (`Area.kt`), the grid layout of schemes and the routes of wires (`Layout.kt`), which block follows which (`Flowchart.kt`), tasks of the training stand (`Stand.kt`), conversion of old games (`Migration.kt`).
+- **`:game:*`** — The game "My company". `core` is the common language (parts, gear, kinds of sockets, technologies), `scheme` the drawing of devices and cables, `traffic` flows, queues and drops, `peering` neighbours and BGP sessions, `city` the map, buildings and the rival, `plant` racks, cords, power and cables in the ground, `economy` the ledger, `people` workers and departments, `events` stories and orders (`docs/game-events.md`), `learning` experiments of the bench and the first steps. Engines never refer to each other (a test checks it); `conductor` joins them (`Play`, `Advance`) and is the only one the app uses. In the app: `game/` (`Firm` keeps, saves and plays the game, notifications) and `ui/game/` (`GameScreen`, `LogicScreen`, `PhysicsScreen`, `CompanyScreen`, two skins in `Style.kt`).
 - **`:engine:visualization`** — Unified Compose + math visualization engine (`VisualizationCanvasFrame`, `ZoomableCanvasViewport`, pinch-zoom, one-tap Fullscreen + Orientation Rotation `SENSOR_LANDSCAPE`/`SENSOR_PORTRAIT`, `UnifiedPathTraceVisualizer`, `UnifiedCompetencyVisualizer`).
 - **`:engine:quiz`** — Answer evaluation (`EXACT_INPUT`, `ORDERED_SEQUENCE`, `MATCH_PAIRS`, `TOPOLOGY_FAULT_TAP`), SM-2 review interval scheduling, difficulty- and rigor-weighted domain mastery, single-pass 4-axis engineering `CompetencyProfile` scoring, XP & streak math, and prioritized drill selection.
 - **`:engine:ai`** — LLM client (cloud OpenAI-compatible/Gemini endpoints via OkHttp), DataStore AI config, theme & configurable AI Cache policy persistence (`AiConfigStore`, `AiCachePrefs`, `AiCacheMode`), Live Network Simulator, AI Quiz synthesis, AI Topology Build Challenge synthesis (`generateTopologyChallenge`), AI single-question editor/creator, AI theory/manual article writer (`generateOrEditManualArticle`), and AI curriculum & inline hardware anatomy pack generation (`CurriculumTransfer`).

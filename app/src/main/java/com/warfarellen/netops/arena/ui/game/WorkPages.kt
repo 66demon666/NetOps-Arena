@@ -87,7 +87,7 @@ internal fun OrderPage(firm: Firm, live: Live, desk: Desk, modifier: Modifier) {
     val plan = o?.let { firm.bank.plan(it.plan) }
     if (entry != null) return Pages(modifier, "game_order_done") {
         item { Title(Words.fill(g, entry.title)) }
-        item { Panel(tone = Tone.GOOD) { Body(Words.fill(g, entry.result)); entry.traces.mapNotNull { t -> Words.of(g, t) }.forEach { Small(it, tone = Tone.GOOD) } } }
+        item { Panel(tone = Tone.GOOD) { Words.fill(g, entry.result).takeIf { it.isNotBlank() }?.let { Body(it) }; entry.traces.mapNotNull { t -> Words.of(g, t) }.forEach { Small(it, tone = Tone.GOOD) } } }
         item { Push(stringResource(R.string.game_back), Modifier.fillMaxWidth().testTag("game_order_back")) { desk.go(Page.Kind.ORDERS) } }
     }
     if (o == null || plan == null) return Pages(modifier, "game_order_gone") { item { Body(stringResource(R.string.game_order_gone)) } }

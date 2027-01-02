@@ -270,17 +270,20 @@ private class LogicPainter(
         val free = s.freePorts(x.id); val total = s.totalPorts(x.id)
         val ports = Words.get(R.string.game_ports_used, total - free, total)
         val y = r.top + ((head - 17 * dp) / 2).coerceAtLeast(3 * dp)
-        if (isOpen) {
-            val w = label(m, side, bold.copy(color = color), r.left + 10 * dp, y, r.width * 0.62f)
-            label(m, ports, small.copy(color = if (free == 0) k.warn else k.sub), r.left + 16 * dp + w, y + dp, r.width - w - 26 * dp, 2)
+        if (isOpen && camera.k < 0.7f) {
+            // The bar is too thin for a name here, so the name stands over the frame.
+            label(m, side, bold.copy(color = color), r.left, r.top - 19 * dp, maxOf(r.width, 130 * dp), 1)
+        } else if (isOpen) {
+            val w = label(m, side, bold.copy(color = color), r.left + 10 * dp, y, if (r.width > 250 * dp) r.width * 0.56f else r.width - 20 * dp)
+            if (r.width > 250 * dp) label(m, ports, small.copy(color = if (free == 0) k.warn else k.sub), r.left + 16 * dp + w, y + dp, r.width - w - 26 * dp, 2)
             if (k.isDraft) drawLine(k.ink, Offset(r.left, r.top + head), Offset(r.right, r.top + head), dp)
-            if (s.inside(x.id).size == 1) label(m, Words.get(R.string.game_device_empty), small.copy(color = k.warn), r.left + 10 * dp, r.bottom - 22 * dp, r.width - 20 * dp)
         } else {
             label(m, side, bold.copy(color = color), r.left + 8 * dp, r.top + 8 * dp, r.width - 16 * dp, 1)
             label(m, ports, small.copy(color = if (free == 0) k.warn else k.sub), r.left + 8 * dp, r.top + 26 * dp, r.width - 16 * dp, 1)
             val busy = s.cablesOf(s.part(x.id, Part.PORTS)?.id ?: 0).maxOfOrNull { load(it) } ?: 0.0
             if (r.height > 62 * dp) gauge(Offset(r.left + 12 * dp, r.top + 48 * dp), Size(r.width - 24 * dp, 7 * dp), busy, k.of(toneOf(busy)), k)
         }
+        if (isOpen && s.inside(x.id).size == 1) label(m, Words.get(R.string.game_device_empty), small.copy(color = k.warn), r.left, r.bottom + 5 * dp, maxOf(r.width, 170 * dp), 1)
     }
 
     private fun load(c: Cable): Double = listOf(c.a, c.b).mapNotNull { b -> s.block(b)?.device?.let { s.part(it, Part.MMU)?.id } ?: b }.mapNotNull { look.report.ports[it to c.id]?.load }.maxOrNull() ?: look.report.cables[c.id]?.let { maxOf(it.first, it.second) / (c.speed * c.lanes) } ?: 0.0

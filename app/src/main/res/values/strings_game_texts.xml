@@ -148,7 +148,7 @@
     <string name="game_unmount">Take out</string>
     <string name="game_condition">Condition</string>
     <string name="game_ports_used">Ports: %1$d of %2$d</string>
-    <string name="game_device_empty">Empty. Place blocks: the button \"+ block\".</string>
+    <string name="game_device_empty">Empty: place blocks</string>
     <string name="game_waits">waits</string>
     <string name="game_queues_empty">Queues appear when there is traffic.</string>
     <string name="game_name">Name</string>

@@ -67,8 +67,8 @@ internal fun LogicTab(firm: Firm, live: Live, desk: Desk, camera: Camera, modifi
     Box(modifier.fillMaxSize()) {
         LogicCanvas(live, camera, desk.pick, desk.toShow, { desk.toShow = null }, if (desk.sheet == Sheet.Solve) trouble?.at ?: trouble?.home else null, actions)
         Row(Modifier.align(Alignment.TopEnd).padding(8.dp), Arrangement.spacedBy(6.dp)) {
-            if (live.canUndo) Pill("↶", false, Modifier.testTag("game_undo")) { firm.async { undo() } }
-            if (live.canRedo) Pill("↷", false, Modifier.testTag("game_redo")) { firm.async { redo() } }
+            if (live.canUndo) Pill("↶", false, Modifier.testTag("game_undo"), size = 24) { firm.async { undo() } }
+            if (live.canRedo) Pill("↷", false, Modifier.testTag("game_redo"), size = 24) { firm.async { redo() } }
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 330.dp).padding(8.dp)) {
             val p = desk.pick

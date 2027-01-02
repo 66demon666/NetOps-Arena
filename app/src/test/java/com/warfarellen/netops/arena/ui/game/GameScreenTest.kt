@@ -153,6 +153,10 @@ class GameScreenTest {
         rule.onAllNodesWithTag("game_clients").fetchSemanticsNodes()
         tap("game_tab_PHYSICS"); tap("game_step"); tap("game_step_show")
         shot("after_step")
+        assertTrue(isThere("game_building"))
+        val room = game.plant.rooms.first { r -> r.building == game.economy.clients.first().building }
+        tap("game_crumb_room_${room.id}"); shot("rack_cords")
+        assertTrue(isThere("game_rack"))
     }
 
     @Test fun anExperimentIsOpenedHintedAndLeft() {
