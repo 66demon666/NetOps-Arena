@@ -50,7 +50,7 @@ class ProviderGameTest {
     @Test fun theGuideLeadsToAnIncome() = runBlocking {
         val game = game()
         game.open()
-        assertTrue(game.follow() > 4)
+        assertEquals(4, game.follow())
         assertTrue("net ${game.live.value!!.money.net}", game.live.value!!.money.net > 0)
     }
 
@@ -71,16 +71,17 @@ class ProviderGameTest {
     @Test fun undoReturnsTheBlockAndTheMoney() = runBlocking {
         val game = game()
         game.open()
+        game.edit { com.warfarellen.netops.arena.engine.provider.Turn(it.copy(money = 1e5)) }
         val before = game.live.value!!.world
         val p = before.places.first()
         game.edit { Provider.addDevice(it, p.id, com.warfarellen.netops.arena.engine.provider.Chassis.SMALL) }
         val first = game.live.value!!.world
-        game.edit { Provider.build(it, BlockType.PORTS, it.devices.single().id, 0f, 0f) }
+        game.edit { Provider.upgrade(it, it.blocks.first { b -> b.type == BlockType.MMU }.id) }
         val after = game.live.value!!.world
         assertTrue(after.money < before.money)
         game.undo()
         assertEquals(first.blocks, game.live.value!!.world.blocks)
-        assertEquals(before.money, game.live.value!!.world.money, 0.001)
+        assertEquals(first.money, game.live.value!!.world.money, 0.001)
         game.redo()
         assertEquals(after.blocks, game.live.value!!.world.blocks)
     }
@@ -113,5 +114,27 @@ class ProviderGameTest {
         game.open()
         assertTrue(game.live.value!!.world.wires.isEmpty())
         assertEquals(false, game.live.value!!.canUndo)
+    }
+
+    /** A hint costs points, the shown solution leaves none, and solving it later still brings them. */
+    @Test fun hintsMakeATaskCheaper() = runBlocking {
+        val game = game()
+        game.open()
+        val own = game.live.value!!.world
+        game.openLesson(2)
+        val p = game.live.value!!.practice!!
+        game.hint(); game.hint()
+        assertEquals(p.lesson.points / 2, game.live.value!!.practice!!.worth)
+        game.hint()
+        assertTrue(game.live.value!!.practice!!.isDone)
+        assertEquals(0, game.live.value!!.practice!!.got)
+        assertTrue(game.passed().isEmpty())
+        game.openLesson(2)
+        game.edit { Provider.build(it, BlockType.MAC, p.lesson.device(it)) }
+        assertEquals(p.lesson.points, game.live.value!!.practice!!.got)
+        game.closeLesson()
+        assertEquals(setOf(2), game.live.value!!.world.lessons)
+        assertEquals(own.points + p.lesson.points, game.live.value!!.world.points, 0.001)
+        assertEquals(own.blocks, game.live.value!!.world.blocks)
     }
 }

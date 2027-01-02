@@ -23,18 +23,24 @@ import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.provider.Live
 import kotlin.math.roundToInt
 
-/** The drawing of what lies around a point: a house in section, streets, a hall or the floor of a client. It only knows where things are. */
-internal class Plan(val world: World, val place: Place) {
+/** The drawing of what lies around a point: a house in section, streets, a hall or the floor of a client. It only knows where things are. Without [isFull] only places with a cable are drawn and those where the next cable can go. */
+internal class Plan(val world: World, val place: Place, isFull: Boolean = true) {
     class Area4(val x: Float, val y: Float, val width: Float, val height: Float) { fun holds(px: Float, py: Float) = px in x..x + width && py in y..y + height; val cx get() = x + width / 2; val cy get() = y + height / 2 }
     /** A flat, a house, a rack of a client or a desk. [homes] are the numbers in the zone it stands for: an office is one house. */
     class Home(val zone: Int, val homes: IntRange, val block: Block, val at: Area4)
+    /** What has been touched: the zone, and the number of the home there with its subscribers. */
+    class Spot(val zone: Int, val home: Int?, val block: Int?)
     class Room(val zone: Int, val at: Area4, val title: String, val block: Block?, val isCabled: Boolean, val cable: Cable?)
 
-    val zones: List<Zone> = Area.zones(place)
+    private val every: List<Zone> = Area.zones(place)
+    /** Zones on the drawing. The next one of every line can be cabled now. */
+    val zones: List<Zone> = if (isFull) every else every.groupBy { it.column }.values.flatMap { line -> line.filter { it.index in place.laid } + listOfNotNull(line.firstOrNull { it.index !in place.laid }) }.sortedBy { it.index }
+    val isCut: Boolean = zones.size < every.size
+    /** The row of a zone on this drawing: what is left out takes no room. */
+    private val rows: Map<Int, Int> = zones.groupBy { it.column }.values.flatMap { line -> line.sortedBy { it.row }.mapIndexed { i, z -> z.index to i } }.toMap()
+    private val high: Int = (rows.values.maxOrNull() ?: -1) + 1
     val rooms = mutableListOf<Room>()
     val homes = mutableListOf<Home>()
-    /** The own cabinet. */
-    val rack: Area4
     var width = 0f; private set
     var height = 0f; private set
     private val people = world.blocks.filter { it.place == place.id && it.type == BlockType.SUBSCRIBERS && it.peer == null }
@@ -45,60 +51,55 @@ internal class Plan(val world: World, val place: Place) {
         when (place.kind) {
             PlaceKind.CABINET -> {
                 val n = Area.entrances(place)
-                width = 20 + n * (HOUSE + 24); height = ROOF + Area.FLOORS * FLOOR + 78
-                rack = Area4(30f, ROOF + Area.FLOORS * FLOOR + 10, 120f, 44f)
+                width = 20 + n * (HOUSE + 24); height = ROOF + high * FLOOR + 24
                 val flats = of(Segment.FLATS)
                 zones.forEach { z ->
                     val x = 22 + z.column * (HOUSE + 24)
-                    val y = ROOF + (Area.FLOORS - 1 - z.row) * FLOOR
+                    val y = ROOF + (high - 1 - rows.getValue(z.index)) * FLOOR
                     rooms += Room(z.index, Area4(x, y, HOUSE, FLOOR), (z.row + 1).toString(), flats, z.index in place.laid, place.laid[z.index])
                     if (flats != null) for (i in 0 until Area.FLATS) homes += Home(z.index, i..i, flats, Area4(x + 8 + i * 48 + if (i > 1) 28 else 0, y + 8, 42f, FLOOR - 14))
                 }
             }
             PlaceKind.DISTRICT -> {
-                width = 6 + Area.LINES * 120f; height = 110 + ((zones.maxOfOrNull { it.row } ?: 0) + 1) * 168f
-                rack = Area4(width / 2 - 70, 14f, 140f, 50f)
+                width = 6 + Area.LINES * 120f; height = 24 + high * 148f
                 zones.forEach { z ->
                     val x = 6 + z.column * 120f
-                    val y = 92 + z.row * 168f
+                    val y = 24 + rows.getValue(z.index) * 148f
                     rooms += Room(z.index, Area4(x, y, 114f, 138f), AppText.get(R.string.provider_street_n, z.index + 1), null, z.index in place.laid, place.laid[z.index])
                     of(Segment.FLATS)?.let { b -> for (i in 0 until Area.HOUSES) homes += Home(z.index, i..i, b, Area4(x + 7 + (i % 5) * 20.5f, y + if (i < 5) 26f else 102f, 18f, 28f)) }
                     if (Segment.OFFICE in z.homes) of(Segment.OFFICE)?.let { b -> homes += Home(z.index, 0 until Area.DESKS, b, Area4(x + 62, y + 62, 46f, 32f)) }
                 }
             }
             PlaceKind.DATACENTER -> {
-                width = 356f; height = 110 + zones.size * 84f
-                rack = Area4(14f, 14f, 120f, 56f)
+                width = 356f; height = 62 + zones.size * 84f
                 zones.forEach { z ->
-                    val y = 96 + z.row * 84f
+                    val y = 60 + rows.getValue(z.index) * 84f
                     rooms += Room(z.index, Area4(30f, y, 316f, 72f), AppText.get(R.string.provider_row_n, z.index + 1), of(Segment.SERVERS), z.index in place.laid, place.laid[z.index])
                     of(Segment.SERVERS)?.let { b -> for (i in 0 until Area.ROW) homes += Home(z.index, i..i, b, Area4(38f + i * 30, y + 24, 26f, 40f)) }
                 }
             }
             PlaceKind.CLIENT -> {
                 width = 364f
-                rack = Area4(14f, 14f, 130f, 50f)
                 var n = 0
                 people.forEachIndexed { g, b ->
                     val count = (world.group(b.id)?.count ?: 0.0).roundToInt()
                     for (from in 0 until count step DESKS) {
-                        val at = Area4(10f + n % 2 * 180, 84 + n / 2 * 104f, 164f, 92f)
+                        val at = Area4(10f + n % 2 * 180, 4 + n / 2 * 104f, 164f, 92f)
                         val name = site?.groups?.getOrNull(g)?.name?.takeIf { it.isNotBlank() } ?: AppText.get(roomTitle(site?.building ?: Building.OFFICE, b.segment))
                         rooms += Room(n, at, name + if (count > DESKS) " ${from / DESKS + 1}" else "", b, true, null)
                         for (i in from until minOf(count, from + DESKS)) homes += Home(n, i..i, b, Area4(at.x + 9 + (i - from) % 6 * 25, at.y + 30 + (i - from) / 6 * 29, 21f, 23f))
                         n++
                     }
                 }
-                height = 100 + (n + 1) / 2 * 104f
+                height = 4 + (n + 1) / 2 * 104f
             }
         }
     }
 
-    fun hit(x: Float, y: Float): Hit {
-        if (rack.holds(x, y)) return Hit.OnRack
-        val room = rooms.firstOrNull { it.at.holds(x, y) } ?: return Hit.Nothing
+    fun hit(x: Float, y: Float): Spot? {
+        val room = rooms.firstOrNull { it.at.holds(x, y) } ?: return null
         val home = homes.firstOrNull { it.zone == room.zone && it.at.holds(x, y) }
-        return Hit.OnZone(room.zone, home?.homes?.first, home?.block?.id ?: room.block?.id)
+        return Spot(room.zone, home?.homes?.first, home?.block?.id ?: room.block?.id)
     }
 
     /** How everybody stands now: by the block, the zone and the number. */
@@ -156,7 +157,8 @@ internal fun stateTitle(s: Area.State): Int = when (s) {
 }
 
 /** Draws the plan with the life on it. */
-internal fun Painter.plan(d: DrawScope, plan: Plan, k: Camera, marks: Marks) = with(d) {
+internal fun Painter.plan(d: DrawScope, plan: Plan, zoom: Float, zone: Int?, home: Pair<Int, Pair<Int, Int>>?) = with(d) {
+    least = 12f / zoom
     val w = live.world
     val p = plan.place
     val state = plan.states(w)
@@ -165,56 +167,55 @@ internal fun Painter.plan(d: DrawScope, plan: Plan, k: Camera, marks: Marks) = w
     val tray = c.secondary.copy(alpha = 0.8f)
     val unlaid = c.outline.copy(alpha = 0.5f)
     val dashes = PathEffect.dashPathEffect(floatArrayOf(5f, 6f))
+    fun zone(r: Plan.Room) = plan.zones.first { it.index == r.zone }
     val groups = plan.rooms.mapNotNull { it.block?.id }.distinct()
 
     // The building or the ground first.
     if (p.kind == PlaceKind.CABINET) for (e in 0 until Area.entrances(p)) {
         val x = 22 + e * (Plan.HOUSE + 24)
-        val bottom = Plan.ROOF + Area.FLOORS * Plan.FLOOR
+        val bottom = plan.height - 24
         drawRoundRect(c.surfaceContainer, Offset(x, Plan.ROOF - 8), Size(Plan.HOUSE, bottom - Plan.ROOF + 8), CornerRadius(6f))
         drawRoundRect(c.outline, Offset(x, Plan.ROOF - 8), Size(Plan.HOUSE, bottom - Plan.ROOF + 8), CornerRadius(6f), style = Stroke(1.5f))
         text(AppText.get(R.string.provider_entrance_n, e + 1), x + Plan.HOUSE / 2, 4f, 11f, grey, Plan.HOUSE, isCentred = true)
         // The riser: every pair takes room in it, and one fibre replaces them all.
         val rx = x + Plan.HOUSE / 2
         val used = Area.riser(p, e)
-        drawRoundRect(c.surfaceContainerLowest, Offset(rx - 9, Plan.ROOF), Size(18f, bottom - Plan.ROOF + 10), CornerRadius(3f))
-        val top = plan.rooms.filter { it.isCabled && plan.zones[it.zone].column == e }.minOfOrNull { it.at.cy }
+        drawRoundRect(c.surfaceContainerLowest, Offset(rx - 9, Plan.ROOF), Size(18f, plan.height - Plan.ROOF), CornerRadius(3f))
+        val top = plan.rooms.filter { it.isCabled && zone(it).column == e }.minOfOrNull { it.at.cy }
         if (top != null) {
-            drawLine(tray, Offset(rx, top), Offset(rx, bottom + 32), (2f + used / 6f).coerceAtMost(9f))
-            drawLine(tray, Offset(rx, bottom + 32), Offset(plan.rack.x + plan.rack.width, bottom + 32), 3f)
+            drawLine(tray, Offset(rx, top), Offset(rx, plan.height), (2f + used / 6f).coerceAtMost(9f))
         }
         text(AppText.get(R.string.provider_riser, used, Area.RISER), rx + 12, bottom + 6, 10f, if (used > Area.RISER) c.tertiary else grey, 110f)
     }
     if (p.kind == PlaceKind.DISTRICT) plan.rooms.forEach { r ->
         // Fibre runs from well to well.
-        val z = plan.zones[r.zone]
-        val above = if (z.row == 0) null else plan.rooms.firstOrNull { plan.zones[it.zone].let { o -> o.column == z.column && o.row == z.row - 1 } }
-        val from = above?.let { Offset(it.at.x + 24, it.at.y + 78) } ?: Offset(plan.rack.cx, plan.rack.y + plan.rack.height)
+        val z = zone(r)
+        val above = plan.rooms.filter { zone(it).let { o -> o.column == z.column && o.row < z.row } }.maxByOrNull { zone(it).row }
+        val from = above?.let { Offset(it.at.x + 24, it.at.y + 78) } ?: Offset(plan.width / 2, 0f)
         val to = Offset(r.at.x + 24, r.at.y + 78)
         val isOn = r.isCabled
         if (above == null) {
-            drawLine(if (isOn) tray else unlaid, from, Offset(from.x, 78f), 3f, pathEffect = if (isOn) null else dashes)
-            drawLine(if (isOn) tray else unlaid, Offset(from.x, 78f), Offset(to.x, 78f), 3f, pathEffect = if (isOn) null else dashes)
-            drawLine(if (isOn) tray else unlaid, Offset(to.x, 78f), to, 3f, pathEffect = if (isOn) null else dashes)
+            drawLine(if (isOn) tray else unlaid, from, Offset(from.x, 12f), 3f, pathEffect = if (isOn) null else dashes)
+            drawLine(if (isOn) tray else unlaid, Offset(from.x, 12f), Offset(to.x, 12f), 3f, pathEffect = if (isOn) null else dashes)
+            drawLine(if (isOn) tray else unlaid, Offset(to.x, 12f), to, 3f, pathEffect = if (isOn) null else dashes)
         } else drawLine(if (isOn) tray else unlaid, from, to, 3f, pathEffect = if (isOn) null else dashes)
     }
     if (p.kind == PlaceKind.DISTRICT && p.isRing) {
-        val last = (0 until Area.LINES).mapNotNull { l -> plan.rooms.filter { it.isCabled && plan.zones[it.zone].column == l }.maxByOrNull { plan.zones[it.zone].row } }
+        val last = (0 until Area.LINES).mapNotNull { l -> plan.rooms.filter { it.isCabled && zone(it).column == l }.maxByOrNull { zone(it).row } }
         last.zipWithNext().forEach { (a, b) -> drawLine(c.primary, Offset(a.at.x + 24, a.at.y + 84), Offset(b.at.x + 24, b.at.y + 84), 2.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 4f))) }
     }
     if (p.kind == PlaceKind.DATACENTER) {
-        drawRoundRect(c.surfaceContainer, Offset(154f, 14f), Size(192f, 56f), CornerRadius(8f))
-        drawRoundRect(c.outline, Offset(154f, 14f), Size(192f, 56f), CornerRadius(8f), style = Stroke(1.5f))
-        text(AppText.get(R.string.provider_meet_room), 162f, 20f, 11f, grey, 176f, isBold = true)
-        text(w.blocks.filter { it.place == p.id && it.peer != null }.joinToString { AppText.get(peerTitle(it.peer!!)) }.ifEmpty { AppText.get(R.string.provider_meet_room_empty) }, 162f, 40f, 11f, c.onSurface, 176f)
-        drawLine(tray, Offset(134f, 42f), Offset(154f, 42f), 3f)
-        plan.rooms.filter { it.isCabled }.maxOfOrNull { it.at.cy }?.let { drawLine(tray, Offset(20f, 70f), Offset(20f, it), 4f) }
+        drawRoundRect(c.surfaceContainer, Offset(30f, 4f), Size(316f, 46f), CornerRadius(8f))
+        drawRoundRect(c.outline, Offset(30f, 4f), Size(316f, 46f), CornerRadius(8f), style = Stroke(1.5f))
+        text(AppText.get(R.string.provider_meet_room), 40f, 8f, 11f, grey, 296f, isBold = true)
+        text(w.blocks.filter { it.place == p.id && it.peer != null }.joinToString { AppText.get(peerTitle(it.peer!!)) }.ifEmpty { AppText.get(R.string.provider_meet_room_empty) }, 40f, 27f, 11f, c.onSurface, 296f)
+        drawLine(tray, Offset(20f, 27f), Offset(30f, 27f), 3f)
+        plan.rooms.filter { it.isCabled }.maxOfOrNull { it.at.cy }?.let { drawLine(tray, Offset(20f, 27f), Offset(20f, it), 4f) }
     }
 
     plan.rooms.forEach { r ->
-        if (!isSeen(k, r.at.x, r.at.y, r.at.width, r.at.height)) return@forEach
-        val z = plan.zones.getOrNull(r.zone)
-        val isMarked = marks.zone == r.zone
+        val z = plan.zones.firstOrNull { it.index == r.zone }
+        val isMarked = zone == r.zone
         val at = Offset(r.at.x, r.at.y)
         val size = Size(r.at.width, r.at.height)
         // Rooms of one department have one colour: the same as its VLAN would have.
@@ -237,7 +238,7 @@ internal fun Painter.plan(d: DrawScope, plan: Plan, k: Camera, marks: Marks) = w
             if (r.cable == Cable.SHARED) text("1:32", well.x + 15, well.y - 7, 10.5f, c.secondary, 40f)
         }
         // The price of a cable stands right where it would go.
-        if (z != null && !r.isCabled && k.zoom > 0.4f) {
+        if (z != null && !r.isCabled) {
             val isNarrow = p.kind != PlaceKind.DATACENTER
             val price = "+" + if (isNarrow) short(Area.price(p, z, Cable.DIRECT)) else credits(Area.price(p, z, Cable.DIRECT))
             val half = if (p.kind == PlaceKind.CABINET) 12f else if (isNarrow) 24f else 33f
@@ -249,7 +250,6 @@ internal fun Painter.plan(d: DrawScope, plan: Plan, k: Camera, marks: Marks) = w
     }
 
     plan.homes.forEach { h ->
-        if (!isSeen(k, h.at.x, h.at.y, h.at.width, h.at.height)) return@forEach
         val s = state(h)
         val quality = live.services[h.block.id]?.quality ?: 0.0
         val isLit = s == Area.State.ONLINE && quality > 0.5
@@ -257,9 +257,8 @@ internal fun Painter.plan(d: DrawScope, plan: Plan, k: Camera, marks: Marks) = w
         val at = Offset(h.at.x, h.at.y)
         val size = Size(h.at.width, h.at.height)
         drawRoundRect(if (isLit) color.copy(alpha = 0.35f + 0.5f * quality.toFloat()) else c.surfaceContainerLowest, at, size, CornerRadius(3f))
-        drawRoundRect(color, at, size, CornerRadius(3f), style = Stroke(if (marks.home == h.block.id to (h.zone to h.homes.first)) 3.5f else 1.5f))
-        if (marks.home == h.block.id to (h.zone to h.homes.first)) drawRoundRect(c.primary, Offset(at.x - 4, at.y - 4), Size(size.width + 8, size.height + 8), CornerRadius(6f), style = Stroke(3f))
-        if (k.zoom < 0.6f) return@forEach
+        drawRoundRect(color, at, size, CornerRadius(3f), style = Stroke(if (home == h.block.id to (h.zone to h.homes.first)) 3.5f else 1.5f))
+        if (home == h.block.id to (h.zone to h.homes.first)) drawRoundRect(c.primary, Offset(at.x - 4, at.y - 4), Size(size.width + 8, size.height + 8), CornerRadius(6f), style = Stroke(3f))
         val sign = when (s) { Area.State.WAITS -> "…"; Area.State.NO_CABLE -> "?"; Area.State.DUG -> "×"; else -> null }
         if (p.kind == PlaceKind.CABINET) {
             text((h.zone * Area.FLATS + h.homes.first + 1).toString(), h.at.cx, at.y + 2, 9.5f, if (isLit) Color(0xFF102A20) else grey, size.width, isCentred = true)
@@ -269,13 +268,6 @@ internal fun Painter.plan(d: DrawScope, plan: Plan, k: Camera, marks: Marks) = w
         } else if (sign != null) text(sign, h.at.cx, h.at.cy - 9, 12f, color, size.width, isBold = true, isCentred = true)
         else if (h.block.segment == Segment.OFFICE && !isSite) text(AppText.get(R.string.provider_office_short), h.at.cx, h.at.cy - 7, 10f, if (isLit) Color(0xFF102A20) else grey, size.width, isCentred = true)
     }
-
-    // The own cabinet: a touch opens the rack.
-    val r = plan.rack
-    drawRoundRect(c.primaryContainer, Offset(r.x, r.y), Size(r.width, r.height), CornerRadius(8f))
-    drawRoundRect(c.primary, Offset(r.x, r.y), Size(r.width, r.height), CornerRadius(8f), style = Stroke(2f))
-    text(AppText.get(R.string.provider_tab_rack), r.cx, r.y + r.height / 2 - 17, 13f, c.onPrimaryContainer, r.width - 10, isBold = true, isCentred = true)
-    text(AppText.get(R.string.provider_rack, w.used(p.id), p.units), r.cx, r.y + r.height / 2 + 1, 10.5f, c.onPrimaryContainer, r.width - 10, isCentred = true)
 }
 
 internal fun residentSign(r: Area.Resident): Int = when (r) {

@@ -50,18 +50,21 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** The network and what it does at this moment. */
-class Live(val world: World, val report: Report, val canUndo: Boolean = false, val canRedo: Boolean = false, /** The task of the training stand that is on the screen instead of the own network. */ val practice: Practice? = null) {
+class Live(val world: World, val report: Report, val canUndo: Boolean = false, val canRedo: Boolean = false, /** The task of the training stand that is on the screen instead of the own network. */ val practice: Practice? = null,
+    /** The last minute of every queue, by "mmu/port", see [Sample]. */ val past: Map<String, List<Sample>> = emptyMap()) {
     val money: Money = Money.of(world, report)
     val services: Map<Int, Service> = world.blocks.filter { it.type == BlockType.SUBSCRIBERS }.associate { it.id to Service.of(world, report, it) }
     /** Blocks that deserve a red mark: most of what somebody misses is lost there. Nothing is wrong yet while the first network is being built. */
     val faults: Set<Int> = if (world.earned <= 0) emptySet() else services.filter { it.value.quality < 0.8 }.map { it.value.worst?.block ?: it.key }.toSet()
 }
 
-/** A task of the stand: first the player looks where packets die, then heals it, then compares. [before] and [after] are its figures. */
-data class Practice(val number: Int, val step: Step, val before: Map<Figure, Double>, val after: Map<Figure, Double> = before, /** Points were given for it now. */ val isNew: Boolean = false, /** The answer was shown. */ val isShown: Boolean = false) {
-    enum class Step { LOOK, HEAL, DONE }
+/** A queue of a port at one second: KB taken by every class, the limit of one class and the share of each class that does not get through. */
+class Sample(val used: List<Double>, val limit: Double, val loss: List<Double>)
 
+/** A task of the stand. [before] and [after] are its figures at the beginning and now. */
+data class Practice(val number: Int, val before: Map<Figure, Double>, val after: Map<Figure, Double> = before, /** How many of the three hints have been read, the last one is the solution. */ val hints: Int = 0, val isDone: Boolean = false, /** Points given for it now. */ val got: Int = 0) {
     val lesson: Lesson get() = Stand.lessons[number]
+    val worth: Int get() = Provider.worth(number, hints)
 }
 
 /**
@@ -90,6 +93,8 @@ class ProviderGame(
     /** Scheme of the network before and after one change, without people, money and time. */
     private class Edit(val before: Scheme, val after: Scheme, val money: Double)
     private data class Scheme(val blocks: List<Block>, val wires: List<Wire>, val devices: List<Device>, val laid: Map<Int, Pair<Map<Int, Cable>, Boolean>>)
+    private val past = HashMap<String, ArrayDeque<Sample>>()
+    private var pastAt = -1L
     private fun World.scheme() = Scheme(blocks, wires, devices, places.associate { it.id to (it.laid to it.isRing) })
 
     private val undo = ArrayDeque<Edit>()
@@ -206,50 +211,57 @@ class ProviderGame(
         undo.clear(); redo.clear()
         val w = lesson.world().named()
         val report = Engine(w).run()
-        state.value = Live(w, report, practice = Practice(number, Practice.Step.LOOK, lesson.measure(w, report)))
+        past.clear()
+        state.value = Live(w, report, practice = Practice(number, lesson.measure(w, report)), past = remember(w, report))
     }
 
     private fun World.named() = copy(places = places.map { it.copy(name = AppText.get(R.string.provider_stand_short)) })
 
-    /** The player has seen where packets die. */
-    suspend fun lookedAt() = guarded {
+    /** Gives the next hint. The last one shows the solution, and there are no points for it. */
+    suspend fun hint() = guarded {
         val live = state.value ?: return@guarded
-        val p = live.practice?.takeIf { it.step == Practice.Step.LOOK } ?: return@guarded
-        state.value = Live(live.world, live.report, live.canUndo, live.canRedo, p.copy(step = Practice.Step.HEAL))
-    }
-
-    /** Shows how the task is done. No points for that. */
-    suspend fun showAnswer() = guarded {
-        val p = state.value?.practice ?: return@guarded
+        val p = live.practice?.takeIf { !it.isDone && it.hints < 3 } ?: return@guarded
+        val next = p.copy(hints = p.hints + 1)
+        if (next.hints < 3) { state.value = Live(live.world, live.report, live.canUndo, live.canRedo, next, live.past); return@guarded }
         undo.clear(); redo.clear()
-        val w = p.lesson.solved().named()
-        show(p.lesson.device(w).let { d -> Provider.arrange(w, d).world }, p.copy(step = Practice.Step.HEAL, isShown = true))
+        show(p.lesson.solved().named().copy(time = live.world.time), next)
     }
 
     suspend fun closeLesson() = guarded {
         val w = own ?: return@guarded
         own = null
-        undo.clear(); redo.clear()
+        undo.clear(); redo.clear(); past.clear()
         show(w.copy(lastWall = now()))
         save()
+    }
+
+    /** Writes down how full the queues are. An edit within the same second replaces the last mark. */
+    private fun remember(w: World, r: Report): Map<String, List<Sample>> {
+        val isNew = w.time != pastAt
+        pastAt = w.time
+        val now = r.queues.flatMap { (mmu, ports) -> ports.map { (ref, q) -> "$mmu/$ref" to Sample(q.queues.map { it.used }, q.queues.first().limit, q.queues.map { it.missing }) } }.toMap()
+        past.keys.retainAll(now.keys)
+        now.forEach { (key, s) -> past.getOrPut(key) { ArrayDeque() }.let { l -> if (!isNew) l.removeLastOrNull(); l.addLast(s); if (l.size > MINUTE) l.removeFirst() } }
+        return past.mapValues { it.value.toList() }
     }
 
     private fun show(world: World, practice: Practice) {
         val report = Engine(world).run()
         val after = practice.lesson.measure(world, report)
         var next = practice.copy(after = after)
-        if (practice.step != Practice.Step.DONE && practice.lesson.isDone(world, report)) {
+        if (!practice.isDone && practice.lesson.isComplete(world) && practice.lesson.isDone(world, report)) {
             val mine = own
-            next = next.copy(step = Practice.Step.DONE, isNew = !practice.isShown && mine != null && practice.number !in mine.lessons)
-            if (next.isNew && mine != null) own = Provider.passLesson(mine, practice.number)
+            next = next.copy(isDone = true, got = if (mine != null && practice.number !in mine.lessons) practice.worth else 0)
+            // Somebody who has seen the solution may come back for the points.
+            if (next.got > 0 && mine != null) own = Provider.passLesson(mine, practice.number, practice.hints)
         }
-        state.value = Live(world, report, undo.isNotEmpty(), redo.isNotEmpty(), next)
+        state.value = Live(world, report, undo.isNotEmpty(), redo.isNotEmpty(), next, remember(world, report))
     }
 
     /** Tasks that have been done, also while one is open. */
     fun passed(): Set<Int> = (own ?: state.value?.world)?.lessons.orEmpty()
 
-    private fun show(world: World) { state.value = Live(world, Engine(world).run(), undo.isNotEmpty(), redo.isNotEmpty()) }
+    private fun show(world: World) { val r = Engine(world).run(); state.value = Live(world, r, undo.isNotEmpty(), redo.isNotEmpty(), past = remember(world, r)) }
 
     private suspend fun save() {
         val w = own ?: state.value?.world ?: return
@@ -267,6 +279,8 @@ class ProviderGame(
     companion object {
         /** Row of the database with the game as it was before its format changed. */
         private const val OLD_COPY = 2
+        /** Marks of a queue that are kept, one for every second. */
+        private const val MINUTE = 60
 
         fun skillOf(reason: Reason): Skill = when (reason) {
             Reason.NO_ROUTE, Reason.NOT_ROUTED, Reason.TTL, Reason.TO_DEVICE, Reason.WRONG_MAC, Reason.NO_EXIT,

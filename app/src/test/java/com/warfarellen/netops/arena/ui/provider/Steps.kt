@@ -9,6 +9,5 @@ import com.warfarellen.netops.arena.engine.provider.World
 internal fun doStep(w: World, s: Step): Turn = when {
     s.peer != null -> Provider.sign(w, null, s.peer, w.places.first().id)
     s.isCase -> Provider.addDevice(w, w.places.first().id, Chassis.SMALL)
-    s.build != null -> Provider.build(w, s.build, (s.view as View.Inside).id, if (s.build == com.warfarellen.netops.arena.engine.provider.BlockType.PORTS) 0f else 260f, 0f)
     else -> Provider.join(w, s.from!!, s.to!!)
 }

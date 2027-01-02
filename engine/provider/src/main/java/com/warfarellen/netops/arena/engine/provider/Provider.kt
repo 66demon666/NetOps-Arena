@@ -280,8 +280,11 @@ object Provider {
         return Turn(Pipeline.wire(w.copy(money = w.money - price, blocks = w.blocks + blocks, nextId = w.nextId + blocks.size), device).edited())
     }
 
+    /** What a task of the stand is worth after this many hints: less with every one, nothing for the shown solution. */
+    fun worth(number: Int, hints: Int): Int = ((Stand.lessons.getOrNull(number)?.points ?: 0) * listOf(1.0, 0.75, 0.5, 0.0)[hints.coerceIn(0, 3)]).toInt()
+
     /** The stand gives points for the first time a task is done. */
-    fun passLesson(w: World, number: Int): World = if (number in w.lessons) w else w.copy(lessons = w.lessons + number, points = w.points + (Stand.lessons.getOrNull(number)?.points ?: 0))
+    fun passLesson(w: World, number: Int, hints: Int = 0): World = if (number in w.lessons || worth(number, hints) == 0) w else w.copy(lessons = w.lessons + number, points = w.points + worth(number, hints))
 
     /** Takes away blocks, contracts with other networks and channels. People of a point and what belongs to a client stay. */
     fun remove(w: World, ids: Set<Int>): Turn {

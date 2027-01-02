@@ -115,6 +115,8 @@ class Report(
         val use: Double get() = if (service <= 0) (if (rate > 0) 2.0 else 0.0) else rate / service
         /** More wants to go than the line can ever send. */
         val isShort: Boolean get() = wanted > service
+        /** Share of what wants to go that does not get through. Files and films slow down instead of being lost, so [loss] alone would show a full queue as a healthy one. */
+        val missing: Double get() = if (wanted > 0 && (isShort || used >= limit * 0.95)) maxOf(loss, 1 - rate * (1 - loss) / wanted) else loss
     }
 
     /** Everything that waits for one port. Without a scheduler all packets stand in the last of the three queues, see [Mark]. */
@@ -123,6 +125,7 @@ class Report(
         val used: Double get() = queues.sumOf { it.used }
         val use: Double get() = if (speed <= 0) 0.0 else rate / speed
         val loss: Double get() = if (rate <= 0) 0.0 else queues.sumOf { it.rate * it.loss } / rate
+        val missing: Double get() = queues.sumOf { it.wanted }.let { all -> if (all <= 0) 0.0 else queues.sumOf { it.wanted * it.missing } / all }
         val isShort: Boolean get() = queues.any { it.isShort }
     }
 

@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,8 +43,8 @@ import kotlin.math.roundToInt
 
 /** A row that leads somewhere: a title, a line below it and a figure on the right. */
 @Composable
-private fun Item(title: String, caption: String, right: String, tag: String, isBad: Boolean = false, isMarked: Boolean = false, onClick: () -> Unit) = Surface(
-    onClick = onClick, shape = RoundedCornerShape(12.dp), color = if (isMarked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
+internal fun Item(title: String, caption: String, right: String, tag: String, isBad: Boolean = false, isMarked: Boolean = false, onClick: () -> Unit) = Surface(
+    onClick = onClick, shape = RoundedCornerShape(12.dp), color = if (isMarked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
 ) {
     Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -57,17 +58,11 @@ private fun Item(title: String, caption: String, right: String, tag: String, isB
 // -------------------------------------------------------------------- what can be put on the map and into a point
 
 @Composable
-internal fun CityBuildPanel(live: Live, step: Step?, act: PanelActions, onOpen: (PlaceKind) -> Unit) {
+internal fun CityBuildPanel(live: Live, act: PanelActions, onOpen: (PlaceKind) -> Unit) {
     val w = live.world
     Head(stringResource(R.string.provider_build), stringResource(R.string.provider_city), act.close)
-    // The first network is being built on another scheme: this way to it.
-    if (step != null && step.peer == null) {
-        Body(stringResource(step.text))
-        Button(onClick = { act.open(step.view) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.provider_go)) }
-        return
-    }
-    if (step == null) Label(stringResource(R.string.provider_places))
-    if (step == null) PlaceKind.entries.filter { it != PlaceKind.CLIENT }.forEach { kind ->
+    Label(stringResource(R.string.provider_places))
+    PlaceKind.entries.filter { it != PlaceKind.CLIENT }.forEach { kind ->
         val price = Provider.priceOfPlace(w, kind)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
@@ -77,38 +72,16 @@ internal fun CityBuildPanel(live: Live, step: Step?, act: PanelActions, onOpen: 
             Button(onClick = { onOpen(kind) }, enabled = w.money >= price, modifier = Modifier.testTag("provider_open_${kind.name}")) { Text(credits(price)) }
         }
     }
-    Strangers(live, step, act)
+    Strangers(live, act)
 }
 
 @Composable
-private fun Strangers(live: Live, step: Step?, act: PanelActions) {
+private fun Strangers(live: Live, act: PanelActions) {
     val w = live.world
     Label(stringResource(R.string.provider_strangers))
-    Peer.entries.filter { step == null || it == step.peer }.forEach { p ->
-        Item(stringResource(peerTitle(p)), stringResource(peerKind(p.kind)) + if (w.has(p.research)) "" else ". " + stringResource(R.string.provider_needs_research, stringResource(researchTitle(p.research!!))), credits(p.price), "provider_peer_${p.name}", isMarked = p == step?.peer) { act.panel(Panel.OfPeer(p)) }
+    Peer.entries.forEach { p ->
+        Item(stringResource(peerTitle(p)), stringResource(peerKind(p.kind)) + if (w.has(p.research)) "" else ". " + stringResource(R.string.provider_needs_research, stringResource(researchTitle(p.research!!))), credits(p.price), "provider_peer_${p.name}") { act.panel(Panel.OfPeer(p)) }
     }
-}
-
-@Composable
-internal fun PointBuildPanel(live: Live, p: Place, step: Step?, unit: Int, act: PanelActions) {
-    val w = live.world
-    val isSite = p.kind == PlaceKind.CLIENT
-    Head(stringResource(R.string.provider_build), "${p.name}: " + stringResource(R.string.provider_rack, w.used(p.id), p.units), act.close)
-    if (act.only != null) return Body(stringResource(R.string.provider_stand_no_cases))
-    if (unit > 0) Body(stringResource(R.string.provider_unit_n, unit))
-    Label(stringResource(R.string.provider_cases))
-    Body(stringResource(R.string.provider_cases_about))
-    Chassis.entries.forEach { size ->
-        val price = Provider.priceOfDevice(w, p.id, size)
-        Item(stringResource(chassisTitle(size)), stringResource(R.string.provider_case_info, size.slots, size.units), if (price == 0.0) stringResource(R.string.provider_free) else credits(price), "provider_case_${size.name}", isMarked = step?.isCase == true && size == Chassis.SMALL) { act.addCase(size, unit) }
-    }
-    if (step != null) return
-    Catalogue(live, act) { Provider.priceOf(w, it, p.id) }
-    if (isSite) return
-    Label(stringResource(R.string.provider_cross))
-    Body(stringResource(R.string.provider_cross_about))
-    w.places.filter { it.id != p.id && it.kind != PlaceKind.CLIENT }.forEach { o -> Item(stringResource(R.string.provider_channel_to, o.name), stringResource(placeTitle(o.kind)), "", "provider_channel_${o.id}") { act.channel(p.id, o.id) } }
-    Peer.entries.filter { w.has(it.research) }.forEach { x -> Item(stringResource(peerTitle(x)), stringResource(peerKind(x.kind)), credits(x.price), "provider_peer_${x.name}") { act.panel(Panel.OfPeer(x, p.id)) } }
 }
 
 // -------------------------------------------------------------------- another network
@@ -131,7 +104,7 @@ internal fun PeerPanel(live: Live, peer: Peer, place: Int?, act: PanelActions) {
     Label(stringResource(R.string.provider_sign_where))
     w.places.filter { it.kind != PlaceKind.CLIENT && (place == null || it.id == place) }.forEach { p ->
         val why = Peers.refuses(w, live.report, peer, p.id)
-        val rent = Peers.rent(w, Block(0, BlockType.UPLINK, p.id, 0f, 0f, peer = peer))
+        val rent = Peers.rent(w, Block(0, BlockType.UPLINK, p.id, peer = peer))
         Button(onClick = {
             act.panel(null)
             act.edit { Provider.sign(it, live.report, peer, p.id) }
@@ -170,24 +143,6 @@ internal fun Contract(live: Live, b: Block, act: PanelActions) {
     }
 }
 
-// -------------------------------------------------------------------- all interconnections
-
-@Composable
-internal fun JointsPanel(live: Live, act: PanelActions) {
-    val w = live.world
-    val exits = Net(w).exits.filter { !w.isSite(it.block.place) }
-    Head(stringResource(R.string.provider_joints), if (exits.isEmpty()) null else stringResource(R.string.provider_rent, perSecond(live.money.exits)), act.close)
-    Body(stringResource(R.string.provider_joints_about))
-    exits.forEach { e ->
-        val b = e.block
-        val peer = b.peer ?: return@forEach
-        val state = e.fault?.let { stringResource(reasonTitle(it)) } ?: if (peer.kind == Peer.Kind.CUSTOMER) stringResource(R.string.provider_pays, perSecond(live.services[b.id]?.income ?: 0.0))
-            else stringResource(R.string.provider_load_value, short(live.report.load[b.id] ?: 0.0), speed(b.speed)) + ", " + if (peer.kind == Peer.Kind.TRANSIT) stringResource(R.string.provider_opens_all) else peer.carries.joinToString { AppText.get(destTitle(it)) }
-        Item(stringResource(peerTitle(peer)) + " · " + w.place(b.place)?.name.orEmpty(), stringResource(peerKind(peer.kind)) + ". " + state, if (peer.kind == Peer.Kind.CUSTOMER) "" else perSecond(Peers.rent(w, b)), "provider_joint_${b.id}", isBad = e.fault != null) { act.showBlock(b.id) }
-    }
-    Strangers(live, null, act)
-}
-
 /** Agreements with every neighbour whose cable comes to this router. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -199,10 +154,15 @@ internal fun Sessions(live: Live, b: Block, act: PanelActions) {
     if (own.isEmpty()) return Body(stringResource(R.string.provider_no_sessions_fix))
     val leaks = net.leaks.map { it.block.id }.toSet()
     own.forEach { e ->
-        val s = e.session ?: return@forEach
-        fun set(x: Session) = act.edit { world -> Provider.set(world, b.id, (world.block(b.id)?.setup ?: Setup()).let { it.copy(sessions = it.sessions + (e.block.id to x)) }) }
+        fun set(x: Session?) = act.edit { world -> Provider.set(world, b.id, (world.block(b.id)?.setup ?: Setup()).let { it.copy(sessions = if (x == null) it.sessions - e.block.id else it.sessions + (e.block.id to x)) }) }
         Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             Text(e.block.peer?.let { stringResource(peerTitle(it)) + " · AS" + it.asn } ?: stringResource(R.string.provider_client_operator), Modifier.clickable { act.showBlock(e.block.id) }, style = MaterialTheme.typography.titleSmall)
+            val s = e.session
+            if (s == null) {
+                Body(stringResource(R.string.provider_session_no), MaterialTheme.colorScheme.tertiary)
+                Button(onClick = { set(Session.of(e.block.peer)) }, modifier = Modifier.fillMaxWidth().testTag("provider_session_${e.block.id}")) { Text(stringResource(R.string.provider_session_open_do)) }
+                return@Column
+            }
             e.fault?.let { Body(stringResource(reasonTitle(it)), MaterialTheme.colorScheme.error) }
             Text(stringResource(R.string.provider_preference), style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -220,6 +180,7 @@ internal fun Sessions(live: Live, b: Block, act: PanelActions) {
                 Column(Modifier.weight(1f)) { Text(stringResource(R.string.provider_filter), style = MaterialTheme.typography.bodyMedium); Text(stringResource(R.string.provider_filter_about), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Switch(checked = s.isFiltered, onCheckedChange = { set(s.copy(isFiltered = it)) }, modifier = Modifier.testTag("provider_filter_${e.block.id}"))
             }
+            TextButton(onClick = { set(null) }) { Text(stringResource(R.string.provider_session_close_do)) }
         }
     }
     Body(stringResource(R.string.provider_sessions_about))

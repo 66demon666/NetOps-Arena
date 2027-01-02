@@ -86,9 +86,9 @@ internal fun deviceName(w: World, d: Device): String {
 
 internal fun viewTitle(w: World, v: View): String = when (v) {
     View.City -> AppText.get(R.string.provider_city)
-    is View.Around -> w.place(v.id)?.name.orEmpty()
     is View.Point -> w.place(v.id)?.name.orEmpty()
     is View.Inside -> w.device(v.id)?.let { deviceName(w, it) }.orEmpty()
+    is View.Queue -> AppText.get(R.string.provider_queue_to, portName(w, v.ref))
 }
 
 /** What a flow is, with the network it goes to where that matters. */
@@ -428,6 +428,8 @@ internal fun problemText(v: Problem): Int = when (v) {
     Problem.NO_MONEY -> R.string.provider_problem_no_money
     Problem.NO_POINTS -> R.string.provider_problem_no_points
     Problem.NO_SPACE -> R.string.provider_problem_no_space
+    Problem.ALREADY -> R.string.provider_problem_already
+    Problem.NEEDS_OTHER -> R.string.provider_problem_needs_other
     Problem.NOT_STUDIED -> R.string.provider_problem_not_studied
     Problem.OUTSIDE -> R.string.provider_problem_outside
     Problem.SAME_WAY -> R.string.provider_problem_same_way
@@ -547,6 +549,7 @@ private fun socketRes(id: String): Int = when (id) {
     "a" -> R.string.provider_socket_a
     "all" -> R.string.provider_socket_all
     "b" -> R.string.provider_socket_b
+    "bridge" -> R.string.provider_socket_bridge
     "far" -> R.string.provider_socket_far
     "early" -> R.string.provider_socket_early
     "sessions" -> R.string.provider_socket_sessions
@@ -581,21 +584,50 @@ private fun socketRes(id: String): Int = when (id) {
     else -> R.string.provider_socket_line
 }
 
-/** Name of a task of the stand, what is wrong in it, what to do and why it helped. */
-internal fun lessonTitle(n: Int): Int = listOf(R.string.provider_lesson1, R.string.provider_lesson2, R.string.provider_lesson3, R.string.provider_lesson4, R.string.provider_lesson5, R.string.provider_lesson6, R.string.provider_lesson7, R.string.provider_lesson8, R.string.provider_lesson9, R.string.provider_lesson10, R.string.provider_lesson11, R.string.provider_lesson12, R.string.provider_lesson13, R.string.provider_lesson14)[n]
+/** Name of a task of the stand, what is wrong in it, two hints (the third is the solution itself) and why the solution helps. */
+internal fun lessonTitle(n: Int): Int = listOf(
+    R.string.provider_lesson1, R.string.provider_lesson2, R.string.provider_lesson3, R.string.provider_lesson4,
+    R.string.provider_lesson5, R.string.provider_lesson6, R.string.provider_lesson7, R.string.provider_lesson8,
+    R.string.provider_lesson9, R.string.provider_lesson10, R.string.provider_lesson11, R.string.provider_lesson12,
+    R.string.provider_lesson13, R.string.provider_lesson14, R.string.provider_lesson15, R.string.provider_lesson16
+)[n]
 
-internal fun lessonLook(n: Int): Int = listOf(R.string.provider_lesson1_look, R.string.provider_lesson2_look, R.string.provider_lesson3_look, R.string.provider_lesson4_look, R.string.provider_lesson5_look, R.string.provider_lesson6_look, R.string.provider_lesson7_look, R.string.provider_lesson8_look, R.string.provider_lesson9_look, R.string.provider_lesson10_look, R.string.provider_lesson11_look, R.string.provider_lesson12_look, R.string.provider_lesson13_look, R.string.provider_lesson14_look)[n]
+internal fun lessonTask(n: Int): Int = listOf(
+    R.string.provider_lesson1_task, R.string.provider_lesson2_task, R.string.provider_lesson3_task, R.string.provider_lesson4_task,
+    R.string.provider_lesson5_task, R.string.provider_lesson6_task, R.string.provider_lesson7_task, R.string.provider_lesson8_task,
+    R.string.provider_lesson9_task, R.string.provider_lesson10_task, R.string.provider_lesson11_task, R.string.provider_lesson12_task,
+    R.string.provider_lesson13_task, R.string.provider_lesson14_task, R.string.provider_lesson15_task, R.string.provider_lesson16_task
+)[n]
 
-internal fun lessonHeal(n: Int): Int = listOf(R.string.provider_lesson1_heal, R.string.provider_lesson2_heal, R.string.provider_lesson3_heal, R.string.provider_lesson4_heal, R.string.provider_lesson5_heal, R.string.provider_lesson6_heal, R.string.provider_lesson7_heal, R.string.provider_lesson8_heal, R.string.provider_lesson9_heal, R.string.provider_lesson10_heal, R.string.provider_lesson11_heal, R.string.provider_lesson12_heal, R.string.provider_lesson13_heal, R.string.provider_lesson14_heal)[n]
+internal fun lessonHint1(n: Int): Int = listOf(
+    R.string.provider_lesson1_hint1, R.string.provider_lesson2_hint1, R.string.provider_lesson3_hint1, R.string.provider_lesson4_hint1,
+    R.string.provider_lesson5_hint1, R.string.provider_lesson6_hint1, R.string.provider_lesson7_hint1, R.string.provider_lesson8_hint1,
+    R.string.provider_lesson9_hint1, R.string.provider_lesson10_hint1, R.string.provider_lesson11_hint1, R.string.provider_lesson12_hint1,
+    R.string.provider_lesson13_hint1, R.string.provider_lesson14_hint1, R.string.provider_lesson15_hint1, R.string.provider_lesson16_hint1
+)[n]
 
-internal fun lessonDone(n: Int): Int = listOf(R.string.provider_lesson1_done, R.string.provider_lesson2_done, R.string.provider_lesson3_done, R.string.provider_lesson4_done, R.string.provider_lesson5_done, R.string.provider_lesson6_done, R.string.provider_lesson7_done, R.string.provider_lesson8_done, R.string.provider_lesson9_done, R.string.provider_lesson10_done, R.string.provider_lesson11_done, R.string.provider_lesson12_done, R.string.provider_lesson13_done, R.string.provider_lesson14_done)[n]
+internal fun lessonHint2(n: Int): Int = listOf(
+    R.string.provider_lesson1_hint2, R.string.provider_lesson2_hint2, R.string.provider_lesson3_hint2, R.string.provider_lesson4_hint2,
+    R.string.provider_lesson5_hint2, R.string.provider_lesson6_hint2, R.string.provider_lesson7_hint2, R.string.provider_lesson8_hint2,
+    R.string.provider_lesson9_hint2, R.string.provider_lesson10_hint2, R.string.provider_lesson11_hint2, R.string.provider_lesson12_hint2,
+    R.string.provider_lesson13_hint2, R.string.provider_lesson14_hint2, R.string.provider_lesson15_hint2, R.string.provider_lesson16_hint2
+)[n]
+
+internal fun lessonDone(n: Int): Int = listOf(
+    R.string.provider_lesson1_done, R.string.provider_lesson2_done, R.string.provider_lesson3_done, R.string.provider_lesson4_done,
+    R.string.provider_lesson5_done, R.string.provider_lesson6_done, R.string.provider_lesson7_done, R.string.provider_lesson8_done,
+    R.string.provider_lesson9_done, R.string.provider_lesson10_done, R.string.provider_lesson11_done, R.string.provider_lesson12_done,
+    R.string.provider_lesson13_done, R.string.provider_lesson14_done, R.string.provider_lesson15_done, R.string.provider_lesson16_done
+)[n]
 
 @StringRes
 internal fun figureTitle(f: Figure): Int = when (f) {
     Figure.DELIVERED -> R.string.provider_figure_delivered
     Figure.VOICE -> R.string.provider_figure_voice
     Figure.LEAK -> R.string.provider_figure_leak
-    Figure.JUNK -> R.string.provider_figure_junk
+    Figure.ATTACK -> R.string.provider_figure_attack
+    Figure.VOICE_WAIT -> R.string.provider_figure_voice_wait
+    Figure.PROCESSOR -> R.string.provider_figure_processor
     Figure.ADDRESSES -> R.string.provider_figure_addresses
     Figure.PEERED -> R.string.provider_figure_peered
     Figure.ONLINE -> R.string.provider_figure_online
@@ -603,7 +635,10 @@ internal fun figureTitle(f: Figure): Int = when (f) {
 }
 
 internal fun figureValue(f: Figure, v: Double): String = when (f) {
-    Figure.DELIVERED, Figure.VOICE, Figure.PEERED -> "${v.roundToInt()}%"
-    Figure.LEAK, Figure.JUNK -> speed(v)
+    // 94.6 is not 95 yet, and the player must see why the task is not done.
+    Figure.DELIVERED, Figure.VOICE, Figure.PEERED -> "${kotlin.math.floor(v + 1e-6).toInt()}%"
+    Figure.PROCESSOR -> "${v.roundToInt()}%"
+    Figure.VOICE_WAIT -> AppText.get(R.string.provider_figure_ms, v.roundToInt())
+    Figure.LEAK, Figure.ATTACK -> speed(v)
     else -> v.roundToInt().toString()
 }

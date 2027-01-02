@@ -57,6 +57,8 @@ import com.warfarellen.netops.arena.engine.provider.Blueprint
 import com.warfarellen.netops.arena.engine.provider.Branch
 import com.warfarellen.netops.arena.engine.provider.Chassis
 import com.warfarellen.netops.arena.engine.provider.City
+import com.warfarellen.netops.arena.engine.provider.Control
+import com.warfarellen.netops.arena.engine.provider.Stage
 import com.warfarellen.netops.arena.engine.provider.Demand
 import com.warfarellen.netops.arena.engine.provider.Device
 import com.warfarellen.netops.arena.engine.provider.End
@@ -82,7 +84,7 @@ import com.warfarellen.netops.arena.engine.provider.Traffic
 import com.warfarellen.netops.arena.engine.provider.Turn
 import com.warfarellen.netops.arena.engine.provider.Way
 import com.warfarellen.netops.arena.engine.provider.Stand
-import com.warfarellen.netops.arena.engine.provider.Flowchart
+import com.warfarellen.netops.arena.engine.provider.Pipeline
 import com.warfarellen.netops.arena.engine.provider.Cable
 import com.warfarellen.netops.arena.engine.provider.Area
 import com.warfarellen.netops.arena.engine.provider.Wire
@@ -95,10 +97,9 @@ import kotlin.math.roundToInt
 /** What the panels can do. */
 internal class PanelActions(
     val edit: ((World) -> Turn) -> Unit,
-    val build: (BlockType) -> Unit,
-    /** Puts an empty case into the rack, into the unit when it is not 0. */
-    val addCase: (Chassis, Int) -> Unit,
-    /** Builds a device of the catalogue on the open scheme, by its number. */
+    /** Puts a ready device into the rack of a point. */
+    val addDevice: (Int, Chassis) -> Unit,
+    /** Builds a device of the catalogue in the open point, by its number. */
     val stamp: (Int) -> Unit,
     /** Opens another scheme. */
     val open: (View) -> Unit,
@@ -110,15 +111,13 @@ internal class PanelActions(
     val showPlace: (Int) -> Unit,
     /** Asks how to join two points. */
     val channel: (Int, Int) -> Unit,
-    val save: (Set<Int>, String) -> Unit,
+    val save: (Int, String) -> Unit,
     val trace: (FlowResult) -> Unit,
     val close: () -> Unit,
-    /** Begins to lead a cable from a socket; the other end is chosen on the scheme. */
+    /** Opens the rack and asks where to lead a cable from here. */
     val lead: (End) -> Unit,
     /** Joins two sockets that are known already. */
     val join: (End, End) -> Unit,
-    /** Builds a block behind an outlet. */
-    val after: (BlockType, End) -> Unit,
     /** Shows a port in the rack. */
     val showPort: (End) -> Unit,
     /** Shows on the drawing of the object who is on a line of a patch panel. */
@@ -153,89 +152,45 @@ internal fun Pair2(left: String, right: String, color: Color = MaterialTheme.col
 
 // -------------------------------------------------------------------- build
 
+/** One block to buy: what it costs, what comes with it and what it is for. */
 @Composable
-internal fun BuildPanel(live: Live, d: Device, hint: BlockType?, act: PanelActions) {
+internal fun Offer(live: Live, device: Int, t: BlockType, act: PanelActions) {
     val w = live.world
-    val isSite = w.isSite(d.place)
-    val inside = w.inside(d.id).size
-    Head(stringResource(R.string.provider_build), deviceName(w, d) + ": " + stringResource(R.string.provider_slots, inside, inside + Provider.room(w, d).coerceAtLeast(0)), act.close)
-    if (Provider.room(w, d) <= 2 && act.only == null) GrowButton(live, d, act)
-    if (hint == null) Gaps(live, d.id, act)
-    val types = BlockType.entries.filter { !it.isOnPanel && (act.only == null || it in act.only) }
-    val (ready, closed) = types.partition { w.has(it.research) || isSite }
-    (ready + closed).forEach { t -> Offer(live, t, isSite, t == hint, "provider_build_${t.name}", act) { act.build(t) } }
-    if (act.only == null) Catalogue(live, act) { if (isSite) 0.0 else it.price }
-}
-
-/** One block to buy: what it costs and what it is for. */
-@Composable
-private fun Offer(live: Live, t: BlockType, isSite: Boolean, isMarked: Boolean, tag: String, act: PanelActions, onBuild: () -> Unit) {
-    val w = live.world
-    val isOpen = w.has(t.research) || isSite
-    val price = if (isSite) 0.0 else t.priceAt(0)
-        Surface(
-            onClick = { if (isOpen) onBuild() else act.panel(Panel.ResearchTree) }, shape = RoundedCornerShape(12.dp),
-            color = if (isMarked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
-        ) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(blockTitle(t)), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = if (isOpen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
-                    Text(
-                        if (!isOpen) stringResource(R.string.provider_needs_research, stringResource(researchTitle(t.research!!))) else if (price == 0.0) stringResource(R.string.provider_free) else credits(price),
-                        style = MaterialTheme.typography.labelLarge, color = if (isOpen && w.money < price) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                // The first sentence says what the block is for, the rest is on its own panel.
-                Text(stringResource(blockAbout(t)).substringBefore(". ").removeSuffix("."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val isOpen = w.has(t.research) || w.device(device)?.let { w.isSite(it.place) } == true
+    val price = Provider.priceOf(w, t, device)
+    val together = Pipeline.companions(w, t, device)
+    Surface(
+        onClick = { if (isOpen) { act.close(); act.edit { Provider.build(it, t, device) } } else act.panel(Panel.ResearchTree) }, shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("provider_build_${t.name}")
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(blockTitle(t)), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = if (isOpen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
+                Text(
+                    if (!isOpen) stringResource(R.string.provider_needs_research, stringResource(researchTitle(t.research!!))) else if (price == 0.0) stringResource(R.string.provider_free) else credits(price),
+                    style = MaterialTheme.typography.labelLarge, color = if (isOpen && w.money < price) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
+            // The first sentence says what the block is for, the rest is on its own panel.
+            Text(stringResource(blockAbout(t)).substringBefore(". ").removeSuffix("."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (together.isNotEmpty()) Text(stringResource(R.string.provider_offers_with, together.joinToString { AppText.get(blockTitle(it)) }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
+    }
 }
 
-/** What goes behind an outlet: blocks that already stand there, then new ones, the usual first. */
+/** What is not finished in a device. */
 @Composable
-internal fun AfterPanel(live: Live, from: End, act: PanelActions) {
-    val w = live.world
-    val b = w.block(from.block) ?: return
-    var isAll by remember(from) { mutableStateOf(false) }
-    val now = w.wireAt(from.block, from.socket)
-    Head(stringResource(R.string.provider_after), blockName(w, b) + ", " + socketTitle(b.type, from.socket), act.close)
-    now?.let { x ->
-        Body(stringResource(R.string.provider_after_now, w.block(x.b.block)?.let { blockName(w, it) }.orEmpty()))
-        OutlinedButton(onClick = { act.close(); act.edit { Provider.cut(it, x.id) } }, modifier = Modifier.testTag("provider_cut")) { Text(stringResource(R.string.provider_cut_wire)) }
-    }
-    val standing = Flowchart.standing(w, from)
-    if (standing.isNotEmpty()) Label(stringResource(R.string.provider_after_standing))
-    standing.forEach { e ->
-        val o = w.block(e.block) ?: return@forEach
-        OutlinedButton(onClick = { act.join(from, e) }, modifier = Modifier.fillMaxWidth().testTag("provider_join_${o.type.name}")) { Text(stringResource(R.string.provider_join_to, blockName(w, o) + if (e.socket == "tx") ": " + AppText.get(R.string.provider_half_send) else ", " + socketTitle(o.type, e.socket))) }
-    }
-    val isSite = w.isSite(b.place)
-    val usual = Flowchart.after(b.type, from.socket).filter { act.only == null || it in act.only }
-    val types = if (isAll) BlockType.entries.filter { !it.isOnPanel && !it.isBoard && (act.only == null || it in act.only) } else usual
-    if (types.isNotEmpty()) Label(stringResource(R.string.provider_after_new))
-    types.sortedBy { if (isSite || w.has(it.research)) 0 else 1 }.forEach { t -> Offer(live, t, isSite, false, "provider_after_${t.name}", act) { act.after(t, from) } }
-    if (!isAll && act.only == null) TextButton(onClick = { isAll = true }) { Text(stringResource(R.string.provider_after_all)) }
-    Body(stringResource(R.string.provider_after_tap))
-}
-
-/** What is not joined yet in a device. */
-@Composable
-private fun Gaps(live: Live, device: Int, act: PanelActions) {
-    val w = live.world
-    val gaps = Flowchart.gaps(w, device).take(4)
-    if (w.inside(device).isEmpty() || gaps.isEmpty()) return
+private fun Gaps(live: Live, device: Int) {
+    val gaps = Pipeline.gaps(live.world, device).take(4)
+    if (gaps.isEmpty()) return
     Label(stringResource(R.string.provider_gaps))
     gaps.forEach { g ->
-        fun name(id: Int) = w.block(id)?.let { blockName(w, it) }.orEmpty()
-        val (text, block) = when (g) {
-            Flowchart.Gap.NoBoard -> stringResource(R.string.provider_gap_no_board) to null
-            Flowchart.Gap.NoCables -> stringResource(R.string.provider_gap_no_cables) to null
-            is Flowchart.Gap.Missing -> stringResource(R.string.provider_gap_missing, stringResource(blockTitle(g.type))) to null
-            is Flowchart.Gap.Idle -> stringResource(R.string.provider_gap_idle, name(g.block)) to g.block
-            is Flowchart.Gap.Open -> stringResource(R.string.provider_gap_open, name(g.block), socketTitle(w.block(g.block)!!.type, g.socket)) to g.block
-        }
-        Text("• $text", Modifier.fillMaxWidth().clickable(enabled = block != null) { block?.let(act.look) }.padding(vertical = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        Body("• " + when (g) {
+            Pipeline.Gap.NoBoard -> stringResource(R.string.provider_gap_no_board)
+            Pipeline.Gap.NoCables -> stringResource(R.string.provider_gap_no_cables)
+            Pipeline.Gap.NoSearch -> stringResource(R.string.provider_gap_no_search)
+            is Pipeline.Gap.Missing -> stringResource(R.string.provider_gap_missing, stringResource(blockTitle(g.type)))
+        }, MaterialTheme.colorScheme.error)
     }
 }
 
@@ -274,13 +229,14 @@ internal fun BlockPanel(live: Live, b: Block, act: PanelActions) {
     val w = live.world
     val isSite = w.place(b.place)?.kind == PlaceKind.CLIENT
     val isFixed = b.isNative || isSite && b.type == BlockType.UPLINK
-    Head(blockName(w, b), if (b.speed > 0) stringResource(R.string.provider_level, b.level) + ", " + speed(b.speed) else null, act.close)
+    val amount = if (b.type == BlockType.MMU) stringResource(R.string.provider_memory_size, short(b.type.memoryAt(b.level))) else speed(b.speed)
+    Head(blockName(w, b), if (b.type.isUpgradable) stringResource(R.string.provider_level, b.level) + ", " + amount else null, act.close)
     if (b.speed > 0) {
         val use = live.report.use(b)
-        Pair2(stringResource(R.string.provider_load), stringResource(R.string.provider_load_value, short(live.report.load[b.id] ?: 0.0), speed(b.capacity)), loadColor(use, MaterialTheme.colorScheme))
-        LinearProgressIndicator(progress = { use.coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth(), color = loadColor(use, MaterialTheme.colorScheme))
+        Pair2(stringResource(R.string.provider_load), stringResource(R.string.provider_load_value, short(live.report.load[b.id] ?: 0.0), speed(b.speed)), loadColor(use, MaterialTheme.colorScheme))
+        LinearProgressIndicator(progress = { use.coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth(), color = loadColor(use, MaterialTheme.colorScheme), gapSize = 0.dp, drawStopIndicator = {})
     }
-    if (b.type.isBoard) Ports(live, b, act)
+    if (b.type.isBoard) BoardPorts(live, b, act)
     if (b.type == BlockType.SUBSCRIBERS) People(live, b, act)
     if (b.type == BlockType.UPLINK) Contract(live, b, act)
     if (b.type == BlockType.TRUNK) w.wireAt(b.id, "far")?.let { x ->
@@ -288,16 +244,16 @@ internal fun BlockPanel(live: Live, b: Block, act: PanelActions) {
         OutlinedButton(onClick = { act.panel(Panel.OfWire(x.id)) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.provider_channel_open)) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (b.speed > 0 && !isFixed) {
+        if (b.type.isUpgradable && !isFixed) {
             val price = Provider.upgradePrice(w, b)
             Button(onClick = { act.edit { Provider.upgrade(it, b.id) } }, enabled = w.money >= price, modifier = Modifier.fillMaxWidth().testTag("provider_upgrade")) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.provider_upgrade) + if (price > 0) ": " + credits(price) else "")
-                    Text(stringResource(R.string.provider_upgrade_to, speed(b.speedAt(b.level + 1))), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.provider_upgrade_to, if (b.type == BlockType.MMU) stringResource(R.string.provider_memory_size, short(b.type.memoryAt(b.level + 1))) else speed(b.speedAt(b.level + 1))), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
-        if (!isFixed) OutlinedButton(onClick = { act.close(); act.edit { Provider.remove(it, setOf(b.id)) } }, modifier = Modifier.fillMaxWidth().testTag("provider_delete")) {
+        if (!isFixed && b.type !in Pipeline.builtIn) OutlinedButton(onClick = { act.close(); act.edit { Provider.remove(it, setOf(b.id)) } }, modifier = Modifier.fillMaxWidth().testTag("provider_delete")) {
             val back = Provider.refund(w, b)
             Text(stringResource(if (b.peer != null) R.string.provider_end_contract else if (b.type == BlockType.TRUNK) R.string.provider_end_channel else R.string.provider_delete) + if (back > 0) ", " + stringResource(R.string.provider_back_money, credits(back)) else "")
         }
@@ -307,10 +263,6 @@ internal fun BlockPanel(live: Live, b: Block, act: PanelActions) {
     Example(live, b)
     Label(stringResource(R.string.provider_about))
     Body(stringResource(blockAbout(b.type)))
-    val before = BlockType.entries.filter { t -> !t.isOnPanel && t.sockets.any { it.way == Way.OUT && !it.isSide && b.type in Flowchart.after(t, it.id) } }.take(4)
-    if (before.isNotEmpty()) Pair2(stringResource(R.string.provider_usually_before), before.joinToString { AppText.get(blockTitle(it)) })
-    val after = b.type.sockets.filter { it.way == Way.OUT && !it.isSide && it.id != "mirror" }.flatMap { Flowchart.after(b.type, it.id) }.distinct().take(4)
-    if (after.isNotEmpty()) Pair2(stringResource(R.string.provider_usually_after), after.joinToString { AppText.get(blockTitle(it)) })
     if (act.only == null) Stand.about(b.type)?.let { n -> LessonButton(n, act) }
     val packets = live.report.samples[b.id].orEmpty()
     if (b.type != BlockType.SUBSCRIBERS) {
@@ -327,7 +279,7 @@ internal fun BlockPanel(live: Live, b: Block, act: PanelActions) {
 
 /** Why packets end in this block and what to do about it. */
 @Composable
-private fun Losses(live: Live, b: Block, act: PanelActions) {
+internal fun Losses(live: Live, b: Block, act: PanelActions) {
     val lost = live.report.notes[b.id].orEmpty().filter { it.key.startsWith("reason:") && it.value > 0.05 }.entries.sortedByDescending { it.value }.take(3)
     lost.forEach { (key, rate) ->
         val reason = Reason.valueOf(key.substringAfter(':'))
@@ -369,7 +321,7 @@ private fun Example(live: Live, b: Block) {
 
 /** Ports of a board: who is in them, what an empty one costs and how many speeds share the uplink. */
 @Composable
-private fun Ports(live: Live, b: Block, act: PanelActions) {
+private fun BoardPorts(live: Live, b: Block, act: PanelActions) {
     val w = live.world
     val cables = w.wires.filter { x -> listOf(x.a, x.b).any { it.block == b.id && b.type.socket(it.socket)?.way == Way.LINE } }
     val busy = cables.sumOf { it.ports.size }
@@ -426,7 +378,7 @@ internal fun Bundle(live: Live, b: Block, x: Wire, act: PanelActions) {
     val people = listOf(x.a, x.b).firstOrNull { it.socket == "line" }?.let { w.block(it.block) }?.takeIf { it.isNative }
     Text(cableName(w, b, x), style = MaterialTheme.typography.titleSmall)
     Pair2(stringResource(R.string.provider_load), stringResource(R.string.provider_load_value, short(load?.max() ?: 0.0), speed(live.report.speeds[x.id] ?: 0.0)), loadColor(use, MaterialTheme.colorScheme))
-    LinearProgressIndicator(progress = { use.coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth(), color = loadColor(use, MaterialTheme.colorScheme))
+    LinearProgressIndicator(progress = { use.coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth(), color = loadColor(use, MaterialTheme.colorScheme), gapSize = 0.dp, drawStopIndicator = {})
     if (people != null) {
         val free = Provider.free(w, b.id).size
         val most = x.ports.size + minOf(free, Provider.lack(w, people.id, b.id))
@@ -453,7 +405,7 @@ internal fun ZonePanel(live: Live, p: Place, zone: Int, block: Int?, home: Int?,
         PlaceKind.CABINET -> stringResource(R.string.provider_floor_n, (z?.column ?: 0) + 1, (z?.row ?: 0) + 1)
         PlaceKind.DISTRICT -> stringResource(R.string.provider_street_n, zone + 1)
         PlaceKind.DATACENTER -> stringResource(R.string.provider_row_n, zone + 1)
-        PlaceKind.CLIENT -> Plan(w, p).rooms.getOrNull(zone)?.title.orEmpty()
+        PlaceKind.CLIENT -> Plan(w, p).rooms.firstOrNull { it.zone == zone }?.title.orEmpty()
     }
     Head(if (home != null && b != null) homeTitle(p, z, home, b.segment) else title, if (home != null) title else null, act.close)
     val plan = Plan(w, p)
@@ -463,7 +415,7 @@ internal fun ZonePanel(live: Live, p: Place, zone: Int, block: Int?, home: Int?,
         Text(stringResource(stateTitle(s)), style = MaterialTheme.typography.titleSmall, color = stateColor(s, MaterialTheme.colorScheme))
         if (p.kind == PlaceKind.CABINET) Body(stringResource(residentTitle(Area.resident(p.id, zone, home))))
         val line = plan.line(b, zone, home)
-        val place = line?.let { n -> Board(w, View.Point(p.id)).port(b.id, n) }
+        val place = line?.let { n -> portOf(w, b, n) }
         when {
             s == Area.State.DUG -> Body(stringResource(R.string.provider_fix_dug))
             place != null -> {
@@ -507,18 +459,22 @@ internal fun ZonePanel(live: Live, p: Place, zone: Int, block: Int?, home: Int?,
 
 /** All tasks of the stand. */
 @Composable
-internal fun StandPanel(live: Live, passed: Set<Int>, act: PanelActions) {
-    Head(stringResource(R.string.provider_stand), stringResource(R.string.provider_stand_done, passed.size, Stand.lessons.size), act.close)
+internal fun Lessons(passed: Set<Int>, act: PanelActions) {
+    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.provider_tasks_lessons), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.provider_lesson_of, passed.size, Stand.lessons.size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     Body(stringResource(R.string.provider_stand_about))
     val next = Stand.lessons.indices.firstOrNull { it !in passed }
     Stand.lessons.forEachIndexed { i, l ->
-        Surface(onClick = { act.lesson(i) }, shape = RoundedCornerShape(12.dp), color = if (i == next) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("provider_lesson_$i")) {
+        val isDone = i in passed
+        Surface(onClick = { act.lesson(i) }, shape = RoundedCornerShape(12.dp), color = if (i == next) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("provider_lesson_$i")) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("${i + 1}. " + stringResource(lessonTitle(i)), style = MaterialTheme.typography.labelLarge)
-                    Text((l.blocks.ifEmpty { listOfNotNull(l.subject) }).joinToString { AppText.get(blockTitle(it)) }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${i + 1}. " + stringResource(lessonTitle(i)), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(blockTitle(l.subject)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(if (i in passed) "✓" else stringResource(R.string.provider_points_n, "+${l.points}"), style = MaterialTheme.typography.labelLarge, color = if (i in passed) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (isDone) "✓" else stringResource(R.string.provider_points_n, "+${l.points}"), style = MaterialTheme.typography.labelLarge, color = if (isDone) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -627,30 +583,24 @@ private fun Settings(live: Live, b: Block, act: PanelActions) {
         }
         BlockType.BGP -> Sessions(live, b, act)
         BlockType.LIMITER -> Amount(s.limit.toFloat(), 5f, 1000f, { stringResource(R.string.provider_limit_set, speed(it.toDouble())) }) { set(s.copy(limit = it.roundToInt())) }
-        BlockType.COPP -> Amount(s.limit.toFloat(), 1f, 40f, { stringResource(R.string.provider_copp_limit, speed(it.toDouble())) }) { set(s.copy(limit = it.roundToInt())) }
-        BlockType.MMU -> {
-            val queues = live.report.queues[b.id].orEmpty()
-            Label(stringResource(R.string.provider_queues))
-            if (queues.isEmpty()) Body(stringResource(R.string.provider_no_packets))
-            queues.entries.sortedByDescending { it.value.need }.take(8).forEach { (ref, q) ->
-                Column(Modifier.fillMaxWidth()) {
-                    Pair2(jacks.firstOrNull { it.first == ref }?.second ?: portTitle(ref.substringAfter(':')), stringResource(R.string.provider_memory_of, short(q.used), short(q.limit)), if (q.share < 0.97) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                    if (q.share < 0.97) Text(stringResource(R.string.provider_queue_full, portTitle(ref.substringAfter(':'))), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    else if (q.delay >= 1) Text(stringResource(R.string.provider_delay, q.delay.roundToInt()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+        BlockType.COPP -> {
+            Label(stringResource(R.string.provider_settings))
+            Control.entries.forEach { k ->
+                Amount(s.limitOf(k).toFloat(), 1f, 40f, { AppText.get(controlTitle(k)) + ": " + AppText.get(R.string.provider_copp_limit, speed(it.toDouble())) }, "provider_guard_${k.name}", hasLabel = false) { set(s.copy(guard = s.guard + (k to it.roundToInt()))) }
+                Text(stringResource(R.string.provider_copp_now, speed(live.report.note(b.id, "control:${k.name}")), speed(live.report.note(b.id, "cut:${k.name}"))), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Amount(s.reserve.toFloat(), 1f, 64f, { stringResource(R.string.provider_reserve, it.roundToInt()) }) { set(s.copy(reserve = it.roundToInt())) }
-            Text(stringResource(R.string.provider_alpha), style = MaterialTheme.typography.bodyMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0.125 to "1/8", 0.25 to "1/4", 0.5 to "1/2", 1.0 to "1", 2.0 to "2", 4.0 to "4").forEach { (v, name) -> FilterChip(selected = s.alpha == v, onClick = { set(s.copy(alpha = v)) }, label = { Text(name) }, modifier = Modifier.testTag("provider_alpha_$name")) }
-            }
-            Body(stringResource(R.string.provider_alpha_about))
         }
-        BlockType.QUEUE, BlockType.SCHEDULER -> Amount(
-            (if (s.shape > 0) s.shape.toFloat() else b.speed.toFloat()).coerceAtMost(b.speed.toFloat()), 10f, b.speed.toFloat(),
-            { if (it >= b.speed * 0.995) stringResource(R.string.provider_speed_full, speed(b.speed)) else stringResource(R.string.provider_speed_set, speed(it.toDouble())) }
-        ) { set(s.copy(shape = if (it >= b.speed * 0.995) 0 else it.roundToInt())) }.also {
-            if (b.type == BlockType.SCHEDULER) Row(verticalAlignment = Alignment.CenterVertically) {
+        BlockType.MMU -> {
+            Label(stringResource(R.string.provider_queue_limit))
+            Body(stringResource(R.string.provider_queue_alpha_about))
+            Alphas(b, act)
+            Amount(s.reserve.toFloat(), 1f, 64f, { AppText.get(R.string.provider_reserve, it.roundToInt()) }, hasLabel = false) { set(s.copy(reserve = it.roundToInt())) }
+        }
+        BlockType.SCHEDULER -> {
+            val top = (w.inside(b.device ?: 0).filter { it.type.isBoard }.maxOfOrNull { it.type.fastSpeed } ?: 1000.0).toFloat().coerceAtMost(2000f)
+            Amount((if (s.shape > 0) s.shape.toFloat() else top).coerceAtMost(top), 10f, top, { if (it >= top * 0.995f) AppText.get(R.string.provider_shape_off) else AppText.get(R.string.provider_shape_set, speed(it.toDouble())) }) { set(s.copy(shape = if (it >= top * 0.995f) 0 else it.roundToInt())) }
+            Body(stringResource(R.string.provider_shape_about))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(stringResource(R.string.provider_weights)); Text(stringResource(R.string.provider_weights_about), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Switch(checked = s.isWeighted, onCheckedChange = { set(s.copy(isWeighted = it)) }, modifier = Modifier.testTag("provider_weights"))
             }
@@ -659,12 +609,14 @@ private fun Settings(live: Live, b: Block, act: PanelActions) {
     }
 }
 
+private fun controlTitle(k: Control): Int = when (k) { Control.ROUTING -> R.string.provider_copp_kind_routing; Control.ARP -> R.string.provider_copp_kind_arp; Control.OTHER -> R.string.provider_copp_kind_other }
+
 @Composable
-internal fun Amount(value: Float, from: Float, to: Float, text: @Composable (Float) -> String, onSet: (Float) -> Unit) {
+internal fun Amount(value: Float, from: Float, to: Float, text: @Composable (Float) -> String, tag: String = "provider_amount", hasLabel: Boolean = true, onSet: (Float) -> Unit) {
     var now by remember(value) { mutableFloatStateOf(value) }
-    Label(stringResource(R.string.provider_settings))
+    if (hasLabel) Label(stringResource(R.string.provider_settings))
     Text(text(now), style = MaterialTheme.typography.bodyMedium)
-    Slider(value = now.coerceIn(from, to), onValueChange = { now = it }, onValueChangeFinished = { onSet(now) }, valueRange = from..to, modifier = Modifier.testTag("provider_amount"))
+    Slider(value = now.coerceIn(from, to), onValueChange = { now = it }, onValueChangeFinished = { onSet(now) }, valueRange = from..to, modifier = Modifier.testTag(tag))
 }
 
 // -------------------------------------------------------------------- way of a packet
@@ -701,7 +653,7 @@ internal fun TracePanel(live: Live, f: FlowResult, act: PanelActions) {
 
 /** What the block has changed in the packet. */
 @Composable
-private fun changes(before: PacketStep?, now: PacketStep): List<String> {
+internal fun changes(before: PacketStep?, now: PacketStep): List<String> {
     val p: Packet = now.packet
     val o = before?.packet
     if (o == null || o.isReply != p.isReply) return listOf("${p.srcIp} → ${p.dstIp}", stringResource(R.string.provider_change_mac, p.dstMac))
@@ -729,16 +681,6 @@ internal fun WirePanel(live: Live, x: Wire, act: PanelActions) {
     Body(listOf(x.a, x.b).joinToString(" → ") { e -> w.block(e.block)?.let { b -> if (x.link != Link.LOCAL) w.place(b.place)?.name else blockName(w, b) + ", " + socketTitle(b.type, e.socket) }.orEmpty() })
     Body(stringResource(R.string.provider_traffic_both, speed(load?.get(0) ?: 0.0), speed(load?.get(1) ?: 0.0)))
     if (x.link != Link.LOCAL) Body(stringResource(R.string.provider_rent, perSecond(Money.rentOf(w, x))))
-    val from = w.block(x.a.block)
-    if (x.link == Link.LOCAL && from?.device != null && from.type.socket(x.a.socket)?.way == Way.OUT) {
-        // A block that is put here stands between the two, and the rest makes room.
-        Label(stringResource(R.string.provider_insert))
-        Flowchart.after(from.type, x.a.socket).filter { Flowchart.through(it, x.a.socket) != null && (act.only?.contains(it) ?: (w.isSite(from.place) || w.has(it.research))) }.take(8).let { types ->
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                types.forEach { t -> FilterChip(selected = false, onClick = { act.close(); act.edit { Provider.insertInto(it, x.id, t) } }, label = { Text(stringResource(blockTitle(t)) + if (w.isSite(from.place)) "" else ", " + credits(t.price)) }, modifier = Modifier.testTag("provider_insert_${t.name}")) }
-            }
-        }
-    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (x.link != Link.LOCAL) {
             val price = Provider.upgradeWirePrice(w, x)
@@ -754,10 +696,6 @@ internal fun PlacePanel(live: Live, p: Place, act: PanelActions) {
     var isClosing by remember(p.id) { mutableStateOf(false) }
     var isNaming by remember(p.id) { mutableStateOf(false) }
     Head(p.name, stringResource(placeTitle(p.kind)) + ", " + stringResource(R.string.provider_rack, w.used(p.id), p.units), act.close)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { act.open(View.Around(p.id)) }, modifier = Modifier.weight(1f).testTag("provider_dive")) { Text(stringResource(R.string.provider_tab_object)) }
-        Button(onClick = { act.open(View.Point(p.id)) }, modifier = Modifier.weight(1f).testTag("provider_dive_rack")) { Text(stringResource(R.string.provider_tab_rack)) }
-    }
     val people = w.blocks.filter { it.place == p.id && it.type == BlockType.SUBSCRIBERS }
     if (p.kind == PlaceKind.CLIENT) Body(stringResource(R.string.provider_place_about_client)) else {
         Pair2(stringResource(R.string.provider_money_income), perSecond(people.sumOf { live.services[it.id]?.income ?: 0.0 }))
@@ -808,11 +746,10 @@ internal fun DevicePanel(live: Live, id: Int, act: PanelActions) {
     val inside = w.inside(id)
     val (kind, missing) = Kind.of(w, id)
     var isNaming by remember(id) { mutableStateOf(false) }
-    Head(deviceName(w, d), stringResource(chassisTitle(d.size)) + ", " + stringResource(R.string.provider_slots, inside.size, d.size.slots), act.close)
-    Button(onClick = { act.open(View.Inside(id)) }, modifier = Modifier.fillMaxWidth().testTag("provider_dive")) { Text(stringResource(R.string.provider_dive)) }
+    Head(deviceName(w, d), stringResource(chassisTitle(d.size)) + ", " + stringResource(R.string.provider_slots, d.size.slots - Provider.room(w, d).coerceAtLeast(0), d.size.slots), act.close)
     Body(stringResource(kindAbout(kind)))
     if (missing.isNotEmpty()) Body(stringResource(R.string.provider_kind_missing, missing.joinToString { AppText.get(blockTitle(it)) }), MaterialTheme.colorScheme.error)
-    Gaps(live, id, act)
+    Gaps(live, id)
     inside.filter { it.speed > 0 }.sortedByDescending { live.report.use(it) }.take(4).forEach { b ->
         Row(Modifier.fillMaxWidth().clickable { act.showBlock(b.id) }.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(blockTitle(b.type)), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -823,7 +760,7 @@ internal fun DevicePanel(live: Live, id: Int, act: PanelActions) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (inside.isNotEmpty()) {
             val name = deviceName(w, d)
-            OutlinedButton(onClick = { act.save(inside.map { it.id }.toSet(), name) }, modifier = Modifier.testTag("provider_to_catalogue")) { Text(stringResource(R.string.provider_save_scheme)) }
+            OutlinedButton(onClick = { act.save(id, name) }, modifier = Modifier.testTag("provider_to_catalogue")) { Text(stringResource(R.string.provider_save_scheme)) }
             OutlinedButton(onClick = { act.edit { Provider.copyDevice(it, id) } }) { Text(stringResource(R.string.provider_copy_blocks)) }
         }
         // The same as dragging the device along the rack.
@@ -839,32 +776,12 @@ internal fun DevicePanel(live: Live, id: Int, act: PanelActions) {
     if (isNaming) NameDialog(stringResource(R.string.provider_rename), deviceName(w, d), { isNaming = false }) { n -> act.edit { Provider.renameDevice(it, id, n) } }
 }
 
-@Composable
-internal fun PlacesPanel(live: Live, act: PanelActions) {
-    val w = live.world
-    Head(stringResource(R.string.provider_places), null, act.close)
-    w.places.forEach { p ->
-        val own = w.blocks.filter { it.place == p.id }
-        val income = own.sumOf { live.services[it.id]?.income ?: 0.0 } - if (p.kind == PlaceKind.CLIENT) 0.0 else p.rent * w.city.rent
-        Row(Modifier.fillMaxWidth().clickable { act.showPlace(p.id) }.heightIn(min = 48.dp).testTag("provider_go_${p.id}"), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(p.name, style = MaterialTheme.typography.bodyLarge)
-                val fault = own.firstOrNull { it.id in live.faults }
-                Text(if (fault != null) stringResource(R.string.provider_has_fault) else stringResource(placeTitle(p.kind)) + ", " + stringResource(R.string.provider_devices_n, w.devices.count { it.place == p.id }),
-                    style = MaterialTheme.typography.bodySmall, color = if (fault != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Text(perSecond(income), style = MaterialTheme.typography.bodyMedium, color = if (income >= 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
-        }
-    }
-    OutlinedButton(onClick = { act.open(View.City); act.panel(Panel.Build) }, modifier = Modifier.fillMaxWidth().testTag("provider_more_places")) { Text(stringResource(R.string.provider_open_new)) }
-}
-
 // -------------------------------------------------------------------- research, orders, money, city
 
 @Composable
-internal fun ResearchPanel(live: Live, act: PanelActions) {
+internal fun Growth(live: Live, act: PanelActions) {
     val w = live.world
-    Head(stringResource(R.string.provider_research), stringResource(R.string.provider_points_n, short(w.points)), act.close)
+    Text(stringResource(R.string.provider_growth_points, short(w.points)), style = MaterialTheme.typography.titleMedium)
     Branch.entries.forEach { branch ->
         Label(stringResource(branchTitle(branch)))
         Research.entries.filter { it.branch == branch }.forEach { r ->
@@ -874,6 +791,8 @@ internal fun ResearchPanel(live: Live, act: PanelActions) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(researchTitle(r)), style = MaterialTheme.typography.bodyLarge, color = if (isKnown || isOpen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
                     Text(if (isOpen) stringResource(researchAbout(r)) else stringResource(R.string.provider_needs_before, stringResource(researchTitle(r.before!!))), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // Which step of a device will change.
+                    BlockType.entries.filter { it.research == r && !it.isRetired }.mapNotNull { Stage.of(it) }.distinct().takeIf { it.isNotEmpty() }?.let { l -> Text(stringResource(R.string.provider_growth_where, l.joinToString { AppText.get(stageTitle(it)) }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
                 }
                 val lesson = Stand.about(r)
                 if (isKnown) Column(horizontalAlignment = Alignment.End) {
@@ -890,10 +809,10 @@ internal fun ResearchPanel(live: Live, act: PanelActions) {
 data class ProviderAiState(val isWriting: Boolean = false, val error: String? = null)
 
 @Composable
-internal fun OrdersPanel(live: Live, ai: ProviderAiState, hasAi: Boolean, act: PanelActions, onTake: (Order) -> Unit, onGo: (Int) -> Unit, onAsk: (String) -> Unit) {
+internal fun OrderList(live: Live, act: PanelActions, onTake: (Order) -> Unit) {
     val w = live.world
     val isBusy = w.orders.any { it.place != null }
-    Head(stringResource(R.string.provider_orders), null, act.close)
+    Text(stringResource(R.string.provider_tasks_orders), style = MaterialTheme.typography.titleMedium)
     if (w.orders.isEmpty()) Body(stringResource(R.string.provider_orders_empty))
     w.orders.sortedByDescending { it.place != null }.forEach { o ->
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp).testTag("provider_order_${o.id}"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -905,13 +824,17 @@ internal fun OrdersPanel(live: Live, ai: ProviderAiState, hasAi: Boolean, act: P
             OrderGoals(live, o)
             if (o.site != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (o.place == null) Button(onClick = { onTake(o) }, enabled = !isBusy, modifier = Modifier.testTag("provider_take_${o.id}")) { Text(stringResource(R.string.provider_order_take)) }
-                else Button(onClick = { onGo(o.place!!) }) { Text(stringResource(R.string.provider_order_go)) }
+                else Button(onClick = { act.showPlace(o.place!!) }) { Text(stringResource(R.string.provider_order_go)) }
                 TextButton(onClick = { act.edit { Provider.drop(it, o.id) } }) { Text(stringResource(R.string.provider_order_drop)) }
             }
             if (o.site != null && o.place == null && isBusy) Body(stringResource(R.string.provider_order_busy))
         }
     }
-    if (!hasAi) return
+}
+
+/** Asks a model to write one more order. */
+@Composable
+internal fun AskOrder(ai: ProviderAiState, onAsk: (String) -> Unit) {
     var wish by remember { mutableStateOf("") }
     Label(stringResource(R.string.provider_order_ask))
     Body(stringResource(R.string.provider_order_ask_about))
@@ -980,7 +903,7 @@ internal fun LinkDialog(live: Live, a: Int, b: Int, onDismiss: () -> Unit, onPic
                 listOf(Link.LEASED to R.string.provider_leased, Link.FIBRE to R.string.provider_fibre).forEach { (link, title) ->
                     val price = Money.linkPrice(w, a, b, link)
                     val isKnown = link != Link.FIBRE || Research.FIBRE in w.research
-                    Surface(onClick = { onDismiss(); onPick(link) }, enabled = isKnown && w.money >= price, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().testTag("provider_link_${link.name}")) {
+                    Surface(onClick = { onDismiss(); onPick(link) }, enabled = isKnown && w.money >= price, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth().testTag("provider_link_${link.name}")) {
                         Column(Modifier.padding(12.dp)) {
                             Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
                             Text(stringResource(R.string.provider_leased_about, credits(price), perSecond(Money.rentOf(w, a, b, link)), speed(Wire(0, End(0, ""), End(0, ""), link).speed)), style = MaterialTheme.typography.bodySmall)
