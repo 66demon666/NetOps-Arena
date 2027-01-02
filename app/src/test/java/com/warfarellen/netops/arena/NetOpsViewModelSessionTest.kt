@@ -17,6 +17,7 @@ import com.warfarellen.netops.arena.ui.NetOpsViewModel
 import com.warfarellen.netops.arena.ui.coach.AssistantUiState
 import com.warfarellen.netops.arena.ui.coach.ChatMessage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
@@ -70,7 +71,8 @@ class NetOpsViewModelSessionTest {
     fun `categories with Russian titles do not replace each other`() {
         listOf("Безопасность", "Мониторинг").forEach { title ->
             vm.saveCategory("", title, "", "")
-            await { vm.uiState.first { st -> st.categories.any { it.titleRu == title } } }
+            // By its own record: a built-in category may have the same title.
+            await { vm.uiState.first { st -> st.categories.any { it.titleRu == title && it.id.startsWith("CAT_") } } }
         }
         val own = await { db.netOpsDao().getCustomCategoriesOnce() }
         assertEquals(setOf("Безопасность", "Мониторинг"), own.map { it.titleRu }.toSet())
@@ -338,7 +340,27 @@ class NetOpsViewModelSessionTest {
         await { vm.uiState.first { it.activeSession?.canSkipCheck == true } }
         vm.skipRunningCheck()
         await { vm.uiState.first { it.activeSession == null && it.profile.xp > 0 } }
-        assertEquals(course.steps[step.index + 1].key, await { vm.openStepKey.first { it != null } })
+        assertEquals(course.steps[step.index + 1].key, vm.openStepKey.value)
         assertTrue(await { vm.lessonProgress.first { it[step.key]?.isSkipped == true } }.getValue(step.key).let { !it.isPassed })
+    }
+
+    @Test
+    fun `a screen that opens while a setting is being saved shows the new value`() {
+        val store = AiConfigStore(ApplicationProvider.getApplicationContext<Context>())
+        repeat(20) { round ->
+            runBlocking {
+                // Readers join at different moments of the write; DataStore 1.1.7 lost the value for a quarter of them.
+                val readers = (0 until 6).map { k ->
+                    async(Dispatchers.Default) {
+                        val start = System.nanoTime() + k * 300_000L
+                        while (System.nanoTime() < start) Thread.onSpinWait()
+                        withTimeout(15_000) { store.cachePrefsFlow.first { it.aiShare == round } }
+                    }
+                }
+                store.savePracticeAiShare(round)
+                readers.forEach { it.await() }
+            }
+        }
+        await { store.savePracticeAiShare(null) }
     }
 }

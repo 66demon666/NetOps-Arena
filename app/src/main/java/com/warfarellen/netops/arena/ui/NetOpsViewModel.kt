@@ -617,6 +617,8 @@ class NetOpsViewModel(
                 ?: mode.titleRu
 
             val firstTopoGraph = questions.firstOrNull()?.let(::openingGraph)
+            // The start ends here: once the session is shown it can be closed, and the next start must not be ignored.
+            sessionStart = null
             activeSessionFlow.value = ActiveSessionState(
                 mode = mode,
                 difficulty = chosenDifficulty,
@@ -4589,6 +4591,7 @@ class NetOpsViewModel(
                 topicGenFlow.value = com.warfarellen.netops.arena.ui.coach.TopicGenUiState(topicId, message = AppText.get(R.string.net_ops_view_model_dlya_proverki_net_zadach), isError = true)
                 return@launch
             }
+            courseCheckJob = null
             openStepCheck(topic, step, questions)
         }
     }
@@ -4635,6 +4638,8 @@ class NetOpsViewModel(
         questions: List<ChallengeQuestion>
     ) {
         val firstTopo = questions.first().let(::openingGraph)
+        // Before the check is shown: a check skipped at once has already opened the next step.
+        _openStepKey.value = null
         activeSessionFlow.value = ActiveSessionState(
             mode = GameMode.TRACK_DRILL,
             difficulty = QuizDifficulty.ADAPTIVE,
@@ -4648,7 +4653,6 @@ class NetOpsViewModel(
             courseTopicId = topic.id,
             canSkipCheck = step.canSkip
         )
-        _openStepKey.value = null
     }
 
     /** AI writes the check of a step. The tasks are saved with the step, so a check that was left waiting starts at once later. */
