@@ -687,7 +687,8 @@ private fun Tools(
     live: Live, board: Board, camera: Camera, isSelecting: Boolean, isPanelOpen: Boolean, modifier: Modifier,
     onFit: () -> Unit, onBottleneck: () -> Unit, onSelect: (() -> Unit)?, onArrange: (() -> Unit)?, onUndo: () -> Unit, onRedo: () -> Unit
 ) = Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    if (!isPanelOpen) MiniMap(board, camera, live.faults, Modifier.size(104.dp, 76.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)))
+    // Networks of the stand are small, and a map of them would only hide the next outlet.
+    if (!isPanelOpen && live.practice == null) MiniMap(board, camera, live.faults, Modifier.size(104.dp, 76.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)))
     Tool(Icons.Rounded.Speed, R.string.provider_bottleneck, "provider_bottleneck", onClick = onBottleneck)
     Tool(Icons.Rounded.FitScreen, R.string.provider_fit, "provider_fit", onClick = onFit)
     if (isPanelOpen) return@Column
