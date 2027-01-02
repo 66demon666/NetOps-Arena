@@ -338,7 +338,7 @@ class NetOpsViewModelSessionTest {
         await { vm.uiState.first { it.activeSession?.canSkipCheck == true } }
         vm.skipRunningCheck()
         await { vm.uiState.first { it.activeSession == null && it.profile.xp > 0 } }
-        assertEquals(course.steps[step.index + 1].key, vm.openStepKey.value)
+        assertEquals(course.steps[step.index + 1].key, await { vm.openStepKey.first { it != null } })
         assertTrue(await { vm.lessonProgress.first { it[step.key]?.isSkipped == true } }.getValue(step.key).let { !it.isPassed })
     }
 }
