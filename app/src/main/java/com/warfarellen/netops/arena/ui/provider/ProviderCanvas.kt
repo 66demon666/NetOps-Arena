@@ -522,12 +522,12 @@ internal class Painter(val live: Live, val board: Board, val c: ColorScheme, val
             drawCircle(if (isLost) c.error else c.primary, 12f, Offset(n.x, n.y))
             text("${i + 1}", n.x, n.y - 8, 12f, if (isLost) c.onError else c.onPrimary, isBold = true, isCentred = true)
         }
-        if (k.zoom >= 0.42f) n.spots.forEach { s -> socket(n, s, marks, from, dim) }
+        if (k.zoom >= 0.34f) n.spots.forEach { s -> socket(n, s, marks, from, dim) }
         if (board.fault(n, marks.faults) != null) {
             drawCircle(c.error, Board.FAULT, Offset(n.x + n.width, n.y))
             text("!", n.x + n.width, n.y - 10, 15f, c.onError, isBold = true, isCentred = true)
         }
-        if (n.block != null && !n.isSend && k.zoom >= 0.42f) body(n.block, n.x + 12, n.y + Shape.HEAD, n.width - 24, dim)
+        if (n.block != null && !n.isSend && k.zoom >= 0.34f) body(n.block, n.x + 12, n.y + Shape.HEAD, n.width - 24, dim)
     }
 
     private fun DrawScope.block(n: Node, b: Block, use: Double, dim: Float) {
@@ -601,7 +601,7 @@ internal class Painter(val live: Live, val board: Board, val c: ColorScheme, val
     /** The half of a board that sends: how full every cable is. */
     private fun DrawScope.sender(n: Node, b: Block, k: Camera, dim: Float) {
         text(blockName(w, b) + ": " + AppText.get(R.string.provider_half_send), n.x + 12, n.y + 8, 14f, c.onSurface.copy(alpha = dim), n.width - 24, isBold = true)
-        if (k.zoom < 0.42f) return
+        if (k.zoom < 0.34f) return
         cables(b).take(5).forEachIndexed { i, x ->
             val y = n.y + Shape.HEAD - 4 + i * 16
             val use = report.useOf(x.id)

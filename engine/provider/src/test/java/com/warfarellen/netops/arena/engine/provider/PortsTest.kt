@@ -165,4 +165,16 @@ class PortsTest {
             boxes.forEach { (x, y, width, height) -> assertTrue("wire ${way.wire} $a $b through $x $y", maxOf(a.first, b.first) <= x || minOf(a.first, b.first) >= x + width || maxOf(a.second, b.second) <= y || minOf(a.second, b.second) >= y + height) }
         } }
     }
+
+    @Test fun aBlockBehindAnOutletPushesTheSendingHalf() {
+        val lesson = Stand.lessons[1]
+        val w = lesson.world()
+        val board = w.boards(lesson.device(w)).single()
+        val t = Provider.buildAfter(w, BlockType.COPY, End(board.id, "rx"))
+        assertEquals(null, t.problem)
+        val copy = t.world.blocks.last()
+        assertTrue(copy.x >= board.x + Shape.WIDTH)
+        assertTrue("the board sends from the right of the new block", t.world.block(board.id)!!.tx >= copy.x + Shape.WIDTH + Shape.GAP)
+        assertTrue(Math.abs(copy.y - board.y) < 100)
+    }
 }

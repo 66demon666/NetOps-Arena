@@ -385,7 +385,13 @@ private fun ProviderContent(game: ProviderGame, live: Live, ai: ProviderAiState,
     }
 
     // The card a panel tells about must not hide under that panel.
-    LaunchedEffect(noticesHeight) { cover(shown != null); camera.clamp() }
+    LaunchedEffect(noticesHeight) {
+        val before = camera.top
+        cover(shown != null)
+        // The text of a task folds and unfolds: the scheme under it goes along and stays in sight.
+        if (practice != null && camera.isPlaced && view is View.Inside) camera.y -= (camera.top - before) / camera.zoom
+        camera.clamp()
+    }
     LaunchedEffect(shown, view.key) {
         cover(shown != null)
         val n = when (shown) { is Panel.OfBlock -> board.node(shown.id); is Panel.OfPort -> board.node(shown.port.block); is Panel.After -> board.node(shown.from.block); is Panel.OfZone -> board.plan?.rooms?.firstOrNull { it.zone == shown.zone }?.at?.let { Node(it.x, it.y, it.width, it.height, emptyList(), emptyList(), shelf = Rack.Shelf(Rack.Panel.PATCH, 0, 0)) }; null -> null; else -> marks.card?.let { key -> board.nodes.firstOrNull { it.key == key } } }

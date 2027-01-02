@@ -299,8 +299,16 @@ object Provider {
         val device = b.device ?: return no(w, Problem.OUTSIDE)
         val inlet = Flowchart.inlet(type, from.socket) ?: return no(w, Problem.SAME_WAY)
         val dy = Shape.at(b.type, from.socket).second - Shape.at(type, inlet).second
-        val t = build(w, type, device, b.x + Shape.WIDTH + 100f, b.y + if (type.isBoard) 0f else dy)
-        if (t.problem != null) return t
+        val x = b.x + Shape.WIDTH + 100f
+        val y = b.y + if (type.isBoard) 0f else dy
+        // The sending halves are the end of a scheme: they give way, so that it goes on to the right. Other blocks stay, and a second branch goes below them.
+        val ends = w.boards(device).filter { it.tx >= b.x + Shape.WIDTH && it.tx < x + Shape.WIDTH + Shape.GAP }
+        val isOpen = ends.isNotEmpty() && isFree(snap(x), snap(y), Shape.WIDTH, Shape.height(type), w.inside(device).map { Box(it.x, it.y, Shape.WIDTH, Shape.height(it.type)) })
+        val step = if (isOpen) snap(x + Shape.WIDTH + 100f) - ends.minOf { it.tx } else 0f
+        val edge = ends.minOfOrNull { it.tx } ?: 0f
+        val roomy = if (!isOpen) w else w.copy(blocks = w.blocks.map { o -> if (o.device != device) o else o.copy(x = if (o.x >= edge) snap(o.x + step) else o.x, tx = if (o.type.isBoard && o.tx >= edge) snap(o.tx + step) else o.tx) })
+        val t = build(roomy, type, device, x, y)
+        if (t.problem != null) return Turn(w, t.problem)
         return join(t.world, from, End(w.nextId, inlet)).let { j -> if (j.problem != null) Turn(w, j.problem) else Turn(j.world.copy(edits = w.edits + 1)) }
     }
 
