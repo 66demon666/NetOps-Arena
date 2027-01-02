@@ -83,6 +83,8 @@ class EventsTest {
             assertTrue(raw, p.isNotEmpty())
             assertTrue(got == null || got.first.choices.all { c -> c.success.effects.none { it.verb == Verb.TEAR || it.value > 150 } })
         }
+        val twice = Director.read(story("", "money-30").replace("\"hours\":1", "\"hours\":1,\"money\":30"), Stage(), Events(), "ai_1", mutableListOf())!!.first.choices.first()
+        assertEquals(30 to emptyList<Effect>(), twice.money to twice.success.effects)
         assertNull(Director.read("not json", Stage(), Events(), "a", mutableListOf()))
     }
 

@@ -6,7 +6,7 @@ Quick architectural guide and component map for navigating modules, engines, con
 
 ## 1. Module Architecture & Dependency Graph
 
-Gradle workspace defines **17 modules** (`settings.gradle.kts`):
+Gradle workspace defines **19 modules** (`settings.gradle.kts`):
 
 ```
 :app

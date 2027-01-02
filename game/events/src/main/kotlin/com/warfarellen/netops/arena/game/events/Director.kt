@@ -42,8 +42,11 @@ object Director {
         val choices = (o["choices"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map { c ->
             val fail = c.text("fail_result")
             val chance = c.text("chance").toIntOrNull()?.coerceIn(10, 90)
-            Choice(c.text("text"), (c.text("hours").toDoubleOrNull()?.toInt() ?: 0).coerceIn(0, 4), (c.text("money").toDoubleOrNull()?.toInt() ?: 0).coerceIn(0, 150), chance = chance?.takeIf { fail.isNotEmpty() }?.let { Chance(it) },
-                success = Outcome(effects(c["effects"], true), c.text("result")), failure = if (chance != null && fail.isNotEmpty()) Outcome(effects(c["fail_effects"], true), fail) else null)
+            val price = (c.text("money").toDoubleOrNull()?.toInt() ?: 0).coerceIn(0, 150)
+            // A model likes to name the price twice, as "money" and as an effect; the player pays once.
+            fun paidOnce(l: List<Effect>) = if (price == 0) l else l.filterNot { it.verb == Verb.MONEY && it.value < 0 }
+            Choice(c.text("text"), (c.text("hours").toDoubleOrNull()?.toInt() ?: 0).coerceIn(0, 4), price, chance = chance?.takeIf { fail.isNotEmpty() }?.let { Chance(it) },
+                success = Outcome(paidOnce(effects(c["effects"], true)), c.text("result")), failure = if (chance != null && fail.isNotEmpty()) Outcome(paidOnce(effects(c["fail_effects"], true)), fail) else null)
         }
         val quiet = (o["ignored"] as? JsonObject)?.let { Outcome(effects(it["effects"], true), it.text("result")) } ?: Outcome()
         val fixed = (o["fixed"] as? JsonObject)?.let { Outcome(effects(it["effects"], true), it.text("result")) }

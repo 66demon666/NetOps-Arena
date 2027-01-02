@@ -24,10 +24,16 @@ class GameAiTest {
     private fun ai(vararg replies: String) = GameAi { _, _, prompt, _ -> prompts += prompt; Result.success(replies[(prompts.size - 1).coerceAtMost(replies.size - 1)]) }
     private fun story(effect: String) = """{"from":"city","title":"A goat on the cabinet","text":"A goat stands on the cabinet and will not leave.","happens":[],"choices":[{"text":"Feed it","hours":1,"money":0,"effects":["$effect"],"result":"It eats and goes."},{"text":"Call the owner","hours":0,"money":20,"effects":["fame+1"],"result":"The owner comes in an hour."}],"ignored":{"effects":["fame-2"],"result":"It has eaten the label."}}"""
 
-    @Test fun `a story that breaks the rules is asked for again with the reason`() = runBlocking {
-        val (s, worker) = ai(story("fame+90"), story("fame+2")).story(AiConfig(), g, bank, "ai1").getOrThrow()
+    @Test fun `a forbidden effect is left out without another request`() = runBlocking {
+        val (s, _) = ai(story("fame+90"), story("fame+2")).story(AiConfig(), g, bank, "ai1").getOrThrow()
+        assertEquals(1, prompts.size)
+        assertEquals(emptyList<Any>(), s.choices.first().success.effects)
+    }
+
+    @Test fun `a story that cannot be used is asked for again with the reason`() = runBlocking {
+        val (s, worker) = ai(story("fame+2").replace("fame-2", "fame+2"), story("fame+2")).story(AiConfig(), g, bank, "ai1").getOrThrow()
         assertEquals(2, prompts.size)
-        assertTrue(prompts[1], "at most" in prompts[1])
+        assertTrue(prompts[1], "silence must cost" in prompts[1])
         assertEquals("A goat on the cabinet", s.title)
         assertEquals(null, worker)
     }
