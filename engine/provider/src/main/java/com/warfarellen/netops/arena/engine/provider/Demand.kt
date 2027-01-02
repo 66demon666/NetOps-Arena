@@ -85,22 +85,30 @@ data class Service(val quality: Double, val income: Double, val voiceDelay: Doub
 }
 
 /** Money of one second. */
-data class Money(val income: Double, val places: Double, val links: Double, val exits: Double, val addresses: Double) {
+data class Money(val income: Double, val places: Double, val links: Double, val exits: Double, val addresses: Double, /** Help of the city, so that an empty purse never ends the game. */ val help: Double = 0.0) {
     val spent: Double get() = places + links + exits + addresses
-    val net: Double get() = income - spent
+    val net: Double get() = income - spent + help
 
     companion object {
         const val PUBLIC_ADDRESS = 0.007
+        /** Enough for an exit, ports and copying: the smallest network that earns. */
+        const val MINIMUM = 130.0
 
         fun of(world: World, report: Report): Money {
             val site = world.places.filter { it.kind == PlaceKind.CLIENT }.map { it.id }.toSet()
-            return Money(
+            val money = Money(
                 world.blocks.filter { it.type == BlockType.SUBSCRIBERS && it.place !in site }.sumOf { Service.of(world, report, it).income },
                 world.places.sumOf { it.rent } * world.city.rent,
                 world.wires.sumOf { rentOf(world, it) },
                 world.blocks.filter { it.type == BlockType.INTERNET && it.place !in site }.sumOf { exitRent(world, it) },
                 report.publicHosts * PUBLIC_ADDRESS
             )
+            return when {
+                // Nobody is hurried while the first network is being built.
+                world.earned <= 0 && money.net < 0 -> money.copy(help = money.spent)
+                world.money < MINIMUM && money.net <= 0 -> money.copy(help = money.spent - money.income + 1)
+                else -> money
+            }
         }
 
         fun exitRent(world: World, b: Block): Double = 0.2 * Math.pow(1.5, b.level - 1.0) * if (world.place(b.place)?.kind == PlaceKind.DATACENTER) (if (Research.PEERING in world.research) 0.35 else 0.6) else 1.0

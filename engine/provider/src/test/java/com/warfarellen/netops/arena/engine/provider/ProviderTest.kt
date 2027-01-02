@@ -8,6 +8,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProviderTest {
+    /** Seen on a phone: whoever read the texts for some minutes had no money left for the first network. */
+    @Test fun anEmptyPurseNeverEndsTheGame() {
+        fun wait(w0: World, seconds: Int): World { var w = w0; repeat(seconds) { w = Provider.tick(w, Engine(w).run()).world }; return w }
+        val start = Provider.newGame(1, 0, "A")
+        val later = wait(start, 1800)
+        assertEquals(start.money, later.money, 0.01)
+        assertEquals(start.groups.sumOf { it.count }, later.groups.sumOf { it.count }, 0.01)
+        val broke = wait(start.copy(money = 0.0, earned = 50.0), 300)
+        assertTrue(broke.money >= Money.MINIMUM - 1)
+    }
+
     private val start = Provider.newGame(7, 0, "A")
     private val rich = start.copy(money = 1e6, points = 1e5, research = Research.entries.toSet())
     private fun World.of(type: BlockType) = blocks.first { it.type == type }
@@ -34,7 +45,7 @@ class ProviderTest {
     }
 
     @Test fun withoutServicePeopleLeaveButTheGameDoesNotEnd() {
-        val w = start.play(600)
+        val w = start.copy(earned = 50.0).play(600) // before the first income nobody is in a hurry
         assertTrue(w.groups.single().mood < 0.2)
         assertTrue(w.groups.single().count > 1)
         assertTrue(w.money in 0.0..Provider.START_MONEY)

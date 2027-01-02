@@ -381,6 +381,7 @@
     <string name="provider_money_places">Аренда точек</string>
     <string name="provider_money_links">Каналы</string>
     <string name="provider_money_exits">Интернет</string>
+    <string name="provider_money_help">Помощь города, пока нет прибыли</string>
     <string name="provider_money_addresses">Публичные адреса</string>
     <string name="provider_money_total">Итого</string>
     <string name="provider_fold">Свернуть в устройство</string>

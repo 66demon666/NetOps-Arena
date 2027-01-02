@@ -155,8 +155,10 @@ private fun ProviderContent(game: ProviderGame, live: Live, ai: ProviderAiState,
     fun build(type: BlockType) {
         val p = nearest() ?: return
         // In the middle of what the player sees, or in the point they look at from afar.
-        val x = camera.x + camera.width / 2 / camera.zoom - 95
-        val y = camera.y + camera.height * 0.35f / camera.zoom - 60
+        // The first blocks go into one column beside the people, so that the whole network fits on a phone.
+        val guided = if (step?.build != type) null else when (type) { BlockType.PORTS -> 70f; BlockType.COPY -> 300f; else -> 450f }
+        val x = if (guided != null) p.x + 290 else camera.x + camera.width / 2 / camera.zoom - 95
+        val y = if (guided != null) p.y + guided else camera.y + camera.height * 0.35f / camera.zoom - 60
         scope.launch {
             val t = game.edit { Provider.build(it, type, p.id, if (p.holds(x, y)) x else p.x + p.width / 2 - 95, if (p.holds(x, y)) y else p.y + p.height / 2 - 60) } ?: return@launch
             if (t.problem == null) t.world.blocks.last().let { b -> if (!isWide) panel = null; cover(isWide); camera.reveal(Board(t.world), b.id); if (step == null) picked = setOf(b.id) }

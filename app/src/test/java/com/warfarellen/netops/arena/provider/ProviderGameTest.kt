@@ -50,7 +50,6 @@ class ProviderGameTest {
     @Test fun theGuideLeadsToAnIncome() = runBlocking {
         val game = game()
         game.open()
-        assertTrue(game.live.value!!.money.net < 0)
         assertTrue(game.follow() > 4)
         assertTrue("net ${game.live.value!!.money.net}", game.live.value!!.money.net > 0)
     }

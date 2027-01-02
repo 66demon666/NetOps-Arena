@@ -338,7 +338,7 @@ object Provider {
 
         val groups = w.groups.map { g ->
             val (b, s) = services.entries.firstOrNull { it.key.id == g.block } ?: return@map g
-            if (b.place in sites) return@map g
+            if (b.place in sites || w.earned <= 0 && s.quality < 0.5) return@map g
             val market = marketOf(w.place(b.place) ?: return@map g, b.segment)
             val patience = if (b.segment == Segment.FLATS) 0.03 else 0.06
             val mood = (g.mood + (s.quality - g.mood) * patience).coerceIn(0.0, 1.0)

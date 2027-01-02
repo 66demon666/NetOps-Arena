@@ -583,6 +583,7 @@ internal fun MoneyPanel(live: Live, act: PanelActions, onMove: (City) -> Unit) {
     Head(stringResource(R.string.provider_money_title), null, act.close)
     Pair2(stringResource(R.string.provider_money_income), "+" + credits(m.income), MaterialTheme.colorScheme.secondary)
     listOf(R.string.provider_money_places to m.places, R.string.provider_money_links to m.links, R.string.provider_money_exits to m.exits, R.string.provider_money_addresses to m.addresses).forEach { (t, v) -> if (v > 0) Pair2(stringResource(t), "−" + credits(v)) }
+    if (m.help > 0) Pair2(stringResource(R.string.provider_money_help), "+" + credits(m.help))
     Pair2(stringResource(R.string.provider_money_total), credits(m.net), if (m.net >= 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
     Label(stringResource(R.string.provider_city_title))
     Row(verticalAlignment = Alignment.CenterVertically) {

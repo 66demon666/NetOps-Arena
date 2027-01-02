@@ -381,6 +381,7 @@
     <string name="provider_money_places">Rent of points</string>
     <string name="provider_money_links">Links</string>
     <string name="provider_money_exits">Internet</string>
+    <string name="provider_money_help">Help of the city while there is no profit</string>
     <string name="provider_money_addresses">Public addresses</string>
     <string name="provider_money_total">Total</string>
     <string name="provider_fold">Fold into a device</string>
