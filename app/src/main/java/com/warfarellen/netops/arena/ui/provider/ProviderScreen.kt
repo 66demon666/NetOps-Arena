@@ -230,7 +230,7 @@ private fun ProviderContent(game: ProviderGame, live: Live, ai: ProviderAiState,
             onSelect = { isSelecting = !isSelecting; picked = emptySet(); panel = null; from = null },
             onUndo = { scope.launch { game.undo() } }, onRedo = { scope.launch { game.redo() } })
 
-        Column(Modifier.align(if (isWide) Alignment.BottomStart else Alignment.BottomCenter).fillMaxWidth(if (isWide && shown != null) 0.58f else 1f)) {
+        Column(Modifier.align(if (isWide) Alignment.BottomStart else Alignment.BottomCenter).fillMaxWidth().padding(end = if (isWide && shown != null) 380.dp else 0.dp)) {
             SnackbarHost(snack, Modifier.padding(horizontal = 8.dp))
             if (isSelecting) SelectionBar(
                 picked.size, onCopy = {

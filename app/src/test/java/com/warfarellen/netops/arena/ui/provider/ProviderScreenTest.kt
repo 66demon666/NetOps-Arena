@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -108,6 +109,8 @@ class ProviderScreenTest {
                 tap("provider_build")
                 rule.onNodeWithTag("provider_build_${step.build!!.name}").performScrollTo().performClick()
                 rule.waitUntil(5000) { world.blocks.size > w.blocks.size }
+                // The panel closes a moment after the block is there.
+                rule.waitUntil(5000) { rule.onAllNodesWithTag("provider_panel").fetchSemanticsNodes().isEmpty() }
             } else {
                 tap("provider_fit")
                 listOf(step.from!!, step.to!!).forEach { tapSocket(it) }

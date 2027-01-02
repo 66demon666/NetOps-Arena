@@ -236,6 +236,8 @@ internal fun ProviderCanvas(live: Live, board: Board, camera: Camera, marks: Mar
                     when {
                         isMulti -> Unit
                         from != null -> {
+                            // The finger may have moved since the last frame: the wire ends where it was lifted.
+                            drag.wx = wx(change.position); drag.wy = wy(change.position)
                             val target = now.hit(drag.wx, drag.wy, slop * 1.4f, false)
                             val end = (target as? Hit.OnSpot)?.spot?.end ?: (target as? Hit.OnNode)?.node?.let { n -> n.spots.filter { fits(now, from.end, it.end) }.singleOrNull()?.end }
                             if (end != null && end != from.end) act.onJoin(from.end, end)
