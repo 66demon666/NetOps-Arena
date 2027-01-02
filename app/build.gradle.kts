@@ -12,8 +12,8 @@ android {
     applicationId = "com.warfarellen.netops.arena"
     minSdk = 24
     targetSdk = 36
-    versionCode = 7
-    versionName = "6.1"
+    versionCode = 8
+    versionName = "1.0 beta"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -86,6 +86,7 @@ dependencies {
   implementation(project(":engine:subnet"))
   implementation(project(":engine:topology"))
   implementation(project(":engine:career"))
+  implementation(project(":engine:provider"))
   implementation(project(":engine:anatomy"))
   implementation(project(":engine:ai"))
   implementation(project(":engine:visualization"))

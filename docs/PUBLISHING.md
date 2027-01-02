@@ -45,7 +45,7 @@ keytool -genkeypair -v -keystore netops-release.jks -alias netops -keyalg RSA -k
 
 ## 4. Выпустить версию на GitHub
 
-[Actions → Release APK](https://github.com/66demon666/NetOps-Arena/actions/workflows/release.yml) → Run workflow → тег `v6.1`. Сборка создаст страницу релиза с подписанным APK. Файл AAB для Google Play лежит в артефактах того же запуска.
+[Actions → Release APK](https://github.com/66demon666/NetOps-Arena/actions/workflows/release.yml) → Run workflow → тег `v1.0-beta`. Сборка создаст страницу релиза с подписанным APK. Файл AAB для Google Play лежит в артефактах того же запуска.
 
 На телефоне со сборкой из чата новая версия не установится поверх: у неё другая подпись. Порядок такой:
 
@@ -53,7 +53,7 @@ keytool -genkeypair -v -keystore netops-release.jks -alias netops -keyalg RSA -k
 2. Убедитесь, что файл сохранился, и удалите старую версию.
 3. Установите новую и загрузите копию. Ключи API введите заново.
 
-Для следующих версий сначала увеличьте `versionCode` и `versionName` в `app/build.gradle.kts` и добавьте `changelogs/<versionCode>.txt` в `fastlane/metadata/android/ru-RU/`. Тег должен совпадать с `versionName`.
+Для следующих версий сначала увеличьте `versionCode` и `versionName` в `app/build.gradle.kts` и добавьте `changelogs/<versionCode>.txt` в `fastlane/metadata/android/ru-RU/`. Тег должен совпадать с `versionName`, пробел в нём заменяется дефисом: `1.0 beta` → `v1.0-beta`.
 
 ## 5. F-Droid
 

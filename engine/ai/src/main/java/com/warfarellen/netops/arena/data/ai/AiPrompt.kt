@@ -143,6 +143,8 @@ enum class AiPrompt(val activity: AiActivity?) {
     LESSON_VISUALS(null),
     RETRY_CUT_OFF(null),
     RETRY_BAD_ANSWER(null),
+    PROVIDER_ORDER_SYSTEM(AiActivity.PROVIDER),
+    PROVIDER_ORDER(AiActivity.PROVIDER),
     CAREER_DIRECTOR_SYSTEM(AiActivity.CAREER),
     CAREER_TURN(AiActivity.CAREER),
     CAREER_PERSON_SYSTEM(AiActivity.CAREER),

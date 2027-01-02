@@ -1,0 +1,105 @@
+package com.warfarellen.netops.arena.provider
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.warfarellen.netops.arena.data.local.NetOpsDatabase
+import com.warfarellen.netops.arena.engine.provider.BlockType
+import com.warfarellen.netops.arena.engine.provider.End
+import com.warfarellen.netops.arena.engine.provider.Problem
+import com.warfarellen.netops.arena.engine.provider.Provider
+import com.warfarellen.netops.arena.model.AppText
+import com.warfarellen.netops.arena.ui.provider.firstStep
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "ru")
+class ProviderGameTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val db = Room.inMemoryDatabaseBuilder(context, NetOpsDatabase::class.java).allowMainThreadQueries().build()
+    private var clock = 1_800_000_000_000L
+    private fun game() = ProviderGame(db.netOpsDao(), { clock }, work = Dispatchers.Unconfined)
+
+    @Before fun texts() = AppText.init(context)
+    @After fun close() = db.close()
+
+    /** Does what the guide asks for until it has nothing more to say. */
+    private suspend fun ProviderGame.follow(): Int {
+        var n = 0
+        while (true) {
+            val w = live.value!!.world
+            val step = firstStep(w)?.takeIf { it.build != null || it.from != null } ?: return n
+            val p = w.places.first()
+            val t = step.build?.let { type -> edit { Provider.build(it, type, p.id, p.x + 300 + n * 20, p.y + 200) } } ?: edit { Provider.join(it, step.from!!, step.to!!) }
+            assertNull("step $n", t!!.problem)
+            if (++n > 40) error("the guide does not end")
+        }
+    }
+
+    @Test fun theGuideLeadsToAnIncome() = runBlocking {
+        val game = game()
+        game.open()
+        assertTrue(game.follow() > 4)
+        assertTrue("net ${game.live.value!!.money.net}", game.live.value!!.money.net > 0)
+    }
+
+    @Test fun theNetworkIsSavedAndEarnsWhileClosed() = runBlocking {
+        val first = game()
+        first.open(); first.follow()
+        val world = first.live.value!!.world
+        clock += 3600_000
+        val second = game()
+        second.open()
+        val now = second.live.value!!.world
+        assertEquals(world.blocks, now.blocks)
+        assertEquals(world.wires, now.wires)
+        assertTrue(now.money > world.money)
+        assertEquals(now.money - world.money, second.away.value!!.money, 1.0)
+    }
+
+    @Test fun undoReturnsTheBlockAndTheMoney() = runBlocking {
+        val game = game()
+        game.open()
+        val before = game.live.value!!.world
+        val p = before.places.first()
+        game.edit { Provider.build(it, BlockType.PORTS, p.id, p.x + 300, p.y + 200) }
+        val after = game.live.value!!.world
+        assertTrue(after.money < before.money)
+        game.undo()
+        assertEquals(before.blocks, game.live.value!!.world.blocks)
+        assertEquals(before.money, game.live.value!!.world.money, 0.001)
+        game.redo()
+        assertEquals(after.blocks, game.live.value!!.world.blocks)
+    }
+
+    @Test fun aRefusedChangeKeepsTheNetwork() = runBlocking {
+        val game = game()
+        game.open()
+        val w = game.live.value!!.world
+        val line = w.blocks.first { it.type == BlockType.SUBSCRIBERS }
+        val t = game.edit { Provider.join(it, End(line.id, "line"), End(line.id, "line")) }
+        assertNotNull(t!!.problem)
+        assertTrue(t.problem is Problem)
+        assertEquals(w, game.live.value!!.world)
+    }
+
+    @Test fun aResetBeginsAnew() = runBlocking {
+        val game = game()
+        game.open(); game.follow()
+        db.netOpsDao().clearProvider()
+        game.open()
+        assertTrue(game.live.value!!.world.wires.isEmpty())
+        assertEquals(false, game.live.value!!.canUndo)
+    }
+}

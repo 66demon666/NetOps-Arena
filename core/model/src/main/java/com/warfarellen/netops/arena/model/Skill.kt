@@ -30,7 +30,7 @@ enum class Skill(val title: String, val words: List<String> = emptyList()) {
  */
 @Immutable
 data class Evidence(val id: String, val mode: Mode, val skills: Set<Skill>, val title: String, val fact: String, val points: Int, val atMillis: Long) {
-    enum class Mode { EXPLAIN, LIE, INTERVIEW, CAREER }
+    enum class Mode { EXPLAIN, LIE, INTERVIEW, CAREER, PROVIDER }
 
     companion object {
         /** Own words or a clean first try are worth more than a choice from a list; a hard case more than an easy one. */

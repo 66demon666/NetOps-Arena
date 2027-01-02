@@ -186,7 +186,7 @@ class CareerGame(
             Evidence.Mode.EXPLAIN -> CareerEngine.Gain.TAUGHT to R.string.career_gain_taught
             Evidence.Mode.LIE -> CareerEngine.Gain.CAUGHT to R.string.career_gain_caught
             Evidence.Mode.INTERVIEW -> CareerEngine.Gain.HIRED to R.string.career_gain_hired
-            Evidence.Mode.CAREER -> return null
+            Evidence.Mode.CAREER, Evidence.Mode.PROVIDER -> return null
         }
         var id: Int? = null
         val state = play { s -> id = s.nextId.takeIf { engine.canGain(s, what, e.id) }; engine.gain(s, what, e.id, e.points, AppText.get(title, e.title), student) }

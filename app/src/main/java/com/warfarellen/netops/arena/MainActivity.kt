@@ -997,6 +997,7 @@ private fun NetOpsMainShell(
                 currentRoute == "lab/explain" -> AppText.get(R.string.explain_title)
                 currentRoute == "lab/interview" -> AppText.get(R.string.interview_title)
                 currentRoute == "lab/skills" -> AppText.get(R.string.skills_title)
+                currentRoute == "lab/provider" -> AppText.get(R.string.provider_title)
                 currentRoute == "lab/career" -> AppText.get(R.string.career_title)
                 currentRoute == "lab/cidr" -> AppText.get(R.string.main_activity_laboratoriya_cidr_kalkulyator)
                 else -> currentTab.label
@@ -1007,7 +1008,9 @@ private fun NetOpsMainShell(
     val openAiSettings: () -> Unit = viewModel::openAiSettings
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 680.dp
+        // The network of the game takes the whole screen.
+        val isWhole = currentRoute == "lab/provider"
+        val useRail = maxWidth >= 680.dp && !isWhole
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -1015,7 +1018,7 @@ private fun NetOpsMainShell(
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 Column {
-                if (!useRail) {
+                if (!useRail && !isWhole) {
                     Column {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         NavigationBar(
@@ -1154,6 +1157,7 @@ private fun NetOpsMainShell(
                                 onOpenWireLab = { viewModel.openPacketLab() },
                                 onOpenProtocolStepper = { navController.navigate("lab/stepper") },
                                 onOpenPacketBuilder = { navController.navigate("lab/builder") },
+                                onOpenProvider = { navController.navigate("lab/provider") },
                                 onOpenAnatomy = { viewModel.openDeviceAnatomy(DeviceArchitectureType.SWITCH_L2) },
                                 onOpenLie = { navController.navigate("lab/lie") },
                                 onOpenSupport = { navController.navigate("lab/explain") },
@@ -1228,6 +1232,17 @@ private fun NetOpsMainShell(
                                 onDeleteCustom = viewModel::deletePacketScenario,
                                 onConsumeOpen = viewModel::consumeOpenPacketScenario,
                                 onLoadCustom = viewModel::loadPacketScenarios
+                            )
+                        }
+                        composable("lab/provider") {
+                            val context = LocalContext.current
+                            val game = remember { com.warfarellen.netops.arena.provider.ProviderGame.shared(context) }
+                            com.warfarellen.netops.arena.ui.provider.ProviderScreen(
+                                game = game,
+                                ai = viewModel.providerAi.collectAsStateWithLifecycle().value,
+                                hasAi = uiState.aiConfig.forActivity(com.warfarellen.netops.arena.data.ai.AiActivity.PROVIDER).isConfigured,
+                                onAsk = { viewModel.writeProviderOrder(game, it) },
+                                onExit = { navController.popBackStack() }
                             )
                         }
                         composable("lab/career") {

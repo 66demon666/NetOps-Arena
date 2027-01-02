@@ -1,0 +1,1 @@
+New game “Own provider”: build a network out of blocks, lay a backbone between points and earn from subscribers. Practice → Under the hood.
