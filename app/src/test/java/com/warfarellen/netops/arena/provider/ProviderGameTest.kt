@@ -97,12 +97,13 @@ class ProviderGameTest {
         assertEquals(w, game.live.value!!.world)
     }
 
-    @Test fun aGameOfTheOldVersionIsConvertedAndKept() = runBlocking {
+    @Test fun anOldGameIsKeptAsideAndANewOneBegins() = runBlocking {
         val old = javaClass.classLoader!!.getResource("old-save.json")!!.readText()
         db.netOpsDao().saveProvider(com.warfarellen.netops.arena.data.local.ProviderGameEntity(stateJson = old, updatedAtMillis = clock))
         val game = game()
         game.open()
-        assertEquals(2, game.live.value!!.world.devices.size)
+        assertEquals(0, game.live.value!!.world.devices.size)
+        assertEquals(1, game.live.value!!.world.places.size)
         db.query("SELECT stateJson FROM provider_games WHERE id = 2", null).use { c -> assertTrue(c.moveToFirst()); assertEquals(old, c.getString(0)) }
         assertTrue(!com.warfarellen.netops.arena.engine.provider.WorldCodec.isOld(db.netOpsDao().getProvider()!!.stateJson))
     }

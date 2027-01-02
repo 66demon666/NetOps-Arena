@@ -165,7 +165,7 @@ internal fun FixCard(live: Live, f: Fix, act: PanelActions) {
 }
 
 /** A way out that puts a block into the device. Null when it is there already or the open task does not allow it. */
-private fun put(live: Live, device: Int, type: BlockType, title: String, about: String, act: PanelActions): Fix? {
+internal fun put(live: Live, device: Int, type: BlockType, title: String, about: String, act: PanelActions): Fix? {
     val w = live.world
     val d = w.device(device) ?: return null
     if (w.inside(device).any { it.type == type } || act.only != null && type !in act.only) return null
@@ -224,7 +224,7 @@ internal fun fixesFor(live: Live, reason: Reason, block: Int, port: String?, act
     val device = b.device
     if (device != null && b.type == BlockType.MMU && port != null) return queueFixes(live, device, port, act)
     return buildList {
-        if (device != null) com.warfarellen.netops.arena.engine.provider.Stand.cure(reason).filter { !it.isRetired && it !in com.warfarellen.netops.arena.engine.provider.Pipeline.builtIn && (it.isBoard || w.inside(device).none { o -> o.type == it }) }.forEach { t ->
+        if (device != null) com.warfarellen.netops.arena.engine.provider.Stand.cure(reason).filter { it !in com.warfarellen.netops.arena.engine.provider.Pipeline.builtIn && (it.isBoard || w.inside(device).none { o -> o.type == it }) }.forEach { t ->
             put(live, device, t, AppText.get(R.string.provider_fix_do_build, AppText.get(blockTitle(t))), AppText.get(blockAbout(t)).substringBefore(". ").removeSuffix(".") + ".", act)?.let(::add)
         }
         if ((reason == Reason.OVERLOAD || reason == Reason.LINE_BUSY || reason == Reason.TABLE_FULL || reason == Reason.NO_ARP) && b.type.isUpgradable && !b.isNative) add(Fix("LEVEL", AppText.get(R.string.provider_fix_do_level, AppText.get(blockTitle(b.type))), AppText.get(R.string.provider_fix_do_level_about), Provider.upgradePrice(w, b)) { act.edit { Provider.upgrade(it, b.id) } })

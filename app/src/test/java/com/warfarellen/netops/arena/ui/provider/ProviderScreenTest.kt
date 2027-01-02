@@ -19,12 +19,14 @@ import com.warfarellen.netops.arena.data.local.NetOpsDatabase
 import com.warfarellen.netops.arena.engine.provider.BlockType
 import com.warfarellen.netops.arena.engine.provider.Chassis
 import com.warfarellen.netops.arena.engine.provider.End
+import com.warfarellen.netops.arena.engine.provider.Floor
 import com.warfarellen.netops.arena.engine.provider.Link
 import com.warfarellen.netops.arena.engine.provider.Orders
 import com.warfarellen.netops.arena.engine.provider.Peer
 import com.warfarellen.netops.arena.engine.provider.PlaceKind
 import com.warfarellen.netops.arena.engine.provider.Provider
 import com.warfarellen.netops.arena.engine.provider.Research
+import com.warfarellen.netops.arena.engine.provider.Streets
 import com.warfarellen.netops.arena.engine.provider.Turn
 import com.warfarellen.netops.arena.engine.provider.World
 import com.warfarellen.netops.arena.model.AppText
@@ -89,19 +91,27 @@ class ProviderScreenTest {
         rule.waitForIdle()
     }
 
-    private fun tapCard(key: String) = Board(world).nodes.first { it.key == key }.let { tapAt(it.x + 60, it.y + 50) }
-    private fun openPoint(id: Int = world.places.first().id) { tap("provider_fit"); tapCard("p$id"); rule.onNodeWithTag("provider_point").assertIsDisplayed() }
+    private var layer = CityLayer.CABLES
+    private fun board() = Board(world, layer)
+    private fun tapCard(key: String) = board().nodes.first { it.key == key }.let { tapAt(it.x + 60, it.y + 50) }
+    private fun openObject(id: Int = world.places.first().id) { tap("provider_fit"); tapCard("p$id") }
+    private fun openPoint(id: Int = world.places.first().id) { openObject(id); scrollTap("provider_open_rack"); rule.onNodeWithTag("provider_rack").assertIsDisplayed() }
 
-    /** A port of a board on the front of its device. */
-    private fun tapPort(end: End) {
-        val b = world.block(end.block)!!
-        val own = (b.type.access + 1) / 2
-        val columns = own + if (b.type.fast > 0) (b.type.fast + 1) / 2 + 1 else 0
-        val i = end.socket.drop(1).toInt() - 1
-        val column = if (end.socket[0] == 'a') i / 2 else own + 1 + i / 2
-        rule.onNodeWithTag("provider_ports_${b.id}").performScrollTo().performTouchInput { click(Offset(width * (column + 0.5f) / columns, height * (0.25f + 0.5f * (i % 2)))) }
+    private fun front(place: Int = world.places.first().id) = Front(world, world.place(place)!!, 392f)
+    /** A port of a board on the front of its device, in points of the drawing. */
+    private fun port(end: End) = front(world.block(end.block)!!.place).jacks.first { it.end == end }.let { Offset(it.cx * 2, it.cy * 2) }
+    private fun tapPort(end: End) { val at = port(end); rule.onNodeWithTag("provider_cords").performTouchInput { click(at) }; rule.waitForIdle() }
+    private fun drag(tag: String, way: List<Offset>) {
+        rule.onNodeWithTag(tag).performTouchInput { down(way[0]); way.zipWithNext().forEach { (a, b) -> for (i in 1..6) { moveTo(a + (b - a) * (i / 6f)); advanceEventTime(20) } }; up() }
         rule.waitForIdle()
     }
+
+    /** A place on the drawing of a device, from cells to pixels. */
+    private fun cell(x: Float, y: Float) = Offset(x, y) * ((392f - 16) / 14 * 2)
+    private fun socket(end: End) = Chart(world, world.block(end.block)!!.device!!).at.getValue(end).let { cell(it.x, it.y) }
+    private fun on(c: Int) = (Offset((Floor.col(c) + 0.5f), (Floor.row(c) + 0.5f)) * ((392f - 16) / 12 * 2))
+    private fun lesson(n: Int) { tap("provider_tasks"); scrollTap("provider_lesson_$n"); until { game.live.value!!.practice?.number == n }; tap("provider_practice_fold") }
+    private fun work(seconds: Int) { runBlocking { repeat(seconds) { game.second() } }; rule.waitForIdle() }
 
     private fun rich(w: World) = follow(w).copy(money = 1e6, points = 5e4, research = Research.entries.toSet())
 
@@ -110,9 +120,11 @@ class ProviderScreenTest {
         shot("01-start")
         val place = world.places.first().id
         // The contract is signed on the map: a touch of the other network, then of the button.
+        layer = CityLayer.JOINTS
         tap("provider_fit"); tapCard(Peer.METRO.name); shot("02-contract"); scrollTap("provider_sign_$place")
         until { world.blocks.any { it.peer == Peer.METRO } }
-        tapCard("p$place"); shot("03-point")
+        layer = CityLayer.CABLES; tap("provider_city_CABLES")
+        openObject(); shot("03-house"); scrollTap("provider_open_rack"); shot("03-point")
         scrollTap("provider_add_device"); shot("04-devices"); scrollTap("provider_case_SMALL")
         until { world.devices.size == 1 }
         shot("05-device-in-rack")
@@ -126,18 +138,22 @@ class ProviderScreenTest {
         assertTrue(game.live.value!!.money.net > 0)
         shot("08-first-network")
         scrollTap("provider_dive_${world.devices.single().id}"); shot("09-inside")
-        goBack(); rule.onNodeWithTag("provider_point").assertIsDisplayed()
+        goBack(); rule.onNodeWithTag("provider_rack").assertIsDisplayed()
+        goBack(); rule.onNodeWithTag("provider_object").assertIsDisplayed()
         goBack(); rule.onNodeWithTag("provider_canvas").assertIsDisplayed()
         shot("10-city")
     }
 
     /** Two points, a border router with two operators and an exchange in the first. */
     private fun big(w0: World): World {
+        // Exchanges meet others only in a data centre.
         var w = Provider.openPlace(rich(w0), PlaceKind.DISTRICT, "Узел Северный", 0f, 300f).world
         val (a, b) = w.places.map { it.id }
         w = Provider.channel(w, a, b, Link.LEASED).world
         w = Provider.upgradePlace(Provider.upgradePlace(w, a).world, a).world
+        w = w.copy(places = w.places.map { if (it.id == a) it.copy(kind = PlaceKind.DATACENTER) else it })
         listOf(Peer.LONGHAUL, Peer.EXCHANGE).forEach { w = Provider.sign(w, null, it, a).world }
+        w = w.copy(places = w.places.map { if (it.id == a) it.copy(kind = PlaceKind.CABINET) else it })
         w = Provider.addDevice(w.copy(devices = emptyList(), blocks = w.blocks.filter { it.device == null }, wires = w.wires.filter { it.link == Link.LEASED }), a, Chassis.LARGE).world
         w = Orders.border.build(w, a)
         val ports = w.blocks.first { it.type == BlockType.PORTS }.id
@@ -151,14 +167,14 @@ class ProviderScreenTest {
         openPoint()
         val d = world.devices.single().id
         scrollTap("provider_dive_$d"); shot("20-border")
-        rule.onNodeWithTag("provider_stage_MEMORY").performScrollTo(); shot("21-memory")
+        rule.onNodeWithTag("provider_memory").performScrollTo(); shot("21-memory")
         val mmu = world.blocks.first { it.type == BlockType.MMU }.id
         val ref = game.live.value!!.report.queues.getValue(mmu).maxByOrNull { it.value.use }!!.key
         scrollTap("provider_queue_$ref")
         rule.onNodeWithTag("provider_queue_chart").assertIsDisplayed(); shot("22-queue")
         scrollTap("provider_alpha_4")
         until { world.block(mmu)!!.setup.alpha == 4.0 }
-        goBack(); rule.onNodeWithTag("provider_pipeline").assertIsDisplayed()
+        goBack(); rule.onNodeWithTag("provider_chart").assertIsDisplayed()
     }
 
     @Test fun aPacketIsLedThroughADevice() {
@@ -171,18 +187,38 @@ class ProviderScreenTest {
         assertTrue(n >= 4)
     }
 
-    @Test fun aBlockIsPutIntoAStep() {
+    @Test fun aBlockIsPutIntoALine() {
         show(prepare = ::rich)
         openPoint(); scrollTap("provider_dive_${world.devices.single().id}")
-        scrollTap("provider_add_SEARCH"); shot("25-offers"); scrollTap("provider_build_MAC")
+        tap("provider_add_block"); shot("25-offers"); scrollTap("provider_build_MAC"); shot("25-place"); scrollTap("provider_place_usual")
         until { world.blocks.any { it.type == BlockType.MAC } }
         shot("26-switch")
+        // A line is led by a finger, and a cut one is led anew.
+        val x = world.wires.first { world.block(it.a.block)?.type == BlockType.MAC }
+        runBlocking { game.edit { Provider.cut(it, x.id) } }; rule.waitForIdle(); shot("27-loose")
+        drag("provider_chart_lines", listOf(socket(x.a), socket(End(x.b.block, x.b.socket))))
+        until { world.wires.any { it.a == x.a && it.b == x.b } }
+        // The same by two touches.
+        runBlocking { game.edit { n -> Provider.cut(n, n.wires.first { it.a == x.a }.id) } }; rule.waitForIdle()
+        rule.onNodeWithTag("provider_chart_lines").performTouchInput { click(socket(x.a)) }; shot("28-outlet")
+        scrollTap("provider_into_MMU_${x.b.socket}")
+        until { world.wires.any { it.a == x.a } }
         scrollTap("provider_block_MAC"); rule.onNodeWithTag("provider_upgrade").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun aBlockIsMovedByALongTouch() {
+        show(prepare = ::rich)
+        openPoint(); scrollTap("provider_dive_${world.devices.single().id}")
+        val b = world.blocks.first { it.type == BlockType.COPY }
+        val box = com.warfarellen.netops.arena.engine.provider.Flowchart.box(b)
+        rule.onNodeWithTag("provider_chart_lines").performTouchInput { down(cell(box.col + 2f, box.row + 1.5f)); advanceEventTime(700); for (i in 1..8) { moveTo(cell(box.col + 2f + i, box.row + 1.5f)); advanceEventTime(30) }; up() }
+        until { com.warfarellen.netops.arena.engine.provider.Flowchart.box(world.block(b.id)!!).col == box.col + 8 }
+        shot("29-moved")
     }
 
     @Test fun aFlatShowsItsPortAndThePortItsFlat() {
         show(prepare = ::rich)
-        openPoint()
+        openObject()
         val people = world.blocks.first { it.type == BlockType.SUBSCRIBERS }
         val home = Plan(world, world.places.first(), false).home(people, 3)!!
         rule.onNodeWithTag("provider_homes").performScrollTo().performTouchInput { val k = width / Plan(world, world.places.first(), false).width; click(Offset(home.at.cx * k, home.at.cy * k)) }
@@ -198,6 +234,7 @@ class ProviderScreenTest {
     @Test fun theMostExpensiveTroubleIsShownWithWaysOut() {
         show(prepare = { w -> rich(w).let { r -> Provider.setPorts(r, r.wires.first { it.ports.size > 1 }.id, 4).world } })
         until { Trouble.all(game.live.value!!).any { it.waiting > 0 } }
+        work(1)
         rule.onNodeWithTag("provider_trouble").assertIsDisplayed(); shot("33-trouble")
         tap("provider_trouble_show"); shot("34-ways-out")
         scrollTap("provider_fix_CONNECT")
@@ -219,10 +256,10 @@ class ProviderScreenTest {
         show(prepare = ::rich)
         tap("provider_build"); shot("43-build"); scrollTap("provider_open_${PlaceKind.DISTRICT.name}")
         until { world.places.size == 2 }
-        tap("provider_fit")
-        world.places.forEach { p -> Board(world).spots.getValue(Board.spotOf(p.id)).let { tapAt(it.x, it.y) } }
+        tap("provider_fit"); shot("43-city")
+        world.places.forEach { p -> board().spots.getValue(Board.spotOf(p.id)).let { tapAt(it.x, it.y) } }
         shot("44-link")
-        rule.onNodeWithTag("provider_link_LEASED").performClick()
+        scrollTap("provider_link_LEASED")
         until { world.wires.any { it.link == Link.LEASED } }
         shot("45-backbone")
         assertEquals(2, world.blocks.count { it.type == BlockType.TRUNK })
@@ -232,13 +269,13 @@ class ProviderScreenTest {
         show { rich(it).let { w -> Provider.offer(w, com.warfarellen.netops.arena.engine.provider.Order(0, site = Orders.sites[0], money = 100.0, points = 10.0)) } }
         tap("provider_tasks"); scrollTap("provider_take_${world.orders.last().id}")
         until { world.places.any { it.kind == PlaceKind.CLIENT } }
-        rule.onNodeWithTag("provider_point").assertIsDisplayed(); shot("46-site")
+        rule.onNodeWithTag("provider_object").assertIsDisplayed(); shot("46-site")
     }
 
     @Test fun sessionsAreSetInTheProcessor() {
         show(prepare = ::big)
         tap("provider_fit"); shot("47-big-city")
-        openPoint(); shot("48-big-point")
+        openObject(); shot("48-big-object"); scrollTap("provider_open_rack"); shot("48-big-point")
         scrollTap("provider_dive_${world.devices.single().id}"); scrollTap("provider_block_BGP"); shot("49-bgp")
         val metro = world.blocks.first { it.peer == Peer.METRO }.id
         scrollTap("provider_announce_${metro}_ALL")
@@ -247,17 +284,19 @@ class ProviderScreenTest {
 
     @Test fun aDeviceGoesToTheCatalogueAndBack() {
         show(prepare = ::rich)
-        openPoint(); scrollTap("provider_device_title_${world.devices.single().id}"); shot("50-device-panel"); scrollTap("provider_to_catalogue")
+        openPoint(); tapDevice(); shot("50-device-panel"); scrollTap("provider_to_catalogue")
         until { world.blueprints.size == 1 }
         tap("provider_panel_close"); scrollTap("provider_add_device"); scrollTap("provider_stamp_0")
         until { world.devices.size == 2 }
         shot("51-two-devices")
     }
 
+    private fun tapDevice() { val d = world.devices.first(); val f = front(d.place); rule.onNodeWithTag("provider_cords").performTouchInput { click(Offset(f.inner * 2 + 40, f.top(d) * 2 + 16)) }; rule.waitForIdle() }
+
     @Test @Config(qualifiers = "ru-w850dp-h392dp-xhdpi")
     fun landscape() {
         show(prepare = ::rich)
-        shot("52-landscape"); openPoint(); scrollTap("provider_device_title_${world.devices.single().id}"); shot("53-landscape-point")
+        shot("52-landscape"); openPoint(); tapDevice(); shot("53-landscape-point")
         rule.onNodeWithTag("provider_panel").assertIsDisplayed()
     }
 
@@ -272,11 +311,11 @@ class ProviderScreenTest {
         repeat(25) { runBlocking { game.second() } }
         val worst = game.live.value!!.report.queues.getValue(mmu).maxByOrNull { it.value.missing }!!
         assertTrue("a full queue must not look healthy", worst.value.missing > 0.1)
-        tap("provider_practice_fold"); scrollTap("provider_queue_${worst.key}"); shot("64-full-queue"); goBack(); tap("provider_practice_fold")
+        tap("provider_practice_fold"); shot("65-lesson-chart"); scrollTap("provider_queue_${worst.key}"); shot("64-full-queue"); goBack(); tap("provider_practice_fold")
         scrollTap("provider_practice_path"); shot("61-path"); goBack()
         scrollTap("provider_practice_hint"); until { game.live.value!!.practice!!.hints == 1 }
         tap("provider_practice_fold"); shot("62-hint")
-        scrollTap("provider_add_SEARCH"); scrollTap("provider_build_MAC")
+        tap("provider_add_block"); scrollTap("provider_build_MAC"); scrollTap("provider_place_usual")
         until { game.live.value!!.practice!!.isDone }
         shot("63-done")
         goBack()
@@ -285,9 +324,86 @@ class ProviderScreenTest {
         assertEquals(setOf(2), world.lessons)
     }
 
+    /** Cords, power and heat of a rack. */
+    @Test fun aRackIsServedByHand() {
+        show(prepare = ::rich)
+        openPoint(); shot("80-rack")
+        val people = world.blocks.first { it.type == BlockType.SUBSCRIBERS }
+        runBlocking { game.edit { n -> Provider.cut(n, n.bundles(people.id).first().id) } }; rule.waitForIdle()
+        val line = front().lines.first()
+        drag("provider_cords", listOf(Offset(line.cx * 2, line.cy * 2), port(End(world.blocks.first { it.type.isBoard }.id, "a5"))))
+        until { world.bundles(people.id).isNotEmpty() }
+        tap("provider_layer_POWER"); scrollTap("provider_input"); until { world.places.first().inputs == 2 }; shot("81-power")
+        val d = world.devices.single()
+        val plug = front().plug(d, 0)
+        drag("provider_cords", listOf(plug * 2f, Offset(front().feeds[1] * 2, plug.y * 2 + 20)))
+        until { world.devices.single().feeds == listOf(1) }
+        tap("provider_layer_HEAT"); scrollTap("provider_gear_buy_FAN"); until { world.places.first().gear.isNotEmpty() }; shot("82-heat")
+    }
+
+    @Test fun tasksOfTheRackAreDrawn() {
+        show(prepare = ::rich)
+        listOf(16 to "83-tangle", 17 to "84-hot", 18 to "85-inputs").forEach { (n, name) -> lesson(n); shot(name); goBack(); until { game.live.value!!.practice == null } }
+    }
+
+    /** Trays, cables and cabinets of a factory are led by a finger. */
+    @Test fun aFactoryIsCabled() {
+        show(prepare = ::rich)
+        lesson(19); shot("86-factory")
+        val p = world.places.first()
+        val cells = (6..11).map { Floor.cell(4, it) }
+        tap("provider_floor_TRAYS"); shot("87-trays")
+        drag("provider_plan", listOf(on(Floor.cell(4, 5)), on(cells.last())))
+        until { world.place(p.id)!!.trays.keys.containsAll(cells) }
+        tap("provider_floor_CABLES")
+        drag("provider_plan", listOf(on(world.place(p.id)!!.cell), on(p.hall!!.outlets[6].cell))); shot("88-run")
+        scrollTap("provider_run_COPPER")
+        until { world.place(p.id)!!.runs.any { it.outlet == 6 } }
+        work(10); shot("89-laid")
+        tap("provider_closet"); rule.onNodeWithTag("provider_plan").performTouchInput { click(on(Floor.cell(6, 8))) }
+        until { world.places.size == 2 }
+        shot("90-closet")
+    }
+
+    /** A cable goes through the streets the finger went through. */
+    @Test fun aCableIsLedThroughStreets() {
+        show(prepare = ::rich)
+        lesson(23); tap("provider_fit"); shot("91-shared")
+        val (a, b) = world.places.map { board().spots.getValue(Board.spotOf(it.id)) }
+        fun at(x: Float, y: Float) = Offset((x - camera.x) * camera.zoom * 2, (y - camera.y) * camera.zoom * 2)
+        val from = Streets.of(world.places.first())
+        val to = Streets.of(world.places.last())
+        drag("provider_canvas", listOf(at(a.x, a.y), at(Streets.x(from), Streets.y(to)), at(b.x, b.y - 40)))
+        shot("92-lay"); val n = world.wires.count { it.link == Link.FIBRE }
+        scrollTap("provider_link_POLES")
+        until { world.wires.count { it.link == Link.FIBRE } == n + 1 }
+        assertTrue(world.wires.last { it.link == Link.FIBRE }.isPole)
+        shot("93-laid")
+    }
+
+    @Test fun theDataCentreAndTheCompany() {
+        show(prepare = ::rich)
+        lesson(24); shot("94-centre"); openObject(world.places.last().id); shot("95-meet")
+        scrollTap("provider_meet_EXCHANGE"); shot("96-peer"); goBack()
+        runBlocking { game.closeLesson() }; rule.waitForIdle(); goBack(); goBack()
+        lesson(25); shot("97-people")
+        val n = world.company.staff.size
+        scrollTap("provider_hire_0"); until { world.company.staff.size == n + 1 }
+        work(3); shot("98-hired")
+        scrollTap("provider_job_0"); shot("99-job")
+    }
+
+    @Test fun aDecisionStopsTheClock() {
+        show { w -> rich(w).let { r -> r.copy(company = r.company.copy(decision = com.warfarellen.netops.arena.engine.provider.Decision(com.warfarellen.netops.arena.engine.provider.DecisionKind.RIVAL, 0, 80.0))) } }
+        rule.onNodeWithTag("provider_decision").assertIsDisplayed(); shot("99-decision")
+        val t = world.time
+        work(3); assertEquals(t, world.time)
+        rule.onNodeWithTag("provider_option_1").performClick(); until { world.company.decision == null }
+    }
+
     @Test fun everyObjectIsDrawn() {
         show { w -> listOf(PlaceKind.DISTRICT, PlaceKind.DATACENTER).fold(rich(w)) { now, k -> Provider.openPlace(now, k, k.name, 0f, 300f * k.ordinal).world } }
-        world.places.drop(1).forEach { p -> openPoint(p.id); shot("70-${p.kind}"); goBack() }
+        world.places.drop(1).forEach { p -> openObject(p.id); shot("70-${p.kind}"); goBack() }
     }
 
     @Test @Config(sdk = [33], qualifiers = "en-w392dp-h850dp-xhdpi")

@@ -71,13 +71,15 @@ internal class Plan(val world: World, val place: Place, isFull: Boolean = true) 
                 }
             }
             PlaceKind.DATACENTER -> {
-                width = 356f; height = 62 + zones.size * 84f
+                width = 356f; height = 8 + zones.size * 84f
                 zones.forEach { z ->
-                    val y = 60 + rows.getValue(z.index) * 84f
+                    val y = 6 + rows.getValue(z.index) * 84f
                     rooms += Room(z.index, Area4(30f, y, 316f, 72f), AppText.get(R.string.provider_row_n, z.index + 1), of(Segment.SERVERS), z.index in place.laid, place.laid[z.index])
                     of(Segment.SERVERS)?.let { b -> for (i in 0 until Area.ROW) homes += Home(z.index, i..i, b, Area4(38f + i * 30, y + 24, 26f, 40f)) }
                 }
             }
+            // Big buildings have a drawing of their own.
+            PlaceKind.PLANT, PlaceKind.CLOSET -> Unit
             PlaceKind.CLIENT -> {
                 width = 364f
                 var n = 0
@@ -204,14 +206,7 @@ internal fun Painter.plan(d: DrawScope, plan: Plan, zoom: Float, zone: Int?, hom
         val last = (0 until Area.LINES).mapNotNull { l -> plan.rooms.filter { it.isCabled && zone(it).column == l }.maxByOrNull { zone(it).row } }
         last.zipWithNext().forEach { (a, b) -> drawLine(c.primary, Offset(a.at.x + 24, a.at.y + 84), Offset(b.at.x + 24, b.at.y + 84), 2.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 4f))) }
     }
-    if (p.kind == PlaceKind.DATACENTER) {
-        drawRoundRect(c.surfaceContainer, Offset(30f, 4f), Size(316f, 46f), CornerRadius(8f))
-        drawRoundRect(c.outline, Offset(30f, 4f), Size(316f, 46f), CornerRadius(8f), style = Stroke(1.5f))
-        text(AppText.get(R.string.provider_meet_room), 40f, 8f, 11f, grey, 296f, isBold = true)
-        text(w.blocks.filter { it.place == p.id && it.peer != null }.joinToString { AppText.get(peerTitle(it.peer!!)) }.ifEmpty { AppText.get(R.string.provider_meet_room_empty) }, 40f, 27f, 11f, c.onSurface, 296f)
-        drawLine(tray, Offset(20f, 27f), Offset(30f, 27f), 3f)
-        plan.rooms.filter { it.isCabled }.maxOfOrNull { it.at.cy }?.let { drawLine(tray, Offset(20f, 27f), Offset(20f, it), 4f) }
-    }
+    if (p.kind == PlaceKind.DATACENTER) plan.rooms.filter { it.isCabled }.maxOfOrNull { it.at.cy }?.let { drawLine(tray, Offset(20f, 0f), Offset(20f, it), 4f) }
 
     plan.rooms.forEach { r ->
         val z = plan.zones.firstOrNull { it.index == r.zone }

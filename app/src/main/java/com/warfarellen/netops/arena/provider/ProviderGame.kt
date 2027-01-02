@@ -25,6 +25,12 @@ import com.warfarellen.netops.arena.engine.provider.Reason
 import com.warfarellen.netops.arena.engine.provider.Report
 import com.warfarellen.netops.arena.engine.provider.Service
 import com.warfarellen.netops.arena.engine.provider.Stand
+import com.warfarellen.netops.arena.engine.provider.Gear
+import com.warfarellen.netops.arena.engine.provider.JobKind
+import com.warfarellen.netops.arena.engine.provider.Link
+import com.warfarellen.netops.arena.engine.provider.Run
+import com.warfarellen.netops.arena.engine.provider.Staff
+import com.warfarellen.netops.arena.engine.provider.Streets
 import com.warfarellen.netops.arena.engine.provider.Turn
 import com.warfarellen.netops.arena.engine.provider.Wire
 import com.warfarellen.netops.arena.engine.provider.World
@@ -92,10 +98,24 @@ class ProviderGame(
 
     /** Scheme of the network before and after one change, without people, money and time. */
     private class Edit(val before: Scheme, val after: Scheme, val money: Double)
-    private data class Scheme(val blocks: List<Block>, val wires: List<Wire>, val devices: List<Device>, val laid: Map<Int, Pair<Map<Int, Cable>, Boolean>>)
+    private data class Scheme(val blocks: List<Block>, val wires: List<Wire>, val devices: List<Device>, val places: Map<Int, Site>, val ducts: Set<Int>)
+    /** What the player has changed in a point: cables, trays, gear. */
+    private data class Site(val laid: Map<Int, Cable>, val isRing: Boolean, val gear: List<Gear>, val inputs: Int, val cell: Int, val runs: List<Run>, val trays: Map<Int, Int>)
     private val past = HashMap<String, ArrayDeque<Sample>>()
     private var pastAt = -1L
-    private fun World.scheme() = Scheme(blocks, wires, devices, places.associate { it.id to (it.laid to it.isRing) })
+    private fun World.scheme() = Scheme(blocks.map { it.copy(pace = 1.0) }, wires.map { it.copy(brokenUntil = 0) }, devices.map { it.copy(isOff = false) }, places.associate { it.id to Site(it.laid, it.isRing, it.gear, it.inputs, it.cell, it.runs, it.trays) }, ducts)
+
+    /** The network of a step back or forward. Work that has lost its cable is dropped, and a cable that is not laid yet gets its fitters again. */
+    private fun World.with(s: Scheme, money: Double): World {
+        val next = copy(money = money, blocks = s.blocks, wires = s.wires, devices = s.devices, edits = edits + 1, ducts = s.ducts, places = places.map { p -> s.places[p.id]?.let { p.copy(laid = it.laid, isRing = it.isRing, gear = it.gear, inputs = it.inputs, cell = it.cell, runs = it.runs, trays = it.trays) } ?: p })
+        val waiting = next.places.flatMap { p -> p.runs.filter { !it.isReady }.map { p.id to it.outlet } }.toSet()
+        val now = next.copy(company = company.copy(jobs = company.jobs.filter { j ->
+            when (j.kind) { JobKind.CHANNEL, JobKind.CORD, JobKind.SPLICE -> next.wires.any { it.id == j.target }; JobKind.RUN -> (j.place to j.target) in waiting; else -> true }
+        }))
+        val fresh = s.wires.filter { x -> x.link == Link.FIBRE && wires.none { it.id == x.id } && Streets.isCity(now, x) }
+        val laid = fresh.fold(now) { w, x -> Staff.add(w, JobKind.CHANNEL, x.id, w.block(x.a.block)?.place ?: 0, (x.path.size - 1) * if (x.isPole) 3.0 else 6.0) }
+        return waiting.fold(laid) { w, (place, outlet) -> if (w.company.jobs.any { it.kind == JobKind.RUN && it.place == place && it.target == outlet }) w else Staff.add(w, JobKind.RUN, outlet, place, 4.0) }
+    }
 
     private val undo = ArrayDeque<Edit>()
     private val redo = ArrayDeque<Edit>()
@@ -110,7 +130,7 @@ class ProviderGame(
         // The progress was reset while the game stayed in memory: begin anew.
         val known = if (row == null) null else state.value?.world ?: WorldCodec.decode(row.stateJson)
         if (row == null) { undo.clear(); redo.clear() }
-        // The new version builds a game differently: the old one stays beside it, in case the conversion went wrong.
+        // A game of an older version cannot be read: a new one begins, and the old one stays beside it.
         else if (WorldCodec.isOld(row.stateJson)) dao.saveProvider(row.copy(id = OLD_COPY))
         val world = if (known == null) Provider.newGame(now(), now(), AppText.get(R.string.provider_first_place)) else {
             val (w, gain) = Provider.away(known, now())
@@ -138,10 +158,12 @@ class ProviderGame(
         val live = state.value ?: return@guarded
         live.practice?.let { p ->
             own = own?.copy(lastWall = now())
-            show(live.world.copy(time = live.world.time + 1), p)
+            show(Provider.weather(Staff.drill(live.world.copy(time = live.world.time + 1))), p)
             if (now() - savedAt > 10_000) save()
             return@guarded
         }
+        // Time stands still while the player thinks over a question.
+        if (live.world.company.decision != null) { state.value = Live(live.world.copy(lastWall = now()), live.report, live.canUndo, live.canRedo, past = live.past); return@guarded }
         val gone = now() - live.world.lastWall
         // The phone was asleep with the game on the screen: the same rule as for a closed app.
         if (gone > 60_000) { show(Provider.away(live.world, now()).first); return@guarded }
@@ -173,7 +195,8 @@ class ProviderGame(
                 redo.clear()
             }
             val practice = state.value?.practice
-            if (practice != null) show(after, practice) else show(Provider.weather(after))
+            val seen = Provider.weather(after, isNew = false)
+            if (practice != null) show(seen, practice) else show(seen)
             save()
         }
         return result
@@ -192,9 +215,9 @@ class ProviderGame(
         from.removeLast()
         to.addLast(e)
         val s = if (isBack) e.before else e.after
-        val next = w.copy(money = money, blocks = s.blocks, wires = s.wires, devices = s.devices, edits = w.edits + 1, places = w.places.map { p -> s.laid[p.id]?.let { p.copy(laid = it.first, isRing = it.second) } ?: p })
+        val next = Provider.weather(w.with(s, money), isNew = false)
         val practice = state.value?.practice
-        if (practice != null) show(next, practice) else show(Provider.weather(next))
+        if (practice != null) show(next, practice) else show(next)
         save()
     }
 
@@ -215,7 +238,7 @@ class ProviderGame(
         state.value = Live(w, report, practice = Practice(number, lesson.measure(w, report)), past = remember(w, report))
     }
 
-    private fun World.named() = copy(places = places.map { it.copy(name = AppText.get(R.string.provider_stand_short)) })
+    private fun World.named() = copy(places = places.mapIndexed { i, p -> if (p.parent != null) p else p.copy(name = AppText.get(R.string.provider_stand_short) + if (onMap.size > 1) " ${i + 1}" else "") })
 
     /** Gives the next hint. The last one shows the solution, and there are no points for it. */
     suspend fun hint() = guarded {

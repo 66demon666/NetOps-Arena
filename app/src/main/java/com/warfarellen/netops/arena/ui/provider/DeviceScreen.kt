@@ -1,5 +1,11 @@
 package com.warfarellen.netops.arena.ui.provider
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -8,12 +14,16 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +37,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,26 +62,38 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.warfarellen.netops.arena.R
 import com.warfarellen.netops.arena.engine.provider.Block
 import com.warfarellen.netops.arena.engine.provider.BlockType
 import com.warfarellen.netops.arena.engine.provider.Control
 import com.warfarellen.netops.arena.engine.provider.Dest
-import com.warfarellen.netops.arena.engine.provider.End
 import com.warfarellen.netops.arena.engine.provider.Device
+import com.warfarellen.netops.arena.engine.provider.End
 import com.warfarellen.netops.arena.engine.provider.FlowResult
+import com.warfarellen.netops.arena.engine.provider.Flowchart
 import com.warfarellen.netops.arena.engine.provider.Mark
 import com.warfarellen.netops.arena.engine.provider.Net
 import com.warfarellen.netops.arena.engine.provider.Pipeline
@@ -79,10 +103,15 @@ import com.warfarellen.netops.arena.engine.provider.Setup
 import com.warfarellen.netops.arena.engine.provider.Stage
 import com.warfarellen.netops.arena.engine.provider.Step as PacketStep
 import com.warfarellen.netops.arena.engine.provider.Traffic
+import com.warfarellen.netops.arena.engine.provider.Way
+import com.warfarellen.netops.arena.engine.provider.Wire
 import com.warfarellen.netops.arena.engine.provider.World
 import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.provider.Live
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** One packet that is led through a device by the player. The flow is looked up again every second, [at] is the number of the stop. */
 internal data class Walk(val traffic: Traffic, val dest: Dest, val from: Int?, val to: Int?, val at: Int = 0) {
@@ -128,91 +157,371 @@ internal fun stageTitle(s: Stage): Int = when (s) {
     Stage.CPU -> R.string.provider_stage_cpu
 }
 
-private fun stageEmpty(s: Stage): Int = when (s) {
-    Stage.INTAKE -> R.string.provider_empty_intake
-    Stage.PARSE -> R.string.provider_empty_parse
-    Stage.SEARCH -> R.string.provider_empty_search
-    Stage.RULES -> R.string.provider_empty_rules
-    Stage.ORDER -> R.string.provider_empty_order
-    Stage.CPU -> R.string.provider_empty_cpu
-    else -> R.string.provider_empty_send
+/** What a player holds on the drawing of a device. */
+private sealed interface Held {
+    /** A line that is led from this socket. */
+    data class Line(val from: End) : Held
+    /** A block with the place of the finger on it, in cells. */
+    data class Moving(val block: Block, val dx: Float, val dy: Float) : Held
 }
 
-/** The inside of a device from above: a packet goes from the top to the bottom, and every step has its card even when nothing stands there. */
-@Composable
-internal fun DevicePage(live: Live, d: Device, walk: Walk?, hint: Stage?, act: PanelActions, bottom: Dp, modifier: Modifier = Modifier) {
-    val w = live.world
-    val stop = walk?.find(live)?.let { f -> stops(live, d.id, f).let { it.getOrNull(walk.at.coerceIn(0, maxOf(0, it.lastIndex))) } }
-    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).testTag("provider_pipeline")) {
-        Stage.entries.forEach { s ->
-            val isHere = stop?.stage == s
-            val view = remember(s) { BringIntoViewRequester() }
-            LaunchedEffect(isHere, walk?.at) { if (isHere) view.bringIntoView() }
-            if (s == Stage.CPU) Box(Modifier.height(14.dp)) else if (s != Stage.INTAKE) Way(isHere)
-            Box(Modifier.bringIntoViewRequester(view)) { StageCard(live, d, s, if (isHere) stop else null, isHint = hint == s, act) }
+/** A socket on the edge of a block, in cells. */
+internal class Sock(val end: End, val x: Float, val y: Float, val isOut: Boolean, val isSide: Boolean)
+
+/** Where everything stands on the drawing of a device. All figures are cells. */
+internal class Chart(val w: World, val device: Int) {
+    val inside: List<Block> = w.inside(device)
+    val lines: List<Wire> = Flowchart.inner(w, device)
+    val boxes: List<Pair<Block, Flowchart.Box>> = Flowchart.boxes(inside).map { it to Flowchart.box(it) }
+    val boards: List<Block> = inside.filter { it.type.isBoard }
+    val bottom: Int = Flowchart.bottom(inside)
+    val height: Int = bottom + Flowchart.STRIP
+    val open: Map<End, Boolean> = Flowchart.open(w, device).associate { End(it.block, it.socket) to it.isMain }
+
+    val socks: List<Sock> = inside.flatMap { b ->
+        b.type.sockets.filter { it.way != Way.LINE && (it.id != "mirror" || inside.any { o -> o.type == BlockType.ANALYZER }) && (it.id != "tx" || b.id == boards.first().id) }.mapNotNull { s ->
+            val e = End(b.id, s.id)
+            Flowchart.cell(inside, e)?.let { (c, r) -> Sock(e, c + 0.5f, if (s.way == Way.OUT) r.toFloat() else r + 1f, s.way == Way.OUT, s.isSide) }
         }
-        Box(Modifier.height(bottom + 16.dp))
+    }
+    val at: Map<End, Sock> = socks.associateBy { it.end }
+
+    val tracks: Map<Int, List<Offset>> = Flowchart.tracks(inside, lines).mapNotNull { (id, corners) ->
+        val x = lines.first { it.id == id }
+        val a = at[x.a] ?: return@mapNotNull null
+        val b = at[x.b] ?: at[End(boards.first().id, x.b.socket)] ?: return@mapNotNull null
+        id to listOf(Offset(a.x, a.y)) + corners.map { (c, r) -> Offset(c + 0.5f, r + 0.5f) } + Offset(b.x, b.y)
+    }.toMap()
+
+    fun sock(x: Float, y: Float): Sock? = socks.minByOrNull { hypot(it.x - x, it.y - y) }?.takeIf { hypot(it.x - x, it.y - y) < 0.95f }
+    fun block(x: Float, y: Float): Block? = boxes.firstOrNull { (_, b) -> x >= b.col && x < b.col + b.width && y >= b.row && y < b.bottom }?.first
+    fun line(x: Float, y: Float): Wire? = tracks.minByOrNull { far(it.value, x, y) }?.takeIf { far(it.value, x, y) < 0.7f }?.let { (id, _) -> lines.first { it.id == id } }
+
+    /** The end a led line would snap to: the nearest that fits, or the inlet of the block under the finger. */
+    fun target(from: End, x: Float, y: Float): Sock? {
+        val fit = socks.filter { it.end.block != from.block && Provider.fits(w, from, it.end) == null }
+        return fit.minByOrNull { hypot(it.x - x, it.y - y) }?.takeIf { hypot(it.x - x, it.y - y) < 1.7f }
+            ?: block(x, y)?.let { b -> fit.filter { it.end.block == b.id }.minByOrNull { hypot(it.x - x, it.y - y) } }
+            ?: if (y > bottom) fit.firstOrNull { it.end.socket == "tx" } else if (y < Flowchart.STRIP) fit.firstOrNull { it.end.socket == "rx" } else null
     }
 }
 
-/** The way from one step to the next, with the packet on it. */
+/** The inside of a device as a block diagram: ports on top, tables of the chip, the memory with a queue for every port, ports below. Lines are led by a finger. */
 @Composable
-private fun ColumnScope.Way(isHere: Boolean) = Box(Modifier.align(Alignment.CenterHorizontally).height(14.dp).width(14.dp), contentAlignment = Alignment.Center) {
-    Box(Modifier.width(3.dp).height(14.dp).background(MaterialTheme.colorScheme.primary))
-    if (isHere) Box(Modifier.size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface))
-}
-
-@Composable
-private fun StageCard(live: Live, d: Device, s: Stage, stop: Stop?, isHint: Boolean, act: PanelActions) {
+internal fun DevicePage(live: Live, d: Device, walk: Walk?, panel: Panel?, act: PanelActions, modifier: Modifier = Modifier) = BoxWithConstraints(modifier) {
     val w = live.world
     val c = MaterialTheme.colorScheme
-    val inside = w.inside(d.id)
-    val own = inside.filter { it.type in s.types }.sortedBy { s.types.indexOf(it.type) }
-    val shown = own.filter { it.type != BlockType.MMU }
-    val isEmpty = own.isEmpty() && s != Stage.SEND
-    val isLost = stop?.step?.reason != null
-    val isMemory = s == Stage.MEMORY
-    val mmu = own.firstOrNull { it.type == BlockType.MMU }
-    val offers = Pipeline.offers(w, d.id, s).filter { act.only == null || it in act.only }
-    val edge = when { isLost -> c.error; stop != null || isMemory -> c.primary; isHint -> c.tertiary; else -> c.outline }
-    Surface(shape = RoundedCornerShape(14.dp), color = when { isMemory -> c.primaryContainer.copy(alpha = 0.55f); isEmpty -> Color.Transparent; else -> c.surfaceContainerLow },
-        border = if (isEmpty) null else BorderStroke(if (stop != null || isMemory || isHint) 2.dp else 1.dp, edge),
-        modifier = Modifier.fillMaxWidth().testTag("provider_stage_${s.name}").then(if (!isEmpty) Modifier else Modifier.drawBehind {
-            drawRoundRect(edge, style = Stroke(if (stop != null || isHint) 5f else 2.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))), cornerRadius = CornerRadius(14.dp.toPx()))
-        })) {
-        Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 8.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).then(if (isMemory && mmu != null) Modifier.clickable { act.panel(Panel.OfBlock(mmu.id)) } else Modifier), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(stageTitle(s)), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = if (isEmpty) c.onSurfaceVariant else c.onSurface)
-                val (right, color) = figure(live, d, s, own)
-                Text(right, style = MaterialTheme.typography.labelLarge, color = color, modifier = Modifier.padding(end = if (offers.isEmpty()) 10.dp else 0.dp))
-                if (offers.isNotEmpty()) IconButton(onClick = { act.panel(Panel.Offers(d.id, s)) }, modifier = Modifier.testTag("provider_add_${s.name}")) {
-                    Icon(Icons.Rounded.Add, stringResource(R.string.provider_offers_for) + ": " + stringResource(stageTitle(s)), tint = c.primary)
+    val cell = (minOf(maxWidth, 460.dp) - 16.dp) / Flowchart.COLUMNS
+    val unit = cell.value
+    val chart = remember(w.blocks, w.wires, w.devices) { Chart(w, d.id) }
+    val now by rememberUpdatedState(chart)
+    val hand = remember(d.id) { Hand<Held>() }
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current.density
+    val stop = walk?.find(live)?.let { f -> stops(live, d.id, f).let { it.getOrNull(walk.at.coerceIn(0, maxOf(0, it.lastIndex))) } }
+    val picked = (panel as? Panel.OfOutlet)?.end
+    val placing = (panel as? Panel.Place)?.type
+    val marked = (panel as? Panel.OfInner)?.wire
+    val from = (hand.held as? Held.Line)?.from ?: picked
+    val fits = remember(chart, from) { if (from == null) emptySet() else chart.socks.filter { it.end.block != from.block && Provider.fits(w, from, it.end) == null }.map { it.end }.toSet() }
+    // The line a new block usually stands in is shown, but the choice is the player's.
+    val usual = remember(chart, placing) { placing?.let { Pipeline.usualLine(w, d.id, it)?.id } }
+    val phase = rememberInfiniteTransition(label = "packets").animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "phase")
+    LaunchedEffect(d.id, stop?.step?.block, stop?.stage, picked, marked) {
+        val row = when {
+            stop != null -> if (stop.stage == Stage.INTAKE) 0 else if (stop.stage == Stage.SEND && w.block(stop.step.block)?.type?.isBoard == true) chart.bottom else chart.boxes.firstOrNull { it.first.id == stop.step.block }?.second?.row
+            picked != null -> chart.at[picked]?.y?.toInt()
+            marked != null -> chart.tracks[marked]?.firstOrNull()?.y?.toInt()
+            else -> null
+        } ?: return@LaunchedEffect
+        val y = row * unit * density
+        if (y < scroll.value + 60 * density || y > scroll.value + scroll.viewportSize - 150 * density) scroll.animateScrollTo((y - 120 * density).toInt().coerceAtLeast(0))
+    }
+    val measurer = rememberMeasurer()
+    val painter = remember(live, c, measurer) { Painter(live, null, c, measurer) }
+
+    fun join(a: End, b: End) { act.close(); act.edit { Provider.join(it, a, b) } }
+    fun put(type: BlockType, at: Pair<Int, Int>?, wire: Int?) { act.close(); act.edit { Provider.build(it, type, d.id, isLoose = wire == null, at = at, wire = wire) } }
+    val grips = Grips<Held>(
+        pull = { x, y -> if (walk != null || placing != null) null else now.sock(x, y)?.let { Held.Line(it.end) } },
+        lift = { x, y -> if (walk != null) null else now.block(x, y)?.let { b -> Flowchart.box(b).let { Held.Moving(b, x - it.col, y - it.row) } } },
+        onDrop = { g, x, y ->
+            when (g) {
+                is Held.Line -> now.target(g.from, x, y)?.let { join(g.from, it.end) } ?: act.panel(Panel.OfOutlet(g.from))
+                is Held.Moving -> act.edit { Provider.moveBlock(it, g.block.id, (x - g.dx).roundToInt(), (y - g.dy).roundToInt()) }
+            }
+        },
+        onTap = { x, y ->
+            val ch = now
+            val sock = ch.sock(x, y)
+            val near = ch.line(x, y)
+            val b = ch.block(x, y)
+            val queue = b?.takeIf { it.type == BlockType.MMU }?.let { m -> queueAt(live, m, x, y - m.row) }
+            when {
+                placing != null -> if (near != null) put(placing, null, near.id) else if (b == null && y > Flowchart.STRIP && y < ch.bottom) put(placing, (x - Flowchart.WIDTH / 2).roundToInt() to (y - 1).roundToInt(), null) else Unit
+                picked != null && sock != null && Provider.fits(w, picked, sock.end) == null -> join(picked, sock.end)
+                picked != null && b != null && ch.target(picked, x, y) != null -> join(picked, ch.target(picked, x, y)!!.end)
+                sock != null -> if (sock.end == picked) act.close() else act.panel(Panel.OfOutlet(sock.end))
+                queue != null -> act.open(View.Queue(d.id, queue))
+                b != null -> act.panel(Panel.OfBlock(b.id))
+                near != null -> act.panel(Panel.OfInner(near.id))
+                y < Flowchart.STRIP -> ch.boards.getOrNull((x / Flowchart.COLUMNS * ch.boards.size).toInt())?.let { act.panel(Panel.OfBlock(it.id)) } ?: act.panel(Panel.Offers(d.id, BlockType.PORTS))
+                else -> act.close()
+            }
+        }
+    )
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 84.dp).testTag("provider_chart"), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(cell * Flowchart.COLUMNS, cell * chart.height).grips(hand, unit, scroll, grips)) {
+            Canvas(Modifier.fillMaxSize()) { grid(c, unit); chip(chart, c, unit) }
+            Canvas(Modifier.fillMaxSize().testTag("provider_chart_lines")) { lines(live, chart, c, unit, phase.value, stop, marked, usual, placing != null, hand) }
+            Strip(live, chart, d, isIntake = true, Modifier.size(cell * Flowchart.COLUMNS, cell * Flowchart.STRIP), stop)
+            Strip(live, chart, d, isIntake = false, Modifier.offset(y = cell * chart.bottom).size(cell * Flowchart.COLUMNS, cell * Flowchart.STRIP), stop)
+            chart.boxes.forEach { (b, x) ->
+                val moving = (hand.held as? Held.Moving)?.takeIf { it.block.id == b.id }
+                val at = if (moving == null) Modifier.offset(cell * x.col, cell * x.row) else Modifier.offset { IntOffset(if (b.type == BlockType.MMU) 0 else ((hand.x - moving.dx) * unit * density).roundToInt(), ((hand.y - moving.dy) * unit * density).roundToInt()) }.zIndex(1f)
+                val size = Modifier.size(cell * x.width, cell * x.height)
+                if (b.type == BlockType.MMU) Memory(live, b, isHere = stop?.step?.block == b.id, at.then(size), act) else BlockBox(live, b, isHere = stop?.step?.block == b.id, isMarked = (panel as? Panel.OfBlock)?.id == b.id || moving != null, at.then(size), act)
+            }
+            Canvas(Modifier.fillMaxSize()) { sockets(chart, c, unit, from, fits, hand, phase.value, painter, live) }
+        }
+        if (chart.boards.isEmpty()) Text(stringResource(R.string.provider_gap_no_board), Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium, color = c.error)
+    }
+    if (panel == null && walk == null) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        FilledTonalButton(onClick = { act.edit { Provider.align(it, d.id) } }, modifier = Modifier.heightIn(min = 48.dp).testTag("provider_align")) { Text(stringResource(R.string.provider_align)) }
+        Button(onClick = { act.panel(Panel.Offers(d.id)) }, modifier = Modifier.heightIn(min = 48.dp).testTag("provider_add_block")) { Icon(Icons.Rounded.Add, null); Text(stringResource(R.string.provider_block_word), Modifier.padding(start = 4.dp)) }
+    }
+}
+
+private fun DrawScope.grid(c: ColorScheme, unit: Float) {
+    val k = unit * density
+    val rows = (size.height / k).toInt()
+    for (r in 0..rows) for (x in 0..Flowchart.COLUMNS) drawCircle(c.outlineVariant.copy(alpha = 0.6f), 1.2f * density, Offset(x * k, r * k))
+}
+
+/** The case of the chip. The processor stands beside it: only packets for the device itself go there. */
+private fun DrawScope.chip(chart: Chart, c: ColorScheme, unit: Float) {
+    val k = unit * density
+    val top = (Flowchart.TOP - 0.55f) * k
+    val end = (chart.bottom - 0.45f) * k
+    val own = chart.boxes.filter { Stage.of(it.first.type) == Stage.CPU && it.second.col + it.second.width >= Flowchart.COLUMNS - 1 }.map { it.second }
+    val r = CornerRadius(14 * density)
+    drawRoundRect(c.primary.copy(alpha = 0.09f), Offset(0f, top), Size(size.width, end - top), r)
+    drawRoundRect(c.primary, Offset(0f, top), Size(size.width, end - top), r, style = Stroke(2 * density))
+    if (own.isEmpty()) return
+    val x = (own.minOf { it.col } - 0.5f) * k
+    val y0 = (own.minOf { it.row } - 1.2f) * k
+    val y1 = (own.maxOf { it.bottom } + 0.9f) * k
+    // Nothing of the chip may stand in the way of the cut.
+    if (chart.boxes.any { (b, o) -> Stage.of(b.type) != Stage.CPU && (o.col + o.width) * k > x && o.row * k < y1 && o.bottom * k > y0 }) return
+    drawRect(c.surfaceContainerLowest, Offset(x, y0), Size(size.width - x + 2 * density, y1 - y0))
+    val edge = Path().apply { moveTo(size.width, y0); lineTo(x, y0); lineTo(x, y1); lineTo(size.width, y1) }
+    drawPath(edge, c.primary, style = Stroke(2 * density))
+}
+
+private val ASIDE = Color(0xFF8E6BD8)
+
+private fun DrawScope.lines(live: Live, chart: Chart, c: ColorScheme, unit: Float, phase: Float, stop: Stop?, marked: Int?, usual: Int?, isPlacing: Boolean, hand: Hand<Held>) {
+    val k = unit * density
+    fun rate(x: Wire) = live.report.wires[x.id]?.sum() ?: 0.0
+    val most = chart.lines.maxOfOrNull { rate(it) }?.coerceAtLeast(0.1) ?: 1.0
+    val moving = (hand.held as? Held.Moving)?.block?.id
+    chart.lines.sortedBy { rate(it) }.forEach { x ->
+        val track = chart.tracks[x.id] ?: return@forEach
+        val rate = rate(x)
+        val target = chart.w.block(x.b.block) ?: return@forEach
+        val isHere = stop != null && stop.before?.block == x.a.block && stop.before.socket == x.a.socket && (stop.step.block == x.b.block || target.type.isBoard && chart.w.block(stop.step.block)?.type?.isBoard == true)
+        val isSide = chart.at[x.a]?.isSide == true
+        val isLosing = (live.report.loss[target.id] ?: 0.0) > 0.01 || target.type.isBoard && live.report.queues.values.any { q -> q.values.any { it.missing > 0.005 } }
+        val color = when {
+            isHere || x.id == marked -> c.onSurface
+            isLosing && rate > 0.05 -> c.error
+            Stage.of(target.type) == Stage.CPU -> ASIDE
+            rate <= 0.05 -> c.outline
+            isSide -> c.tertiary
+            else -> c.primary
+        }.copy(alpha = if (x.a.block == moving || x.b.block == moving) 0.3f else if (stop != null && !isHere) 0.35f else 1f)
+        val thick = ((if (rate <= 0.05) 1.6f else 2f + 5f * sqrt(rate / most).toFloat()) + if (isHere || x.id == marked) 1.5f else 0f) * density
+        val path = bent(track.map { Offset(it.x * k, it.y * k) }, 8 * density)
+        if (x.id == usual || isPlacing) drawPath(path, c.tertiary.copy(alpha = if (x.id == usual) 0.55f else 0.22f), style = Stroke(thick + 12 * density))
+        stream(path, color, thick, if (rate > 0.05 && stop == null) phase else null)
+        track.last().let { arrow(Offset(it.x * k, it.y * k), maxOf(4.5f * density, thick * 0.9f), color) }
+    }
+}
+
+private fun DrawScope.sockets(chart: Chart, c: ColorScheme, unit: Float, from: End?, fits: Set<End>, hand: Hand<Held>, phase: Float, painter: Painter, live: Live) {
+    val k = unit * density
+    val moving = (hand.held as? Held.Moving)?.block?.id
+    val beat = abs(phase - 0.5f) * 2
+    val dp = density
+    chart.socks.forEach { s ->
+        if (s.end.block == moving) return@forEach
+        val at = Offset(s.x * k, s.y * k)
+        val isOpen = chart.open[s.end] == true
+        val isFree = s.end in chart.open
+        when {
+            s.end == from -> { drawCircle(c.tertiary.copy(alpha = 0.35f), 15 * density, at); drawCircle(c.tertiary, 9 * density, at) }
+            from != null && s.end in fits -> { drawCircle(c.tertiaryContainer, (8 + 3 * beat) * density, at); drawCircle(c.tertiary, (8 + 3 * beat) * density, at, style = Stroke(2.5f * density)) }
+            isOpen -> {
+                // An outlet that leads nowhere calls for a line.
+                drawCircle(c.error.copy(alpha = 0.25f + 0.35f * beat), (9 + 5 * beat) * density, at)
+                drawCircle(c.error, 6.5f * density, at)
+            }
+            else -> {
+                val a = if (from != null) 0.35f else if (isFree) 0.55f else 1f
+                drawCircle(c.surfaceContainerLowest, 5.5f * density, at)
+                drawCircle((if (s.isSide) c.tertiary else c.primary).copy(alpha = a), 5.5f * density, at, style = Stroke(2 * density))
+            }
+        }
+        if (isOpen && from == null) live.world.block(s.end.block)?.let { b ->
+            val lost = live.report.note(b.id, "reason:NO_WIRE")
+            if (lost > 0.05) with(painter) { withTransform({ scale(dp, dp, Offset.Zero) }) { text("−" + speed(lost), at.x / dp, at.y / dp + 9, 12f, c.error, 130f, isBold = true, isCentred = true) } }
+        }
+    }
+    val g = hand.held as? Held.Line ?: return
+    val a = chart.at[g.from] ?: return
+    val t = chart.target(g.from, hand.x, hand.y)
+    val to = if (t != null) Offset(t.x * k, t.y * k) else Offset(hand.x * k, hand.y * k)
+    val start = Offset(a.x * k, a.y * k)
+    val mid = (start.y + to.y) / 2
+    drawPath(bent(listOf(start, Offset(start.x, mid), Offset(to.x, mid), to), 8 * density), c.tertiary, style = Stroke(3.5f * density, pathEffect = if (t == null) PathEffect.dashPathEffect(floatArrayOf(9 * density, 6 * density)) else null))
+    drawCircle(c.tertiary, if (t != null) 10 * density else 6 * density, to)
+}
+
+/** Ports that receive, or the same ports when they send. */
+@Composable
+private fun Strip(live: Live, chart: Chart, d: Device, isIntake: Boolean, modifier: Modifier, stop: Stop?) {
+    val c = MaterialTheme.colorScheme
+    val w = live.world
+    val isHere = stop != null && stop.stage == (if (isIntake) Stage.INTAKE else Stage.SEND) && w.block(stop.step.block)?.type?.isBoard == true
+    val busy = if (isIntake) null else live.report.queues.filterKeys { id -> chart.inside.any { it.id == id } }.values.firstOrNull()?.filterKeys { it != Report.SHAPE }?.maxByOrNull { it.value.use }
+    Surface(modifier.testTag(if (isIntake) "provider_strip_in" else "provider_strip_out"), shape = RoundedCornerShape(12.dp), color = c.surfaceContainerHigh, border = BorderStroke(if (isHere) 2.5.dp else 1.dp, if (isHere) c.onSurface else c.outline)) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(if (isIntake) R.string.provider_strip_in else R.string.provider_strip_out), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                if (isIntake) Text(stringResource(R.string.provider_ports_used, chart.boards.sumOf { taken(w, it) }, chart.boards.sumOf { it.type.access }), style = MaterialTheme.typography.labelMedium, color = c.secondary)
+                else if (busy != null) Text(stringResource(R.string.provider_send_to, portShort(w, busy.key), (busy.value.use * 100).roundToInt().coerceAtMost(100)), style = MaterialTheme.typography.labelMedium, color = loadColor(busy.value.use, c), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { chart.boards.forEach { b -> Box(Modifier.weight(1f).semantics { contentDescription = blockName(w, b) }) { Ports(live, b) } } }
+        }
+    }
+}
+
+/** A table or another block of the chip: what it is and the figure that matters. Touches are taken by the whole drawing. */
+@Composable
+private fun BlockBox(live: Live, b: Block, isHere: Boolean, isMarked: Boolean, modifier: Modifier, act: PanelActions) {
+    val c = MaterialTheme.colorScheme
+    val use = live.report.use(b)
+    val isAside = Stage.of(b.type) == Stage.CPU
+    val isBad = b.id in live.faults || use > 0.97
+    val title = stringResource(blockTitle(b.type))
+    val about = summary(live, b)
+    Surface(modifier.testTag("provider_block_${b.type.name}").semantics(mergeDescendants = true) { contentDescription = "$title. $about"; role = Role.Button; onClick { act.panel(Panel.OfBlock(b.id)); true } }, shape = RoundedCornerShape(10.dp),
+        color = if (isAside) ASIDE.copy(alpha = 0.16f).compositeOver(c.surfaceContainerLowest) else c.surfaceContainerLowest, shadowElevation = if (isMarked) 6.dp else 0.dp,
+        border = BorderStroke(if (isHere || isMarked) 2.5.dp else 1.5.dp, when { isHere -> c.onSurface; isMarked -> c.primary; isBad -> c.error; isAside -> ASIDE; else -> c.outline })) {
+        Column(Modifier.padding(horizontal = 6.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, style = MaterialTheme.typography.labelMedium.copy(lineHeight = 15.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            val (figure, color) = figure(live, b)
+            if (figure.isNotEmpty()) Text(figure, style = MaterialTheme.typography.labelMedium.copy(lineHeight = 15.sp), color = color ?: if (isBad) c.error else loadColor(use, c), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** The one figure that fits into a box. */
+@Composable
+private fun figure(live: Live, b: Block): Pair<String, Color?> {
+    val grey = MaterialTheme.colorScheme.onSurfaceVariant
+    val records = live.report.note(b.id, "records").roundToInt()
+    return when {
+        b.type.recordsAt(1) > 0 -> stringResource(R.string.provider_ports_used, records, b.type.recordsAt(b.level)) to if (records >= b.type.recordsAt(b.level)) MaterialTheme.colorScheme.error else null
+        b.type == BlockType.VLAN -> b.setup.vlans.values.distinct().sorted().joinToString().ifEmpty { "—" } to grey
+        b.type == BlockType.LIMITER -> speed(b.setup.limit.toDouble()) to grey
+        b.type == BlockType.BGP -> Net(live.world).exits.filter { it.device == b.device }.let { e -> "${e.count { it.session != null && it.fault == null }} / ${e.size}" } to null
+        b.speed > 0 -> "${(live.report.use(b) * 100).roundToInt()}%" to null
+        else -> "" to null
+    }
+}
+
+private const val MOST = 5
+
+/** Queues worth a column: the most loaded, in the order of their ports. */
+private fun columns(live: Live, mmu: Block): List<Pair<String, Report.PortQueue>> = live.report.queues[mmu.id].orEmpty().toList().let { all ->
+    all.sortedWith(compareByDescending<Pair<String, Report.PortQueue>> { (it.second.missing * 100).roundToInt() }.thenByDescending { it.second.use }).take(MOST).sortedBy { all.indexOf(it) }
+}
+
+/** The queue under a finger, [y] is counted from the top of the memory. */
+private fun queueAt(live: Live, mmu: Block, x: Float, y: Float): String? = columns(live, mmu).let { l -> if (l.isEmpty() || y < 2.2f) null else l[(x / Flowchart.COLUMNS * l.size).toInt().coerceIn(l.indices)].first }
+
+/** The shared memory and a queue for every port: the height is what the queue has taken of its limit, the dashed line is the limit. */
+@Composable
+private fun Memory(live: Live, b: Block, isHere: Boolean, modifier: Modifier, act: PanelActions) {
+    val c = MaterialTheme.colorScheme
+    val w = live.world
+    val list = columns(live, b)
+    val all = live.report.queues[b.id].orEmpty()
+    val used = all.values.sumOf { it.used }
+    val size = b.type.memoryAt(b.level)
+    val lost = all.values.maxOfOrNull { it.missing } ?: 0.0
+    Surface(modifier.testTag("provider_memory"), shape = RoundedCornerShape(12.dp), color = c.primaryContainer.copy(alpha = 0.65f).compositeOver(c.surfaceContainerLowest), border = BorderStroke(if (isHere) 3.dp else 2.dp, if (isHere) c.onSurface else c.primary)) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(Modifier.fillMaxWidth().semantics { onClick { act.panel(Panel.OfBlock(b.id)); true } }.testTag("provider_block_MMU"), verticalAlignment = Alignment.CenterVertically) {
+                Text("MMU", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                Text(stringResource(R.string.provider_memory_shared), Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.provider_memory_kb, short(used), size.roundToInt().toString()), style = MaterialTheme.typography.labelMedium)
+            }
+            Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+                val r = CornerRadius(this.size.height / 2)
+                drawRoundRect(c.surfaceContainerLowest, cornerRadius = r)
+                if (used > 0) drawRoundRect(if (used / size > 0.9) c.error else c.primary, size = Size((this.size.width * (used / size).coerceIn(0.0, 1.0)).toFloat().coerceAtLeast(this.size.height), this.size.height), cornerRadius = r)
+            }
+            if (list.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.provider_no_traffic), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant) }
+            else {
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    list.forEach { (ref, q) ->
+                        val label = queueLabel(live, ref, q)
+                        Column(Modifier.weight(1f).fillMaxHeight().semantics(mergeDescendants = true) { contentDescription = label; role = Role.Button; onClick { act.open(View.Queue(b.device!!, ref)); true } }.testTag("provider_queue_$ref"), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(portShort(w, ref), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Column0(q, c, Modifier.fillMaxWidth().weight(1f))
+                            Text(queueFigure(q), style = MaterialTheme.typography.labelMedium, color = if (q.missing > 0.005) c.error else c.onSurface, maxLines = 1)
+                        }
+                    }
+                }
+                Row {
+                    Text(stringResource(if (all.size > list.size) R.string.provider_queues_some else R.string.provider_queues_all, all.size), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1)
+                    if (lost > 0.005) Text(stringResource(R.string.provider_queue_lost, percent(lost)), style = MaterialTheme.typography.labelMedium, color = c.error)
                 }
             }
-            if (isEmpty || s == Stage.SEND && shown.isEmpty()) Text(stringResource(stageEmpty(s)), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(end = 10.dp, bottom = 4.dp))
-            if (isMemory && mmu != null) Queues(live, d, mmu, act)
-            shown.forEach { b -> BlockRow(live, b, isHere = stop?.step?.block == b.id, act) }
         }
     }
 }
 
-/** The figure on the right of a step: the one a player looks for there. */
+/** One queue, or three when the scheduler sorts packets. */
 @Composable
-private fun figure(live: Live, d: Device, s: Stage, own: List<Block>): Pair<String, Color> {
-    val w = live.world
-    val c = MaterialTheme.colorScheme
-    return when (s) {
-        Stage.INTAKE -> own.filter { it.type.isBoard }.let { b -> if (b.isEmpty()) "" to c.onSurface else stringResource(R.string.provider_ports_used, b.sumOf { taken(w, it) }, b.sumOf { it.type.access }) to c.secondary }
-        Stage.MEMORY -> own.firstOrNull { it.type == BlockType.MMU }?.let { m -> stringResource(R.string.provider_memory_kb, short(live.report.queues[m.id].orEmpty().values.sumOf { it.used }), m.type.memoryAt(m.level).roundToInt().toString()) to c.onSurface } ?: ("" to c.onSurface)
-        Stage.SEND -> busiest(live, d.id)?.let { (ref, q) -> stringResource(R.string.provider_send_to, portName(w, ref), (q.use * 100).roundToInt().coerceAtMost(100)) to loadColor(q.use, c) } ?: ("" to c.onSurface)
-        Stage.CPU -> own.firstOrNull { it.type == BlockType.CPU }?.let { "${(live.report.use(it) * 100).roundToInt()}%" to loadColor(live.report.use(it), c) } ?: ("" to c.onSurface)
-        else -> "" to c.onSurface
+private fun Column0(q: Report.PortQueue, c: ColorScheme, modifier: Modifier) {
+    val marks = Mark.entries.map { markColor(it) }
+    Canvas(modifier) {
+        val r = CornerRadius(5 * density)
+        drawRoundRect(c.surfaceContainerLowest, cornerRadius = r)
+        val limit = 7 * density
+        val parts = if (q.isSorted) q.queues else listOf(q.queues[Mark.NORMAL.ordinal])
+        val each = size.width / parts.size
+        parts.forEachIndexed { i, one ->
+            val h = ((size.height - limit) * fill(one)).toFloat()
+            if (h > 0) drawRoundRect(if (one.missing > 0.005) c.error else if (q.isSorted) marks[i] else c.primary, Offset(i * each + 2 * density, size.height - maxOf(h, 3 * density)), Size(each - 4 * density, maxOf(h, 3 * density)), CornerRadius(3 * density))
+        }
+        drawRoundRect(c.outline, cornerRadius = r, style = Stroke(density))
+        drawLine(c.error, Offset(-3 * density, limit), Offset(size.width + 3 * density, limit), 1.5f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5 * density, 4 * density)))
     }
+}
+
+/** The shortest name of a port: "1–16" for flats, a word for the rest. */
+internal fun portShort(w: World, ref: String): String {
+    val b = ref.substringBefore(':').toIntOrNull()?.let { w.block(it) } ?: return portName(w, ref)
+    val jack = ref.substringAfter(':')
+    val x = (if (jack[0] == 'a') w.wireIn(b.id, jack.drop(1).toInt()) else null) ?: return portName(w, ref)
+    return if (x.ports.size > 1) boardNumber(w, b)?.let { "$it/" }.orEmpty() + portsOf(x, if (x.a.block == b.id) x.a else x.b) else portName(w, ref)
 }
 
 internal fun taken(w: World, b: Block) = w.wires.filter { it.a.block == b.id || it.b.block == b.id }.sumOf { it.ports.size }
-
-private fun busiest(live: Live, device: Int): Pair<String, Report.PortQueue>? = live.world.inside(device).firstOrNull { it.type == BlockType.MMU }?.let { m -> live.report.queues[m.id].orEmpty().filterKeys { it != Report.SHAPE }.maxByOrNull { it.value.use }?.toPair() }
 
 /** Where a port leads: "Flats, ports 1-16" or the name of the neighbour. */
 internal fun portName(w: World, ref: String): String {
@@ -227,21 +536,6 @@ internal fun portName(w: World, ref: String): String {
 
 /** Number of a board in its device, null when it is the only one. */
 internal fun boardNumber(w: World, b: Block): Int? = w.inside(b.device ?: 0).filter { it.type.isBoard }.takeIf { it.size > 1 }?.indexOfFirst { it.id == b.id }?.plus(1)
-
-/** A block in its step: what it is called, what it is doing now and how hard it is. */
-@Composable
-private fun BlockRow(live: Live, b: Block, isHere: Boolean, act: PanelActions) {
-    val c = MaterialTheme.colorScheme
-    val use = live.report.use(b)
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (isHere) c.primary.copy(alpha = 0.16f) else Color.Transparent).clickable(role = Role.Button) { act.panel(Panel.OfBlock(b.id)) }.heightIn(min = 48.dp).padding(end = 10.dp).testTag("provider_block_${b.type.name}"), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(blockTitle(b.type)) + (if (b.type.isBoard) boardNumber(w = live.world, b = b)?.let { " $it" }.orEmpty() else "") + if (b.level > 1) ", " + stringResource(R.string.provider_level, b.level) else "", style = MaterialTheme.typography.bodyMedium)
-            if (b.type.isBoard) Ports(live, b) else Text(summary(live, b), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-        }
-        if (b.id in live.faults) Text("!", Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.titleMedium, color = c.error)
-        if (b.speed > 0 && b.type != BlockType.CPU) Text("${(use * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge, color = loadColor(use, c))
-    }
-}
 
 /** Ports of a board in two rows, like on its front. */
 @Composable
@@ -282,35 +576,6 @@ internal fun Ports(live: Live, b: Block, marked: End? = null, isFit: (End) -> Bo
         }
     }
 }
-
-/** The queues of the ports: how much of its limit every one has taken. */
-@Composable
-private fun Queues(live: Live, d: Device, mmu: Block, act: PanelActions) {
-    val c = MaterialTheme.colorScheme
-    val all = live.report.queues[mmu.id].orEmpty().entries.sortedWith(compareByDescending<Map.Entry<String, Report.PortQueue>> { (it.value.missing * 100).roundToInt() }.thenByDescending { it.value.use })
-    var isAll by remember(d.id) { mutableStateOf(false) }
-    if (all.isEmpty()) return Text(stringResource(R.string.provider_no_traffic), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-    val isSorted = all.any { it.value.isSorted }
-    (if (isAll) all else all.take(MOST)).forEach { (ref, q) ->
-        val label = queueLabel(live, ref, q)
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { act.open(View.Queue(d.id, ref)) }.heightIn(min = 48.dp).padding(end = 10.dp).semantics(mergeDescendants = true) { contentDescription = label }.testTag("provider_queue_$ref"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(portName(live.world, ref), Modifier.width(104.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (q.isSorted) Mark.entries.forEachIndexed { i, m -> QueueBar(q.queues[i], markColor(m), 7.dp) } else QueueBar(q.queues[Mark.NORMAL.ordinal], c.primary, 14.dp)
-            }
-            Text(queueFigure(q), Modifier.width(52.dp), style = MaterialTheme.typography.labelLarge, color = if (q.missing > 0.005) c.error else c.secondary)
-        }
-    }
-    if (all.size > MOST) TextButton(onClick = { isAll = !isAll }) { Text(if (isAll) stringResource(R.string.provider_fewer_ports) else stringResource(R.string.provider_more_ports, all.size - MOST)) }
-    if (isSorted) Row(Modifier.padding(top = 2.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Mark.entries.forEach { m -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(markColor(m)))
-            Text(stringResource(markName(m)), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-        } }
-    } else Text(stringResource(R.string.provider_memory_one), Modifier.padding(end = 10.dp, bottom = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-}
-
-private const val MOST = 4
 
 internal fun markName(m: Mark): Int = when (m) { Mark.URGENT -> R.string.provider_class_urgent; Mark.IMPORTANT -> R.string.provider_class_important; Mark.NORMAL -> R.string.provider_class_normal }
 
@@ -367,18 +632,70 @@ internal fun summary(live: Live, b: Block): String {
     }
 }
 
-/** What fits into a step of the device. Blocks that cannot be built yet say what they wait for. */
+/** Everything that can be put into the device, in the order a packet meets it. */
 @Composable
-internal fun OffersPanel(live: Live, device: Int, s: Stage, act: PanelActions) {
+internal fun OffersPanel(live: Live, p: Panel.Offers, act: PanelActions) {
     val w = live.world
-    val d = w.device(device) ?: return
-    val isSite = w.isSite(d.place)
+    val d = w.device(p.device) ?: return
     val room = Provider.room(w, d).coerceAtLeast(0)
-    Head(stringResource(stageTitle(s)), stringResource(R.string.provider_offers_for) + ". " + stringResource(R.string.provider_free_slots, room, d.size.slots), act.close)
+    Head(stringResource(R.string.provider_offers_title), stringResource(R.string.provider_free_slots, room, d.size.slots), act.close)
     if (room == 0 && act.only == null) GrowButton(live, d, act)
-    val types = Pipeline.offers(w, device, s).filter { act.only == null || it in act.only }
+    val types = Stage.entries.flatMap { s -> Pipeline.offers(w, d.id, s) }.filter { act.only == null || it in act.only }.filter { p.type == null || it.isBoard }
     if (types.isEmpty()) Body(stringResource(R.string.provider_offers_none))
-    types.sortedBy { if (isSite || w.has(it.research)) 0 else 1 }.forEach { t -> Offer(live, device, t, act) }
+    types.sortedBy { if (w.isSite(d.place) || w.has(it.research)) 0 else 1 }.forEach { t -> Offer(live, d.id, t, act) }
+}
+
+/** Where a bought block goes: into a line, to a free place, or where such blocks usually stand. */
+@Composable
+internal fun PlacePanelOf(live: Live, p: Panel.Place, act: PanelActions) {
+    val price = Provider.priceOf(live.world, p.type, p.device)
+    Head(stringResource(blockTitle(p.type)), if (price == 0.0) stringResource(R.string.provider_free) else credits(price), act.close)
+    Body(stringResource(R.string.provider_place_how))
+    Button(onClick = { act.close(); act.edit { Provider.build(it, p.type, p.device) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("provider_place_usual")) { Text(stringResource(R.string.provider_place_usual)) }
+}
+
+/** A socket that has been touched: where its line goes and where it may go. */
+@Composable
+internal fun OutletPanel(live: Live, end: End, act: PanelActions) {
+    val w = live.world
+    val b = w.block(end.block) ?: return
+    val device = b.device ?: return
+    val isOut = b.type.socket(end.socket)?.way == Way.OUT
+    val now = w.wires.filter { if (isOut) it.a == end else it.b == end }
+    val lost = live.report.note(b.id, "reason:NO_WIRE")
+    Head(stringResource(if (isOut) R.string.provider_outlet else R.string.provider_inlet, blockTitleOf(b), socketTitle(b.type, end.socket)), if (isOut && now.isEmpty() && lost > 0.05) stringResource(R.string.provider_outlet_loses, speed(lost)) else null, act.close)
+    now.forEach { x ->
+        val far = w.block((if (isOut) x.b else x.a).block) ?: return@forEach
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text((if (isOut) "→ " else "← ") + blockTitleOf(far), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = { act.edit { Provider.cut(it, x.id) } }, modifier = Modifier.heightIn(min = 48.dp).testTag("provider_cut")) { Text(stringResource(R.string.provider_cut_wire)) }
+        }
+    }
+    val usual = if (isOut) Pipeline.usual(w, end) else null
+    val fit = w.inside(device).filter { it.id != b.id }.flatMap { o -> o.type.sockets.filter { it.way != Way.LINE }.map { End(o.id, it.id) } }.filter { e -> Provider.fits(w, end, e) == null && now.none { it.a == e || it.b == e } }.sortedBy { if (it == usual) 0 else 1 }
+        .distinctBy { if (w.block(it.block)?.type?.isBoard == true) it.socket else "${it.block}.${it.socket}" }
+    Body(stringResource(if (fit.isEmpty()) R.string.provider_outlet_none else R.string.provider_outlet_choose))
+    fit.forEach { e ->
+        val o = w.block(e.block)!!
+        Item(if (o.type.isBoard) stringResource(R.string.provider_strip_out).takeIf { e.socket == "tx" } ?: stringResource(R.string.provider_strip_in) else stringResource(blockTitle(o.type)), if (o.type.isBoard) "" else socketTitle(o.type, e.socket), if (e == usual) stringResource(R.string.provider_usually) else "", "provider_into_${o.type.name}_${e.socket}", isMarked = e == usual) { act.close(); act.edit { Provider.join(it, end, e) } }
+    }
+    if (isOut) OutlinedButton(onClick = { act.panel(Panel.Offers(device)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.provider_outlet_new)) }
+}
+
+@Composable
+private fun blockTitleOf(b: Block) = stringResource(blockTitle(b.type))
+
+/** A line inside the device. */
+@Composable
+internal fun InnerPanel(live: Live, x: Wire, act: PanelActions) {
+    val w = live.world
+    val a = w.block(x.a.block) ?: return
+    val b = w.block(x.b.block) ?: return
+    Head("${stringResource(blockTitle(a.type))} → ${stringResource(blockTitle(b.type))}", socketTitle(a.type, x.a.socket) + ", " + speed(live.report.wires[x.id]?.sum() ?: 0.0), act.close)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { act.panel(Panel.Offers(a.device!!)) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("provider_insert")) { Text(stringResource(R.string.provider_insert)) }
+        OutlinedButton(onClick = { act.close(); act.edit { Provider.cut(it, x.id) } }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("provider_cut")) { Text(stringResource(R.string.provider_cut_wire)) }
+    }
 }
 
 /** A packet inside the device, one stop after another. */

@@ -17,6 +17,18 @@ import com.warfarellen.netops.arena.engine.provider.Kind
 import com.warfarellen.netops.arena.engine.provider.Mark
 import com.warfarellen.netops.arena.engine.provider.Order
 import com.warfarellen.netops.arena.engine.provider.Peer
+import com.warfarellen.netops.arena.engine.provider.DecisionKind
+import com.warfarellen.netops.arena.engine.provider.Floor
+import com.warfarellen.netops.arena.engine.provider.GearKind
+import com.warfarellen.netops.arena.engine.provider.Hall
+import com.warfarellen.netops.arena.engine.provider.Job
+import com.warfarellen.netops.arena.engine.provider.JobKind
+import com.warfarellen.netops.arena.engine.provider.Level
+import com.warfarellen.netops.arena.engine.provider.Module
+import com.warfarellen.netops.arena.engine.provider.Place
+import com.warfarellen.netops.arena.engine.provider.Role
+import com.warfarellen.netops.arena.engine.provider.RoomKind
+import com.warfarellen.netops.arena.engine.provider.RunKind
 import com.warfarellen.netops.arena.engine.provider.PlaceKind
 import com.warfarellen.netops.arena.engine.provider.Problem
 import com.warfarellen.netops.arena.engine.provider.Reason
@@ -54,12 +66,14 @@ internal fun speed(mbps: Double): String = if (mbps >= 1000) AppText.get(R.strin
 
 internal fun orderTitle(o: Order): String = when {
     o.title.isNotBlank() -> o.title
+    o.hall != null -> AppText.get(hallTitle(o.hall!!))
     o.site != null -> AppText.get(siteTitle(o.need.toInt()))
     else -> AppText.get(goalTitle(o.goal!!))
 }
 
 internal fun orderText(o: Order): String = when {
     o.text.isNotBlank() -> o.text
+    o.hall != null -> AppText.get(hallText(o.hall!!))
     o.site != null -> AppText.get(siteText(o.need.toInt()))
     else -> AppText.get(goalText(o.goal!!), short(o.need))
 }
@@ -86,7 +100,8 @@ internal fun deviceName(w: World, d: Device): String {
 
 internal fun viewTitle(w: World, v: View): String = when (v) {
     View.City -> AppText.get(R.string.provider_city)
-    is View.Point -> w.place(v.id)?.name.orEmpty()
+    is View.Object -> w.place(v.id)?.name.orEmpty()
+    is View.Point -> w.place(v.id)?.let { nodeName(w, it) }.orEmpty()
     is View.Inside -> w.device(v.id)?.let { deviceName(w, it) }.orEmpty()
     is View.Queue -> AppText.get(R.string.provider_queue_to, portName(w, v.ref))
 }
@@ -193,10 +208,8 @@ internal fun blockTitle(v: BlockType): Int = when (v) {
     BlockType.LACP -> R.string.provider_block_lacp
     BlockType.COPP -> R.string.provider_block_copp
     BlockType.COPY -> R.string.provider_block_copy
-    BlockType.DROP -> R.string.provider_block_drop
     BlockType.MAC -> R.string.provider_block_mac
     BlockType.VLAN -> R.string.provider_block_vlan
-    BlockType.QUEUE -> R.string.provider_block_queue
     BlockType.ROUTES -> R.string.provider_block_routes
     BlockType.ARP -> R.string.provider_block_arp
     BlockType.REWRITE -> R.string.provider_block_rewrite
@@ -227,10 +240,8 @@ internal fun blockAbout(v: BlockType): Int = when (v) {
     BlockType.LACP -> R.string.provider_about_lacp
     BlockType.COPP -> R.string.provider_about_copp
     BlockType.COPY -> R.string.provider_about_copy
-    BlockType.DROP -> R.string.provider_about_drop
     BlockType.MAC -> R.string.provider_about_mac
     BlockType.VLAN -> R.string.provider_about_vlan
-    BlockType.QUEUE -> R.string.provider_about_queue
     BlockType.ROUTES -> R.string.provider_about_routes
     BlockType.ARP -> R.string.provider_about_arp
     BlockType.REWRITE -> R.string.provider_about_rewrite
@@ -249,6 +260,8 @@ internal fun blockAbout(v: BlockType): Int = when (v) {
 @StringRes
 internal fun reasonTitle(v: Reason): Int = when (v) {
     Reason.NO_WIRE -> R.string.provider_reason_no_wire
+    Reason.NO_POWER -> R.string.provider_reason_no_power
+    Reason.LINE_DOWN -> R.string.provider_reason_line_down
     Reason.OVERLOAD -> R.string.provider_reason_overload
     Reason.LINE_BUSY -> R.string.provider_reason_line_busy
     Reason.NO_PORT -> R.string.provider_reason_no_port
@@ -287,6 +300,8 @@ internal fun reasonTitle(v: Reason): Int = when (v) {
 
 @StringRes
 internal fun reasonFix(v: Reason): Int = when (v) {
+    Reason.NO_POWER -> R.string.provider_fix_no_power
+    Reason.LINE_DOWN -> R.string.provider_fix_line_down
     Reason.NO_WIRE -> R.string.provider_fix_no_wire
     Reason.OVERLOAD -> R.string.provider_fix_overload
     Reason.LINE_BUSY -> R.string.provider_fix_line_busy
@@ -421,6 +436,9 @@ internal fun eventTitle(v: EventKind): Int = when (v) {
     EventKind.HIJACK -> R.string.provider_event_hijack
     EventKind.DIG -> R.string.provider_event_dig
     EventKind.BURN -> R.string.provider_event_burn
+    EventKind.POWER -> R.string.provider_event_power
+    EventKind.WIND -> R.string.provider_event_wind
+    EventKind.PULLED -> R.string.provider_event_pulled
 }
 
 @StringRes
@@ -452,6 +470,19 @@ internal fun problemText(v: Problem): Int = when (v) {
     Problem.TOO_FAR -> R.string.provider_problem_too_far
     Problem.NOT_REACHED -> R.string.provider_problem_not_reached
     Problem.NO_CABLES -> R.string.provider_problem_no_cables
+    Problem.THROUGH_MEMORY -> R.string.provider_problem_through_memory
+    Problem.CIRCLE -> R.string.provider_problem_circle
+    Problem.WRONG_ENDS -> R.string.provider_problem_wrong_ends
+    Problem.SHORT_REACH -> R.string.provider_problem_short_reach
+    Problem.WRONG_FIBRE -> R.string.provider_problem_wrong_fibre
+    Problem.NO_TRAY -> R.string.provider_problem_no_tray
+    Problem.TRAY_FULL -> R.string.provider_problem_tray_full
+    Problem.NO_WAY -> R.string.provider_problem_no_way
+    Problem.NO_DUCT -> R.string.provider_problem_no_duct
+    Problem.DARK -> R.string.provider_problem_dark
+    Problem.NEEDS_DATACENTRE -> R.string.provider_problem_needs_datacentre
+    Problem.HAS_CABLES -> R.string.provider_problem_has_cables
+    Problem.NO_INPUT -> R.string.provider_problem_no_input
 }
 
 @StringRes
@@ -460,6 +491,8 @@ internal fun placeTitle(v: PlaceKind): Int = when (v) {
     PlaceKind.DISTRICT -> R.string.provider_place_district
     PlaceKind.DATACENTER -> R.string.provider_place_datacenter
     PlaceKind.CLIENT -> R.string.provider_place_client
+    PlaceKind.PLANT -> R.string.provider_place_plant
+    PlaceKind.CLOSET -> R.string.provider_place_closet
 }
 
 @StringRes
@@ -468,6 +501,8 @@ internal fun placeAbout(v: PlaceKind): Int = when (v) {
     PlaceKind.DISTRICT -> R.string.provider_place_about_district
     PlaceKind.DATACENTER -> R.string.provider_place_about_datacenter
     PlaceKind.CLIENT -> R.string.provider_place_about_client
+    PlaceKind.PLANT -> R.string.provider_place_about_plant
+    PlaceKind.CLOSET -> R.string.provider_place_about_closet
 }
 
 @StringRes
@@ -589,35 +624,50 @@ internal fun lessonTitle(n: Int): Int = listOf(
     R.string.provider_lesson1, R.string.provider_lesson2, R.string.provider_lesson3, R.string.provider_lesson4,
     R.string.provider_lesson5, R.string.provider_lesson6, R.string.provider_lesson7, R.string.provider_lesson8,
     R.string.provider_lesson9, R.string.provider_lesson10, R.string.provider_lesson11, R.string.provider_lesson12,
-    R.string.provider_lesson13, R.string.provider_lesson14, R.string.provider_lesson15, R.string.provider_lesson16
+    R.string.provider_lesson13, R.string.provider_lesson14, R.string.provider_lesson15, R.string.provider_lesson16,
+    R.string.provider_lesson17, R.string.provider_lesson18, R.string.provider_lesson19, R.string.provider_lesson20,
+    R.string.provider_lesson21, R.string.provider_lesson22, R.string.provider_lesson23, R.string.provider_lesson24,
+    R.string.provider_lesson25, R.string.provider_lesson26
 )[n]
 
 internal fun lessonTask(n: Int): Int = listOf(
     R.string.provider_lesson1_task, R.string.provider_lesson2_task, R.string.provider_lesson3_task, R.string.provider_lesson4_task,
     R.string.provider_lesson5_task, R.string.provider_lesson6_task, R.string.provider_lesson7_task, R.string.provider_lesson8_task,
     R.string.provider_lesson9_task, R.string.provider_lesson10_task, R.string.provider_lesson11_task, R.string.provider_lesson12_task,
-    R.string.provider_lesson13_task, R.string.provider_lesson14_task, R.string.provider_lesson15_task, R.string.provider_lesson16_task
+    R.string.provider_lesson13_task, R.string.provider_lesson14_task, R.string.provider_lesson15_task, R.string.provider_lesson16_task,
+    R.string.provider_lesson17_task, R.string.provider_lesson18_task, R.string.provider_lesson19_task, R.string.provider_lesson20_task,
+    R.string.provider_lesson21_task, R.string.provider_lesson22_task, R.string.provider_lesson23_task, R.string.provider_lesson24_task,
+    R.string.provider_lesson25_task, R.string.provider_lesson26_task
 )[n]
 
 internal fun lessonHint1(n: Int): Int = listOf(
     R.string.provider_lesson1_hint1, R.string.provider_lesson2_hint1, R.string.provider_lesson3_hint1, R.string.provider_lesson4_hint1,
     R.string.provider_lesson5_hint1, R.string.provider_lesson6_hint1, R.string.provider_lesson7_hint1, R.string.provider_lesson8_hint1,
     R.string.provider_lesson9_hint1, R.string.provider_lesson10_hint1, R.string.provider_lesson11_hint1, R.string.provider_lesson12_hint1,
-    R.string.provider_lesson13_hint1, R.string.provider_lesson14_hint1, R.string.provider_lesson15_hint1, R.string.provider_lesson16_hint1
+    R.string.provider_lesson13_hint1, R.string.provider_lesson14_hint1, R.string.provider_lesson15_hint1, R.string.provider_lesson16_hint1,
+    R.string.provider_lesson17_hint1, R.string.provider_lesson18_hint1, R.string.provider_lesson19_hint1, R.string.provider_lesson20_hint1,
+    R.string.provider_lesson21_hint1, R.string.provider_lesson22_hint1, R.string.provider_lesson23_hint1, R.string.provider_lesson24_hint1,
+    R.string.provider_lesson25_hint1, R.string.provider_lesson26_hint1
 )[n]
 
 internal fun lessonHint2(n: Int): Int = listOf(
     R.string.provider_lesson1_hint2, R.string.provider_lesson2_hint2, R.string.provider_lesson3_hint2, R.string.provider_lesson4_hint2,
     R.string.provider_lesson5_hint2, R.string.provider_lesson6_hint2, R.string.provider_lesson7_hint2, R.string.provider_lesson8_hint2,
     R.string.provider_lesson9_hint2, R.string.provider_lesson10_hint2, R.string.provider_lesson11_hint2, R.string.provider_lesson12_hint2,
-    R.string.provider_lesson13_hint2, R.string.provider_lesson14_hint2, R.string.provider_lesson15_hint2, R.string.provider_lesson16_hint2
+    R.string.provider_lesson13_hint2, R.string.provider_lesson14_hint2, R.string.provider_lesson15_hint2, R.string.provider_lesson16_hint2,
+    R.string.provider_lesson17_hint2, R.string.provider_lesson18_hint2, R.string.provider_lesson19_hint2, R.string.provider_lesson20_hint2,
+    R.string.provider_lesson21_hint2, R.string.provider_lesson22_hint2, R.string.provider_lesson23_hint2, R.string.provider_lesson24_hint2,
+    R.string.provider_lesson25_hint2, R.string.provider_lesson26_hint2
 )[n]
 
 internal fun lessonDone(n: Int): Int = listOf(
     R.string.provider_lesson1_done, R.string.provider_lesson2_done, R.string.provider_lesson3_done, R.string.provider_lesson4_done,
     R.string.provider_lesson5_done, R.string.provider_lesson6_done, R.string.provider_lesson7_done, R.string.provider_lesson8_done,
     R.string.provider_lesson9_done, R.string.provider_lesson10_done, R.string.provider_lesson11_done, R.string.provider_lesson12_done,
-    R.string.provider_lesson13_done, R.string.provider_lesson14_done, R.string.provider_lesson15_done, R.string.provider_lesson16_done
+    R.string.provider_lesson13_done, R.string.provider_lesson14_done, R.string.provider_lesson15_done, R.string.provider_lesson16_done,
+    R.string.provider_lesson17_done, R.string.provider_lesson18_done, R.string.provider_lesson19_done, R.string.provider_lesson20_done,
+    R.string.provider_lesson21_done, R.string.provider_lesson22_done, R.string.provider_lesson23_done, R.string.provider_lesson24_done,
+    R.string.provider_lesson25_done, R.string.provider_lesson26_done
 )[n]
 
 @StringRes
@@ -632,13 +682,164 @@ internal fun figureTitle(f: Figure): Int = when (f) {
     Figure.PEERED -> R.string.provider_figure_peered
     Figure.ONLINE -> R.string.provider_figure_online
     Figure.SESSIONS -> R.string.provider_figure_sessions
+    Figure.TANGLE -> R.string.provider_figure_tangle
+    Figure.DEGREES -> R.string.provider_figure_degrees
+    Figure.DARK -> R.string.provider_figure_dark
+    Figure.TORN -> R.string.provider_figure_torn
+    Figure.SPOILED -> R.string.provider_figure_spoiled
+    Figure.CUTS -> R.string.provider_figure_cuts
 }
 
 internal fun figureValue(f: Figure, v: Double): String = when (f) {
     // 94.6 is not 95 yet, and the player must see why the task is not done.
-    Figure.DELIVERED, Figure.VOICE, Figure.PEERED -> "${kotlin.math.floor(v + 1e-6).toInt()}%"
-    Figure.PROCESSOR -> "${v.roundToInt()}%"
+    Figure.DELIVERED, Figure.VOICE, Figure.PEERED, Figure.DARK, Figure.TORN -> "${kotlin.math.floor(v + 1e-6).toInt()}%"
+    Figure.PROCESSOR, Figure.TANGLE, Figure.SPOILED -> "${v.roundToInt()}%"
+    Figure.DEGREES -> AppText.get(R.string.provider_degrees, kotlin.math.ceil(v - 1e-6).toInt())
     Figure.VOICE_WAIT -> AppText.get(R.string.provider_figure_ms, v.roundToInt())
     Figure.LEAK, Figure.ATTACK -> speed(v)
     else -> v.roundToInt().toString()
+}
+
+@StringRes
+internal fun hallTitle(v: Hall): Int = when (v) {
+    Hall.FACTORY -> R.string.provider_hall_factory
+    Hall.HOSPITAL -> R.string.provider_hall_hospital
+    Hall.UNIVERSITY -> R.string.provider_hall_university
+    Hall.WAREHOUSE -> R.string.provider_hall_warehouse
+}
+
+@StringRes
+internal fun hallText(v: Hall): Int = when (v) {
+    Hall.FACTORY -> R.string.provider_hall_text_factory
+    Hall.HOSPITAL -> R.string.provider_hall_text_hospital
+    Hall.UNIVERSITY -> R.string.provider_hall_text_university
+    Hall.WAREHOUSE -> R.string.provider_hall_text_warehouse
+}
+
+@StringRes
+internal fun moduleTitle(v: Module): Int = when (v) {
+    Module.COPPER -> R.string.provider_module_copper
+    Module.MULTIMODE -> R.string.provider_module_multimode
+    Module.SINGLEMODE -> R.string.provider_module_singlemode
+}
+
+@StringRes
+internal fun gearTitle(v: GearKind): Int = when (v) {
+    GearKind.ORGANIZER -> R.string.provider_gear_organizer
+    GearKind.COMB -> R.string.provider_gear_comb
+    GearKind.UPS -> R.string.provider_gear_ups
+    GearKind.FAN -> R.string.provider_gear_fan
+}
+
+@StringRes
+internal fun gearAbout(v: GearKind): Int = when (v) {
+    GearKind.ORGANIZER -> R.string.provider_gear_about_organizer
+    GearKind.COMB -> R.string.provider_gear_about_comb
+    GearKind.UPS -> R.string.provider_gear_about_ups
+    GearKind.FAN -> R.string.provider_gear_about_fan
+}
+
+@StringRes
+internal fun roomName(v: RoomKind): Int = when (v) {
+    RoomKind.OFFICE -> R.string.provider_room_kind_office
+    RoomKind.STORE -> R.string.provider_room_kind_store
+    RoomKind.ASSEMBLY -> R.string.provider_room_kind_assembly
+    RoomKind.FOUNDRY -> R.string.provider_room_kind_foundry
+    RoomKind.CORRIDOR -> R.string.provider_room_kind_corridor
+    RoomKind.WARD -> R.string.provider_room_kind_ward
+    RoomKind.RECEPTION -> R.string.provider_room_kind_reception
+    RoomKind.XRAY -> R.string.provider_room_kind_xray
+    RoomKind.SURGERY -> R.string.provider_room_kind_surgery
+    RoomKind.LECTURE -> R.string.provider_room_kind_lecture
+    RoomKind.LIBRARY -> R.string.provider_room_kind_library
+    RoomKind.LAB -> R.string.provider_room_kind_lab
+    RoomKind.DEAN -> R.string.provider_room_kind_dean
+    RoomKind.SORTING -> R.string.provider_room_kind_sorting
+    RoomKind.DOCK -> R.string.provider_room_kind_dock
+    RoomKind.COLD -> R.string.provider_room_kind_cold
+}
+
+@StringRes
+internal fun runTitle(v: RunKind): Int = when (v) {
+    RunKind.COPPER -> R.string.provider_run_copper
+    RunKind.SHIELDED -> R.string.provider_run_shielded
+    RunKind.FIBRE -> R.string.provider_run_fibre
+}
+
+@StringRes
+internal fun runAbout(v: RunKind): Int = when (v) {
+    RunKind.COPPER -> R.string.provider_run_about_copper
+    RunKind.SHIELDED -> R.string.provider_run_about_shielded
+    RunKind.FIBRE -> R.string.provider_run_about_fibre
+}
+
+@StringRes
+internal fun roleTitle(v: Role): Int = when (v) {
+    Role.FOUNDER -> R.string.provider_role_founder
+    Role.FITTER -> R.string.provider_role_fitter
+    Role.ENGINEER -> R.string.provider_role_engineer
+    Role.SALES -> R.string.provider_role_sales
+}
+
+@StringRes
+internal fun roleAbout(v: Role): Int = when (v) {
+    Role.FOUNDER -> R.string.provider_role_about_founder
+    Role.FITTER -> R.string.provider_role_about_fitter
+    Role.ENGINEER -> R.string.provider_role_about_engineer
+    Role.SALES -> R.string.provider_role_about_sales
+}
+
+@StringRes
+internal fun levelTitle(v: Level): Int = when (v) {
+    Level.DEVICE -> R.string.provider_level_device
+    Level.RACK -> R.string.provider_level_rack
+    Level.BUILDING -> R.string.provider_level_building
+    Level.CITY -> R.string.provider_level_city
+    Level.COMPANY -> R.string.provider_level_company
+}
+
+/** The question, its story and the answers. The name of a person or a point goes into the first two. */
+internal fun decisionTexts(v: DecisionKind): List<Int> = when (v) {
+    DecisionKind.RAISE -> listOf(R.string.provider_decision_raise, R.string.provider_decision_raise_text, R.string.provider_decision_raise_0, R.string.provider_decision_raise_1, R.string.provider_decision_raise_2)
+    DecisionKind.TIRED -> listOf(R.string.provider_decision_tired, R.string.provider_decision_tired_text, R.string.provider_decision_tired_0, R.string.provider_decision_tired_1, R.string.provider_decision_tired_2)
+    DecisionKind.DIGGERS -> listOf(R.string.provider_decision_diggers, R.string.provider_decision_diggers_text, R.string.provider_decision_diggers_0, R.string.provider_decision_diggers_1)
+    DecisionKind.SHARED -> listOf(R.string.provider_decision_shared, R.string.provider_decision_shared_text, R.string.provider_decision_shared_0, R.string.provider_decision_shared_1, R.string.provider_decision_shared_2)
+    DecisionKind.RIVAL -> listOf(R.string.provider_decision_rival, R.string.provider_decision_rival_text, R.string.provider_decision_rival_0, R.string.provider_decision_rival_1, R.string.provider_decision_rival_2)
+    DecisionKind.GUARANTEE -> listOf(R.string.provider_decision_guarantee, R.string.provider_decision_guarantee_text, R.string.provider_decision_guarantee_0, R.string.provider_decision_guarantee_1)
+    DecisionKind.POACH -> listOf(R.string.provider_decision_poach, R.string.provider_decision_poach_text, R.string.provider_decision_poach_0, R.string.provider_decision_poach_1, R.string.provider_decision_poach_2)
+    DecisionKind.COURSE -> listOf(R.string.provider_decision_course, R.string.provider_decision_course_text, R.string.provider_decision_course_0, R.string.provider_decision_course_1)
+    DecisionKind.HOT -> listOf(R.string.provider_decision_hot, R.string.provider_decision_hot_text, R.string.provider_decision_hot_0, R.string.provider_decision_hot_1)
+    DecisionKind.JOINT -> listOf(R.string.provider_decision_joint, R.string.provider_decision_joint_text, R.string.provider_decision_joint_0, R.string.provider_decision_joint_1)
+    DecisionKind.CONFERENCE -> listOf(R.string.provider_decision_conference, R.string.provider_decision_conference_text, R.string.provider_decision_conference_0, R.string.provider_decision_conference_1)
+    DecisionKind.POLES -> listOf(R.string.provider_decision_poles, R.string.provider_decision_poles_text, R.string.provider_decision_poles_0, R.string.provider_decision_poles_1, R.string.provider_decision_poles_2)
+    DecisionKind.NIGHT -> listOf(R.string.provider_decision_night, R.string.provider_decision_night_text, R.string.provider_decision_night_0, R.string.provider_decision_night_1, R.string.provider_decision_night_2)
+    DecisionKind.INSPECTOR -> listOf(R.string.provider_decision_inspector, R.string.provider_decision_inspector_text, R.string.provider_decision_inspector_0, R.string.provider_decision_inspector_1, R.string.provider_decision_inspector_2)
+    DecisionKind.DEADLINE -> listOf(R.string.provider_decision_deadline, R.string.provider_decision_deadline_text, R.string.provider_decision_deadline_0, R.string.provider_decision_deadline_1)
+    DecisionKind.SPARE -> listOf(R.string.provider_decision_spare, R.string.provider_decision_spare_text, R.string.provider_decision_spare_0, R.string.provider_decision_spare_1)
+}
+
+private val NAMES = listOf(R.string.provider_role_founder, R.string.provider_worker1, R.string.provider_worker2, R.string.provider_worker3, R.string.provider_worker4, R.string.provider_worker5, R.string.provider_worker6, R.string.provider_worker7, R.string.provider_worker8, R.string.provider_worker9, R.string.provider_worker10, R.string.provider_worker11, R.string.provider_worker12, R.string.provider_worker13, R.string.provider_worker14, R.string.provider_worker15, R.string.provider_worker16, R.string.provider_worker17, R.string.provider_worker18, R.string.provider_worker19, R.string.provider_worker20, R.string.provider_worker21, R.string.provider_worker22, R.string.provider_worker23)
+internal fun workerName(name: Int): String = AppText.get(NAMES[name.coerceIn(NAMES.indices)])
+
+/** A node of a big object carries its number: the plan shows the same one. */
+internal fun nodeName(w: World, p: Place): String = when {
+    p.kind == PlaceKind.CLOSET -> AppText.get(R.string.provider_node_n, p.name) + ", " + w.place(p.parent ?: 0)?.name.orEmpty()
+    p.kind == PlaceKind.PLANT -> AppText.get(R.string.provider_node_main) + ", " + p.name
+    else -> p.name
+}
+
+internal fun metres(m: Int): String = if (m >= 1000 && m % 1000 == 0) AppText.get(R.string.provider_kilometres, m / 1000) else AppText.get(R.string.provider_metres, m)
+
+/** What a job is about: a channel, a room, a rack. */
+internal fun jobTitle(w: World, j: Job): String {
+    val place = w.place(j.place)?.let { nodeName(w, it) }.orEmpty()
+    fun way() = w.wires.firstOrNull { it.id == j.target }?.let { x -> listOf(x.a, x.b).mapNotNull { e -> w.block(e.block)?.let { w.place(it.place)?.name } }.joinToString(" → ") } ?: place
+    return when (j.kind) {
+        JobKind.CHANNEL -> AppText.get(R.string.provider_job_channel, way())
+        JobKind.RUN -> AppText.get(R.string.provider_job_run, Floor.root(w, j.place)?.hall?.let { h -> h.outlets.getOrNull(j.target)?.let { Floor.room(h, it.cell) } }?.let { AppText.get(roomName(it.kind)) } ?: place)
+        JobKind.TIDY -> AppText.get(R.string.provider_job_tidy, place)
+        JobKind.CUT -> AppText.get(R.string.provider_job_cut)
+        JobKind.CORD -> AppText.get(R.string.provider_job_cord, place)
+        JobKind.SPLICE -> AppText.get(R.string.provider_job_splice, way())
+    }
 }

@@ -986,9 +986,9 @@ EventKind.CUT -> Event(EventKind.CUT, from, from + 5, Streets.streets(ground.ran
     }
 
     /** What events, people, heat and power make of the network now. Called before every look at it. */
-    fun weather(w0: World): World {
+    fun weather(w0: World, /** A second has passed. After a change of the player nothing strikes once more. */ isNew: Boolean = true): World {
         var w = w0
-        w0.events.filter { it.from == w0.time }.forEach { e ->
+        if (isNew) w0.events.filter { it.from == w0.time }.forEach { e ->
             when (e.kind) {
                 EventKind.BURN -> {
                     val busy = w.wires.filter { Lines.board(w, it)?.id == e.target && it.ports.size > 1 }.flatMap { it.ports }

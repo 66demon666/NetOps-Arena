@@ -92,6 +92,19 @@ object Pipeline {
         return out
     }
 
+    /** Where an outlet usually leads, null when nothing for it stands in the device. */
+    fun usual(w: World, from: End): End? = w.block(from.block)?.device?.let { d -> ways(w.inside(d)).firstOrNull { it.first == from }?.second }?.takeIf { Provider.fits(w, from, it) == null }
+
+    /** The line a new block usually stands in: the one between what would be above and below it. */
+    fun usualLine(w: World, device: Int, type: BlockType): Wire? {
+        val inside = w.inside(device)
+        val fresh = Block(-1, type, 0, device = device)
+        val all = ways(inside + fresh)
+        val before = all.filter { it.second.block == -1 }.map { it.first }
+        val lines = Flowchart.inner(w, device)
+        return lines.firstOrNull { x -> x.a in before }
+    }
+
     /** Wires inside a list of blocks, numbered from [id]. */
     fun wires(inside: List<Block>, id: Int): List<Wire> = ways(inside).mapIndexed { i, (a, b) -> Wire(id + i, a, b) }
 

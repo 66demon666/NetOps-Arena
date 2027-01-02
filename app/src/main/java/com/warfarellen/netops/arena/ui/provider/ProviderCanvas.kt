@@ -67,6 +67,7 @@ import com.warfarellen.netops.arena.engine.provider.Cable
 import com.warfarellen.netops.arena.engine.provider.Device
 import com.warfarellen.netops.arena.engine.provider.End
 import com.warfarellen.netops.arena.engine.provider.EventKind
+import com.warfarellen.netops.arena.engine.provider.JobKind
 import com.warfarellen.netops.arena.engine.provider.Kind
 import com.warfarellen.netops.arena.engine.provider.Link
 import com.warfarellen.netops.arena.engine.provider.Mark
@@ -75,7 +76,9 @@ import com.warfarellen.netops.arena.engine.provider.Peer
 import com.warfarellen.netops.arena.engine.provider.Peers
 import com.warfarellen.netops.arena.engine.provider.Place
 import com.warfarellen.netops.arena.engine.provider.PlaceKind
+import com.warfarellen.netops.arena.engine.provider.Problem
 import com.warfarellen.netops.arena.engine.provider.Provider
+import com.warfarellen.netops.arena.engine.provider.Streets
 import com.warfarellen.netops.arena.engine.provider.Rack
 import com.warfarellen.netops.arena.engine.provider.Reason
 import com.warfarellen.netops.arena.engine.provider.Segment
@@ -144,7 +147,7 @@ internal class Camera(x: Float = -40f, y: Float = -90f, zoom: Float = 0.8f) {
         const val MIN = 0.2f
         const val MAX = 2.2f
         /** The map is opened at least at this zoom. */
-        const val READABLE = 0.5f
+        const val READABLE = 0.3f
         val Saver: Saver<Camera, Any> = listSaver(
             save = { c -> c.key.let { k -> if (c.isPlaced) c.memory[k] = listOf(c.x, c.y, c.zoom) }; listOf(c.key) + c.memory.flatMap { (k, v) -> listOf(k, v.joinToString(",")) } },
             restore = { l -> Camera().apply { l.drop(1).chunked(2).forEach { (k, v) -> memory[k] = v.split(',').map { it.toFloat() } }; turnTo(l.first()) } }
@@ -155,7 +158,8 @@ internal class Camera(x: Float = -40f, y: Float = -90f, zoom: Float = 0.8f) {
 /** What the canvas tells the screen. */
 internal class CanvasActions(
     val onTap: (Hit) -> Unit,
-    val onJoin: (End, End) -> Unit,
+    /** Two cards, and the streets the finger went through between them. */
+    val onJoin: (End, End, List<Int>) -> Unit,
     /** A point has been moved. */
     val onMoveCard: (Node, Float, Float) -> Unit
 )
@@ -181,7 +185,9 @@ private class Dragging {
     var wireFrom by mutableStateOf<Spot?>(null)
     var wx by mutableFloatStateOf(0f)
     var wy by mutableFloatStateOf(0f)
-    fun clear() { card = null; dx = 0f; dy = 0f; wireFrom = null }
+    /** Crossings a cable has been led through. */
+    var path by mutableStateOf<List<Int>>(emptyList())
+    fun clear() { card = null; dx = 0f; dy = 0f; wireFrom = null; path = emptyList() }
 }
 
 @Composable
@@ -218,7 +224,7 @@ internal fun ProviderCanvas(live: Live, board: Board, camera: Camera, marks: Mar
                     val sy = when { last.y < edge -> -1f; last.y > size.height - edge -> 1f; else -> 0f } * 7f / camera.zoom
                     if (sx != 0f || sy != 0f) {
                         camera.x += sx; camera.y += sy
-                        if (drag.wireFrom != null) { drag.wx = wx(last); drag.wy = wy(last) } else { drag.dx += sx; drag.dy += sy }
+                        if (drag.wireFrom != null) { drag.wx = wx(last); drag.wy = wy(last); drag.path = now.follow(drag.path, drag.wx, drag.wy) } else { drag.dx += sx; drag.dy += sy }
                     }
                     continue
                 }
@@ -244,7 +250,10 @@ internal fun ProviderCanvas(live: Live, board: Board, camera: Camera, marks: Mar
                             drag.wx = wx(change.position); drag.wy = wy(change.position)
                             val target = now.hit(drag.wx, drag.wy, slop * 1.4f)
                             val end = (target as? Hit.OnSpot)?.spot?.end ?: (target as? Hit.OnNode)?.node?.spot?.end?.takeIf { fits(now, from.end, it) }
-                            if (end != null && end != from.end) act.onJoin(from.end, end)
+                            if (end != null && end != from.end) {
+                                val to = Board.placeOf(end)?.let { now.world.place(it) }?.let { Streets.of(it) }
+                                act.onJoin(from.end, end, if (to == null || drag.path.isEmpty()) emptyList() else now.follow(drag.path, Streets.x(to), Streets.y(to)))
+                            }
                         }
                         drag.card != null -> now.nodes.firstOrNull { it.key == drag.card }?.let { act.onMoveCard(it, it.x + drag.dx, it.y + drag.dy) }
                         !isPan -> tap = hit
@@ -259,12 +268,12 @@ internal fun ProviderCanvas(live: Live, board: Board, camera: Camera, marks: Mar
                 moved += hypot(delta.x, delta.y)
                 if (moved < viewConfiguration.touchSlop) continue
                 if (!isPan && drag.wireFrom == null && drag.card == null) when {
-                    hit is Hit.OnSpot -> drag.wireFrom = hit.spot
+                    hit is Hit.OnSpot -> { drag.wireFrom = hit.spot; drag.path = Board.placeOf(hit.spot.end)?.takeIf { now.hasStreets }?.let { now.world.place(it) }?.let { listOf(Streets.of(it)) }.orEmpty() }
                     hit is Hit.OnNode && hit.node.place != null -> drag.card = hit.node.key
                     else -> isPan = true
                 }
                 when {
-                    drag.wireFrom != null -> { drag.wx = wx(change.position); drag.wy = wy(change.position) }
+                    drag.wireFrom != null -> { drag.wx = wx(change.position); drag.wy = wy(change.position); drag.path = now.follow(drag.path, drag.wx, drag.wy) }
                     isPan -> { camera.x -= delta.x / density / camera.zoom; camera.y -= delta.y / density / camera.zoom }
                     else -> { drag.dx += delta.x / density / camera.zoom; drag.dy += delta.y / density / camera.zoom }
                 }
@@ -278,12 +287,13 @@ internal fun ProviderCanvas(live: Live, board: Board, camera: Camera, marks: Mar
         .onSizeChanged { camera.width = it.width / density; camera.height = it.height / density }.then(gestures)) {
         val painter = remember(live, board, colors, measurer) { Painter(live, board, colors, measurer) }
         // Lines move all the time, blocks change once a second: two layers keep the work small.
-        Canvas(Modifier.fillMaxSize()) { world(camera, density) { painter.grid(this, camera); painter.wires(this, camera, marks, phase) { n -> shift(drag, n) } } }
+        Canvas(Modifier.fillMaxSize()) { world(camera, density) { painter.grid(this, camera); if (board.hasStreets) painter.streets(this, camera); painter.wires(this, camera, marks, phase) { n -> shift(drag, n) } } }
         Canvas(Modifier.fillMaxSize()) {
             world(camera, density) {
                 painter.nodes(this, camera, marks, drag.wireFrom?.end ?: marks.from) { n -> shift(drag, n) }
                 drag.wireFrom?.let { s ->
-                    drawLine(colors.primary, Offset(s.x, s.y), Offset(drag.wx, drag.wy), 3f / camera.zoom.coerceAtMost(1f), StrokeCap.Round)
+                    val path = drag.path
+                    if (path.size > 1) painter.led(this, path, Offset(drag.wx, drag.wy)) else drawLine(colors.primary, Offset(s.x, s.y), Offset(drag.wx, drag.wy), 3f / camera.zoom.coerceAtMost(1f), StrokeCap.Round)
                     drawCircle(colors.primary, 7f, Offset(drag.wx, drag.wy))
                 }
             }
@@ -327,7 +337,7 @@ internal class Painter(val live: Live, val board: Board?, val c: ColorScheme, va
     fun grid(d: DrawScope, k: Camera) = with(d) {
         drawRect(c.surfaceContainerLowest, Offset(k.x, k.y), Size(k.width / k.zoom + 1, k.height / k.zoom + 1))
         least = 12f / k.zoom
-        if (k.zoom < 0.45f) return@with
+        if (k.zoom < 0.45f || board?.hasStreets == true) return@with
         val step = 2 * Provider.CELL
         val dot = c.outlineVariant.copy(alpha = 0.6f)
         var gx = Math.floor((k.x / step).toDouble()).toFloat() * step
@@ -338,7 +348,60 @@ internal class Painter(val live: Live, val board: Board?, val c: ColorScheme, va
         }
     }
 
+    /** Streets, ducts under them, manholes, and the places where a break is waiting or has happened. */
+    fun streets(d: DrawScope, k: Camera) = with(d) {
+        val i0 = Math.floor((k.x / Streets.STEP_X).toDouble()).toInt().coerceIn(-Streets.HALF, Streets.HALF); val i1 = Math.ceil(((k.x + k.width / k.zoom) / Streets.STEP_X).toDouble()).toInt().coerceIn(-Streets.HALF, Streets.HALF)
+        val j0 = Math.floor((k.y / Streets.STEP_Y).toDouble()).toInt().coerceIn(-Streets.HALF, Streets.HALF); val j1 = Math.ceil(((k.y + k.height / k.zoom) / Streets.STEP_Y).toDouble()).toInt().coerceIn(-Streets.HALF, Streets.HALF)
+        val all = (i0..i1).flatMap { i -> (j0..j1).flatMap { j -> val a = Streets.crossing(i, j); listOfNotNull(if (i < i1) a to Streets.crossing(i + 1, j) else null, if (j < j1) a to Streets.crossing(i, j + 1) else null) } }
+        fun at(c: Int) = Offset(Streets.x(c), Streets.y(c))
+        all.forEach { (a, b) -> drawLine(c.surfaceContainerHigh, at(a), at(b), 52f) }
+        all.forEach { (a, b) -> Streets.street(a, b).let { s -> if (Streets.hasDuct(w, s)) drawLine(if (s in w.ducts) c.secondary.copy(alpha = 0.55f) else c.outline.copy(alpha = 0.55f), at(a), at(b), 16f) } }
+        for (i in i0..i1) for (j in j0..j1) at(Streets.crossing(i, j)).let { drawCircle(c.surfaceContainerLowest, 14f, it); drawCircle(c.outline, 14f, it, style = Stroke(4f)) }
+        board?.shared?.forEach { (s, _) -> Streets.ends(s).let { (a, b) -> drawLine(c.error.copy(alpha = 0.25f), at(a), at(b), 60f) } }
+    }
+
+    /** Words about streets lie over the cables. */
+    private fun DrawScope.warnings(k: Camera) {
+        // Of several streets with the same trouble the word goes to one that no card covers.
+        fun isFree(s: Int) = Streets.ends(s).let { (a, b) -> isBare((Streets.x(a) + Streets.x(b)) / 2, (Streets.y(a) + Streets.y(b)) / 2, maxOf(75f, least * 5.5f), 12f) }
+        fun sign(s: Int, text: String, isFull: Boolean) = Streets.ends(s).let { (a, b) ->
+            val x = (Streets.x(a) + Streets.x(b)) / 2; val y = (Streets.y(a) + Streets.y(b)) / 2
+            val h = maxOf(22f, least * 1.5f); val width = maxOf(150f, least * 11)
+            drawRoundRect(if (isFull) c.error else c.surfaceContainerLowest, Offset(x - width / 2, y - h / 2), Size(width, h), CornerRadius(8f))
+            drawRoundRect(c.error, Offset(x - width / 2, y - h / 2), Size(width, h), CornerRadius(8f), style = Stroke(2.5f))
+            text(text, x, y - h / 2 + 2, 13f, if (isFull) c.onError else c.error, width - 6, isBold = true, isCentred = true)
+        }
+        w.cuts.forEach { sign(it.street, AppText.get(R.string.provider_street_torn), true) }
+        if (k.zoom > 0.3f) board?.shared?.keys?.filter { s -> w.cuts.none { it.street == s } }?.sorted()?.let { l -> l.firstOrNull { isFree(it) } ?: l.firstOrNull() }?.let { sign(it, AppText.get(R.string.provider_street_shared), false) }
+    }
+
+    /** A cable on its way through the streets, with its length and price. */
+    fun led(d: DrawScope, path: List<Int>, finger: Offset) = with(d) {
+        val problem = Streets.problem(w, path, false)
+        val isPole = problem == Problem.NO_DUCT
+        val color = if (problem == Problem.DARK) c.error else if (isPole) c.tertiary else c.primary
+        drawPath(bent(path.map { Offset(Streets.x(it), Streets.y(it)) } + finger, 14f), color, style = Stroke(9f, pathEffect = if (isPole) PathEffect.dashPathEffect(floatArrayOf(18f, 12f)) else null))
+        drawCircle(color, 11f, finger)
+        val words = metres((path.size - 1) * Streets.METRES) + ", " + if (problem == Problem.DARK) AppText.get(R.string.provider_too_long) else credits(Streets.price(w, path, isPole)) + if (isPole) " " + AppText.get(R.string.provider_by_poles) else ""
+        val size = maxOf(15f, least * 1.15f)
+        val width = size * 15
+        drawRoundRect(c.surfaceContainerHighest, Offset(finger.x - width / 2, finger.y - size * 5), Size(width, size * 1.7f), CornerRadius(10f))
+        text(words, finger.x, finger.y - size * 4.8f, size, if (problem == Problem.DARK) c.error else c.onSurface, width - 8, isBold = true, isCentred = true)
+    }
+
+    private fun isBare(x: Float, y: Float, half: Float, high: Float) = board?.nodes.orEmpty().none { n -> x + half > n.x && x - half < n.x + n.width && y + high > n.y && y - high < n.y + n.height }
+
+    /** A spot on the line where so many letters do not run into a card, or null. */
+    private fun room(curve: Curve, letters: Int): Pair<Float, Float>? = listOf(0.5f, 0.4f, 0.6f, 0.3f, 0.7f, 0.2f, 0.8f).map { curve.at(it) }.firstOrNull { (x, y) ->
+        val half = maxOf(12f, least) * 0.3f * letters; val high = maxOf(12f, least) * 0.7f
+        isBare(x, y - 12, half, high) && said.none { (sx, sy) -> kotlin.math.abs(sx - x) < 2 * half && kotlin.math.abs(sy - y) < 2 * high }
+    }?.also { said += it }
+
+    /** Where something is written already in this frame. */
+    private val said = ArrayList<Pair<Float, Float>>()
+
     fun wires(d: DrawScope, k: Camera, marks: Marks, phase: Float, shift: (Node) -> Pair<Float, Float>) = with(d) {
+        said.clear()
         board?.lines?.forEach { l ->
             val curve = l.trail(shift)
             val box = curve.box
@@ -347,20 +410,24 @@ internal class Painter(val live: Live, val board: Board?, val c: ColorScheme, va
             // A contract shows the cable that stands on the cross panel.
             val load = if (wire != null) report.wires[wire.id] else w.wireAt(l.cable!!.id, "line")?.let { report.wires[it.id] }
             val rate = load?.sum() ?: 0.0
-            val isBroken = if (wire != null) wire.brokenUntil > w.time else net.exit(l.cable!!.id)?.fault.let { it == Reason.OUTAGE || it == Reason.SESSION_CLOSED }
+            val isWork = wire != null && w.company.jobs.any { it.kind == JobKind.CHANNEL && it.target == wire.id }
+            val isBroken = if (wire != null) wire.brokenUntil > w.time && !isWork else net.exit(l.cable!!.id)?.fault.let { it == Reason.OUTAGE || it == Reason.SESSION_CLOSED }
             val isMarked = wire != null && marks.wire == wire.id
             val use = if (wire != null) load?.let { maxOf(it[0], it[1]) / wire.speed } ?: 0.0 else report.use(l.cable!!)
-            val color = when { isBroken -> c.error; isMarked -> c.primary; rate > 0.05 -> loadColor(use, c); else -> c.outline }
+            val color = when { isBroken -> c.error; isMarked -> c.primary; rate > 0.05 -> loadColor(use, c); isWork || wire?.isPole == true -> c.tertiary; else -> c.onSurfaceVariant }
             val path = curve.path()
             val thick = if (isMarked) 8f else 6f
             drawPath(path, color.copy(alpha = if (rate > 0.05 && !isBroken) 0.55f else 1f), style = Stroke(thick, pathEffect = if (isBroken || rate <= 0.05) PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) else null, cap = StrokeCap.Round))
             // The dashes run the way the traffic goes, the heavier direction.
             if (rate > 0.05 && !isBroken) drawPath(path, color, style = Stroke(thick, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 18f), (if (load!![1] > load[0]) phase else -phase) * 24f), cap = StrokeCap.Round))
-            if (k.zoom > 0.45f) curve.at(0.5f).let { (x, y) ->
-                if (isBroken) text(AppText.get(if (wire != null) R.string.provider_link_broken else R.string.provider_joint_silent), x, y - 20, 12f, c.error, 220f, isBold = true, isCentred = true)
-                else if (rate > 0.05) text(speed(rate), x, y - 20, 12f, c.onSurface, isCentred = true)
+            if (k.zoom > 0.3f) room(curve, if (isWork || isBroken) 16 else 10)?.let { (x, y) ->
+                if (isWork) text(AppText.get(R.string.provider_link_laying), x, y - 8 - maxOf(12f, least), 12f, c.tertiary, 220f, isBold = true, isCentred = true)
+                else if (isBroken && wire?.path.orEmpty().isNotEmpty()) Unit
+                else if (isBroken) text(AppText.get(if (wire != null) R.string.provider_link_broken else R.string.provider_joint_silent), x, y - 8 - maxOf(12f, least), 12f, c.error, 220f, isBold = true, isCentred = true)
+                else if (rate > 0.05) text(speed(rate), x, y - 8 - maxOf(12f, least), 12f, c.onSurface, isCentred = true)
             }
         }
+        if (board?.hasStreets == true) warnings(k)
     }
 
     fun nodes(d: DrawScope, k: Camera, marks: Marks, from: End?, shift: (Node) -> Pair<Float, Float>) = with(d) {
@@ -388,7 +455,7 @@ internal class Painter(val live: Live, val board: Board?, val c: ColorScheme, va
         // From far away only names are read: they stand under the cards, where there is room for them.
         if (least > 18f) {
             text(lines.first().first, n.x + n.width / 2, n.y + n.height + 16, title, c.onSurface.copy(alpha = a), n.width * 1.7f, isBold = true, isCentred = true, lines = 2)
-            if (least < 26f) lines.drop(1).take(((n.height - 12) / step).toInt()).let { l -> l.forEachIndexed { i, (s, color) -> text(s, n.x + n.width / 2, n.y + (n.height - l.size * step) / 2 + i * step, 13f, color.copy(alpha = color.alpha * a), n.width - 16, isCentred = true) } }
+            if (least < 45f) lines.drop(1).take(((n.height - 12) / step).toInt()).let { l -> l.forEachIndexed { i, (s, color) -> text(s, n.x + n.width / 2, n.y + (n.height - l.size * step) / 2 + i * step, 13f, color.copy(alpha = color.alpha * a), n.width - 16, isCentred = true) } }
         }
         else {
             var y = n.y + 8 + text(lines.first().first, n.x + n.width / 2, n.y + 8, title, c.onSurface.copy(alpha = a), n.width - 16, isBold = true, isCentred = true, lines = 2)
@@ -399,7 +466,7 @@ internal class Painter(val live: Live, val board: Board?, val c: ColorScheme, va
 
     /** What is said about an own point: the most important first. */
     private fun point(p: Place): List<Pair<String, Color>> {
-        val people = w.blocks.filter { it.place == p.id && it.type == BlockType.SUBSCRIBERS }
+        val people = w.blocks.filter { (it.place == p.id || w.place(it.place)?.parent == p.id) && it.type == BlockType.SUBSCRIBERS }
         val quality = people.minOfOrNull { live.services[it.id]?.quality ?: 0.0 } ?: 1.0
         val served = people.sumOf { live.services[it.id]?.lines?.served ?: 0.0 }.roundToInt()
         val waiting = people.sumOf { live.services[it.id]?.lines?.waiting ?: 0.0 }.roundToInt()
