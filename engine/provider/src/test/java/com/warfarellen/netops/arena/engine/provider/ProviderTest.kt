@@ -56,7 +56,10 @@ class ProviderTest {
         val w = world()
         val p = w.of(PORTS).id
         val m = w.of(MAC).id
-        assertEquals(Problem.SAME_WAY, Provider.join(w, End(p, "rx"), End(m, "in")).problem)
+        assertNull(Provider.join(w, End(p, "rx"), End(m, "in")).problem)
+        assertEquals(Problem.THROUGH_MEMORY, Provider.join(w, End(m, "found"), End(p, "tx")).problem)
+        assertEquals(Problem.CIRCLE, Provider.join(w, End(w.of(COPY).id, "all"), End(m, "in")).problem)
+        assertEquals(Problem.WRONG_ENDS, Provider.join(w, End(p, "rx"), End(m, "found")).problem)
         assertEquals(Problem.SAME_WAY, Provider.join(w, End(p, "u4"), End(m, "in")).problem)
         assertEquals(Problem.NEEDS_PORTS, Provider.join(w, End(w.of(SUBSCRIBERS).id, "line"), End(w.of(UPLINK).id, "line")).problem)
     }

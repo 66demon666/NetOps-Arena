@@ -104,6 +104,8 @@ object Peers {
         return when {
             p.kind == PlaceKind.CLIENT -> Problem.CLIENT_LIMIT
             !w.has(peer.research) -> Problem.NOT_STUDIED
+            // Exchanges and big networks have their racks only in a data centre: the cable goes through its meet-me room.
+            (peer.kind == Peer.Kind.EXCHANGE || peer.kind == Peer.Kind.PRIVATE) && p.kind != PlaceKind.DATACENTER -> Problem.NEEDS_DATACENTRE
             w.blocks.any { it.peer == peer && (it.place == place || peer.kind == Peer.Kind.PRIVATE) } -> Problem.ONE_LINK
             report != null && peer.load > 0 && traffic(report, peer) < peer.load -> Problem.LITTLE_TRAFFIC
             w.money < peer.price -> Problem.NO_MONEY

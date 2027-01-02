@@ -24,8 +24,9 @@ data class Scheme(val blocks: Map<String, BlockType>, val cables: List<String>, 
             val t = Provider.build(w, type, device)
             if (t.problem != null) problems += "block $name cannot be placed: ${t.problem}" else { ids[name] = t.world.inside(device).last { it.type == type }.id; w = t.world }
         }
-        // Only what the scheme names: a block that would come along is left out on purpose.
-        w.inside(device).filter { b -> world.block(b.id) == null && b.type !in Pipeline.builtIn && b.id !in ids.values }.takeIf { it.isNotEmpty() }?.let { extra -> w = Pipeline.wire(w.copy(blocks = w.blocks - extra.toSet()), device) }
+        // Only what the scheme names: a block that would come along is left out on purpose. Everything inside is joined in the usual way.
+        val extra = w.inside(device).filter { b -> world.block(b.id) == null && b.type !in Pipeline.builtIn && b.id !in ids.values }.toSet()
+        w = Pipeline.wire(w.copy(blocks = w.blocks - extra, wires = w.wires.filter { x -> extra.none { it.id == x.a.block || it.id == x.b.block } }), device)
         fun end(text: String): End? {
             val name = text.substringBefore('.').trim()
             val id = ids[name] ?: run { problems += "no block named $name"; return null }

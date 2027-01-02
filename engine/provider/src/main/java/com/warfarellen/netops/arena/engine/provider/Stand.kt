@@ -3,7 +3,14 @@ package com.warfarellen.netops.arena.engine.provider
 import com.warfarellen.netops.arena.engine.provider.BlockType.*
 
 /** What a task of the stand measures. Percents, Mbit/s, milliseconds or pieces. */
-enum class Figure { DELIVERED, VOICE, VOICE_WAIT, LEAK, ATTACK, ADDRESSES, PEERED, ONLINE, SESSIONS, PROCESSOR }
+enum class Figure { DELIVERED, VOICE, VOICE_WAIT, LEAK, ATTACK, ADDRESSES, PEERED, ONLINE, SESSIONS, PROCESSOR,
+    /** Percent of the cords that hang in a tangle, and degrees in the hottest device. */ TANGLE, DEGREES,
+    /** Percent of the traffic that arrives while the input A is dead, and while the worst street is torn. */ DARK, TORN,
+    /** Percent of the lines of a building that motors spoil. */ SPOILED,
+    /** Torn streets. */ CUTS }
+
+/** Where a task happens. */
+enum class Level { DEVICE, RACK, BUILDING, CITY, COMPANY }
 
 /** The figure has to become at least [value], or at most when [isMost]. */
 data class Target(val figure: Figure, val value: Double, val isMost: Boolean = false) {
@@ -15,13 +22,15 @@ data class Target(val figure: Figure, val value: Double, val isMost: Boolean = f
  * matter how. [answer] is one way to do it, [subject] the block it is about and [stage] the step of the device to look at.
  */
 class Lesson(val site: Site, val subject: BlockType, val targets: List<Target>, val answer: Scheme, val stage: Stage = Stage.of(subject)!!, val points: Int = 8, internal val start: Scheme,
-    /** The neighbour device, when there are two. */ internal val second: Scheme? = null, private val attackOnDevice: Int = 0, /** This network has an accident all the time. */ private val outage: Peer? = null, /** The device cannot even copy yet. */ private val isBare: Boolean = false) {
+    /** The neighbour device, when there are two. */ internal val second: Scheme? = null, private val attackOnDevice: Int = 0, /** This network has an accident all the time. */ private val outage: Peer? = null, /** The device cannot even copy yet. */ private val isBare: Boolean = false,
+    val level: Level = Level.DEVICE, /** The network of a task that is not about one device, and what heals it. */ private val scene: (() -> World)? = null, private val cure: ((World) -> World)? = null) {
 
     /** Blocks the player has to build. */
-    val blocks: List<BlockType> get() = answer.blocks.filter { (name, type) -> start.blocks[name] != type && type != MMU }.values.distinct()
+    val blocks: List<BlockType> get() = if (scene != null) emptyList() else answer.blocks.filter { (name, type) -> start.blocks[name] != type && type != MMU }.values.distinct()
 
     /** The network of the task before anything has been done. [names] gets the numbers of the blocks. */
     fun world(names: MutableMap<String, Int> = HashMap()): World {
+        scene?.let { return Provider.weather(it().copy(money = 1e6, earned = 1.0, seed = 5, edits = 0)) }
         val problems = mutableListOf<String>()
         var w = Orders.sandbox(site)
         val first = w.devices.single().id
@@ -43,11 +52,11 @@ class Lesson(val site: Site, val subject: BlockType, val targets: List<Target>, 
     fun device(w: World): Int = w.devices.minOf { it.id }
 
     /** Nothing essential is missing, so the figures already mean something. */
-    fun isComplete(w: World): Boolean = w.devices.all { Pipeline.gaps(w, it.id).isEmpty() }
+    fun isComplete(w: World): Boolean = scene != null || w.devices.all { Pipeline.gaps(w, it.id).isEmpty() }
 
     fun isDone(w: World, r: Report): Boolean = measure(w, r).let { m -> targets.all { it.isMet(m.getValue(it.figure)) } }
 
-    fun solved(problems: MutableList<String> = mutableListOf()): World { val names = HashMap<String, Int>(); return world(names).let { answer.build(it, PLACE, problems, names, device(it)) } }
+    fun solved(problems: MutableList<String> = mutableListOf()): World { val names = HashMap<String, Int>(); cure?.let { c -> return c(world()).let { w -> var n = w; repeat(40) { n = Provider.weather(Staff.drill(n)) }; n } }; return world(names).let { answer.build(it, PLACE, problems, names, device(it)) } }
 
     /** Where packets die: the biggest loss of useful traffic. */
     fun trouble(r: Report): FlowResult? = r.flows.filter { it.flow.traffic !in USELESS && it.losses.isNotEmpty() }.maxByOrNull { f -> f.losses.first().share * f.rate }
@@ -67,9 +76,18 @@ class Lesson(val site: Site, val subject: BlockType, val targets: List<Target>, 
             Figure.PEERED -> 100 * Orders.offTransit(w, good)
             Figure.ONLINE -> r.lines.values.sumOf { it.served }
             Figure.SESSIONS -> Orders.sessions(w, PLACE, r).size.toDouble()
+            Figure.TANGLE -> 100 * (w.places.maxOfOrNull { Cords.mess(w, it.id) } ?: 0.0)
+            Figure.DEGREES -> w.places.flatMap { Heat.of(w, it.id).values }.maxOrNull() ?: 0.0
+            Figure.DARK -> share(w.copy(events = w.places.map { Event(EventKind.POWER, w.time - 9000, w.time + 9000, it.id, 0.0) }))
+            Figure.TORN -> w.wires.filter { it.link == Link.FIBRE && Streets.isCity(w, it) }.flatMap { x -> Streets.streets(x.path).map { it to x.isPole } }.distinct().minOfOrNull { (s, isPole) -> share(w.copy(cuts = w.cuts + Cut(s, isPole, 0))) } ?: 0.0
+            Figure.SPOILED -> 100 * (w.places.maxOfOrNull { Floor.loss(it) } ?: 0.0)
+            Figure.CUTS -> w.cuts.size.toDouble()
             Figure.PROCESSOR -> 100 * (w.blocks.filter { it.type == BlockType.CPU }.maxOfOrNull { r.use(it) } ?: 0.0)
         }
     }
+
+    /** Useful traffic that arrives in another weather. */
+    private fun share(w: World): Double = Engine(Provider.weather(w)).run().flows.filter { it.flow.traffic !in USELESS }.let { l -> 100 * l.sumOf { it.rate * it.share } / l.sumOf { it.rate }.coerceAtLeast(0.001) }
 
     /** People without a port get nothing, though no flow shows it. */
     private fun portion(r: Report, f: FlowResult): Double = r.lines[f.flow.from ?: f.flow.to]?.let { if (it.wanted <= 0) 1.0 else it.served / it.wanted } ?: 1.0
@@ -137,14 +155,37 @@ object Stand {
         // 14: the processor has choked.
         Lesson(site(flats(20), uplinks = listOf(Peer.METRO, Peer.LONGHAUL), building = Building.CLINIC), COPP, listOf(least(Figure.SESSIONS, 2), most(Figure.PROCESSOR, 60.0), delivered), Scheme(mapOf("o" to COPP), emptyList()), points = 12, start = border, attackOnDevice = 60),
         // 15: 32 flats on one port.
-        Lesson(site(flats(64), exit = 4), PON, listOf(least(Figure.ONLINE, 64), delivered), Scheme(mapOf("o" to PON), listOf("o.a1 > clients.line")), points = 12, start = switch)
+        Lesson(site(flats(64), exit = 4), PON, listOf(least(Figure.ONLINE, 64), delivered), Scheme(mapOf("o" to PON), listOf("o.a1 > clients.line")), points = 12, start = switch),
+        // 16: thirty cords and no organizer.
+        level(Level.RACK, listOf(most(Figure.TANGLE, 0.0), delivered), { Scenes.house(devices = 1) }, { w -> w.devices.single().let { d -> Provider.addGear(w, d.place, GearKind.ORGANIZER, d.unit + 1).world } }),
+        // 17: three devices in a small cabinet, one above another.
+        level(Level.RACK, listOf(most(Figure.DEGREES, 55.0), delivered), { Scenes.hot() }, { w -> Provider.addGear(w, w.places.single().id, GearKind.FAN).world }),
+        // 18: one input for everything.
+        level(Level.RACK, listOf(least(Figure.DARK, 95), delivered), { Scenes.house(devices = 2) }, { w -> w.devices.fold(Provider.addInput(w, w.places.single().id).world) { n, d -> Provider.addSupply(n, d.id).world } }),
+        // 19: a hall without trays.
+        level(Level.BUILDING, listOf(least(Figure.ONLINE, 36)), { Scenes.factory() }, { w -> val p = w.places.first().id; listOf(5, 6).fold(Provider.tray(w, p, (6..11).map { Floor.cell(4, it) } + Floor.cell(3, 9)).world) { n, o -> Provider.run(n, p, o, RunKind.COPPER).world } }),
+        // 20: copper beside a furnace.
+        level(Level.BUILDING, listOf(most(Figure.SPOILED, 0.0), least(Figure.ONLINE, 28)), { Scenes.furnace() }, { w -> val p = w.places.first().id; Provider.run(Provider.cutRun(w, p, 9).world, p, 9, RunKind.SHIELDED).world }),
+        // 21: too far for copper: one more cabinet.
+        level(Level.BUILDING, listOf(least(Figure.ONLINE, 36), delivered), { Scenes.far() }, { w -> Scenes.closet(w) }, 15),
+        // 22: a house without a cable.
+        level(Level.CITY, listOf(delivered), { Scenes.city(0) }, { w -> Scenes.lay(w, false) }, 12),
+        // 23: both cables in one duct.
+        level(Level.CITY, listOf(least(Figure.TORN, 95), delivered), { Scenes.city(2) }, { w -> val x = w.wires.last { it.link == Link.FIBRE }; Scenes.lay(Provider.cut(w, x.id).world, true) }, 15),
+        // 24: films past the operator, through the meet-me room.
+        level(Level.CITY, listOf(least(Figure.PEERED, 90), delivered), { Scenes.centre() }, { w -> Scenes.peer(w) }, 15),
+        // 25: three torn streets and one pair of hands.
+        level(Level.COMPANY, listOf(most(Figure.CUTS, 0.0), delivered), { Scenes.storm() }, { w -> Staff.hire(w, w.company.applicants.first { it.role == Role.ENGINEER }.id).world.let { n -> Staff.assign(n, n.company.jobs.first { it.target == Scenes.mainStreet(n) }.id, n.company.staff.last().id) } }, 12)
     )
+
+    private fun level(level: Level, targets: List<Target>, scene: () -> World, cure: (World) -> World, points: Int = 10) =
+        Lesson(site(flats(1)), PORTS, targets, Scheme(emptyMap(), emptyList()), points = points, start = Scheme(emptyMap(), emptyList()), level = level, scene = scene, cure = cure)
 
     /** The task that teaches the block. */
     fun about(type: BlockType): Int? = lessons.indexOfFirst { it.subject == type || type in it.blocks }.takeIf { it >= 0 } ?: when (type) { CLASSIFIER -> 6; ROUTES -> 9; BlockType.CPU -> 14; PORTS48 -> 0; else -> null }
 
     /** Task that a new piece of knowledge opens. */
-    fun about(r: Research): Int? = BlockType.entries.filter { it.research == r && !it.isRetired }.firstNotNullOfOrNull { about(it) } ?: if (r == Research.EXCHANGE) 13 else null
+    fun about(r: Research): Int? = BlockType.entries.filter { it.research == r }.firstNotNullOfOrNull { about(it) } ?: if (r == Research.EXCHANGE) 13 else null
 
     /** The task that shows this loss and its cure. */
     fun about(reason: Reason): Int? = when (reason) {
@@ -162,6 +203,8 @@ object Stand {
         Reason.NO_SESSION, Reason.OUTAGE, Reason.SESSION_CLOSED, Reason.NO_EXIT -> 12
         Reason.NO_RETURN, Reason.HIJACKED -> 13
         Reason.OVER_LIMIT, Reason.TO_DEVICE -> 14
+        Reason.NO_POWER -> 18
+        Reason.LINE_DOWN -> 23
         else -> null
     }
 

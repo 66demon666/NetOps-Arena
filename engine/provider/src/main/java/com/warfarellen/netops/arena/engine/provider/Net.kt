@@ -47,7 +47,15 @@ class Net(val world: World) {
     fun at(device: Int?, type: BlockType): List<Block> = byDevice[device].orEmpty().filter { it.type == type }
 
     /** A cable that carries something now. */
-    fun cable(block: Int, jack: String): Pair<Wire, End>? = far(block, jack)?.takeIf { it.first.brokenUntil <= world.time }
+    fun cable(block: Int, jack: String): Pair<Wire, End>? = far(block, jack)?.takeIf { it.first.brokenUntil <= world.time && !isOff(block) && !isOff(it.second.block) }
+
+    private val off: Set<Int?> = world.devices.filter { it.isOff }.map { it.id }.toSet()
+    /** The device of the block has no power. */
+    fun isOff(block: Int): Boolean = off.isNotEmpty() && blocks[block]?.device.let { it != null && it in off }
+
+    /** A block that stands on the way of packets, not only in the case. */
+    fun isOn(b: Block): Boolean = b.type.sockets.isEmpty() || joined.contains(b.id)
+    private val joined: Set<Int> by lazy { world.wires.map { it.b.block }.toSet() }
 
     /** Jacks of a board with a cable. */
     fun jacks(board: Int): List<String> = jacks[board].orEmpty()

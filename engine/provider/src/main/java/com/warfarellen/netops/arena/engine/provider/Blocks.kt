@@ -31,12 +31,8 @@ enum class BlockType(val sockets: List<Socket>, val speed: Double, val price: Do
     /** One port and one fibre for 32 flats: a splitter in the house shares the light. */
     PON(board(2), 1600.0, 260.0, Research.PON, 8, 1000.0, 2, 10_000.0),
     COPY(listOf(into("in"), out("all")), 800.0, 10.0),
-    /** Only in games saved before 1.1 beta got its pipeline. */
-    DROP(listOf(into("in")), 0.0, 5.0),
     MAC(listOf(into("in"), out("found"), side("unknown")), 800.0, 60.0, Research.SWITCHING),
     VLAN(listOf(into("in"), out("own"), side("foreign")), 800.0, 90.0, Research.VLAN),
-    /** Only in old games: every port has its queue in the [MMU] now. */
-    QUEUE(listOf(into("in"), out("out"), side("over")), 400.0, 80.0, Research.QUEUES),
     ROUTES(listOf(into("in"), out("route"), side("none"), side("self"), side("bridge")), 600.0, 220.0, Research.ROUTING),
     ARP(listOf(into("in"), out("known"), side("unknown")), 800.0, 90.0, Research.ROUTING),
     REWRITE(listOf(into("in"), out("ready"), side("expired")), 800.0, 90.0, Research.ROUTING),
@@ -75,8 +71,6 @@ enum class BlockType(val sockets: List<Socket>, val speed: Double, val price: Do
     /** Stands in a point itself: people and the ends of cables from outside. Everything else lives inside a device. */
     val isOnPanel: Boolean get() = this == SUBSCRIBERS || this == UPLINK || this == TRUNK
 
-    /** Not built any more. */
-    val isRetired: Boolean get() = this == DROP || this == QUEUE
     val isUpgradable: Boolean get() = speed > 0 || this == MMU
 
     /** Speed at [level]; a level adds 60%. */

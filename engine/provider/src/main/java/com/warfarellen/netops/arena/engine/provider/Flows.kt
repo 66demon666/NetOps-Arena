@@ -24,7 +24,11 @@ enum class Reason {
     /** Nobody has given the subscribers a port. */
     NO_FREE_PORT,
     /** The cable in the ground is torn. */
-    DUG
+    DUG,
+    /** The device has no power. */
+    NO_POWER,
+    /** The fitters have not finished the cable, or it is torn. */
+    LINE_DOWN
 }
 
 enum class Mark { URGENT, IMPORTANT, NORMAL }
@@ -100,6 +104,8 @@ class Report(
     /** Hosts that need a public address of their own. */
     val publicHosts: Double,
     val storms: Set<Int>,
+    /** Groups that share a segment with strangers: they see each other's broadcasts. */
+    val mixed: Set<Int> = emptySet(),
     /** Subscribers with and without a port, by block, and how many are behind every cable. */
     val lines: Map<Int, Lines> = emptyMap(),
     val hosts: Map<Int, Double> = emptyMap(),
@@ -163,11 +169,12 @@ class Engine(private val world: World) {
     /** Share of the packets of routing protocols that do not reach the processor, by processor. */
     private var deaf: Map<Int, Double> = emptyMap()
     private val memories: Map<Int?, Block> = world.blocks.filter { it.type == BlockType.MMU }.associateBy { it.device }
-    private val schedulers: Map<Int?, Block> = world.blocks.filter { it.type == BlockType.SCHEDULER }.associateBy { it.device }
+    private val schedulers: Map<Int?, Block> = world.blocks.filter { it.type == BlockType.SCHEDULER && net.isOn(it) }.associateBy { it.device }
     private var notes = HashMap<Int, HashMap<String, Double>>()
     private var samples = HashMap<Int, LinkedHashMap<String, Packet>>()
     private var leaks = HashMap<Int, Double>()
     private var publicHosts = 0.0
+    private val mixed = HashSet<Int>()
     /** Learned addresses stay from pass to pass, like in a switch. */
     private val macs = HashMap<Int, LinkedHashMap<String, String>>()
     private val macHosts = HashMap<Int, HashMap<String, Double>>()
@@ -206,7 +213,7 @@ class Engine(private val world: World) {
         // Cables of one LACP bundle carry equal parts.
         net.trunks.forEach { (lead, all) -> wireLoad[lead]?.let { l -> val part = DoubleArray(2) { l[it] / all.size }; all.forEach { wireLoad[it.id] = part } } }
         fun widest(m: Map<Int, Double>) = m.keys.map { Math.abs(it) }.toSet().associateWith { maxOf(m[it] ?: 0.0, m[-it] ?: 0.0) }
-        return Report(results, widest(load), widest(loss), wireLoad, notes, samples.mapValues { it.value.values.toList() }, leaks, publicHosts, storms.toSet(), net.lines, hosts,
+        return Report(results, widest(load), widest(loss), wireLoad, notes, samples.mapValues { it.value.values.toList() }, leaks, publicHosts, storms.toSet(), mixed.toSet(), net.lines, hosts,
             world.wires.associate { it.id to net.speed(it) / (net.trunks[it.id]?.size ?: 1) }, queues, load.filterKeys { it < 0 }.mapKeys { -it.key })
     }
 
@@ -285,7 +292,7 @@ class Engine(private val world: World) {
         val newDeaf = HashMap<Int, Double>()
         val ears = HashMap<Int, Double>()
         world.blocks.filter { it.type == BlockType.CPU }.forEach { cpu ->
-            val guard = net.at(cpu.device, BlockType.COPP).firstOrNull()
+            val guard = net.at(cpu.device, BlockType.COPP).firstOrNull { net.isOn(it) }
             val talks = net.at(cpu.device, BlockType.BGP).sumOf { it.setup.sessions.size } + net.at(cpu.device, BlockType.ROUTES).count { it.setup.isAuto }
             val kinds = mapOf(Control.ROUTING to talks * TALK, Control.ARP to 0.5)
             kinds.forEach { (c, rate) ->
@@ -445,7 +452,8 @@ class Engine(private val world: World) {
             val r = (if (p.isReply) flow.down else flow.up) * speed * share * if (p.isEncrypted) 1.08 else 1.0
             val many = if (p.isForAll) copies(wire) else 1.0
             wireLoad.getOrPut(wire.id) { DoubleArray(2) }[i] += r * many
-            if (wire.brokenUntil > world.time) { lose(Reason.NO_CABLE, b.id, share, Step(b.id, socket, p, Reason.NO_CABLE, before, step.delay)); return }
+            if (wire.brokenUntil > world.time) (if (wire.link == Link.LOCAL) Reason.NO_CABLE else Reason.LINE_DOWN).let { lose(it, b.id, share, Step(b.id, socket, p, it, before, step.delay)); return }
+            if (net.isOff(to.block)) { lose(Reason.NO_POWER, to.block, share, Step(to.block, null, p, Reason.NO_POWER, step)); return }
             val lost = if (p.isQueued) 0.0 else wireLoss[wire.id]?.get(i) ?: 0.0
             if (lost > 0.001) (if (wire.link == Link.LOCAL) Reason.PORT_BUSY else Reason.LINE_BUSY).let { lose(it, b.id, share * lost, Step(b.id, socket, p, it, before, step.delay)) }
             val q = if (wire.link == Link.LEASED && flow.traffic == Traffic.BRANCH && !p.isEncrypted) p.copy(isExposed = true) else p
@@ -486,7 +494,7 @@ class Engine(private val world: World) {
                     }
                 }
                 BlockType.COPY -> serve(i) { s, step -> on("all", p.copy(isForAll = true, outPort = null), s, step) }
-                BlockType.DROP, BlockType.QUEUE, BlockType.BALANCER -> Unit
+                BlockType.BALANCER -> Unit
                 BlockType.MAC -> serve(i) { s, step -> mac(i, s, step) }
                 BlockType.VLAN -> serve(i) { s, step ->
                     val own = p.inPort?.let { b.setup.vlans[it] }
@@ -678,7 +686,8 @@ class Engine(private val world: World) {
         private fun route(i: Item, s: Double, step: Step?) {
             val b = i.block
             val p = i.packet
-            if (p.dstMac == Net.BROADCAST) return
+            // A router ends broadcasts, but a switch in the same case passes them on to all its ports.
+            if (p.dstMac == Net.BROADCAST) { if (net.far(b.id, "bridge") != null) leave(b, "bridge", p, s, step, null, i.depth); return }
             if (!p.isLocal && p.dstMac != Net.GATEWAY && p.dstMac != Net.routerMac(b.device ?: 0)) {
                 if (net.far(b.id, "bridge") != null) return leave(b, "bridge", p, s, step, null, i.depth)
                 // Flooded copies for others end here quietly.
@@ -776,12 +785,15 @@ class Engine(private val world: World) {
             }
         }
 
+        /** People of one building or of one client are not strangers to each other. */
+        private fun isStranger(from: Int, b: Block): Boolean = Floor.root(world, net.blocks[from]?.place ?: 0)?.id != Floor.root(world, b.place)?.id || net.blocks[from]?.segment != b.segment
+
         private fun toSubscribers(i: Item) {
             val b = i.block
             val p = i.packet
             val line = i.socket.substringAfter(':', "").toIntOrNull() ?: b.id
             val isMine = net.key(p.dstIp) == Net.groupKey(line)
-            if (p.dstMac == Net.BROADCAST) return
+            if (p.dstMac == Net.BROADCAST) { if (flow.from != null && flow.from != b.id && isStranger(flow.from, b)) mixed += b.id; return }
             if (!isMine) {
                 if (p.flood != 0 || p.isForAll) {
                     if (flow.from != b.id && flow.to != b.id) leaks.merge(b.id, rate(i), Double::plus)

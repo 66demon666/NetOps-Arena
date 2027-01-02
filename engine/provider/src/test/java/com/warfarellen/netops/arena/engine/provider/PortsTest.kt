@@ -146,7 +146,7 @@ class PortsTest {
         assertTrue("${queue(w, r).queues[2].delay}", queue(w, r).queues[2].delay > 40)
     }
 
-    @Test fun whatIsInsideNeedsNoWires() {
+    @Test fun whatNeedsWhatInsideADevice() {
         val w = world()
         val d = w.devices.single().id
         assertEquals(Problem.ALREADY, Provider.build(w, MAC, d).problem)
@@ -158,6 +158,5 @@ class PortsTest {
         assertEquals(Kind.ROUTER to emptySet<BlockType>(), Kind.of(t.world, d))
         // The memory of the ports cannot be taken out.
         assertEquals(Problem.GONE, Provider.remove(w, setOf(w.of(MMU).id)).problem)
-        assertEquals(Problem.INSIDE_ONLY, Provider.cut(w, w.wireAt(w.of(MAC).id, "found")!!.id).problem)
     }
 }

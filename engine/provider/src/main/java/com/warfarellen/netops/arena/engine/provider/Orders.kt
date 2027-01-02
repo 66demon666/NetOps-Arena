@@ -48,6 +48,9 @@ data class Order(
     val isAi: Boolean = false,
     /** Place of the client on the canvas while the player works there. */
     val place: Int? = null,
+    /** A contract with a big object: everybody there has to be online before [deadline], a second of the game, 0 while it is not taken. */
+    val hall: Hall? = null,
+    val deadline: Long = 0,
     /** Seconds in a row everything has been right. */
     val held: Int = 0
 )
@@ -123,9 +126,12 @@ object Orders {
     fun hasReserve(world: World): Boolean {
         val links = world.wires.filter { it.link != Link.LOCAL }
         if (links.size < 2) return false
-        val calm = world.copy(events = emptyList(), wires = world.wires.map { it.copy(brokenUntil = 0) })
-        return links.all { cut ->
-            val w = calm.copy(wires = calm.wires.map { if (it.id == cut.id) it.copy(brokenUntil = Long.MAX_VALUE) else it })
+        val calm = world.copy(events = emptyList(), cuts = emptyList(), devices = world.devices.map { it.copy(isOff = false) }, wires = world.wires.map { it.copy(brokenUntil = 0) })
+        // One excavator tears everything that lies in a street, so cables in the same duct are no reserve for each other.
+        val (city, other) = links.partition { it.path.size > 1 && Streets.isCity(world, it) }
+        val streets = city.flatMap { x -> Streets.streets(x.path).map { (it to x.isPole) to x.id } }.groupBy({ it.first }, { it.second }).values.map { it.toSet() }
+        return (streets + other.map { setOf(it.id) }).distinct().all { cut ->
+            val w = calm.copy(wires = calm.wires.map { if (it.id in cut) it.copy(brokenUntil = Long.MAX_VALUE) else it })
             served(w, Engine(w).run()).let { s -> s.isNotEmpty() && s.all { it.second > 0.6 } }
         }
     }

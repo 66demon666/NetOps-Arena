@@ -19,10 +19,13 @@ enum class Stage(val types: List<BlockType>) {
 }
 
 /**
- * A device is a pipeline: the blocks in it decide what happens at every step, the way between them is always the same. The
- * memory with the queues of the ports is part of every device.
+ * The usual scheme of a device: how the blocks are joined in a new one, in a solution and when the game itself puts a block in.
+ * The player may join them in another way. The memory with the queues of the ports is part of every device.
  */
 object Pipeline {
+    /** Order of the usual scheme. */
+    fun orderOf(type: BlockType): Int = Stage.entries.flatMap { it.types }.indexOf(type)
+
     /** What comes with every device and does not take a slot. */
     val builtIn = listOf(MMU, COPY)
 
@@ -38,7 +41,6 @@ object Pipeline {
         val inside = w.inside(device).map { it.type }
         return when (type) {
             ROUTES -> listOf(ARP, REWRITE)
-            SCHEDULER -> listOf(CLASSIFIER)
             BGP, COPP -> listOf(BlockType.CPU)
             else -> emptyList()
         }.filter { it !in inside }
@@ -50,7 +52,7 @@ object Pipeline {
         return stage.types.filter { t -> t.isBoard || t !in inside && (needs(t).let { it == null || it in inside || it in companions(w, t, device) && needs(it).let { n -> n == null || n in inside } }) }
     }
 
-    /** The only way through these blocks: pairs of an outlet and an inlet. */
+    /** The usual way through these blocks: pairs of an outlet and an inlet. */
     private fun ways(inside: List<Block>): List<Pair<End, End>> {
         val by = inside.filter { !it.type.isBoard }.associateBy { it.type }
         val boards = inside.filter { it.type.isBoard }
@@ -93,17 +95,25 @@ object Pipeline {
     /** Wires inside a list of blocks, numbered from [id]. */
     fun wires(inside: List<Block>, id: Int): List<Wire> = ways(inside).mapIndexed { i, (a, b) -> Wire(id + i, a, b) }
 
-    /** Joins everything inside the device anew. */
+    /** Joins everything inside the device in the usual way and puts the drawing in order. */
     fun wire(w: World, device: Int): World {
-        val inside = w.inside(device)
-        val ids = inside.map { it.id }.toSet()
-        val now = wires(inside, w.nextId)
-        val (old, rest) = w.wires.partition { it.a.block in ids && it.b.block in ids && !isCable(w, it) }
-        if (old.map { it.a to it.b } == now.map { it.a to it.b }) return w
-        return w.copy(wires = rest + now, nextId = w.nextId + now.size)
+        val old = Flowchart.inner(w, device).toSet()
+        val now = wires(w.inside(device), w.nextId)
+        return Flowchart.align(w.copy(wires = w.wires.filter { it !in old } + now, nextId = w.nextId + now.size), device)
     }
 
-    private fun isCable(w: World, x: Wire) = w.block(x.a.block)?.type?.socket(x.a.socket)?.way == Way.LINE
+    /** Joins new blocks the way they usually stand and leaves the rest of the scheme as the player has made it. */
+    fun attach(w: World, device: Int, ids: Set<Int>): World {
+        val inside = w.inside(device)
+        val touched = ways(inside).filter { (a, b) -> a.block in ids || b.block in ids }
+        // A line into the new block takes the place of the one that began in the same outlet.
+        val outs = touched.map { it.first }.toSet()
+        var now = w.copy(wires = w.wires.filter { it.a !in outs })
+        touched.forEach { (a, b) -> if (!Flowchart.isCircle(now, a, b)) now = now.copy(wires = now.wires + Wire(now.nextId, a, b), nextId = now.nextId + 1) }
+        return now
+    }
+
+    internal fun isCable(w: World, x: Wire) = w.block(x.a.block)?.type?.socket(x.a.socket)?.way == Way.LINE
 
     /** Where the packet is when it is in this block. */
     fun stageOf(w: World, block: Int): Stage? = w.block(block)?.type?.let { Stage.of(it) }
@@ -115,6 +125,10 @@ object Pipeline {
         /** Packets find no way to a port. */
         data object NoSearch : Gap
         data class Missing(val type: BlockType) : Gap
+        /** Nothing leads to the block. */
+        data class Idle(val block: Int, val type: BlockType) : Gap
+        /** An outlet ends in the air. */
+        data class Loose(val block: Int, val type: BlockType, val socket: String) : Gap
     }
 
     fun gaps(w: World, device: Int): List<Gap> = buildList {
@@ -126,5 +140,7 @@ object Pipeline {
         if (COPY !in types && MAC !in types && ROUTES !in types) add(Gap.NoSearch)
         types.mapNotNull { needs(it) }.filter { it !in types }.distinct().forEach { add(Gap.Missing(it)) }
         Kind.of(w, device).second.filter { it != PORTS }.forEach { if (Gap.Missing(it) !in this) add(Gap.Missing(it)) }
+        Flowchart.idle(w, device).forEach { b -> if (b.type != COPY) add(Gap.Idle(b.id, b.type)) }
+        Flowchart.open(w, device).filter { it.isMain }.forEach { o -> w.block(o.block)?.takeIf { b -> w.wires.any { it.b.block == b.id } || b.type.isBoard }?.let { add(Gap.Loose(it.id, it.type, o.socket)) } }
     }
 }

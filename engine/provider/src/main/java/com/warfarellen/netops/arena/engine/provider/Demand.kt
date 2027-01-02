@@ -64,7 +64,7 @@ object Demand {
 }
 
 /** What a group of subscribers gets now. [quality] is from 0 to 1, [income] is money a second. */
-data class Service(val quality: Double, val income: Double, val voiceDelay: Double, val isLeaking: Boolean, val isInfected: Boolean, val isExposed: Boolean, /** The main reason of losses. */ val worst: FlowResult.Loss?, /** Who has a port and who waits. */ val lines: Lines? = null) {
+data class Service(val quality: Double, val income: Double, val voiceDelay: Double, val isLeaking: Boolean, /** An office shares a segment with strangers. */ val isMixed: Boolean, val isInfected: Boolean, val isExposed: Boolean, /** The main reason of losses. */ val worst: FlowResult.Loss?, /** Who has a port and who waits. */ val lines: Lines? = null) {
     /** What everybody who waits for a port would pay. */
     val missed: Double get() = lines?.let { l -> if (l.served > 0) income / l.served * l.waiting else 0.0 } ?: 0.0
 
@@ -88,16 +88,17 @@ data class Service(val quality: Double, val income: Double, val voiceDelay: Doub
             }
             val rate = own.sumOf { it.rate }.coerceAtLeast(0.01)
             val isLeaking = (report.leaks[block.id] ?: 0.0) > 0.08 * rate + 0.3
+            val isMixed = segment == Segment.OFFICE && block.id in report.mixed
             val isInfected = own.any { it.flow.traffic == Traffic.JUNK && it.share > 0.3 }
             val attack = own.filter { it.flow.traffic == Traffic.ATTACK }.sumOf { it.share * it.flow.up } / rate
             val isOffice = segment == Segment.OFFICE
             val quality = (if (all <= 0) 0.0 else sum / all) -
-                (if (isLeaking) if (isOffice) 0.25 else 0.1 else 0.0) - (if (isInfected && isOffice) 0.15 else 0.0) - (if (attack > 0.3) 0.2 else 0.0)
+                (if (isLeaking) if (isOffice) 0.25 else 0.1 else 0.0) - (if (isInfected && isOffice) 0.15 else 0.0) - (if (isMixed) 0.15 else 0.0) - (if (attack > 0.3) 0.2 else 0.0)
             val worst = paid.flatMap { (f, pay) -> f.losses.map { it to it.share * pay * (report.hosts[f.flow.line] ?: 0.0) } }.maxByOrNull { it.second }?.first
             // Who has a cable but no port is not served at all; the first port makes the group a customer.
             val isOn = lines.served > 0
-            return Service(if (isOn) (quality * (1 - lines.cut)).coerceIn(0.0, 1.0) else 0.0, if (!isOn) 0.0 else sum * (1 + Lines.BONUS * lines.twice / lines.served) * (1 + 0.1 * world.stars) * factor(world.city, segment) * if (isOffice && isInfected) 0.8 else 1.0,
-                own.firstOrNull { it.flow.traffic == Traffic.VOICE }?.delay ?: 0.0, isLeaking, isInfected, own.any { it.isExposed }, worst, lines)
+            return Service(if (isOn) (quality * (1 - lines.cut)).coerceIn(0.0, 1.0) else 0.0, if (!isOn) 0.0 else sum * (1 + Lines.BONUS * lines.twice / lines.served) * (1 + 0.1 * world.stars) * factor(world.city, segment) * (if (isOffice && isInfected) 0.8 else 1.0) * (if (isMixed) 0.75 else 1.0) * Staff.tariff(world),
+                own.firstOrNull { it.flow.traffic == Traffic.VOICE }?.delay ?: 0.0, isLeaking, isMixed, isInfected, own.any { it.isExposed }, worst, lines)
         }
 
         private fun factor(city: City, segment: Segment) = when (segment) { Segment.FLATS -> city.flats; Segment.OFFICE -> city.office; Segment.SERVERS, Segment.ISP -> 1.0 }
@@ -108,8 +109,8 @@ data class Service(val quality: Double, val income: Double, val voiceDelay: Doub
 }
 
 /** Money of one second. */
-data class Money(val income: Double, val places: Double, val links: Double, val exits: Double, val addresses: Double, /** Help of the city, so that an empty purse never ends the game. */ val help: Double = 0.0) {
-    val spent: Double get() = places + links + exits + addresses
+data class Money(val income: Double, val places: Double, val links: Double, val exits: Double, val addresses: Double, val wages: Double = 0.0, /** Help of the city, so that an empty purse never ends the game. */ val help: Double = 0.0) {
+    val spent: Double get() = places + links + exits + addresses + wages
     val net: Double get() = income - spent + help
 
     companion object {
@@ -124,7 +125,8 @@ data class Money(val income: Double, val places: Double, val links: Double, val 
                 world.places.sumOf { it.rent } * world.city.rent,
                 world.wires.sumOf { rentOf(world, it) },
                 world.blocks.filter { it.type == BlockType.UPLINK && it.place !in site }.sumOf { Peers.rent(world, it) },
-                report.publicHosts * PUBLIC_ADDRESS
+                report.publicHosts * PUBLIC_ADDRESS,
+                Staff.wages(world)
             )
             return when {
                 // Nobody is hurried while the first network is being built.
@@ -135,19 +137,19 @@ data class Money(val income: Double, val places: Double, val links: Double, val 
         }
 
         fun rentOf(world: World, w: Wire): Double =
-            if (w.link == Link.LOCAL) 0.0 else rentOf(world, world.block(w.a.block)?.place ?: 0, world.block(w.b.block)?.place ?: 0, w.link, w.level)
+            if (w.link == Link.LOCAL) 0.0 else if (w.link == Link.FIBRE) (if (Streets.isCity(world, w)) Streets.rent(world, w.path, w.isPole) else 0.0) else rentOf(world, world.block(w.a.block)?.place ?: 0, world.block(w.b.block)?.place ?: 0, w.link, w.level)
 
         /** What a channel between two points costs a second. */
         fun rentOf(world: World, a: Int, b: Int, link: Link, level: Int = 1): Double = when (link) {
             Link.LOCAL -> 0.0
             Link.LEASED -> 0.35 * Math.pow(1.45, level - 1.0) * length(world, a, b)
-            Link.FIBRE -> 0.04 * length(world, a, b)
+            Link.FIBRE -> 0.0
         } * world.city.link
 
         fun linkPrice(world: World, a: Int, b: Int, link: Link, level: Int = 1): Double = when (link) {
             Link.LOCAL -> 0.0
             Link.LEASED -> 40.0 * Math.pow(1.45, level - 1.0)
-            Link.FIBRE -> 450.0 * length(world, a, b) * world.city.link * if (level == 1) 1.0 else 0.35 * Math.pow(1.7, level - 1.0)
+            Link.FIBRE -> 60.0 * Math.pow(1.9, level - 1.0)
         }
 
         fun length(ax: Float, ay: Float, bx: Float, by: Float): Double = (Math.hypot((ax - bx).toDouble(), (ay - by).toDouble()) / 425).coerceIn(0.7, 8.0)

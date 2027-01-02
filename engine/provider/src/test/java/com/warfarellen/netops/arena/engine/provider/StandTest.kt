@@ -35,7 +35,7 @@ class StandTest {
         }
     }
 
-    @Test fun everyBlockHasATask() = assertEquals(emptyList<BlockType>(), BlockType.entries.filter { !it.isRetired && !it.isOnPanel && Stand.about(it) == null } - listOf(BlockType.ANALYZER, BlockType.LIMITER, BlockType.CACHE, BlockType.CRYPTO, BlockType.BALANCER, BlockType.AGGREGATION))
+    @Test fun everyBlockHasATask() = assertEquals(emptyList<BlockType>(), BlockType.entries.filter { !it.isOnPanel && Stand.about(it) == null } - listOf(BlockType.ANALYZER, BlockType.LIMITER, BlockType.CACHE, BlockType.CRYPTO, BlockType.BALANCER, BlockType.AGGREGATION))
 
     @Test fun everyDeviceHasItsMemory() = Stand.lessons.forEach { l -> l.world().let { w -> assertTrue(w.devices.all { d -> w.inside(d.id).any { it.type == BlockType.MMU } }) } }
 }

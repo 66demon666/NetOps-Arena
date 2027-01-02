@@ -56,9 +56,13 @@ data class Block(
     /** The other network at the end of the cable. Null for the operator of a client, about whom nothing is known. */
     val peer: Peer? = null,
     /** Board: burnt ports. */
-    val dead: Set<Int> = emptySet()
+    val dead: Set<Int> = emptySet(),
+    /** Cell of the left top corner on the drawing of the device, see [Flowchart]. */
+    val col: Int = 0, val row: Int = 0,
+    /** Part of the speed that is left in the heat, see [Heat]. */
+    val pace: Double = 1.0
 ) {
-    val speed: Double get() = speedAt(level)
+    val speed: Double get() = speedAt(level) * pace
     fun speedAt(level: Int): Double = if (type == BlockType.UPLINK && peer != null) peer.speedAt(level) else type.speedAt(level)
     /** People of the point itself, who came with it. A provider that buys from us has signed a contract. */
     val isNative: Boolean get() = type == BlockType.SUBSCRIBERS && peer == null
@@ -78,7 +82,12 @@ enum class Link {
 }
 
 data class Wire(val id: Int, val a: End, val b: End, val link: Link = Link.LOCAL, val level: Int = 1, /** Second of the game when a cut cable works again. */ val brokenUntil: Long = 0,
-    /** Access ports of the board the cable takes: one for a device, many for a bundle that goes to flats. */ val ports: List<Int> = emptyList()) {
+    /** Access ports of the board the cable takes: one for a device, many for a bundle that goes to flats. */ val ports: List<Int> = emptyList(),
+    /** What is in the fast ports at the ends. */ val module: Module? = null,
+    /** Patch cords that were thrown in without order: they hang in front of the rack whatever organizers there are. */ val isLoose: Boolean = false,
+    /** Crossings of the city, see [Streets], or cells of a building, see [Floor], the cable goes through. */ val path: List<Int> = emptyList(),
+    /** It hangs on poles instead of lying in a duct. */ val isPole: Boolean = false,
+    /** A bad splice: the line works at half of its speed until it is made anew. */ val isFlawed: Boolean = false) {
     fun other(block: Int, socket: String): End? = when {
         a.block == block && a.socket == socket -> b
         b.block == block && b.socket == socket -> a
@@ -88,8 +97,18 @@ data class Wire(val id: Int, val a: End, val b: End, val link: Link = Link.LOCAL
     val speed: Double get() = when (link) {
         Link.LOCAL -> Double.MAX_VALUE
         Link.LEASED -> 100.0 * Math.pow(1.6, level - 1.0)
-        Link.FIBRE -> 1000.0 * Math.pow(2.0, level - 1.0)
+        Link.FIBRE -> 1000.0 * Math.pow(2.0, level - 1.0) * if (isFlawed) 0.5 else 1.0
     }
+}
+
+/** What is put into a fast port. [reach] is in metres. */
+enum class Module(val reach: Int, val price: Double) {
+    /** A short copper cord with plugs on both ends: only inside one rack or to the next one. */
+    COPPER(7, 4.0),
+    /** Cheap light for a building. */
+    MULTIMODE(300, 9.0),
+    /** A laser for the city. What comes from an operator is always this fibre. */
+    SINGLEMODE(10_000, 16.0)
 }
 
 enum class Segment {
@@ -105,7 +124,11 @@ enum class PlaceKind(val segments: List<Segment>, val units: List<Int>, val pric
     /** A node of a district: private houses and offices. */
     DISTRICT(listOf(Segment.FLATS, Segment.OFFICE), listOf(18, 24, 30, 36, 42, 42), 900.0, 1.6),
     /** A data centre: servers of clients, cheaper internet. */
-    DATACENTER(listOf(Segment.SERVERS), listOf(42, 42, 84, 84, 84, 84), 3200.0, 6.0),
+    DATACENTER(listOf(Segment.SERVERS), listOf(24, 42, 42, 42, 42, 42), 1600.0, 3.5),
+    /** A big object: a factory, a hospital. Its main node has a rack, more cabinets stand where copper does not reach, see [Floor]. */
+    PLANT(listOf(Segment.OFFICE), listOf(15, 24, 42, 42, 42, 42), 1500.0, 1.0),
+    /** A cabinet inside a big object. */
+    CLOSET(listOf(Segment.OFFICE), listOf(9, 15, 24, 24, 24, 24), 120.0, 0.05),
     /** The place of a client who has ordered a job. No rent, its blocks are the client's. */
     CLIENT(listOf(Segment.OFFICE), listOf(18), 0.0, 0.0)
 }
@@ -113,9 +136,16 @@ enum class PlaceKind(val segments: List<Segment>, val units: List<Int>, val pric
 /** [x] and [y] are the left top corner of the card of the point on the map of the city. */
 data class Place(val id: Int, val kind: PlaceKind, val name: String, val x: Float, val y: Float, val level: Int = 1,
     /** Floors, streets or rows with a cable, by the number of the [Zone]. */ val laid: Map<Int, Cable> = emptyMap(),
-    /** The lines of a district are closed into a ring: a dug place leaves the other way. */ val isRing: Boolean = false) {
+    /** The lines of a district are closed into a ring: a dug place leaves the other way. */ val isRing: Boolean = false,
+    /** What stands in the rack beside devices. */ val gear: List<Gear> = emptyList(),
+    /** Inputs of power: A, or A and B. */ val inputs: Int = 1,
+    /** What the big object is, also for its cabinets. */ val hall: Hall? = null,
+    /** The object the cabinet stands in. */ val parent: Int? = null,
+    /** Cell of the building the node stands in. */ val cell: Int = 0,
+    /** Cables from this node to the rooms. */ val runs: List<Run> = emptyList(),
+    /** Trays of a big object: how many stand in a cell one above another. */ val trays: Map<Int, Int> = emptyMap()) {
     val units: Int get() = kind.units[(level - 1).coerceIn(kind.units.indices)]
-    val rent: Double get() = kind.rent * Math.pow(1.7, level - 1.0)
+    val rent: Double get() = kind.rent * Math.pow(1.7, level - 1.0) + (inputs - 1) * Power.INPUT_RENT
     val priceOfNext: Double get() = (if (kind == PlaceKind.CABINET) 260.0 else kind.price * 0.8) * Math.pow(2.0, level - 1.0)
 
     companion object {
@@ -129,10 +159,16 @@ data class Place(val id: Int, val kind: PlaceKind, val name: String, val x: Floa
 enum class Chassis(val slots: Int, val units: Int, val price: Double) { SMALL(6, 1, 30.0), MEDIUM(12, 2, 90.0), LARGE(20, 4, 240.0) }
 
 /** A device in a rack. What it does is decided by the blocks inside, see [Kind]. [unit] is its lowest unit, counted from 1 at the bottom. */
-data class Device(val id: Int, val name: String, val place: Int, val unit: Int, val size: Chassis = Chassis.SMALL)
+data class Device(val id: Int, val name: String, val place: Int, val unit: Int, val size: Chassis = Chassis.SMALL,
+    /** Inputs its power cords are plugged into, 0 is A: one cord for every power supply. */ val feeds: List<Int> = listOf(0),
+    /** It has no power now, see [Power]. */ val isOff: Boolean = false) {
+    /** Power supplies that may be put in. */
+    val supplies: Int get() = feeds.size
+    companion object { const val SUPPLIES = 2; const val SUPPLY_PRICE = 45.0 }
+}
 
 /** A saved scheme that can be built again with one tap. It survives a move to a new city. */
-data class Blueprint(val name: String, val blocks: List<Block>) {
+data class Blueprint(val name: String, val blocks: List<Block>, /** Lines inside. Without them the blocks are joined in the usual way. */ val wires: List<Wire> = emptyList()) {
     val price: Double get() = blocks.sumOf { b -> (0 until b.level).sumOf { b.type.priceAt(it) } }
 }
 
@@ -151,7 +187,13 @@ enum class EventKind {
     /** An excavator digs up a street: everybody behind it is cut off. */
     DIG,
     /** Lightning burns several ports of a board. */
-    BURN
+    BURN,
+    /** An input of a point has no power: [Event.power] is its number. */
+    POWER,
+    /** Wind tears what hangs on poles in a street: [Event.target] is the street. */
+    WIND,
+    /** Somebody has pulled out a cord in a tangle: the wire [Event.target] is out until it is found. */
+    PULLED
 }
 
 /** [target] is a block for an attack or a hijack, a device for an attack on it, a wire for a cut, the number of a [Peer] for an outage, a place for an excavator, which digs in the zone [power]. */
@@ -198,6 +240,11 @@ data class World(
     val lessons: Set<Int> = emptySet(),
     /** Grows with every change of the scheme made by the player. */
     val edits: Int = 0,
+    /** Streets where everything in the ground or on the poles is torn, see [Streets]; repaired by people. */
+    val cuts: List<Cut> = emptyList(),
+    /** Streets with a duct of our own. */
+    val ducts: Set<Int> = emptySet(),
+    val company: Company = Company(),
     val seed: Long = 1,
     /** Clock time of the last step, for the income of a closed app. */
     val lastWall: Long = 0
@@ -209,9 +256,13 @@ data class World(
     fun device(id: Int?): Device? = devices.firstOrNull { it.id == id }
     fun inside(device: Int): List<Block> = blocks.filter { it.device == device }
     /** Units of the rack that are taken. */
-    fun used(place: Int): Int = Rack.panels(this, place).size + devices.filter { it.place == place }.sumOf { it.size.units }
+    fun used(place: Int): Int = Rack.panels(this, place).size + devices.filter { it.place == place }.sumOf { it.size.units } + place(place)?.gear.orEmpty().sumOf { it.kind.units }
     fun boards(device: Int): List<Block> = blocks.filter { it.device == device && it.type.isBoard }
     fun isSite(place: Int): Boolean = place(place)?.kind == PlaceKind.CLIENT
+    /** The object and all its cabinets, or the point alone. */
+    fun nodes(place: Int): List<Place> { val root = place(place)?.let { it.parent ?: it.id } ?: return emptyList(); return places.filter { it.id == root || it.parent == root } }
+    /** Points that are seen on the map of the city. */
+    val onMap: List<Place> get() = places.filter { it.parent == null }
     fun wireAt(block: Int, socket: String): Wire? = if (socket.startsWith("line:")) wires.firstOrNull { it.id == socket.drop(5).toInt() } else wires.firstOrNull { it.other(block, socket) != null }
     /** Cables of subscribers: every board they are joined to has a bundle. */
     fun bundles(block: Int): List<Wire> = wires.filter { it.a == End(block, "line") || it.b == End(block, "line") }

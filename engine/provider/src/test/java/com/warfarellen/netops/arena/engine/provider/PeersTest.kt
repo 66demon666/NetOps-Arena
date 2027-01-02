@@ -13,7 +13,9 @@ class PeersTest {
     /** A point with a border router and cables to [peers], the first in jack 4. */
     private fun border(vararg peers: Peer, w0: World = rich, sessions: Map<String, Session?> = emptyMap()): World {
         val place = w0.places.first().id
-        var w = peers.fold(w0) { w, p -> Provider.sign(w, null, p, place).also { assertNull("$p", it.problem) }.world }
+        // Exchanges are met only in a data centre, the people of the point stay who they are.
+        fun kind(w: World, k: PlaceKind) = w.copy(places = w.places.map { if (it.id == place) it.copy(kind = k) else it })
+        var w = kind(peers.fold(kind(w0, PlaceKind.DATACENTER)) { w, p -> Provider.sign(w, null, p, place).also { assertNull("$p", it.problem) }.world }, w0.places.first().kind)
         w = Provider.upgradePlace(Provider.upgradePlace(w, place).world, place).world
         w = Provider.addDevice(w, place, Chassis.LARGE, isEmpty = true).world
         val problems = mutableListOf<String>()
@@ -114,7 +116,9 @@ class PeersTest {
         val w = rich
         val p = w.places.first().id
         assertEquals(Problem.NOT_STUDIED, Provider.sign(w.copy(research = emptySet()), null, Peer.LONGHAUL, p).problem)
-        assertEquals(Problem.LITTLE_TRAFFIC, Provider.sign(w, run(w.copy(groups = emptyList(), blocks = emptyList())), Peer.VIDEO, p).problem)
+        assertEquals(Problem.NEEDS_DATACENTRE, Provider.sign(w, null, Peer.EXCHANGE, p).problem)
+        val hall = Provider.openPlace(w, PlaceKind.DATACENTER, "D", 600f, 0f).world
+        assertEquals(Problem.LITTLE_TRAFFIC, Provider.sign(hall, run(w.copy(groups = emptyList(), blocks = emptyList())), Peer.VIDEO, hall.places.last().id).problem)
         val one = Provider.sign(w, null, Peer.METRO, p).world
         assertEquals(Problem.ONE_LINK, Provider.sign(one, null, Peer.METRO, p).problem)
     }

@@ -34,6 +34,7 @@ object Area {
         PlaceKind.CABINET -> (0 until entrances(p) * FLOORS).map { Zone(it, it / FLOORS, it % FLOORS, mapOf(Segment.FLATS to FLATS)) }
         PlaceKind.DISTRICT -> (0 until streets[(p.level - 1).coerceIn(streets.indices)]).map { Zone(it, it % LINES, it / LINES, if (it % 2 == 0) mapOf(Segment.FLATS to HOUSES, Segment.OFFICE to DESKS) else mapOf(Segment.FLATS to HOUSES)) }
         PlaceKind.DATACENTER -> (0 until rows[(p.level - 1).coerceIn(rows.indices)]).map { Zone(it, 0, it, mapOf(Segment.SERVERS to ROW)) }
+        PlaceKind.PLANT, PlaceKind.CLOSET -> p.hall?.outlets.orEmpty().mapIndexed { i, o -> Zone(i, 0, i, mapOf(Segment.OFFICE to o.seats)) }
         PlaceKind.CLIENT -> emptyList()
     }
 
@@ -59,7 +60,7 @@ object Area {
         PlaceKind.CABINET -> if (cable == Cable.SHARED) 18.0 else if (pairs(p, z.column) + FLATS > RISER) 36.0 else 12.0
         PlaceKind.DISTRICT -> if (cable == Cable.SHARED) 70.0 else 90.0
         PlaceKind.DATACENTER -> if (cable == Cable.SHARED) 180.0 else 120.0
-        PlaceKind.CLIENT -> 0.0
+        PlaceKind.CLIENT, PlaceKind.PLANT, PlaceKind.CLOSET -> 0.0
     }
 
     const val RING = 600.0
@@ -70,6 +71,7 @@ object Area {
     /** Why the cable cannot be laid, null when it can. */
     fun refuses(w: World, p: Place, z: Zone, cable: Cable): Problem? = when {
         p.laid[z.index] == cable -> Problem.GONE
+        p.hall != null -> Problem.INSIDE_ONLY
         !w.has(needs(p, cable)) -> Problem.NOT_STUDIED
         cable == Cable.DIRECT && metres(p, z) > REACH -> Problem.TOO_FAR
         before(p, z)?.let { it.index !in p.laid } == true -> Problem.NOT_REACHED
@@ -82,7 +84,7 @@ object Area {
         PlaceKind.CABINET -> (0..3).associateWith { Cable.DIRECT }
         PlaceKind.DISTRICT -> (0..2).associateWith { Cable.DIRECT }
         PlaceKind.DATACENTER -> mapOf(0 to Cable.DIRECT)
-        PlaceKind.CLIENT -> emptyMap()
+        PlaceKind.CLIENT, PlaceKind.PLANT, PlaceKind.CLOSET -> emptyMap()
     }
 
     /** Zones an excavator has cut off now. */
@@ -144,6 +146,7 @@ class Lines(val direct: Part, val shared: Part, /** Share of the cabled homes be
         fun perPort(w: World, block: Block, board: BlockType): Int = when {
             w.isSite(block.place) -> if (board.takesShared(block.segment)) 32 else 1
             board.takesShared(block.segment) -> if (block.segment == Segment.SERVERS) Area.ROW else 32
+            w.place(block.place)?.hall != null -> 1
             block.segment == Segment.OFFICE -> Area.DESKS
             else -> 1
         }
@@ -180,7 +183,7 @@ class Lines(val direct: Part, val shared: Part, /** Share of the cabled homes be
                 if (room > 0 && k == 0) devices += b.device
             }
             val dug = if (isSite) emptySet() else Area.dug(w, p!!)
-            val cut = if (dug.isEmpty() || all == 0) 0.0 else Area.zones(p!!).filter { it.index in dug && it.index in p.laid }.sumOf { it.homes[block.segment] ?: 0 }.toDouble() / all
+            val cut = if (p?.hall != null) Floor.loss(p) else if (dug.isEmpty() || all == 0) 0.0 else Area.zones(p!!).filter { it.index in dug && it.index in p.laid }.sumOf { it.homes[block.segment] ?: 0 }.toDouble() / all
             if (cut > 0) byWire.keys.toList().forEach { byWire[it] = byWire.getValue(it) * (1 - cut) }
             val twice = if (block.segment == Segment.SERVERS && !isSite && devices.size > 1) minOf(served[0] * DEMANDING, spare) else 0.0
             return if (isSite) Lines(Part(count, served.sum()), Part(0.0, 0.0), cut, 0.0, byWire) else Lines(Part(wanted[0], served[0]), Part(wanted[1], served[1]), cut, twice, byWire)
@@ -220,7 +223,7 @@ object Rack {
 
     private fun isFree(w: World, place: Int, unit: Int, height: Int, except: Int): Boolean {
         val top = (w.place(place)?.units ?: 0) - panels(w, place).size
-        return unit >= 1 && unit + height - 1 <= top && w.devices.none { it.place == place && it.id != except && it.unit < unit + height && unit < it.unit + it.size.units }
+        return unit >= 1 && w.place(place)?.gear.orEmpty().none { it.id != except && it.kind.units > 0 && it.unit < unit + height && unit < it.unit + it.kind.units } && unit + height - 1 <= top && w.devices.none { it.place == place && it.id != except && it.unit < unit + height && unit < it.unit + it.size.units }
     }
 
     /** Units where a device of [height] units fits. */
@@ -236,9 +239,13 @@ object Rack {
     fun settle(w: World, place: Int): World? {
         val p = w.place(place) ?: return w
         if (w.used(place) > p.units) return null
-        if (w.devices.filter { it.place == place }.all { isFree(w, place, it.unit, it.size.units, it.id) }) return w
-        var unit = p.units - panels(w, place).size + 1
-        val now = w.devices.filter { it.place == place }.sortedByDescending { it.unit }.associate { d -> unit -= d.size.units; d.id to unit }
-        return w.copy(devices = w.devices.map { d -> now[d.id]?.let { d.copy(unit = it) } ?: d })
+        // What hangs at the side takes no units.
+        val things = w.devices.filter { it.place == place }.map { Triple(it.id, it.unit, it.size.units) } + p.gear.filter { it.kind.units > 0 }.map { Triple(it.id, it.unit, it.kind.units) }
+        if (things.all { (id, unit, height) -> isFree(w, place, unit, height, id) }) return w
+        // Only as far down as needed, so that empty units stay where they were.
+        var top = p.units - panels(w, place).size + 1
+        var below = things.sumOf { it.third }
+        val now = things.sortedByDescending { it.second }.associate { (id, unit, height) -> below -= height; top = minOf(top - height, maxOf(unit, below + 1)); id to top }
+        return w.copy(devices = w.devices.map { d -> now[d.id]?.let { d.copy(unit = it) } ?: d }, places = w.places.map { q -> if (q.id == place) q.copy(gear = q.gear.map { g -> now[g.id]?.takeIf { g.kind.units > 0 }?.let { g.copy(unit = it) } ?: g }) else q })
     }
 }
