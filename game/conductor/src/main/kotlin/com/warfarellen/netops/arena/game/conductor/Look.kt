@@ -99,7 +99,8 @@ class Look(val game: Game, val report: Report, val routes: Map<Int, List<Route>>
         fun of(g: Game, hour: Double = Clock.hour(g.time), growth: Double = 1.0, without: Set<Int> = emptySet()): Look {
             val graph = graph(g, hour, growth, without)
             val first = Traffic(graph, emptyMap())
-            val speakers = speakers(g, { first.around(it) }, without)
+            // Devices are found by their ports, and the tables behind them are what talks.
+            val speakers = speakers(g, { d -> first.around(d).let { l -> l + l.mapNotNull { id -> g.scheme.block(id)?.device?.let { g.scheme.part(it, Part.ROUTES)?.id } } } }, without)
             val hasAs = Tech.BGP in g.people.techs
             val routes = Meetings.routes(g.peering, speakers, hasAs, g.time)
             return Look(g, Traffic(graph, routes.mapValues { (_, l) -> l.map { Row(it.via, it.uses, it.rank, it.isOwn) } }).run(), routes, Meetings.sessions(g.peering, speakers, hasAs, g.time), hour)
