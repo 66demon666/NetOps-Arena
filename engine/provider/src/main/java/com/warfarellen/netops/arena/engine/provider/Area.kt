@@ -223,10 +223,13 @@ object Rack {
         return unit >= 1 && unit + height - 1 <= top && w.devices.none { it.place == place && it.id != except && it.unit < unit + height && unit < it.unit + it.size.units }
     }
 
+    /** Units where a device of [height] units fits. */
+    fun free(w: World, place: Int, height: Int, except: Int = 0): List<Int> = (1..(w.place(place)?.units ?: 0)).filter { isFree(w, place, it, height, except) }
+
     /** The unit nearest to [wish] where a device of [height] units fits, null when there is none. Without a wish it goes right under the panels. */
     fun spot(w: World, place: Int, height: Int, wish: Int = 0, except: Int = 0): Int? {
         val units = w.place(place)?.units ?: return null
-        return (1..units).filter { isFree(w, place, it, height, except) }.minWithOrNull(compareBy({ Math.abs(it - if (wish > 0) wish else units) }, { it }))
+        return free(w, place, height, except).minWithOrNull(compareBy({ Math.abs(it - if (wish > 0) wish else units) }, { it }))
     }
 
     /** Devices give way to panels that have grown. Null when there is no room for all. */

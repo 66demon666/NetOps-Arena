@@ -12,7 +12,7 @@ android {
     applicationId = "com.warfarellen.netops.arena"
     minSdk = 24
     targetSdk = 36
-    versionCode = 9
+    versionCode = 10
     versionName = "1.1 beta"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

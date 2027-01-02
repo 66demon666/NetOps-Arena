@@ -811,4 +811,6 @@
     <string name="provider_lesson14_look">64 квартиры, а в плате 24 порта. Остальные ждут в очереди.</string>
     <string name="provider_lesson14_heal">Поставьте плату «PON»: её «принято» подключится само. Потом в стойке соедините гнездо патч-панели с её портом.</string>
     <string name="provider_lesson14_done">Хватило двух портов PON. Цена этого: 32 квартиры делят одну скорость, вечером это видно.</string>
+    <string name="provider_unit_up">Выше</string>
+    <string name="provider_unit_down">Ниже</string>
 </resources>

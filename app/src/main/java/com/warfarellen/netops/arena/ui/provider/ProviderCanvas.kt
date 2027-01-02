@@ -322,6 +322,8 @@ internal fun ProviderCanvas(live: Live, board: Board, camera: Camera, marks: Mar
                 moved += hypot(delta.x, delta.y)
                 if (moved < viewConfiguration.touchSlop) continue
                 if (!isPan && drag.wireFrom == null && drag.ids.isEmpty() && drag.card == null) when {
+                    // The rack is scrolled by a finger anywhere on it: a busy port leads no new cable, and a device is taken by holding it.
+                    now.frame() != null && (hit is Hit.OnSpot && now.wireAt(hit.spot) != null || hit is Hit.OnNode && change.uptimeMillis - down.uptimeMillis < HOLD) -> isPan = true
                     hit is Hit.OnSpot -> drag.wireFrom = hit.spot
                     hit is Hit.OnNode && hit.node.block != null -> drag.ids = if (marksNow.isSelecting && hit.node.block.id in marksNow.blocks) now.nodes.filter { it.block?.id in marksNow.blocks }.mapNotNull { it.moving }.toSet() else setOf(hit.node.moving!!)
                     hit is Hit.OnNode && (hit.node.device != null || hit.node.place != null) -> drag.card = hit.node.key
@@ -388,6 +390,8 @@ private fun DrawScope.world(camera: Camera, density: Float, block: DrawScope.() 
 
 /** Text is measured bigger than one unit, so that it stays sharp when the canvas is zoomed in. */
 private const val TEXT_SCALE = 3f
+/** How long a device in the rack is held before it moves, ms. */
+private const val HOLD = 350L
 private const val DOUBLE_TAP = 300L
 
 internal fun loadColor(use: Double, c: ColorScheme): Color = when { use > 0.97 -> c.error; use > 0.75 -> c.tertiary; else -> c.secondary }

@@ -177,7 +177,9 @@ class ProviderScreenTest {
         // A flat tells its port, and the port leads back to the flat.
         val home = Board(world, View.Around(place)).plan!!.let { p -> p.home(world.block(people)!!, 3)!! }
         tapAt(home.at.cx, home.at.cy)
+        rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
         shot("08-flat")
+        assertTrue("y ${camera.y} zoom ${camera.zoom} bottom ${camera.bottom} h ${camera.height} at ${home.at.y}", (home.at.y + home.at.height - camera.y) * camera.zoom < camera.height * 0.48f)
         scrollTap("provider_show_rack")
         shot("09-port")
         rule.onNodeWithTag("provider_tab_rack").assertIsDisplayed()

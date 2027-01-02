@@ -340,7 +340,7 @@ object Provider {
     private fun sendHalf(w: World, device: Int, b: Block): Block {
         val others = w.inside(device).flatMap(::boxes) + Box(b.x, b.y, Shape.WIDTH, Shape.height(b.type))
         val first = w.boards(device).firstOrNull()
-        val (x, y) = if (first != null) first.tx to first.ty + Shape.sendHeight() + 2 * Shape.CELL else b.x + 3 * (Shape.WIDTH + Shape.GAP) to b.y
+        val (x, y) = if (first != null) first.tx to first.ty + Shape.sendHeight() + 2 * Shape.CELL else b.x + 2 * (Shape.WIDTH + Shape.GAP) to b.y
         return spot(others, Shape.WIDTH, Shape.sendHeight(), x, y).let { b.copy(tx = it.first, ty = it.second) }
     }
 

@@ -811,4 +811,6 @@
     <string name="provider_lesson14_look">64 flats, but the board has 24 ports. The rest are waiting.</string>
     <string name="provider_lesson14_heal">Place a “PON” board: its “received” joins by itself. Then in the rack connect a socket of the patch panel to its port.</string>
     <string name="provider_lesson14_done">Two PON ports were enough. The price: 32 flats share one speed, and in the evening it shows.</string>
+    <string name="provider_unit_up">Up</string>
+    <string name="provider_unit_down">Down</string>
 </resources>

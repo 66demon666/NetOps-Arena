@@ -71,6 +71,7 @@ import com.warfarellen.netops.arena.engine.provider.Packet
 import com.warfarellen.netops.arena.engine.provider.Place
 import com.warfarellen.netops.arena.engine.provider.PlaceKind
 import com.warfarellen.netops.arena.engine.provider.Provider
+import com.warfarellen.netops.arena.engine.provider.Rack
 import com.warfarellen.netops.arena.engine.provider.Reason
 import com.warfarellen.netops.arena.engine.provider.Research
 import com.warfarellen.netops.arena.engine.provider.Rule
@@ -825,6 +826,10 @@ internal fun DevicePanel(live: Live, id: Int, act: PanelActions) {
             OutlinedButton(onClick = { act.save(inside.map { it.id }.toSet(), name) }, modifier = Modifier.testTag("provider_to_catalogue")) { Text(stringResource(R.string.provider_save_scheme)) }
             OutlinedButton(onClick = { act.edit { Provider.copyDevice(it, id) } }) { Text(stringResource(R.string.provider_copy_blocks)) }
         }
+        // The same as dragging the device along the rack.
+        val free = Rack.free(w, d.place, d.size.units, id)
+        free.firstOrNull { it > d.unit }?.let { u -> OutlinedButton(onClick = { act.edit { Provider.moveDevice(it, id, u) } }, modifier = Modifier.testTag("provider_unit_up")) { Text(stringResource(R.string.provider_unit_up)) } }
+        free.lastOrNull { it < d.unit }?.let { u -> OutlinedButton(onClick = { act.edit { Provider.moveDevice(it, id, u) } }, modifier = Modifier.testTag("provider_unit_down")) { Text(stringResource(R.string.provider_unit_down)) } }
         OutlinedButton(onClick = { isNaming = true }) { Text(stringResource(R.string.provider_rename)) }
         OutlinedButton(onClick = { act.close(); act.edit { Provider.removeDevice(it, id) } }, modifier = Modifier.testTag("provider_delete")) {
             val back = Provider.refund(w, d)

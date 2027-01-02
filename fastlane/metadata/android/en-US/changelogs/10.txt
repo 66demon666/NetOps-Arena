@@ -1,0 +1,1 @@
+“Own provider”: one flat takes one port, cables are laid by floors and streets. A point is seen as a house, a district or a hall and as a rack with patch panels. Switches have an MMU, queues and port bundles. Schemes snap to a grid, “+” offers the next block. A training stand with 14 tasks. Old games are converted.
