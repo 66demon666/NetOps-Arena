@@ -411,7 +411,7 @@
     <string name="provider_city_go">Переехать</string>
     <string name="provider_city_ask">Переехать в город «%1$s»? Отменить это нельзя.</string>
     <string name="provider_away_title">Сеть работала без вас</string>
-    <string name="provider_away_text">%1$s, заработано %2$s. Закрытое приложение приносит половину дохода, не больше чем за 8 часов.</string>
+    <string name="provider_away_text">%1$s, заработано %2$s\n\nЗакрытое приложение приносит половину дохода, не больше чем за 8 часов.</string>
     <string name="provider_away_time">%1$d ч %2$d мин</string>
     <string name="provider_step_internet">Откройте «Построить» и поставьте блок «Интернет»</string>
     <string name="provider_step_ports">Поставьте блок «Порты»: к нему подключают кабели</string>

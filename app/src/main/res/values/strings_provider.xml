@@ -411,7 +411,7 @@
     <string name="provider_city_go">Move</string>
     <string name="provider_city_ask">Move to “%1$s”? It cannot be undone.</string>
     <string name="provider_away_title">The network worked without you</string>
-    <string name="provider_away_text">%1$s, earned %2$s. A closed app brings half of the income, for 8 hours at most.</string>
+    <string name="provider_away_text">%1$s, earned %2$s\n\nA closed app brings half of the income, for 8 hours at most.</string>
     <string name="provider_away_time">%1$d h %2$d min</string>
     <string name="provider_step_internet">Open “Build” and place the “Internet” block</string>
     <string name="provider_step_ports">Place the “Ports” block: cables go into it</string>
