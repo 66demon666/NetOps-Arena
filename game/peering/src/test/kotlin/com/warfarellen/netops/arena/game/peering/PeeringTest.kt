@@ -44,7 +44,7 @@ class PeeringTest {
     @Test fun `the peak of the day makes the bill`() {
         val p = Meetings.measure(Meetings.measure(two, mapOf(1 to 100.0)), mapOf(1 to 40.0))
         val (next, bill) = Meetings.midnight(p)
-        assertEquals(14 + 62 + 90.0, bill, 0.01)
+        assertEquals(14 + 50 + 90.0, bill, 0.01)
         assertEquals(0.0, next.deals.first().peak, 0.0)
     }
 }

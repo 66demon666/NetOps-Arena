@@ -10,8 +10,8 @@ enum class Partner(
     val asNumber: Int, val knows: Set<Use>, val perMbps: Double, val daily: Int, val entry: Int, val sizes: List<Int>, /** Addresses lent to those who have none of their own. */ val addresses: Int,
     /** Hours until the cable is there. */ val hours: Int, /** Meets others only in the data centre. */ val isInCenter: Boolean, /** Talks only to those who have an autonomous system. */ val needsOwn: Boolean
 ) {
-    BACKBONE(64500, Use.entries.toSet(), 0.62, 14, 40, listOf(100, 300, 1000, 3000), 64, 0, false, false),
-    FAR_LINK(64501, Use.entries.toSet(), 0.50, 30, 120, listOf(300, 1000, 3000), 32, 24, false, false),
+    BACKBONE(64500, Use.entries.toSet(), 0.50, 14, 40, listOf(100, 300, 1000, 3000), 64, 0, false, false),
+    FAR_LINK(64501, Use.entries.toSet(), 0.40, 30, 120, listOf(300, 1000, 3000), 32, 24, false, false),
     CROSSROADS(64502, setOf(Use.VIDEO, Use.CLOUD, Use.CITY), 0.0, 90, 200, listOf(1000, 10_000), 0, 24, true, true),
     CINEMA(64503, setOf(Use.VIDEO), 0.0, 35, 80, listOf(1000, 10_000), 0, 24, true, true),
     CLOUDS(64504, setOf(Use.CLOUD), 0.05, 20, 80, listOf(1000), 0, 24, true, true),

@@ -120,10 +120,12 @@ class Life(private val bank: Bank) {
     fun isOwn(f: Effect): Boolean = f.verb in setOf(Verb.FAME, Verb.LATER, Verb.DEBT, Verb.PAY, Verb.FACT, Verb.DROP, Verb.REVIEW)
     /** Effects that change only the memory of the events themselves. */
     fun own(e: Events, f: Effect, cause: Int?, worker: Int?, time: Long): Events = when (f.verb) {
-        Verb.FAME -> e.copy(fame = (e.fame + f.value).coerceIn(0, 100)); Verb.REVIEW -> e.copy(fame = (e.fame + listOf(-3, -2, 0, 1, 2)[(f.value - 1).coerceIn(0, 4)]).coerceIn(0, 100))
+        Verb.FAME -> e.copy(fame = (e.fame + gain(e.fame, f.value)).coerceIn(0, 100)); Verb.REVIEW -> e.copy(fame = (e.fame + listOf(-3, -2, 0, 1, 2)[(f.value - 1).coerceIn(0, 4)]).coerceIn(0, 100))
         Verb.LATER -> e.copy(planned = e.planned + Planned(f.target, Clock.due(time, f.value / 2.0), worker, cause)); Verb.DEBT -> if (e.debts.any { it.id == f.target }) e else e.copy(debts = e.debts + Debt(f.target, time, cause ?: 0))
         Verb.PAY -> e.copy(debts = e.debts.filter { it.id != f.target }); Verb.FACT -> e.copy(facts = e.facts + f.target); Verb.DROP -> e.copy(facts = e.facts - f.target); else -> e
     }
+    /** The better the name, the harder it is to surprise the city. */
+    private fun gain(fame: Int, by: Int) = if (by <= 0 || fame < 60) by else if (fame < 80) (by + 1) / 2 else (by + 1) / 3
     fun trace(e: Events, entry: Int, traces: List<Trace>): Events = e.copy(log = e.log.map { if (it.id == entry) it.copy(traces = it.traces + traces) else it })
 
     // ---------- orders ----------

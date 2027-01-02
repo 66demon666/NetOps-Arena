@@ -12,7 +12,7 @@ enum class Entry(val isIncome: Boolean) {
 
 /** A house with its subscribers or a business with its contract. */
 @Serializable
-data class Client(val building: Int, /** People who pay, with the part of the next one. */ val subscribers: Double = 0.0, /** How content they are, from 0 to 1; it follows the quality slowly. */ val mood: Double = 0.8, /** What a business pays for a day; 0 for a house. */ val fee: Int = 0, val since: Long = 0, /** Hours in a row without what was promised. */ val badHours: Double = 0.0) {
+data class Client(val building: Int, /** People who pay, with the part of the next one. */ val subscribers: Double = 0.0, /** How content they are, from 0 to 1; it follows the quality slowly. */ val mood: Double = 0.8, /** What a business pays for a day; 0 for a house. */ val fee: Int = 0, val since: Long = 0, /** Hours in a row without what was promised. */ val badHours: Double = 0.0, /** The first people of a house have come. */ val isOpened: Boolean = false) {
     val isBusiness: Boolean get() = fee > 0
     val people: Int get() = subscribers.toInt()
 }
@@ -45,6 +45,7 @@ object Ledger {
     const val TAX = 0.06
     const val INTEREST = 0.012
     private const val HELP_DAYS = 7
+    private const val WAITING = 4.0
 
     /** Which part of the flats would like to be with the player. */
     fun attraction(tariff: Double, rival: Double, mood: Double, fame: Int, hasRival: Boolean): Double =
@@ -79,6 +80,12 @@ object Ledger {
         return e.copy(clients = clients).with(Entry.HOMES, homes).with(Entry.BUSINESS, business).with(Entry.FINES, -fines).with(Entry.WAGES, -f.wages * day).with(Entry.RENT, -f.rent * day)
             .with(Entry.POWER, -f.watts * WATT * day).with(Entry.LIVING, -LIVING * day).with(Entry.INTEREST, -e.loan * INTEREST * day)
     }
+
+    /** A few neighbours have waited for the cable: they come as soon as the internet of the house works. */
+    fun welcome(e: Economy, f: Facts): Economy = e.copy(clients = e.clients.map { c ->
+        val m = f.markets.firstOrNull { it.building == c.building }
+        if (c.isBusiness || c.isOpened || m == null || m.quality < 0.5) c else c.copy(subscribers = c.subscribers + minOf(WAITING, m.wired - c.subscribers, m.seats * attraction(e.tariff, f.rivalTariff, c.mood, f.fame, m.rivalFlats > 0) - c.subscribers).coerceAtLeast(0.0), isOpened = true)
+    })
 
     enum class Midnight { NOTHING, HELP, WARNING, BANKRUPT }
 

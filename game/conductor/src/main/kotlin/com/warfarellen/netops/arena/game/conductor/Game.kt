@@ -8,6 +8,7 @@ import com.warfarellen.netops.arena.game.core.Dice
 import com.warfarellen.netops.arena.game.core.Threat
 import com.warfarellen.netops.arena.game.economy.Economy
 import com.warfarellen.netops.arena.game.events.Events
+import com.warfarellen.netops.arena.game.learning.Exercise
 import com.warfarellen.netops.arena.game.learning.Learning
 import com.warfarellen.netops.arena.game.peering.Peering
 import com.warfarellen.netops.arena.game.people.People
@@ -21,6 +22,9 @@ import com.warfarellen.netops.arena.game.scheme.Scheme
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
+/** People of a bench: how many of them and how many Mbit/s each block of homes wants, and what has to be reached. */
+@Serializable data class Trial(val exercise: Exercise, val homes: Map<Int, Pair<Int, Double>>)
+
 /** An attack that goes on. */
 @Serializable data class Raid(val kind: Threat, val exit: Int, val until: Long)
 
@@ -31,7 +35,7 @@ import kotlinx.serialization.json.Json
 @Serializable
 data class Game(
     val city: City, val plant: Plant, val scheme: Scheme = Scheme(), val peering: Peering = Peering(), val economy: Economy = Economy(), val people: People = People(), val events: Events = Events(), val learning: Learning = Learning(),
-    val time: Long, val wall: Long, val dice: Dice, val nextId: Int, val raids: List<Raid> = emptyList(), /** When the first subscriber came. */ val bornAt: Long? = null, val isOver: Boolean = false, val version: Int = VERSION
+    val time: Long, val wall: Long, val dice: Dice, val nextId: Int, val raids: List<Raid> = emptyList(), /** When the first subscriber came. */ val bornAt: Long? = null, val isOver: Boolean = false, /** This is a bench with an experiment, not the company. */ val trial: Trial? = null, val version: Int = VERSION
 ) {
     val day: Int get() = Clock.day(time)
     val office: Int get() = city.buildings.first { it.kind == Kind.BASE }.id

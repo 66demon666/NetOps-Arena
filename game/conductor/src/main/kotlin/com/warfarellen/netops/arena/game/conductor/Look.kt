@@ -35,7 +35,7 @@ import com.warfarellen.netops.arena.game.traffic.Wear
 import kotlin.math.pow
 
 /** What a contract asks besides speed. */
-enum class Term { SEATS, SEPARATE, BATTERY, TWO_WAYS, NO_NOISE }
+enum class Term { SEATS, SEPARATE, BATTERY, TWO_WAYS, NO_NOISE, SECRET }
 
 /** The network at one moment: what one engine says, told to another. Nothing is changed here. */
 class Look(val game: Game, val report: Report, val routes: Map<Int, List<Route>>, val sessions: List<Session>, val hour: Double) {
@@ -55,6 +55,7 @@ class Look(val game: Game, val report: Report, val routes: Map<Int, List<Route>>
 
         /** People of a block: subscribers of a house share its cables, a business sits at all its places. */
         fun people(g: Game, home: Block): Int {
+            g.trial?.let { return it.homes[home.id]?.first ?: 0 }
             val b = g.city.building(home.ref) ?: return 0
             val c = g.economy.client(b.id) ?: return 0
             val lanes = lanes(g, home.id)
@@ -66,6 +67,7 @@ class Look(val game: Game, val report: Report, val routes: Map<Int, List<Route>>
             val s = g.scheme
             val dead = Mounting.dead(g.plant, g.time)
             val homes = s.blocks.filter { it.part == Part.HOME }.map { h ->
+                g.trial?.let { t -> return@map t.homes[h.id].let { Home(h.id, it?.first ?: 0, (it?.second ?: 0.0) * growth) } }
                 val isHome = g.city.building(h.ref)?.isBusiness == false
                 val n = people(g, h)
                 Home(h.id, n, n * appetite(g, isHome) * growth * if (isHome) Clock.home(hour) else Clock.work(hour))
@@ -116,8 +118,12 @@ class Look(val game: Game, val report: Report, val routes: Map<Int, List<Route>>
                 val deals = g.peering.deals.count { it.building == b.id }
                 add(Term.TWO_WAYS to (deals + ways.size >= 2 && (deals > 0 || ways.any { x -> ways.any { y -> x !== y && x.streets.none { it in y.streets } } })))
             }
+            if (b.kind == Kind.PLANT) add(Term.SECRET to (look != null && homes.isNotEmpty() && homes.all { h -> look.report.homes[h.id]?.uses?.values?.all { isSecret(g, it.way) } == true }))
             if (b.kind == Kind.PLANT || b.kind == Kind.WAREHOUSE) add(Term.NO_NOISE to (homes.isNotEmpty() && homes.all { Mounting.indoorLoss(g.plant, b.id, zones(b), it.vlan) < 0.01 }))
         }
+
+        /** The drawings are hidden by one device and opened by another. */
+        internal fun isSecret(g: Game, way: List<Int>) = way.count { g.scheme.block(it)?.part == Part.CRYPTO } >= 2
 
         /** Whether a building is ready to talk, one thing after another. */
         fun conditions(g: Game, kind: Kind): List<Pair<Need, Boolean>> = Town.needs(kind).map { n ->
@@ -137,7 +143,7 @@ class Look(val game: Game, val report: Report, val routes: Map<Int, List<Route>>
         val loads = loads(game)
         Facts(game.city.rival.tariff, game.events.fame, game.city.buildings.filter { game.economy.client(it.id) != null }.map { b ->
             val lanes = homes(b.id).sumOf { lanes(game, it.id) }
-            Market(b.id, b.seats, lanes, b.rival, quality(b.id), terms(game, b).all { it.second })
+            Market(b.id, b.seats, lanes, b.rival, quality(b.id), terms(game, b, this).all { it.second })
         }, Staff.wages(game.people), rent(game), watts(game), Mounting.decline(game.plant), Staff.installs(game.people), loads.getValue(Dept.SUPPORT), game.people.of(Dept.SALES).sumOf { it.skill / 100.0 })
     }
 

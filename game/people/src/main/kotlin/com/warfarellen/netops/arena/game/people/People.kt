@@ -98,7 +98,7 @@ object Staff {
     fun load(p: People, d: Dept, subscribers: Int, devices: Int, business: Int): Double {
         val power = p.of(d).sumOf { w -> (0.5 + w.skill / 100.0) * (if (w.mood < 30) 0.6 else 1.0) } * if (p.of(d).any { it.isHead }) 1.25 else 1.0
         // The owner answers the phone alone while there are few subscribers.
-        val (need, own) = when (d) { Dept.SUPPORT -> subscribers / 125.0 to 0.5; Dept.OPERATIONS -> devices / 14.0 to 0.5; Dept.SALES -> business / 6.0 to 0.35; Dept.INSTALL -> p.works.filter { it.kind == WorkKind.RUN || it.kind == WorkKind.STREET }.sumOf { it.hours } / 10 to 0.3 }
+        val (need, own) = when (d) { Dept.SUPPORT -> subscribers / 90.0 to 0.5; Dept.OPERATIONS -> devices / 14.0 to 0.5; Dept.SALES -> business / 6.0 to 0.35; Dept.INSTALL -> p.works.filter { it.kind == WorkKind.RUN || it.kind == WorkKind.STREET }.sumOf { it.hours } / 30 to 0.3 }
         return need / (power + own)
     }
     fun installs(p: People): Double = 9 + p.of(Dept.INSTALL).sumOf { 12 * (0.5 + it.skill / 100.0) }

@@ -226,6 +226,12 @@ object Play {
         val (x, y) = (s.block(a) ?: return bad(Why.GONE)) to (s.block(b) ?: return bad(Why.GONE))
         if (!x.part.hasJacks || !y.part.hasJacks) return bad(Why.NO_JACK)
         if (x.device == null && y.device == null) return bad(Why.KIND)
+        if (g.trial != null) {
+            val people = listOf(x, y).firstOrNull { it.part == Part.HOME }?.let { Look.people(g, it) }
+            val own = listOf(x, y).filter { it.device != null }
+            if (own.any { s.freePorts(it.device!!) <= 0 }) return bad(Why.NO_PORTS)
+            return Route(people ?: 1, emptyList(), 2, Reel.COPPER, 0, 0.0, isFast)
+        }
         val (p, q) = (buildingOf(g, x) ?: return bad(Why.NO_PLACE)) to (buildingOf(g, y) ?: return bad(Why.NO_PLACE))
         val home = listOf(x, y).firstOrNull { it.part == Part.HOME }
         val device = if (x.device != null) x else y
@@ -266,6 +272,7 @@ object Play {
         if (!g.can(r.price)) return no(g, Why.NO_MONEY)
         val c = Drawing.plug(g.scheme, g.nextId, a, b, r.lanes, isFast)
         if (c.no != null) return no(g, why(c.no!!))
+        if (g.trial != null) return Turn(routed(g.copy(scheme = c.scheme, nextId = g.nextId + 1)), id = c.id)
         fun roomFor(id: Int): Room? = g.scheme.block(id)!!.let { x -> roomOf(g, x) }
         val from = roomFor(a) ?: roomFor(b)!!
         val to = roomFor(b) ?: from

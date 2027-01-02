@@ -139,7 +139,7 @@ object Mounting {
         return p.copy(lays = p.lays + Lay(cable, from.id, to.id, reel, meters, streets, isDuct, isReady = needs == null, lanes = lanes)) to needs
     }
     fun streetHours(meters: Int, isDuct: Boolean): Double = ((if (isDuct) 1.5 else 1.0) + meters / 350.0 * if (isDuct) 1.5 else 1.0).coerceIn(2.0, 12.0)
-    fun streetPrice(meters: Int, isDuct: Boolean, crossesRail: Boolean, isOwnSkill: Boolean): Int = (meters * (Reel.SINGLE.meter + if (isDuct) 0.35 else 0.1) * (if (isOwnSkill) 1.0 else 1.8)).roundToInt() + if (crossesRail) 60 else 0
+    fun streetPrice(meters: Int, isDuct: Boolean, crossesRail: Boolean, isOwnSkill: Boolean): Int = (meters * (Reel.SINGLE.meter + if (isDuct) 0.35 else 0.1) * (if (isOwnSkill) 1.0 else 1.5)).roundToInt() + if (crossesRail) 60 else 0
     /** Ducts and poles are rented by the street. */
     fun streetRent(l: Lay): Double = l.streets.size * if (l.isDuct) 0.9 else 0.35
 

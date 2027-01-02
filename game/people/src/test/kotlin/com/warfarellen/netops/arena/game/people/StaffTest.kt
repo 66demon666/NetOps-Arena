@@ -34,12 +34,12 @@ class StaffTest {
         assertTrue(b.doneAt < Clock.DAY + 2 * Clock.HOUR)
     }
 
-    @Test fun `support copes with about a hundred and fifty people`() {
+    @Test fun `support copes with about a hundred and thirty people`() {
         val one = People(workers = listOf(Worker(1, 1, Dept.SUPPORT, 50, salary = 100)))
-        assertTrue(Staff.load(People(), Dept.SUPPORT, 50, 0, 0) < 1)
-        assertTrue(Staff.load(People(), Dept.SUPPORT, 90, 0, 0) > 1)
-        assertTrue(Staff.load(one, Dept.SUPPORT, 150, 0, 0) < 1)
-        assertTrue(Staff.load(one, Dept.SUPPORT, 260, 0, 0) > 1)
+        assertTrue(Staff.load(People(), Dept.SUPPORT, 40, 0, 0) < 1)
+        assertTrue(Staff.load(People(), Dept.SUPPORT, 70, 0, 0) > 1)
+        assertTrue(Staff.load(one, Dept.SUPPORT, 120, 0, 0) < 1)
+        assertTrue(Staff.load(one, Dept.SUPPORT, 180, 0, 0) > 1)
     }
 
     @Test fun `overloaded people leave`() {

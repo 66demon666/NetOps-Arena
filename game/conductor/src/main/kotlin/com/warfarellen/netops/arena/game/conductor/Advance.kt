@@ -52,28 +52,46 @@ class Window(private val g: Game, private val bank: Bank) : Scene {
 class Advance(private val bank: Bank) {
     private val life = Life(bank)
 
-    /** Brings the game to the moment [wall] of the phone clock. An open and a closed game go the same way. */
-    fun to(g: Game, wall: Long, zone: Long, hasAi: Boolean = false): Turn {
-        if (g.isOver) return Turn(g.copy(wall = wall))
-        // A clock that was turned back must not repeat what has happened; a traveller keeps the hour of the new place.
-        val passed = (wall - g.wall).coerceIn(0, MAX_AWAY)
+    /**
+     * Brings the game to the moment [wall] of the phone clock. Time goes in steps that end at round moments or when
+     * something happens, so an open and a closed game are exactly the same. What is left over waits for the next
+     * call; only before a command of the player the step is [isExact], because the work begins now.
+     */
+    fun to(g: Game, wall: Long, zone: Long, hasAi: Boolean = false, isExact: Boolean = false): Turn {
+        if (g.isOver || wall < g.wall) return Turn(g.copy(wall = wall))
+        val passed = (wall - g.wall).coerceAtMost(MAX_AWAY)
         val target = g.time + passed
         val news = mutableListOf<News>()
         var now = g
-        var guard = 0
-        while (now.time < target && !now.isOver && guard++ < 20_000) {
-            val end = minOf(target, maxOf(now.time + 1000, moment(now)))
-            now = step(now, end, hasAi && target - end < Clock.HOUR, news)
+        while (!now.isOver) {
+            val next = moment(now)
+            if (next > target && !(isExact && target > now.time)) break
+            now = step(now, minOf(next, target), hasAi && target - next < Clock.HOUR, news)
         }
-        val local = Math.floorMod(wall + zone, Clock.DAY)
+        now = now.copy(wall = wall - (target - now.time))
+        // A traveller keeps the hour of the new place, but time never goes back.
+        val local = Math.floorMod(now.wall + zone, Clock.DAY)
         val shift = (local - Math.floorMod(now.time, Clock.DAY)).let { d -> if (d > 12 * Clock.HOUR) d - Clock.DAY else if (d < -12 * Clock.HOUR) d + Clock.DAY else d }
-        if (kotlin.math.abs(shift) > 20 * Clock.MINUTE && passed < MAX_AWAY) now = now.copy(time = maxOf(now.time, now.time + shift))
-        return Turn(now.copy(wall = wall), news = news)
+        if (shift > 20 * Clock.MINUTE && passed < MAX_AWAY && !now.isOver) now = now.copy(time = now.time + shift)
+        return Turn(now, news = news)
     }
 
-    /** When something happens next by itself; the numbers of the traffic change every hour anyway. */
+    /** After a command: people who have waited for the cable are connected at once, and the steps are ticked off. */
+    fun settle(t: Turn): Turn {
+        if (!t.isDone) return t
+        val news = t.news.toMutableList()
+        var now = t.game
+        if (now.economy.clients.any { !it.isBusiness && !it.isOpened }) Look.of(now).let { look ->
+            val isFirst = now.bornAt == null
+            now = now.copy(economy = Ledger.welcome(now.economy, look.facts))
+            if (isFirst && now.economy.subscribers > 0) { now = now.copy(bornAt = now.time); news += News(News.Kind.FIRST) }
+        }
+        return Turn(learn(now, news), null, news, t.id)
+    }
+
+    /** When something happens next by itself; the numbers of the traffic change all the time anyway. */
     fun moment(g: Game): Long = listOfNotNull(
-        (g.time / Clock.HOUR + 1) * Clock.HOUR, life.next(g.events), Staff.next(g.people), g.plant.deliveries.minOfOrNull { it.at }, g.city.buildings.mapNotNull { it.tenderUntil }.minOrNull(), g.raids.minOfOrNull { it.until }, g.plant.blackouts.minOfOrNull { it.until }
+        (g.time / STEP + 1) * STEP, life.next(g.events), Staff.next(g.people), g.plant.deliveries.minOfOrNull { it.at }, g.city.buildings.mapNotNull { it.tenderUntil }.minOrNull(), g.raids.minOfOrNull { it.until }, g.plant.blackouts.minOfOrNull { it.until }
     ).filter { it > g.time }.min()
 
     private fun step(g: Game, end: Long, hasAi: Boolean, news: MutableList<News>): Game {
@@ -256,7 +274,7 @@ class Advance(private val bank: Bank) {
     fun failed(g: Game, order: Int): Turn = Turn(g.copy(events = life.failed(g.events, order)))
     fun worth(g: Game, order: Int): Int = g.events.orders.firstOrNull { it.id == order }?.let { life.worth(it) } ?: 0
     /** The work is done and paid. The visit takes its hours now. */
-    fun settle(g: Game, order: Int): Turn {
+    fun paid(g: Game, order: Int): Turn {
         val o = g.events.orders.firstOrNull { it.id == order } ?: return Turn(g, Why.GONE)
         val p = Staff.spend(g.people, bank.plan(o.plan)?.hours?.toDouble() ?: 2.0) ?: return Turn(g, Why.NO_HOURS)
         val ids = Ids(g.nextId)
@@ -278,6 +296,7 @@ class Advance(private val bank: Bank) {
 
     companion object {
         private const val MAX_AWAY = 30 * Clock.DAY
+        private const val STEP = 10 * Clock.MINUTE
         internal fun cables(g: Game) = g.plant.lays.filter { it.isReady && !it.isTorn }
         internal fun working(g: Game) = g.plant.items.filter { it.room != null && it.gear.isActive && !it.isBroken && it.gear != Gear.ANALYZER }
 
