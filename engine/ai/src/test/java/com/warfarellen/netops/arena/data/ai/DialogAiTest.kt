@@ -261,7 +261,8 @@ class DialogAiTest {
         assertEquals(3, ai(review("""{"number":1,"score":4}"""), review("""{"number":1,"score":2}""")).finish(deep(AiActivity.INTERVIEW), one, "Junior").getOrThrow().marks.first().score)
     }
 
-    private val colleague = CareerEngine().start(1, 1_700_000_000_000).copy(entities = EventBank.builtIn.entities).let { CareerAi.talk(it, it["oleg"]!!, "Сломалась касса") }
+    private val colleague = com.warfarellen.netops.arena.game.conductor.Game.start(3, 12 * 3_600_000L, 0).let { it.copy(people = it.people.copy(workers = listOf(com.warfarellen.netops.arena.game.people.Worker(50, 0, com.warfarellen.netops.arena.game.core.Dept.SUPPORT, 40, 20, 100)))) }
+        .let { GameAi.talk(it, com.warfarellen.netops.arena.game.events.Bank.of("ru"), 50, "Сломалась касса")!! }
 
     @Test
     fun `a person of the company speaks first, does not ask twice and the player has a limit of lines`() = runTest {

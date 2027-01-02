@@ -48,9 +48,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.warfarellen.netops.arena.game.core.Signal
-import com.warfarellen.netops.arena.ui.theme.JetBrainsMonoFontFamily
 import com.warfarellen.netops.arena.ui.theme.NetOpsTypography
 import com.warfarellen.netops.arena.ui.theme.PlusJakartaSansFontFamily
+
+/** The mono font of the app has no Cyrillic letters, and half of a word in another font looks like a mistake. */
+private val GameMono = FontFamily(androidx.compose.ui.text.font.Font(com.warfarellen.netops.arena.R.font.game_mono_medium, FontWeight.Medium), androidx.compose.ui.text.font.Font(com.warfarellen.netops.arena.R.font.game_mono_bold, FontWeight.Bold))
 
 /** How the game looks. AUTO follows the theme of the app. */
 enum class GameStyle { AUTO, DRAFT, LIGHT }
@@ -85,7 +87,7 @@ internal class Skin(
 internal val Draft = Skin(
     isDraft = true, back = Color(0xFF0F3D73), grid = Color(0xFF1C4F8C), bar = Color(0xFF0B3160), card = Color(0xFF0F3D73), frame = Color(0xFF0C3566), ink = Color(0xFFF4F9FF), sub = Color(0xFFB3CFEE), line = Color(0xFF6F9FD0),
     traffic = Color(0xFFFFFFFF), self = Color(0xFF8EF0E0), routes = Color(0xFFD9BCFF), copy = Color(0xFFFFAB6B), good = Color(0xFFA6F5A0), warn = Color(0xFFFFD54A), bad = Color(0xFFFFB199), accent = Color(0xFFFFD54A), onAccent = Color(0xFF0B2B52),
-    pick = Color(0xFFF4F9FF), onPick = Color(0xFF0B2B52), warnCard = Color(0xFF0F3D73), water = Color(0xFF0A2C58), green = Color(0xFF17507F), road = Color(0xFF3F74AE), house = Color(0xFF0C3566), rival = Color(0xFFFFB199), font = JetBrainsMonoFontFamily
+    pick = Color(0xFFF4F9FF), onPick = Color(0xFF0B2B52), warnCard = Color(0xFF0F3D73), water = Color(0xFF0A2C58), green = Color(0xFF17507F), road = Color(0xFF3F74AE), house = Color(0xFF0C3566), rival = Color(0xFFFFB199), font = GameMono
 )
 internal val Workshop = Skin(
     isDraft = false, back = Color(0xFFEEF0EA), grid = Color(0xFFD3D8D2), bar = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF), frame = Color(0xFFD5E1EA), ink = Color(0xFF1D2A33), sub = Color(0xFF5B6872), line = Color(0xFFC6CDC6),
@@ -135,7 +137,7 @@ internal enum class PushKind { MAIN, QUIET, BAD }
 @Composable
 internal fun Push(text: String, modifier: Modifier = Modifier, kind: PushKind = PushKind.MAIN, isEnabled: Boolean = true, onClick: () -> Unit) {
     val s = skin
-    val (back, ink) = when (kind) { PushKind.MAIN -> s.accent to s.onAccent; PushKind.QUIET -> Color.Transparent to s.ink; PushKind.BAD -> s.bad to if (s.isDraft) s.onAccent else Color.White }
+    val (back, ink) = when (kind) { PushKind.MAIN -> s.accent to s.onAccent; PushKind.QUIET -> s.card to s.ink; PushKind.BAD -> s.bad to if (s.isDraft) s.onAccent else Color.White }
     Box(
         modifier.heightIn(min = 48.dp).clip(s.shape).background(if (isEnabled) back else s.frame).then(if (kind == PushKind.QUIET) Modifier.border(1.dp, s.line, s.shape) else Modifier)
             .clickable(isEnabled, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp), Alignment.Center
@@ -147,7 +149,7 @@ internal fun Push(text: String, modifier: Modifier = Modifier, kind: PushKind = 
 internal fun Pill(text: String, isOn: Boolean, modifier: Modifier = Modifier, isEnabled: Boolean = true, onClick: () -> Unit) {
     val s = skin
     Box(
-        modifier.heightIn(min = 48.dp).clip(s.shape).background(if (isOn) s.pick else Color.Transparent).border(1.dp, if (isOn) s.onPick.copy(alpha = 0.5f) else s.line, s.shape).semantics { selected = isOn }
+        modifier.heightIn(min = 48.dp).clip(s.shape).background(if (isOn) s.pick else s.card).border(1.dp, if (isOn) s.onPick.copy(alpha = 0.5f) else s.line, s.shape).semantics { selected = isOn }
             .clickable(isEnabled, role = Role.Button, onClick = onClick).padding(PaddingValues(horizontal = 12.dp, vertical = 8.dp)), Alignment.Center
     ) { Text(text, style = s.text(13, if (isOn) FontWeight.Bold else FontWeight.Medium, if (isOn) s.onPick else if (isEnabled) s.ink else s.sub), textAlign = TextAlign.Center) }
 }

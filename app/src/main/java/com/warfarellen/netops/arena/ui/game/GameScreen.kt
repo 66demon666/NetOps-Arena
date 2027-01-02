@@ -89,7 +89,7 @@ fun GameScreen(firm: Firm, talk: DialogController, isAppDark: Boolean, hasAi: Bo
     LaunchedEffect(firm, hasAi, live?.game?.events?.aiWantedAt) { if (hasAi && live?.game?.events?.aiWantedAt != null) firm.async { FirmWriter.shared(context).write() } }
     LaunchedEffect(firm) {
         launch { firm.refused.collect { notes.clear(); notes += Note("", Words.of(it), Tone.WARN) } }
-        launch { firm.news.collect { l -> firm.live.value?.let { x -> l.filter { it.kind != News.Kind.DAY || l.size == 1 }.forEach { n -> Words.of(x.game, n)?.let { (a, b) -> notes += Note(a, b, if (n.isUrgent) Tone.BAD else Tone.ACCENT) } } } } }
+        launch { firm.news.collect { l -> firm.live.value?.let { x -> l.filter { it.kind != News.Kind.STEP && (it.kind != News.Kind.DAY || l.size == 1) }.forEach { n -> Words.of(x.game, n)?.let { (a, b) -> notes += Note(a, b, if (n.isUrgent) Tone.BAD else Tone.ACCENT) } } } } }
         launch { firm.toOpen.collect { id -> if (id != null) { firm.toOpen.value = null; if (firm.live.value?.practice != null) firm.closeBench(); desk.go(Page.Kind.EVENT, id) } } }
     }
     LaunchedEffect(notes.size) { if (notes.isNotEmpty()) { delay(if (notes.size > 2) 2200 else 4200); notes.removeAt(0) } }
@@ -146,7 +146,7 @@ private fun Bar(title: String, sub: String, value: String?, onBack: () -> Unit, 
     Row(Modifier.fillMaxWidth().background(s.bar).border(0.5.dp, s.line).padding(horizontal = 6.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = name, onClick = onBack).testTag("game_back").padding(horizontal = 14.dp), Alignment.Center) { Text("‹", style = s.text(26, FontWeight.Bold)) }
         Column(Modifier.weight(1f)) { Text(title, style = s.text(16, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis); Text(sub, style = s.text(12, color = s.sub), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        if (value != null) Column(Modifier.clickable(role = Role.Button, onClick = onValue).testTag("game_money").heightIn(min = 48.dp).padding(horizontal = 8.dp), Arrangement.Center, Alignment.End) { Text(value, style = s.text(16, FontWeight.Bold, s.of(valueTone))); if (subValue != null) Text(subValue, style = s.text(12, color = s.sub)) }
+        if (value != null) Column(Modifier.clickable(role = Role.Button, onClick = onValue).testTag("game_purse").heightIn(min = 48.dp).padding(horizontal = 8.dp), Arrangement.Center, Alignment.End) { Text(value, style = s.text(16, FontWeight.Bold, s.of(valueTone))); if (subValue != null) Text(subValue, style = s.text(12, color = s.sub)) }
     }
 }
 
@@ -160,7 +160,7 @@ private fun Header(firm: Firm, live: Live, desk: Desk, onBack: () -> Unit) {
     val money = g.economy.money + live.rate * since / Clock.DAY
     val title = when { desk.tab == Tab.COMPANY -> stringResource(titleOf(desk.page)); else -> stringResource(R.string.game_title) }
     val sub = stringResource(R.string.game_sub, g.day, Words.clock(g.time + since), if (g.economy.clients.isEmpty()) stringResource(R.string.game_sub_start) else stringResource(R.string.game_sub_subs, g.economy.subscribers))
-    Bar(title, sub, Words.money(money), onBack, if (money < 0) Tone.BAD else Tone.ACCENT, stringResource(R.string.game_a_day, Words.signed(live.rate))) { desk.go(Page.Kind.MONEY) }
+    Bar(title, sub, Words.money(money), onBack, if (money < 0) Tone.BAD else Tone.ACCENT, stringResource(R.string.game_a_day, Words.signed(live.left))) { desk.go(Page.Kind.MONEY) }
 }
 
 /** Three views of one network and the main action of the open one. */

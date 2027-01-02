@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -186,16 +188,20 @@ internal fun LogicCanvas(live: Live, camera: Camera, pick: Pick?, toShow: Pick?,
         onDrop = { h, x, y -> armed = null; drop(h, x, y) }
     )
 
+    // A thing that has come from another tab must be seen at once.
+    val count = s.devices.size + s.blocks.count { it.device == null }
+    var shown by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(camera.view, toShow, board) {
         if (camera.view.width <= 0f) return@LaunchedEffect
         if (toShow != null) {
+            shown = count
             val r = when (toShow.kind) {
                 Pick.Kind.DEVICE -> s.device(toShow.id)?.let(board::frame); Pick.Kind.BLOCK -> s.block(toShow.id)?.let { b -> s.device(b.device)?.let(board::frame) ?: board.rect(b).inflate(120f) }
                 Pick.Kind.CABLE -> s.cables.firstOrNull { it.id == toShow.id }?.let { c -> board.ends(c)?.let { (a, b) -> Rect(minOf(a.first.x, b.first.x), minOf(a.first.y, b.first.y), maxOf(a.first.x, b.first.x), maxOf(a.first.y, b.first.y)).inflate(60f) } }; else -> null
             }
             if (r != null) camera.show(r.left, r.top, r.right, r.bottom) else if (!camera.isSet) board.all.let { camera.show(it.left, it.top, it.right, it.bottom, 1f) }
             onShown()
-        } else if (!camera.isSet) board.all.let { camera.show(it.left, it.top, it.right, it.bottom, 1f) }
+        } else if (!camera.isSet || count > shown) { shown = count; board.all.let { camera.show(it.left, it.top, it.right, it.bottom, 1f) } }
     }
 
     Canvas(modifier.fillMaxSize().testTag("game_canvas").semantics { contentDescription = name }.surface(camera, hand, grips)) {
@@ -207,7 +213,7 @@ internal fun LogicCanvas(live: Live, camera: Camera, pick: Pick?, toShow: Pick?,
 }
 
 /** Below [FAR] a device is a closed box, from [NEAR] on its sockets can be taken, from [CLOSE] on blocks show what is in them. */
-internal const val FAR = 0.45f
+internal const val FAR = 0.3f
 internal const val NEAR = 0.75f
 internal const val CLOSE = 1.35f
 
@@ -287,7 +293,7 @@ private class LogicPainter(
         val isWaiting = Drawing.lacks(s, b.device!!).any { it.block == b.id }
         val edge = when { isWaiting -> k.warn; state.tone == Tone.BAD -> k.bad; state.tone == Tone.WARN -> k.warn; else -> if (k.isDraft) k.ink else null }
         box(r, if (isWaiting) k.warnCard else k.card, edge, 1.5f, 12f, pick == Pick(Pick.Kind.BLOCK, b.id) || trouble == b.id)
-        if (camera.k < 0.58f) return@with
+        if (camera.k < 0.58f) { if (r.width >= 36 * dp && r.height >= 15 * dp) label(m, Words.of(b.part), small, r.left + 2 * dp, r.top + (r.height - 16 * dp) / 2, r.width - 4 * dp, 1); return@with }
         val width = r.width - 10 * dp
         val lines = if (camera.k >= CLOSE) BlockWords.details(live, b) else emptyList()
         if (camera.k >= CLOSE) {
@@ -332,9 +338,10 @@ private class LogicPainter(
         box(r, if (isBad) k.warnCard else k.card, if (isBad) k.of(state.tone) else if (k.isDraft) k.ink else null, 1.5f, 14f, pick == Pick(Pick.Kind.BLOCK, b.id) || trouble == b.id)
         val color = if (isBad) k.of(state.tone) else if (k.isDraft) k.ink else k.traffic
         val size = minOf(20 * dp, r.height * 0.4f)
-        sign(b, Offset(r.left + 9 * dp, r.top + 9 * dp), size, color)
-        if (camera.k < 0.38f) return@with
         val name = Words.of(g, b)
+        // From afar the name does not fit into the box, so it stands under it.
+        if (camera.k < 0.7f) { sign(b, Offset(r.center.x - size / 2, r.center.y - size / 2), size, color); if (camera.k >= FAR) label(m, name, small, r.center.x - 48 * dp, r.bottom + 3 * dp, 96 * dp, 1); return@with }
+        sign(b, Offset(r.left + 9 * dp, r.top + 9 * dp), size, color)
         val x = r.left + 15 * dp + size
         if (r.height < 44 * dp) { label(m, name, small, x, r.top + 6 * dp, r.right - x - 5 * dp); return@with }
         label(m, name, if (camera.k < 0.9f) small else bold, x, r.top + 10 * dp, r.right - x - 6 * dp)

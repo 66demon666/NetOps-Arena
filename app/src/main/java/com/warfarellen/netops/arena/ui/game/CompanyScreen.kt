@@ -96,8 +96,8 @@ private fun HomePage(firm: Firm, live: Live, desk: Desk, modifier: Modifier) {
     val loads = Look.loads(g)
     Pages(modifier, "game_company") {
         item { Panel(Modifier.testTag("game_today"), onClick = { desk.go(Page.Kind.MONEY) }) {
-            val rate = live.rate - live.look.facts.wear - g.peering.deals.sumOf { it.bill } - incomeOf(live) * Ledger.TAX
-            Fact(stringResource(R.string.game_today_now), Words.signed(rate), if (rate >= 0) Tone.GOOD else Tone.BAD); ProfitBar(incomeOf(live), incomeOf(live) - rate)
+            val rate = live.left
+            Fact(stringResource(R.string.game_today_now), Words.signed(rate), if (rate >= 0) Tone.GOOD else Tone.BAD); ProfitBar(live.income, live.income - rate)
             Small(stringResource(R.string.game_fame_line, g.events.fame, g.economy.subscribers, g.economy.clients.count { it.isBusiness }))
         } }
         val waits = g.events.open.isNotEmpty() || g.events.promises.isNotEmpty() || g.events.orders.any { it.isTaken } || g.people.candidates.isNotEmpty() || Exam.isReady(g.people)
@@ -127,8 +127,6 @@ private fun HomePage(firm: Firm, live: Live, desk: Desk, modifier: Modifier) {
         item { LinkRow(stringResource(R.string.game_page_settings), stringResource(R.string.game_settings_sub), modifier = Modifier.testTag("game_go_settings")) { desk.go(Page.Kind.SETTINGS) } }
     }
 }
-
-private fun incomeOf(live: Live): Double = Ledger.rate(live.game.economy, live.look.facts).filterKeys { it.isIncome }.values.sum()
 
 /** What comes in and what goes out, one over another. */
 @Composable

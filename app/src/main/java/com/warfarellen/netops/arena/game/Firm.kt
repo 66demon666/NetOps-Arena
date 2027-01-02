@@ -53,6 +53,9 @@ data class Practice(val exercise: Exercise, val order: Int? = null, val hints: I
 class Live(val game: Game, val look: Look, val canUndo: Boolean = false, val canRedo: Boolean = false, val practice: Practice? = null) {
     /** How much every line of the book brings in a day as things are now. */
     val rate: Double by lazy { Ledger.rate(game.economy, look.facts).values.sum() }
+    val income: Double by lazy { Ledger.rate(game.economy, look.facts).filterKeys { it.isIncome }.values.sum() }
+    /** What is left of a day after everything that is paid at midnight and the wear. */
+    val left: Double by lazy { rate - look.facts.wear - game.peering.deals.sumOf { it.bill } - income * Ledger.TAX }
 }
 
 /**
