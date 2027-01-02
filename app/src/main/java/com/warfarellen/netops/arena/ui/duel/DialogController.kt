@@ -14,8 +14,7 @@ import com.warfarellen.netops.arena.data.ai.TalkFinding
 import com.warfarellen.netops.arena.data.ai.TalkReview
 import com.warfarellen.netops.arena.data.ai.activity
 import com.warfarellen.netops.arena.data.content.DialogBank
-import com.warfarellen.netops.arena.engine.career.LogEntry
-import com.warfarellen.netops.arena.engine.career.Talk
+import com.warfarellen.netops.arena.model.Talk
 import com.warfarellen.netops.arena.model.AppText
 import com.warfarellen.netops.arena.model.ClientKind
 import com.warfarellen.netops.arena.model.DialogCodec
@@ -65,8 +64,8 @@ data class DialogUiState(
     val isFinishing: Boolean = false,
     val result: DialogResult? = null,
     val proof: Evidence? = null,
-    /** What the result has changed in the company of the career game. */
-    val company: LogEntry? = null,
+    /** What the result has changed in the company of the game. */
+    val company: String? = null,
     /** How a free talk went, instead of [result]. */
     val review: TalkReview? = null,
     val disputing: Talk.Mark? = null,
@@ -83,7 +82,7 @@ data class DialogUiState(
 
 /**
  * The talks of one mode: preparing one, the talk itself and its result. Built-in ones work without a model.
- * The technical support, the interview and the talks of the career game have a controller each, so a talk of one mode
+ * The technical support, the interview and the talks of the game "My company" have a controller each, so a talk of one mode
  * stays open while another mode is used.
  */
 class DialogController(
@@ -95,7 +94,7 @@ class DialogController(
     private val config: () -> AiConfig,
     private val stillHere: () -> (AiWork.Handle) -> Boolean,
     private val onStarted: (id: String, retry: () -> Unit) -> Unit,
-    private val award: suspend (plan: DialogPlan, proof: Evidence?, passed: Int, total: Int, seconds: Int) -> LogEntry?,
+    private val award: suspend (plan: DialogPlan, proof: Evidence?, passed: Int, total: Int, seconds: Int) -> String?,
     private val archive: AiArchive = AiArchive.None
 ) {
     val ui: StateFlow<DialogUiState> = state

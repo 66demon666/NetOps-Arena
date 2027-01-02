@@ -265,6 +265,9 @@ object Play {
     }
     private fun hasModules(g: Game, isFast: Boolean) = g.plant.shelf.count { it.gear == if (isFast) Gear.SFP10 else Gear.SFP1 } >= 2
 
+    /** The cable can also be a fast one, so the player has to say which. */
+    fun hasChoice(g: Game, a: Int, b: Int): Boolean = Tech.TEN_GIG in g.people.techs && listOf(a, b).mapNotNull { g.scheme.block(it) }.let { l -> l.none { it.part == Part.HOME } && l.mapNotNull { g.scheme.device(it.device) }.let { d -> d.isNotEmpty() && d.all { it.model.fastSpeed > 1000 } } }
+
     /** Joins two things. In a rack it is a cord and works at once, a cable in the street waits for the fitters. */
     fun connect(g: Game, a: Int, b: Int, isDuct: Boolean = true, avoid: Set<Int> = emptySet(), isFast: Boolean = false): Turn {
         val r = route(g, a, b, isDuct, avoid, isFast)
@@ -369,6 +372,9 @@ object Play {
         }.pay(Entry.PURCHASES, entry(p, mbps).toDouble()), id = g.nextId)
     }
     fun resize(g: Game, deal: Int, mbps: Int): Turn = if (!g.can(20)) no(g, Why.NO_MONEY) else Turn(g.copy(peering = Meetings.resize(g.peering, deal, mbps)).pay(Entry.PURCHASES, 20.0))
+    /** Takes a neighbour away for a moment to see whether the network lives without it. */
+    fun probe(g: Game, deal: Int): Turn = if (g.peering.deal(deal) == null) no(g, Why.GONE) else Turn(g.copy(peering = Meetings.fail(g.peering, deal, g.time + PROBE)))
+    const val PROBE = 20_000L
     fun end(g: Game, deal: Int): Turn {
         val now = g.scheme.cablesOf(deal).fold(g) { x, c -> disconnect(x, c.id).game }
         return Turn(now.copy(peering = Meetings.end(now.peering, deal), raids = now.raids.filter { it.exit != deal }, scheme = now.scheme.copy(blocks = now.scheme.blocks.filter { it.id != deal }.map { b -> b.copy(setup = b.setup.copy(statics = b.setup.statics.filter { it.via != deal }, prefers = b.setup.prefers - deal)) }, lines = now.scheme.lines.filter { it.to.block != deal })))

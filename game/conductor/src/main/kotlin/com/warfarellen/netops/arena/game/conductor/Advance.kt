@@ -288,13 +288,16 @@ class Advance(private val bank: Bank) {
     /** What a talk has changed: the marks come from a model, their weight from the rules. */
     fun talked(g: Game, worker: Int, mood: Int, promise: Promise?, isOpen: Boolean): Turn = Turn(g.copy(people = Staff.mood(g.people, worker, mood.coerceIn(-16, 16)).let { p -> if (isOpen) p.copy(workers = p.workers.map { if (it.id == worker) it.copy(isOpen = true) else it }) else p }, events = life.talked(g.events, worker, g.day, promise)))
     fun keep(g: Game, p: Promise): Turn {
-        val (money, hours) = when (p.kind) { "MONEY" -> 80 to 0.0; "TRAINING" -> 50 to 1.0; "EQUIPMENT" -> 70 to 0.0; else -> 0 to 1.5 }
+        val (money, hours) = promise(p.kind)
         if (g.economy.money < money) return Turn(g, Why.NO_MONEY)
         val spent = Staff.spend(g.people, hours) ?: return Turn(g, Why.NO_HOURS)
         return Turn(with(Play) { g.copy(people = Staff.mood(spent, p.worker, 14), events = g.events.copy(promises = g.events.promises - p)).pay(Entry.OTHER, money.toDouble()) })
     }
 
     companion object {
+        /** What it takes to keep a promise: money and hours of the player. */
+        fun promise(kind: String): Pair<Int, Double> = when (kind) { "MONEY" -> 80 to 0.0; "TRAINING" -> 50 to 1.0; "EQUIPMENT" -> 70 to 0.0; else -> 0 to 1.5 }
+
         private const val MAX_AWAY = 30 * Clock.DAY
         private const val STEP = 10 * Clock.MINUTE
         internal fun cables(g: Game) = g.plant.lays.filter { it.isReady && !it.isTorn }

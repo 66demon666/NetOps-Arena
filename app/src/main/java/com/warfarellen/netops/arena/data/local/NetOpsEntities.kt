@@ -198,26 +198,9 @@ data class SkillEvidenceEntity(
     val atMillis: Long
 )
 
-/** The career game "Head of the network": one row with the whole game and what stays after it ends. */
-@Entity(tableName = "career_games")
-data class CareerGameEntity(
-    @PrimaryKey val id: Int = 1,
-    /** Empty when no game was started or the player has left the last one. */
-    val stateJson: String,
-    val bestChapter: Int = 0,
-    /** Endings reached in all games. */
-    val endingsCsv: String = "",
-    val gamesStarted: Int = 0,
-    val updatedAtMillis: Long = System.currentTimeMillis()
-)
-
-/** The game "Own provider": one row with the whole network of the player. */
-@Entity(tableName = "provider_games")
-data class ProviderGameEntity(
-    @PrimaryKey val id: Int = 1,
-    val stateJson: String,
-    val updatedAtMillis: Long = System.currentTimeMillis()
-)
+/** The game "My company": one row with the whole game. */
+@Entity(tableName = "firm_games")
+data class FirmGameEntity(@PrimaryKey val id: Int = 1, val stateJson: String, val updatedAtMillis: Long = System.currentTimeMillis())
 
 /** One request to a model: what it cost and which generation it belongs to. Neither the texts nor the key are kept. */
 @Entity(tableName = "ai_calls")

@@ -22,7 +22,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "NetOps Arena"
 
-include(":app", ":core:model", ":engine:quiz", ":engine:subnet", ":engine:topology", ":engine:career", ":engine:provider", ":engine:anatomy", ":engine:ai", ":engine:visualization")
+include(":app", ":core:model", ":engine:quiz", ":engine:subnet", ":engine:topology", ":engine:anatomy", ":engine:ai", ":engine:visualization")
 
 // The game "My company": engines that know only :game:core, and the conductor that knows them all.
 include(":game:core", ":game:city", ":game:plant", ":game:scheme", ":game:traffic", ":game:peering", ":game:economy", ":game:people", ":game:events", ":game:learning", ":game:conductor")

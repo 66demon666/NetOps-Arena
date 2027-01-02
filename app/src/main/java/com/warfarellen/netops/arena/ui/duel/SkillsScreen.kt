@@ -54,8 +54,8 @@ private fun modeTitle(mode: Evidence.Mode): Int = when (mode) {
     Evidence.Mode.EXPLAIN -> R.string.explain_title
     Evidence.Mode.LIE -> R.string.lie_title
     Evidence.Mode.INTERVIEW -> R.string.interview_title
-    Evidence.Mode.CAREER -> R.string.career_title
-    Evidence.Mode.PROVIDER -> R.string.provider_title
+    Evidence.Mode.CAREER -> R.string.game_title
+    Evidence.Mode.PROVIDER -> R.string.game_title
 }
 
 /** Modes that can prove a skill. */

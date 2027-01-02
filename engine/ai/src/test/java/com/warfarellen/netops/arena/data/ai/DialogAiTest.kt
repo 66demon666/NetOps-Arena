@@ -1,9 +1,7 @@
 package com.warfarellen.netops.arena.data.ai
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.warfarellen.netops.arena.engine.career.CareerEngine
-import com.warfarellen.netops.arena.engine.career.EventBank
-import com.warfarellen.netops.arena.engine.career.Talk
+import com.warfarellen.netops.arena.model.Talk
 import com.warfarellen.netops.arena.model.DialogGuard
 import com.warfarellen.netops.arena.model.DialogMark
 import com.warfarellen.netops.arena.model.DialogPlan

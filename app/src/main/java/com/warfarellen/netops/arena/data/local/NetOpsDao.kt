@@ -216,28 +216,15 @@ interface NetOpsDao {
     @Query("DELETE FROM skill_evidence")
     suspend fun clearEvidence()
 
-    // ==================== PROVIDER ====================
-    @Query("SELECT * FROM provider_games WHERE id = 1")
-    suspend fun getProvider(): ProviderGameEntity?
+    // ==================== GAME ====================
+    @Query("SELECT * FROM firm_games WHERE id = 1")
+    suspend fun getFirm(): FirmGameEntity?
 
     @androidx.room.Upsert
-    suspend fun saveProvider(game: ProviderGameEntity)
+    suspend fun saveFirm(game: FirmGameEntity)
 
-    @Query("DELETE FROM provider_games")
-    suspend fun clearProvider()
-
-    // ==================== CAREER ====================
-    @Query("SELECT * FROM career_games WHERE id = 1")
-    fun observeCareer(): Flow<CareerGameEntity?>
-
-    @Query("SELECT * FROM career_games WHERE id = 1")
-    suspend fun getCareer(): CareerGameEntity?
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertCareer(game: CareerGameEntity)
-
-    @Query("DELETE FROM career_games")
-    suspend fun clearCareer()
+    @Query("DELETE FROM firm_games")
+    suspend fun clearFirm()
 
     // ==================== AI SPENDING ====================
     @Query("SELECT * FROM ai_calls WHERE startedAtMillis >= :fromMillis")

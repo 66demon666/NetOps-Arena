@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Restore
@@ -78,7 +77,6 @@ fun LabScreen(
     onOpenWireLab: () -> Unit,
     onOpenProtocolStepper: () -> Unit = {},
     onOpenPacketBuilder: () -> Unit = {},
-    onOpenProvider: () -> Unit = {},
     onOpenAnatomy: () -> Unit,
     onOpenCidr: () -> Unit,
     onOpenQuestionBank: () -> Unit,
@@ -237,11 +235,6 @@ fun LabScreen(
                     ListRow(
                         stringResource(R.string.builder_open_row), subtitle = stringResource(R.string.builder_open_row_sub),
                         icon = Icons.Rounded.Construction, accent = secondary, tag = "open_packet_builder", onClick = onOpenPacketBuilder
-                    )
-                    ListDivider()
-                    ListRow(
-                        stringResource(R.string.provider_title), subtitle = stringResource(R.string.provider_row_sub),
-                        icon = Icons.Rounded.Lan, accent = secondary, tag = "open_provider", onClick = onOpenProvider
                     )
                     ListDivider()
                     ListRow(
