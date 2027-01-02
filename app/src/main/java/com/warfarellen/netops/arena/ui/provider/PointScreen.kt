@@ -298,9 +298,8 @@ private fun DeviceCard(live: Live, d: Device, chosen: Chosen, from: End?, step: 
         inside.firstOrNull { it.type == BlockType.MMU }?.let { m -> live.report.queues[m.id].orEmpty().entries.maxByOrNull { it.value.missing * 1000 + it.value.use } }?.let { (ref, q) ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { act.open(View.Queue(d.id, ref)) }.heightIn(min = 44.dp).testTag("provider_worst_${d.id}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.provider_queues_line) + ": " + portName(w, ref), Modifier.width(130.dp), style = MaterialTheme.typography.bodySmall)
-                val color = if (q.missing > 0.005) c.error else loadColor(q.use * 0.9, c)
-                LinearProgressIndicator(progress = { q.use.coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.weight(1f).height(8.dp), color = color, gapSize = 0.dp, drawStopIndicator = {})
-                Text(if (q.missing > 0.005) "−${percent(q.missing)}%" else "${(q.use * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge, color = color)
+                Box(Modifier.weight(1f)) { QueueBar(q.queues.maxBy(::fill), c.primary, 10.dp) }
+                Text(queueFigure(q), style = MaterialTheme.typography.labelLarge, color = if (q.missing > 0.005) c.error else c.secondary)
             }
         }
         Button(onClick = { act.open(View.Inside(d.id)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("provider_dive_${d.id}")) { Text(stringResource(R.string.provider_open_inside)) }

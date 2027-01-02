@@ -817,7 +817,7 @@ internal fun OrderList(live: Live, act: PanelActions, onTake: (Order) -> Unit) {
     w.orders.sortedByDescending { it.place != null }.forEach { o ->
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp).testTag("provider_order_${o.id}"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(orderTitle(o) + if (o.isAi) " · " + stringResource(R.string.provider_order_ai) else "", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text(orderTitle(o) + if (o.isAi) " · " + stringResource(R.string.provider_order_ai) else "", Modifier.weight(1f).padding(end = 10.dp), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.provider_order_reward, credits(o.money), stringResource(R.string.provider_points_n, short(o.points))), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
             }
             Body(orderText(o))

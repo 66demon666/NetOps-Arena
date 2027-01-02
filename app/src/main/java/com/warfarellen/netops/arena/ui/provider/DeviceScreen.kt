@@ -298,8 +298,7 @@ private fun Queues(live: Live, d: Device, mmu: Block, act: PanelActions) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (q.isSorted) Mark.entries.forEachIndexed { i, m -> QueueBar(q.queues[i], markColor(m), 7.dp) } else QueueBar(q.queues[Mark.NORMAL.ordinal], c.primary, 14.dp)
             }
-            val loss = (q.missing * 100).roundToInt()
-            Text(if (loss > 0) "−$loss%" else "0%", Modifier.width(44.dp), style = MaterialTheme.typography.labelLarge, color = if (loss > 0) c.error else c.secondary)
+            Text(queueFigure(q), Modifier.width(52.dp), style = MaterialTheme.typography.labelLarge, color = if (q.missing > 0.005) c.error else c.secondary)
         }
     }
     if (all.size > MOST) TextButton(onClick = { isAll = !isAll }) { Text(if (isAll) stringResource(R.string.provider_fewer_ports) else stringResource(R.string.provider_more_ports, all.size - MOST)) }
@@ -321,13 +320,18 @@ private fun queueLabel(live: Live, ref: String, q: Report.PortQueue): String = A
 /** "4" or "0.6": small losses must not look like none. */
 internal fun percent(share: Double): String = (share * 100).let { if (it >= 1) it.roundToInt().toString() else String.format(java.util.Locale.getDefault(), "%.1f", it) }
 
+/** What is lost, or how full the fullest queue of the port is when nothing is. */
+internal fun queueFigure(q: Report.PortQueue): String = if (q.missing > 0.005) "−${percent(q.missing)}%" else "${(fill(q.queues.maxBy(::fill)) * 100).roundToInt()}%"
+
+internal fun fill(q: Report.Queue): Double = if (q.rate > 0) (q.used / q.limit.coerceAtLeast(1.0)).coerceIn(0.0, 1.0) else 0.0
+
 @Composable
-private fun QueueBar(q: Report.Queue, color: Color, height: Dp) {
+internal fun QueueBar(q: Report.Queue, color: Color, height: Dp) {
     val c = MaterialTheme.colorScheme
     Canvas(Modifier.fillMaxWidth().height(height)) {
         val r = CornerRadius(size.height / 2)
         drawRoundRect(c.surfaceContainerHighest, cornerRadius = r)
-        if (q.rate > 0) drawRoundRect(if (q.missing > 0.005) c.error else color, size = Size((size.width * (q.used / q.limit.coerceAtLeast(1.0)).coerceIn(0.0, 1.0)).toFloat().coerceAtLeast(size.height), size.height), cornerRadius = r)
+        if (q.rate > 0) drawRoundRect(if (q.missing > 0.005) c.error else color, size = Size((size.width * fill(q)).toFloat().coerceAtLeast(size.height), size.height), cornerRadius = r)
     }
 }
 
