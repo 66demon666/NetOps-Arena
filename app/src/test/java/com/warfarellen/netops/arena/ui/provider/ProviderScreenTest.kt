@@ -78,6 +78,22 @@ class ProviderScreenTest {
         }
     }
 
+    @Test fun aNewBlockComesIntoView() {
+        val w = Provider.newGame(1, 0, "A").copy(money = 1e6, research = Research.entries.toSet())
+        val p = w.places.first()
+        val camera = Camera().apply { width = 360f; height = 780f; fit(Board(w).bounds(), Camera.READABLE) }
+        listOf(p.x + 300 to p.y + 100, p.x + p.width - 200 to p.y + p.height - 200).fold(w) { now, (x, y) ->
+            val next = Provider.build(now, BlockType.PORTS, p.id, x, y).world
+            val block = next.blocks.last()
+            camera.reveal(Board(next), block.id)
+            assertTrue(camera.zoom >= Camera.READABLE)
+            assertTrue((block.x - camera.x) * camera.zoom in 0f..360f - 190 * camera.zoom)
+            assertTrue((block.y - camera.y) * camera.zoom in 100f..780f)
+            next
+        }
+        rule.setContent {}
+    }
+
     private fun tap(tag: String) { rule.onNodeWithTag(tag).performClick(); rule.waitForIdle() }
 
     @Test fun theFirstNetworkIsBuiltByTaps() {

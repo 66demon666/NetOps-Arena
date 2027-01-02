@@ -113,6 +113,20 @@ internal class Camera(x: Float = -40f, y: Float = -90f, zoom: Float = 0.8f) {
         isPlaced = true
     }
 
+    private fun sees(n: Node): Boolean {
+        val left = (n.x - x) * zoom
+        val up = (n.y - y) * zoom
+        return left >= 0 && up >= top && left + n.width * zoom <= width - right && up + n.height * zoom <= height - bottom
+    }
+
+    /** Brings a block that has just been placed into view: with the rest of its point when that stays readable, else alone. */
+    fun reveal(board: Board, block: Int) {
+        val n = board.node(block) ?: return
+        if (zoom >= READABLE && sees(n)) return
+        fit(board.bounds(n.inside.first().place), READABLE)
+        if (!sees(n)) lookAt(n.x + n.width / 2, n.y + n.height / 2, maxOf(zoom, READABLE))
+    }
+
     fun zoomAt(factor: Float, px: Float, py: Float) {
         val wx = x + px / zoom
         val wy = y + py / zoom

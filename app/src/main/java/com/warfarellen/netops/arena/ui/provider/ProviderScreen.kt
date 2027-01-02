@@ -159,7 +159,7 @@ private fun ProviderContent(game: ProviderGame, live: Live, ai: ProviderAiState,
         val y = camera.y + camera.height * 0.35f / camera.zoom - 60
         scope.launch {
             val t = game.edit { Provider.build(it, type, p.id, if (p.holds(x, y)) x else p.x + p.width / 2 - 95, if (p.holds(x, y)) y else p.y + p.height / 2 - 60) } ?: return@launch
-            if (t.problem == null) t.world.blocks.last().let { b -> if (!isWide) panel = null; if (camera.zoom < 0.5f) { cover(isWide); camera.lookAt(b.x + 95, b.y + 80, 0.6f) }; if (step == null) picked = setOf(b.id) }
+            if (t.problem == null) t.world.blocks.last().let { b -> if (!isWide) panel = null; cover(isWide); camera.reveal(Board(t.world), b.id); if (step == null) picked = setOf(b.id) }
         }
     }
     val actions = PanelActions(
