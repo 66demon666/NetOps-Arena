@@ -1,0 +1,221 @@
+# Small orders: a network of a client to mend (exercise) or advice (topic and questions). Format: docs/game-events.md
+
+=== help_addresses
+level: 1
+client: Barberry cafe
+title: Phones do not get an address
+text: “Since morning not one phone connects, it says something about 169.254. Can you give me a hint over the phone?”
+pay: 42
+hours: 2
+topic: top_dhcp
+questions: 3
+
+=== help_names
+level: 1
+client: Anna, photographer
+title: The site disappeared after a move
+text: “I moved my site to a new hosting. I see the old one, my friend the new one, and my mom nothing at all. What did I do wrong?”
+pay: 42
+hours: 2
+topic: top_dns
+questions: 3
+
+=== help_neighbours
+level: 1
+client: Gennady, a neighbor
+title: Two computers do not see each other
+text: “I connected my laptop and computer through a little box with ports. The lights are on, but they do not see each other. I will pay, I am not asking for free.”
+pay: 35
+hours: 2
+topic: top_ethernet_arp
+questions: 3
+
+=== help_gateway
+level: 1
+client: Order pickup point
+title: It reaches the warehouse and no farther
+text: The warehouse program works, but the store’s site does not. The provider’s tech support says “check the gateway” and hangs up.
+pay: 49
+hours: 2
+topic: top_ip_forwarding
+questions: 3
+
+=== help_subnets
+level: 2
+client: Kvadrat agency
+title: The addresses ran out
+text: The agency has forty people instead of twenty, and the new ones have no addresses. They ask you to calculate how to divide the network so that there is enough for everyone.
+pay: 72
+hours: 3
+topic: top_cidr_vlsm
+questions: 3
+
+=== help_nat
+level: 2
+client: Respawn gaming club
+title: Half of them cannot get into the game
+text: While there are ten people in the club, everything is fine. The twentieth comes, and someone’s connection breaks. The owner is ready to pay for a clear answer.
+pay: 77
+hours: 3
+topic: top_nat_conntrack
+questions: 3
+
+=== help_vlan
+level: 2
+client: A factory’s system administrator
+title: There is a VLAN, there is no connection
+text: A colleague from a factory set up a VLAN on two switches, and people on the second one have no network. They ask you to look at the output together.
+pay: 82
+hours: 3
+topic: top_vlan_stp
+questions: 3
+
+=== help_firewall
+level: 2
+client: Debit accounting office
+title: The bank does not work after protection was set up
+text: The director’s relative “closed everything unnecessary”. The bank’s client turned out to be unnecessary too. Payday is tomorrow.
+pay: 88
+hours: 3
+topic: top_acl_firewall
+questions: 3
+
+=== help_vpn
+level: 2
+client: Svod architecture bureau
+title: The office cannot be reached from home
+text: The tunnel comes up, but the drawings do not open. The chief architect works from home and is very unhappy.
+pay: 88
+hours: 3
+topic: top_vpn_wireguard
+questions: 3
+
+=== help_ospf
+level: 3
+client: Signal, a district provider
+title: The neighbors did not agree
+text: The routers of two nodes do not become neighbors, and the district goes through the backup. A fresh look at the command output is needed.
+pay: 140
+hours: 5
+topic: top_ospf_core
+questions: 3
+
+=== help_balancer
+level: 3
+client: Polka online store
+title: The cart empties itself
+text: A second server was added, and customers started losing their carts. The sale is in a week.
+pay: 135
+hours: 5
+topic: top_load_balancing
+questions: 3
+
+=== help_tcp
+level: 3
+client: Kadr studio
+title: There is a gigabit, but the file crawls
+text: Video goes to the data center ten times slower than it should. The provider shows a clean graph.
+pay: 130
+hours: 5
+topic: top_dns_tcp
+questions: 3
+
+=== fix_cafe
+level: 1
+client: Marina, flower shop
+title: A till without internet
+text: "The repair person moved something and left. The lights are on, but the till cannot see the internet. Tomorrow is Saturday, the busiest day!"
+pay: 45
+hours: 2
+exercise: cut
+hint: Follow the way of a packet from the ports. One line inside the switch has been taken off.
+
+=== fix_copy
+level: 1
+client: Rustam, car service
+title: Computers do not see each other
+text: "The switch is new, everything is plugged in, but the network is dead. The seller said it has to learn everybody first."
+pay: 48
+hours: 2
+exercise: copy
+hint: The MAC table does not know a new address. A frame with an unknown address must leave through every port.
+
+=== fix_cpu
+level: 1
+client: Coffee shop "Corner"
+title: The router is on, the internet is not
+text: "Its firmware was updated. Now it hums and blinks but lets nobody through."
+pay: 55
+hours: 3
+exercise: cpu
+hint: A table of routes needs a processor: it answers the neighbours and learns their addresses.
+
+=== fix_nat
+level: 2
+client: Hostel "Rook"
+title: Pages open only for the administrator
+text: The guests were given private addresses. Packets leave, but answers never come back.
+pay: 70
+hours: 3
+exercise: nat
+hint: The operator does not know the way to private addresses. They have to be replaced at the exit.
+
+=== fix_vlan
+level: 2
+client: Clinic "Daisy"
+title: The reception vanished after a change
+text: "The network was split into doctors and the reception. Doctors work, but nobody can hear the reception."
+pay: 80
+hours: 3
+exercise: vlan
+hint: The VLAN block lets through only the networks on its list. Look at the number of the reception.
+
+=== fix_queue
+level: 2
+client: Call centre "Listening"
+title: Calls break up when somebody downloads
+text: By day an operator hears every second word. They do not want to buy a faster channel: the budget is closed.
+pay: 95
+hours: 4
+exercise: queue
+hint: Separate urgent traffic with a classifier, lead it into its own queue and add a scheduler.
+
+=== fix_loop
+level: 2
+client: Camp site "Pine"
+title: Packets walk in a circle
+text: Two routers send everything to each other. Nothing reaches the internet.
+pay: 90
+hours: 3
+exercise: route
+hint: Look at the rows of the routing tables: one of them leads back.
+
+=== fix_flood
+level: 3
+client: Gaming club "Respawn"
+title: Everything dies at eight every evening
+text: Somebody pours junk traffic on the club exactly during the tournament.
+pay: 140
+hours: 4
+exercise: flood
+hint: Junk must be dropped before the table of routes. Put a filter right behind the ports.
+
+=== fix_reserve
+level: 3
+client: Printing house "Letter"
+title: There is a spare channel, but it does not help
+text: "We pay two operators. When the first one falls, we still sit without a connection."
+pay: 150
+hours: 4
+exercise: reserve
+hint: The second operator needs a row of its own in the table of routes.
+
+=== fix_bgp
+level: 3
+client: District provider "Signal"
+title: A session with a neighbour does not open
+text: The cable is there, the neighbour answers, but there are no routes from it. The engineer is on holiday.
+pay: 180
+hours: 5
+exercise: bgp
+hint: BGP needs a processor, a line to the neighbour and its routes led into the table.

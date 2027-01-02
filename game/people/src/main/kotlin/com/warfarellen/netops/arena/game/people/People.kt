@@ -55,7 +55,7 @@ sealed interface PeopleNews {
 object Staff {
     const val OWNER_HOURS = 10.0
     /** Names in the lists of the app. */
-    const val FACES = 24
+    const val FACES = 18
 
     // ---------- work ----------
 
