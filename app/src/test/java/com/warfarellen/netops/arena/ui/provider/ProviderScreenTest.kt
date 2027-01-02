@@ -49,7 +49,9 @@ class ProviderScreenTest {
     private val world get() = game.live.value!!.world
     private var asked: String? = null
 
-    @After fun close() { rule.activityRule.scenario.close(); db.close() }
+    // The game saves itself once more after its screen has gone, on its own thread. Closing the database here would race with
+    // that, so the base in memory simply goes away with the test.
+    @After fun close() = rule.activityRule.scenario.close()
 
     private fun show(hasAi: Boolean = false, prepare: (World) -> World = { it }) {
         AppText.init(context)
