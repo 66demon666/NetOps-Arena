@@ -74,11 +74,11 @@ class CityMap private constructor(val seed: Long) {
             val reached = hashSetOf(0, crossings.last().id)
             val line = ArrayDeque(reached.toList())
             while (line.isNotEmpty()) { val c = line.removeFirst(); list.forEach { s -> if (s.isBridge) return@forEach; if (s.a == c && reached.add(s.b)) line += s.b; if (s.b == c && reached.add(s.a)) line += s.a } }
-            val lost = crossings.firstOrNull { it.id !in reached } ?: break
-            val near = listOf(lost.id - 1, lost.id + 1, lost.id - COLS, lost.id + COLS).filter { n ->
-                n in crossings.indices && (n / COLS == lost.id / COLS || n % COLS == lost.id % COLS) && list.none { it.a == minOf(n, lost.id) && it.b == maxOf(n, lost.id) } && !(minOf(n, lost.id) / COLS == riverRow && n % COLS == lost.id % COLS && n / COLS != lost.id / COLS)
+            if (reached.size == crossings.size) break
+            fun bank(c: Int) = c / COLS > riverRow
+            val (lost, n) = crossings.filter { it.id !in reached }.firstNotNullOf { c ->
+                listOf(c.id - 1, c.id + 1, c.id - COLS, c.id + COLS).firstOrNull { it in reached && (it / COLS == c.id / COLS || it % COLS == c.id % COLS) && bank(it) == bank(c.id) }?.let { c to it }
             }
-            val n = near.firstOrNull { it in reached } ?: near.first()
             street(minOf(n, lost.id), maxOf(n, lost.id), if (n / COLS == lost.id / COLS) n / COLS else ROWS + n % COLS, false)
         }
         streets = list
